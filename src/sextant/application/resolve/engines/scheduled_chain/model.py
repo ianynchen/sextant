@@ -1,6 +1,5 @@
 """Holds what the engine's other modules share: its constants, the records its steps pass on."""
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -14,30 +13,17 @@ from sextant.application.resolve.shapes.call_facts import FieldFacts
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.values import CYCLE, ESCAPES, NON_ENUMERABLE, Path
 
-KINDS = "kinds"
-LITERAL_EXPRESSION = "literal_expression"
-DEFAULT_GROUP = "default_group"
-DEFAULT_SCHEDULE = "default_schedule"
 # The capture fields this engine reads off a chain end — the catalog's steps name the
 # argument each one reads (`argN`), and the chain walk folds them, last wins.
 NAME = "name"
 GROUP = "group"
 SCHEDULE = "schedule"
-# The job keys (spec §3c), each its own catalog key.
-JOB_ROOT = "job_root"
-JOB_IDENTITY_STEP = "job_identity_step"
-FOR_JOB = "for_job"
-JOB_KEY = "job_key"
-PAIRING = "pairing"
-ENTRY_METHOD = "entry_method"
-SUPERTYPE_DISPATCH = "supertype_dispatch"
 # The capture fields the `for_job` steps write on the trigger chain: the `JobDetail` handed
 # over, a key's name and group, a `JobKey`.
 JOB_DETAIL = "job_detail"
 JOB_NAME = "job_name"
 JOB_GROUP = "job_group"
 JOB_KEY_FIELD = "job_key"
-ARG = re.compile(r"^arg(\d+)$")
 # The two positions read with the trigger's key on each path (`_on_paths`): the literal
 # root's argument and the job root's class.
 VALUE = "value"
@@ -98,11 +84,22 @@ class KeyBuilder:
 
 
 @dataclass(frozen=True)
+class LiteralExpression:
+    """The schedule root whose argument IS the expression, and that argument."""
+
+    owners: tuple[str, ...]
+    method: str
+    # None: every overload is the root.
+    descriptor: str | None
+    arg: int
+
+
+@dataclass(frozen=True)
 class JobRules:
-    root: Mapping[str, Any]  # `{owner, method}`, as the chain walk reads a root
+    """What finds the job a trigger runs (spec §3c)."""
+
+    # The argument of the job chain's root that is the job's class.
     class_arg: int
-    identity_step: Mapping[str, Any]
-    for_job: tuple[Mapping[str, Any], ...]
     key_builders: tuple[KeyBuilder, ...]
     pairing: tuple[Pairing, ...]
     entry: Method
@@ -117,8 +114,7 @@ class Context:
     index: ValueIndex
     # Builder owner (the call site's own `owner` spelling) -> the kind word.
     kinds: Mapping[str, str]
-    # `{owners, method, descriptor, arg}`, the owners converted.
-    literal: Mapping[str, Any]
+    literal: LiteralExpression
     default_group: str
     # The schedule a trigger built with no `withSchedule` runs on, as a row writes it.
     default_schedule: "Schedule"

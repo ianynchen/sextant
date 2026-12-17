@@ -3,26 +3,19 @@
 import json
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
+from sextant.application.resolve.engines.annotation_driven.words import AnnotationWords
 from sextant.domain.symbols import bare_descriptor, owner_of
 
-# D02 §2's `corroborates` block: an optional, catalog-declared list of
-# CLASS-LEVEL annotations that mark a class as serving something without
-# naming what it serves (2O design §1b, fix round 2's I-2). Absent on every
-# catalog written before it, and inert while absent — `gaps` returns an empty
-# list and no derived row changes.
 _HANDLER_PROTOCOL = "handler_protocol"
 _UNRESOLVABLE_FRAMEWORK = (
     "this module's build does not settle whether it declares one of {coordinates}, so the "
     "annotation this class carries — claimed by more than one framework — leaves which wire "
     "it serves unread"
 )
-_CORROBORATES = "corroborates"
-_CLASS_ANNOTATIONS = "class_annotations"
 
 # Why a corroborated class earns an open question rather than a row. Stated
 # in terms of what is MISSING — an identity — rather than of any framework:
@@ -38,7 +31,7 @@ _UNCORROBORATED = (
 )
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: AnnotationWords) -> list[dict[str, Any]]:
     """The `service_identity` open questions a CORROBORATION catalog earns
     (2O design §1b, fix round 2's I-2) — one per annotated class that no
     endpoint of this catalog's protocol names as a handler.
@@ -61,11 +54,9 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     `derive_endpoints`, so the table is complete when it is read.
     """
     workspace = resolve.workspace
-    unresolvable = _unresolvable_framework_questions(workspace, catalog)
-    declared = corroboration(catalog)
-    if declared is None:
+    unresolvable = _unresolvable_framework_questions(workspace, catalog, words)
+    if words.corroborates is None:
         return unresolvable
-    flagged = {catalog_symbol(fqn) for fqn in declared}
     served = [
         str(row["handler"])
         for row in workspace.query("endpoints")
@@ -74,7 +65,7 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for annotation in workspace.query("annotations"):
-        if str(annotation["annotation"]) not in flagged:
+        if str(annotation["annotation"]) not in words.corroborates:
             continue
         target = str(annotation["target"])
         if target in seen:
@@ -105,7 +96,7 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
 
 
 def _unresolvable_framework_questions(
-    workspace: Workspace, catalog: Catalog
+    workspace: Workspace, catalog: Catalog, words: AnnotationWords
 ) -> list[dict[str, Any]]:
     """One `handler_protocol` question per class this catalog would have claimed,
     where the module's build cannot say whether this catalog's framework is the
@@ -140,18 +131,10 @@ def _unresolvable_framework_questions(
         return []
     if unmet_dependency(workspace, catalog, style_gated=False) is None:
         return []
-    mapping = catalog.matches.get("mapping") or {}
-    wanted = {catalog_symbol(str(entry["fqn"])) for entry in mapping.get("annotations") or []}
+    wanted = set() if words.mapping is None else {one.fqn for one in words.mapping.annotations}
     if not wanted:
         return []
-    # The `type_annotation` conjunct, in the same form `engine.params_for` reads it.
-    declared_type_annotation = catalog.matches.get("type_annotation")
-    gate = (
-        None
-        if declared_type_annotation is None
-        # `catalog_symbols` already returns the `a/b/C#` form the table holds.
-        else set(catalog_symbols(declared_type_annotation, f"{catalog.source}: type_annotation"))
-    )
+    gate = words.type_gate
     # `method_declarations`, not `method_symbols`: the latter selects the symbol
     # alone, and the enclosing TYPE is what a question about a handler class has
     # to name.
@@ -212,25 +195,3 @@ def _unresolvable_framework_questions(
         }
         for owner, annotation in sorted(found.items())
     ]
-
-
-def corroboration(catalog: Catalog) -> list[str] | None:
-    """This catalog's declared corroboration annotations, or `None` where it
-    declares none — which is every catalog but the one this block was added
-    for. Refused rather than ignored when malformed, the
-    `validate_naming` precedent: an unread key is indistinguishable from a
-    typo, and a typo here would silently restore the silence I-2 removes."""
-    declared = catalog.matches.get(_CORROBORATES)
-    if declared is None:
-        return None
-    annotations = declared.get(_CLASS_ANNOTATIONS) if isinstance(declared, dict) else None
-    if (
-        not isinstance(annotations, list)
-        or not annotations
-        or not all(isinstance(fqn, str) and fqn for fqn in annotations)
-    ):
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `{_CORROBORATES}.{_CLASS_ANNOTATIONS}` must be "
-            f"a non-empty list of class-level annotation fqns (2O design §1b), got {annotations!r}"
-        )
-    return [str(fqn) for fqn in annotations]

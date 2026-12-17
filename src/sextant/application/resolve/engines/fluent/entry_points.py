@@ -1,34 +1,27 @@
 """Writes the rows of a `root_kind: entry_point` catalog."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import entry_handlers
 from sextant.application.resolve.engines.fluent.parts import PUBLISHED_PARTS
 from sextant.application.resolve.engines.fluent.routers import mounts_of
-from sextant.application.resolve.rules.request_param_calls import (
-    request_param_calls,
-    request_param_rows,
-)
+from sextant.application.resolve.engines.fluent.words import FluentWords
+from sextant.application.resolve.rules.request_param_calls import request_param_rows
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import with_heirs
 from sextant.application.resolve.shapes.chain_match import matching_root, site_key
 from sextant.application.resolve.shapes.chains import chain_ends
-from sextant.application.resolve.shapes.inbound_routes import (
-    WORDS,
-    fallback_word,
-    join_prefix,
-    validated_word_fallback,
-)
+from sextant.application.resolve.shapes.inbound_routes import WORDS, fallback_word, join_prefix
 from sextant.application.resolve.shapes.mount_places import ROOT, UNREAD_PROGRAM, Mount
-from sextant.application.resolve.shapes.mount_rules import MountRules
 from sextant.application.resolve.shapes.mounts import MountReader
-from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.router_identity import programs_of
 from sextant.application.resolve.values import decorators_passed, resolve_positions
 from sextant.domain.closed_sets import Evidence, RootKind
@@ -38,12 +31,9 @@ from sextant.domain.symbols import bare_descriptor, method_name
 def run_entry_points(
     resolve: Resolve,
     catalog: Catalog,
-    matches: Mapping[str, Any],
-    mount_rules: MountRules | None,
+    words: FluentWords,
     index: ValueIndex,
-    refuses_unrooted: bool,
     method_symbols: Mapping[str, str],
-    registrations: Sequence[dict[str, Any]],
 ) -> None:
     """A `root_kind: entry_point` catalog (design 2026-11-06-reading-decorators §5): each
     chain that reaches its terminal is a program entry point, one `roots` row per command
@@ -63,22 +53,12 @@ def run_entry_points(
       by one space; the outermost router's word is the program's name (`MountReader`).
     - **The rows are this engine's own**, written to `roots` beside the two kinds
       `record_roots` derives, which keeps them (`roots.record_roots`)."""
-    where = f"loading catalog {catalog.source}"
+    assert words.path_fallback is not None
     entry_points = EntryPoints(
-        fallback=validated_word_fallback(matches.get("path_fallback"), where),
-        root_fallbacks=tuple(
-            (
-                catalog_symbols(root.get("owner"), f"{where}: roots[].owner"),
-                str(root["method"]),
-                fallback,
-            )
-            for root in matches["roots"]
-            if (fallback := validated_word_fallback(root.get("path_fallback"), where)) is not None
-        ),
+        path_fallback=words.path_fallback,
         method_symbols=method_symbols,
         programs=programs_of(resolve.workspace, index),
     )
-    params = request_param_calls(catalog)
     # Each handler's own parameter names (`request_param_rows`): a string a parameter
     # decorator writes that is one of them names the parameter, not an input anyone types.
     declared = resolve.workspace.once(declared_parameters_of)
@@ -93,13 +73,20 @@ def run_entry_points(
             str(parameter["name"]) for parameter in parameters if parameter.get("name") is not None
         )
 
-    ends = list(chain_ends(resolve, catalog, PUBLISHED_PARTS))
+    ends = list(chain_ends(resolve, catalog, words.chain, PUBLISHED_PARTS))
     mounts: MountReader | None = None
     mounted: dict[tuple[str, int], Mount] = {}
-    if mount_rules is not None:
+    if words.mounts is not None:
         mounts, mounted, _ = mounts_of(
-            ends, mount_rules, index, resolve, refuses_unrooted, catalog, entry_points
+            ends,
+            words.mounts,
+            index,
+            resolve,
+            words.refuses_unrooted,
+            words.chain,
+            entry_points,
         )
+    registrations = with_heirs(words.chain, resolve.workspace.once(dispatch_of)).roots
     roots: dict[tuple[str | None, str | None], None] = {}
     metadata: list[dict[str, Any]] = []
     borrowed = {str(row["symbol"]) for row in resolve.workspace.query("header_symbols")}
@@ -112,7 +99,7 @@ def run_entry_points(
         # the walk matches one (`matching_root`: a subclass's call is its base's, as a
         # `class MyGroup(click.Group)`'s `command` is). The walk also hands back ends with no
         # declared root (a `__call__` walked back to nothing), which register nothing.
-        if matching_root(dict(end.root), list(registrations)) is None:
+        if matching_root(dict(end.root), registrations) is None:
             continue
         # F4 §5.2 (W24): a registration written in a library body the header document holds
         # (`Group.command`'s own code) is the library's; a root row has no caller for
@@ -139,7 +126,7 @@ def run_entry_points(
                 roots.setdefault((handler, path))
                 for maker in decorators:
                     row = index.sites[maker]
-                    entry = params.get((str(row.get("owner")), str(row["name"])))
+                    entry = words.command_params.get((str(row.get("owner")), str(row["name"])))
                     if entry is None:
                         continue
                     for kind, name, requirement, resolution in request_param_rows(
@@ -161,15 +148,7 @@ def run_entry_points(
                             }
                         )
     rows = [
-        {
-            "handler": handler,
-            "root_kind": str(RootKind.ENTRY_POINT),
-            "protocol": None,
-            "method": None,
-            "path": path,
-            "method_kind": None,
-            "path_kind": None,
-        }
+        _root_row(handler, path)
         for handler, path in sorted(
             roots, key=lambda key: (key[0] is not None, key[0] or "", key[1] or "")
         )
@@ -178,6 +157,19 @@ def run_entry_points(
         resolve.workspace.derive("roots_insert", rows=rows)
     if metadata:
         resolve.workspace.derive("endpoint_metadata_insert", rows=metadata)
+
+
+def _root_row(handler: str | None, path: str | None) -> dict[str, Any]:
+    """The `roots` row of one command: an entry point is of no protocol and no method."""
+    return {
+        "handler": handler,
+        "root_kind": str(RootKind.ENTRY_POINT),
+        "protocol": None,
+        "method": None,
+        "path": path,
+        "method_kind": None,
+        "path_kind": None,
+    }
 
 
 def _entry_paths(
@@ -239,7 +231,7 @@ def _own_words(
     `path_fallback` respells it; None where neither gives a word."""
     url = end.captures.get("url")
     if url is None:
-        fallback = entry_points.fallback_of(end.root)
+        fallback = entry_points.path_fallback.of(end.root)
         # A word from the handler's name needs a handler: an unread one names no word.
         if fallback is None or handler is None:
             return (None,)

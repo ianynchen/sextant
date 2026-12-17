@@ -1,35 +1,96 @@
-"""Refuses a broken catalog at load."""
+"""Refuses a `config_join` catalog whose words the engine cannot honour. `words.py` reads the
+blocks and hands them here; the record it builds is of a catalog that passed. Every value
+checked here reaches either a derived row's identity columns or a bound SQL
+parameter, where a typo is indistinguishable from an observation."""
 
 from typing import Any, cast
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.engines.config_join.words import (
-    ADDRESS,
-    ALL,
-    ANNOTATION_VALUE,
-    ATTRIBUTE,
-    BEAN_NAME,
-    BINDING,
-    CHANNELS,
-    CONNECTORS,
-    CONTAINER,
-    DIRECTION_BY_TYPE,
-    EXACT,
-    GATHER_LIST_TAIL_FLAG,
-    GATHERS,
-    IGNORING_CASE,
-    INDEXED,
-    INJECTED,
-    MEDIA,
-    READ_BY_PROTOCOL,
-    SOLE_CONNECTOR,
-    UNSELECTED,
-    UNSELECTED_VALUES,
-    WIRING,
-    parallel,
-)
+from sextant.application.resolve.rules.format_words import validate_formats
 from sextant.application.resolve.shapes.rooting import names_a_type
 from sextant.domain.closed_sets import Direction, Protocol
+
+ADDRESS = "address_from_config"
+MEDIA = "media_from_config"
+# The third address form (spec 2026-09-21 §7b): `{prefix, item}` — items are the
+# `<prefix>[N]` keys the config layer flattens a list to, and `item` says which fields
+# to read and how. Every word in it is catalog data: the predicate names, the field
+# order each one binds its positional arguments into, the positional-key prefix the
+# framework spells (`positional`), and which names narrow WHO is served and are passed
+# through. The engine knows one grammar, `shortcut` — `Name=a,b`, split on the first
+# `=`, tokenised on `,` — and two ways a predicate gathers its positional arguments.
+INDEXED = "indexed"
+
+
+_GATHER_LIST = "list"
+GATHER_LIST_TAIL_FLAG = "list_tail_flag"
+GATHERS = (_GATHER_LIST, GATHER_LIST_TAIL_FLAG)
+
+
+# The one placeholder a key template carries. A template names the binding
+# it is asking about; everything else in the key is literal.
+BINDING = "{binding}"
+# The two `binding.from` sources this engine implements. A catalog naming
+# anything else is refused rather than silently read as one of them.
+#
+# `bean_name` (D02 §2d: "its bean name is the method's own name") was the
+# only one until Task 9. `annotation_value` is the second: the name is the
+# value of the argument `channels` declares, on the annotation `channels`
+# declares. Measured before it was built on (§8.1) — the probe found those
+# arguments reaching the fact stream verbatim, keyed by attribute name, on
+# both the consuming and the producing side of one flow
+# (`scripts/probes/spring-integration-destinations.md`, Q2/Q3).
+BEAN_NAME = "bean_name"
+ANNOTATION_VALUE = "annotation_value"
+
+
+# `annotation_value`'s own rule list: one entry per `(annotation, argument)`
+# pair the framework spells a name with, each carrying the direction that
+# argument means. A framework uses more than one annotation and more than one
+# attribute for this, and which attribute means which direction is exactly
+# the knowledge that must stay in the catalog.
+CHANNELS = "channels"
+# A `channels` rule's repeatable CONTAINER (spec 2026-10-24 §3a): two uses of one
+# repeatable annotation on one method reach the class file as the container alone (JLS
+# 9.7.5), so a rule naming only the member reads neither. `annotation_driven`'s
+# `mapping.annotations[].container` is the same word one style over, folded by the same
+# `effective_annotations.folded_rows`.
+CONTAINER = "container"
+# `annotation_value`'s second rule list: a channel named on an INJECTION POINT — a field,
+# or a method or constructor parameter — rather than on a method. Its direction is the
+# injected TYPE's (`direction_by_type`), which is how the framework tells a producer
+# handle from a stream (CP-49 rows 21, 26), and the declaration carrying it is the row's
+# handler or caller.
+INJECTED = "injected"
+DIRECTION_BY_TYPE = "direction_by_type"
+# The channel WIRING (spec 2026-10-24 §3a, rulings 1-2): which connector a channel is
+# wired to, from configuration or from the dependency set, and so which protocol it speaks and
+# which configured attribute names its destination. Every word in it is catalog data;
+# the engine knows one attachment rule and two ways to compare a connector's name.
+WIRING = "wiring"
+CONNECTORS = "connectors"
+ATTRIBUTE = "{attribute}"
+# The one attachment rule implemented: every orphan of a direction takes that direction's
+# connector when exactly one is in the module's dependency set (CP-50 rows 7, 17).
+SOLE_CONNECTOR = "sole_connector"
+# The key whose presence makes a connector-table entry READ: an entry with no `protocol`
+# names a connector the framework counts (CP-50 rows 6, 16) and this catalog cannot read a
+# wire for — MQTT, Camel — so it decides attachment and is a question wherever it wires.
+READ_BY_PROTOCOL = "protocol"
+
+
+EXACT = "exact"
+IGNORING_CASE = "ignoring_case"
+
+
+# F2 §3.4's cardinality conjunct: what binds when the selection key names
+# nobody. `all` is every candidate; `sole` is the one candidate where there is
+# exactly one, and NOTHING where there are several.
+UNSELECTED = "unselected_binds"
+ALL = "all"
+SOLE = "sole"
+UNSELECTED_VALUES = (ALL, SOLE)
+
 
 _SHORTCUT = "shortcut"
 # The four requirement kinds the stash's readers know (`request_requirements.py`,
@@ -44,30 +105,13 @@ _NAME_MATCHING = (EXACT, IGNORING_CASE)
 _FILLABLE = ("consumes", "produces")
 
 
-# --- catalog validation ---------------------------------------------------
+def parallel(value: Any, count: int) -> list[Any]:
+    """A scalar repeated, or a list taken as written — `_validate_suffix_rule`
+    has already refused a list of the wrong length."""
+    return list(value) if isinstance(value, list) else [value] * count
 
 
-def validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before anything is read (the
-    `interface_implementation._validate_matches` precedent): every value
-    below reaches either a derived row's identity columns or a bound SQL
-    parameter, where a typo is indistinguishable from an observation."""
-    matches = catalog.matches
-    if ADDRESS not in matches and MEDIA not in matches and INDEXED not in matches:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` declares none of "
-            f"`{ADDRESS}`, `{INDEXED}` and `{MEDIA}` — a `config_join` catalog declares at "
-            f"least one of D02 §2d's vocabularies"
-        )
-    if ADDRESS in matches:
-        _validate_address(catalog, matches[ADDRESS])
-    if INDEXED in matches:
-        _validate_indexed(catalog, matches[INDEXED])
-    if MEDIA in matches:
-        _validate_media(catalog, matches[MEDIA])
-
-
-def _validate_indexed(catalog: Catalog, block: Any) -> None:
+def validate_indexed(catalog: Catalog, block: Any) -> None:
     """The third form's shape (spec 2026-09-21 §7b). Every value below reaches a
     derived row's identity, the stash, or the key match against `resolved_config`, so
     a misspelling is a silent miss or a wrong row: the one grammar and the two gather
@@ -145,7 +189,7 @@ def _closed_string(catalog: Catalog, field: str, value: Any, values: tuple[str, 
         )
 
 
-def _validate_address(catalog: Catalog, address: Any) -> None:
+def validate_address(catalog: Catalog, address: Any) -> None:
     if not isinstance(address, dict) or not isinstance(address.get("binding"), dict):
         raise CatalogError(
             f"loading catalog {catalog.source}: `{ADDRESS}` needs `key` and `binding` (D02 §2d)"
@@ -500,11 +544,10 @@ def _validate_connector(
 def _validate_unselected(catalog: Catalog, binding: dict[str, Any]) -> None:
     """Refuses an `unselected_binds` value outside the closed pair, at LOAD time.
 
-    `_unselected` also refuses it, and that was the only check — reached solely
-    when a module's configuration failed to answer the selection key. So a typo
-    shipped, behaved normally on every module that configured the key, and raised
-    mid-derivation on one that did not. Shape is knowable without running
-    anything, which is where it belongs.
+    The word is read solely when a module's configuration fails to answer the selection
+    key. Checked there, a typo shipped, behaved normally on every module that configured
+    the key, and raised mid-derivation on one that did not. Shape is knowable without
+    running anything, which is where it belongs.
     """
     declared = binding.get(UNSELECTED, ALL)
     if declared not in UNSELECTED_VALUES:
@@ -543,7 +586,7 @@ def _validate_suffix_rule(catalog: Catalog, rule: Any) -> None:
         _closed(catalog, f"{ADDRESS}.binding.suffix.direction", declared, Direction)
 
 
-def _validate_media(catalog: Catalog, media: Any) -> None:
+def validate_media(catalog: Catalog, media: Any) -> None:
     rules = media.get("rules") if isinstance(media, dict) else None
     if not isinstance(rules, list) or not rules:
         raise CatalogError(
@@ -570,6 +613,9 @@ def _validate_media(catalog: Catalog, media: Any) -> None:
             )
         _closed(catalog, f"{MEDIA}.rules.on.protocol", rule["on"]["protocol"], Protocol)
         _closed(catalog, f"{MEDIA}.rules.on.direction", rule["on"]["direction"], Direction)
+    format_from = media.get("format_from")
+    if isinstance(format_from, dict):
+        validate_formats(catalog, f"{MEDIA}.format_from", format_from)
 
 
 def _closed(catalog: Catalog, field: str, value: Any, values: Any) -> None:

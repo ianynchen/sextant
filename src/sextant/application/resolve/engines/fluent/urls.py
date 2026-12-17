@@ -27,7 +27,7 @@ from sextant.application.resolve.shapes.arguments import (
 from sextant.application.resolve.shapes.call_urls import holes
 from sextant.application.resolve.shapes.chain_capture_rules import class_field
 from sextant.application.resolve.shapes.chain_words import CLASS_PATH, UNRESOLVED_ARGUMENT
-from sextant.application.resolve.shapes.class_paths import class_label_rules, class_path
+from sextant.application.resolve.shapes.class_paths import class_path
 from sextant.application.resolve.values import (
     CLASS_BODY,
     NO_WRITER,
@@ -222,7 +222,9 @@ def url_arguments_of(
         # `<host>/owners` at `partial` while this arm published `path` NULL at `unresolved`.
         # Two engines, two answers about one piece of evidence, which is the disease the
         # shared walk was built to end (spec 2026-09-22 §0a).
-        assembled = walked_with(argument, context, (), reader=_assembled_text, within=context.path)
+        assembled = walked_with(
+            argument, context.values, (), reader=_assembled_text, within=context.path
+        )
         # **An inbound row states the test an arm was chosen under** (ruling R18 (b)): where the
         # module's conditions are read, a text read through a test not decided is served under
         # that test (`url_writes_of` names it, `existence_of` records it), so it is that arm's
@@ -253,7 +255,7 @@ def url_arguments_of(
             ):
                 unbranched = walked_with(
                     argument,
-                    context,
+                    context.values,
                     (),
                     reader=_assembled_text,
                     branches=False,
@@ -405,8 +407,8 @@ def class_paths(
         return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None
     dispatch = context.resolve.workspace.once(dispatch_of)
-    rules = class_label_rules(context.catalog.matches, context.catalog.source)
-    owners = [owner for rule in rules for owner in rule.get("owners", ())]
+    rules = context.words.chain.class_labels
+    owners = [owner for rule in rules for owner in rule.owners]
     below = {
         owner: [type_ for type_ in dispatch.ancestors if is_below(type_, [owner], dispatch)]
         for owner in owners

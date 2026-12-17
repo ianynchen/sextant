@@ -8,6 +8,7 @@ records javac's output: `Router.router(vertx)` a static call, every route and mo
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -753,4 +754,6 @@ def test_router_producers_are_derived_by_type(tmp_path: Path):
 @pytest.mark.pins("inbound_routes.a-path-join-other-than-leading-slash-is-refused")
 def test_a_malformed_mount_word_is_refused_naming_the_file(matches: dict, message: str):
     with pytest.raises(CatalogError, match=f"mounts.yml.*{message}"):
-        mount_rules_of({"terminal": ["m"], **matches}, "mounts.yml")
+        mount_rules_of(
+            replace(_vertx_web(), matches={"terminal": ["m"], **matches}, source=Path("mounts.yml"))
+        )

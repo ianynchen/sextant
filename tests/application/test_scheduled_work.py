@@ -457,7 +457,7 @@ def test_a_catalog_missing_or_malforming_its_matches_is_refused(
 
 def test_the_shipped_catalog_declares_no_wire_identity(tmp_path: Path):
     """The absence of `protocol`/`direction` is a CLAIM — this catalog derives
-    nothing addressable — and `resolve/passes/endpoints.py` refuses a non-wire style
+    nothing addressable — and `resolve/passes/declared_catalogs.py` refuses a non-wire style
     that declares either. Pinned here because a later editor adding
     `protocol: http` to make the file look like its neighbours would be adding
     a wire claim nothing reads and every reader believes."""

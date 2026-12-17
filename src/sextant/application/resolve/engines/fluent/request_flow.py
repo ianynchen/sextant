@@ -4,14 +4,12 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines.fluent.class_views import is_below
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged, RequestFlow
 from sextant.application.resolve.engines.fluent.handlers import handler_paths_of
-from sextant.application.resolve.rules.request_reads import method_reads
 from sextant.application.resolve.values import (
     EXTERNAL,
     NOT_READABLE,
@@ -24,16 +22,15 @@ from sextant.domain.symbols import bare_descriptor
 
 
 def request_flow_of(
-    index: ValueIndex, catalog: Catalog, workspace: Workspace
+    index: ValueIndex, named: frozenset[tuple[str, str]], workspace: Workspace
 ) -> "RequestFlow | None":
     """`RequestFlow` for one run; None where the catalog declares no `kind: method` read. A
-    read of the method is a call the catalog's `request_reads` names with `kind: method`, made
+    read of the method is a call the catalog's `request_reads` names so (`named`), made
     on a parameter with no argument: on the type the entry names or a type below it, or on a
     value whose class the facts do not name. A parameter is handed on along the index's own
     binding of arguments to parameters (`ValueIndex.callers`), turned round; a call OF a value
     the method was given (`f(request)` in a wrapper) is not followed: what it runs is the
     path's own."""
-    named = method_reads(catalog)
     if not named:
         return None
     dispatch = workspace.once(dispatch_of)

@@ -11,6 +11,7 @@ malformed `dispatch_sends` entry are tested on a catalog file directly.
 """
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,13 @@ from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.query.trace import trace_of
-from sextant.application.resolve.passes.dispatch_hops import _keyed_methods, _Reading
+from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.engines.single_call.words import words_of
+from sextant.application.resolve.passes.dispatch_hops import (
+    _key_classes,
+    _keyed_methods,
+    _Reading,
+)
 from sextant.application.resolve.passes.dispatch_registrations import dispatch_mechanism
 from sextant.application.resolve.passes.roots import Root
 from sextant.cli.app import cli
@@ -716,7 +723,7 @@ def test_a_malformed_key_class_is_refused(tmp_path: Path, methods: str, refused:
     class, every inbound row reads its key at `channel_arg`, since the key pass replaces them
     all."""
     with pytest.raises(CatalogError, match=refused):
-        _keyed_methods(_keyed_catalog(tmp_path, methods))
+        words_of(_keyed_catalog(tmp_path, methods))
 
 
 @pytest.mark.pins("key-handlers.every-INBOUND-row-of-a-keyed-catalog-is-read")
@@ -729,6 +736,29 @@ def test_an_inbound_row_reads_the_class_its_producer_names_elsewhere(tmp_path: P
     ) + _REGISTER.replace("VIA", _VIA).replace(
         "arity: 1,", "arity: 1, direction: outbound,"
     ).replace("register", "find")
-    assert [method["name"] for method in _keyed_methods(_keyed_catalog(tmp_path, methods))] == [
-        "register"
-    ]
+    assert [
+        method.name for method in _keyed_methods(words_of(_keyed_catalog(tmp_path, methods)))
+    ] == ["register"]
+
+
+@pytest.mark.parametrize("first", [True, False], ids=["owner-first", "owner-last"])
+def test_a_key_registered_on_either_owner_of_a_catalog_has_its_class(analyzed: Path, first: bool):
+    """`owner: [A, B]`, one library under two names (§3.1): a key registered on either of them
+    has the class that the catalog naming that one alone reads."""
+    workspace = DuckDbWorkspace(analyzed)
+    try:
+        catalogs = YamlCatalogSource(catalogs_dir()).load()
+        read = []
+        for catalog in catalogs:
+            if catalog.id not in ("akka-cluster-sharding", "pekko-cluster-sharding"):
+                continue
+            owner = catalog.matches["owner"]
+            owners = [owner, "a.Other"] if first else ["a.Other", owner]
+            either = replace(catalog, matches={**catalog.matches, "owner": owners})
+            resolve = Resolve(workspace, catalogs)
+            alone = _key_classes(resolve, catalog, words_of(catalog))
+            assert _key_classes(resolve, either, words_of(either)) == alone
+            read += [key_class for classes in alone.values() for key_class in classes]
+    finally:
+        workspace.close()
+    assert [_short(str(key_class)) for key_class in read] == ["OrderEntity$Command"]

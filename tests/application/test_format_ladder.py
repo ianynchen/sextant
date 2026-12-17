@@ -20,12 +20,12 @@ import json
 from pathlib import Path
 
 import pytest
+from resolving import resolve_format
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.open_questions import (
     record_open_questions,
 )
-from sextant.application.resolve.passes.format import resolve_format
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -776,7 +776,7 @@ def test_a_catalog_declaring_a_format_outside_the_closed_set_is_refused(tmp_path
     _seed(workspace, {"path": "a"})
 
     with pytest.raises(CatalogError, match="not one of"):
-        resolve_format(workspace, [_catalog(format_from={WRITER: "yaml"})])
+        resolve_format(workspace, [_catalog(media_formats={PARCEL_MIME: "yaml"})])
     workspace.close()
 
 
@@ -810,7 +810,11 @@ def test_nothing_is_stamped_when_a_catalog_is_refused(tmp_path: Path):
     with pytest.raises(CatalogError):
         resolve_format(
             workspace,
-            [_catalog(media_formats={PARCEL_MIME: "json"}), _catalog(format_from={WRITER: "yaml"})],
+            [
+                _catalog(media_formats={PARCEL_MIME: "json"}),
+                # A word this pass checks itself: the words of `format_from` are refused before it.
+                _catalog(media_formats={"application/x-other": "yaml"}),
+            ],
         )
     rows = workspace.query("endpoints")
     workspace.close()

@@ -372,6 +372,24 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
+- **A wrong word that an engine reads is refused before a table of the last run is emptied, also
+  where the run would skip the catalog.** Every word of `matches` has one owner now, which reads it
+  into a typed record when the catalogs are read. Before, most words were checked when the engine
+  ran: the error came after the tables were emptied, or never, where the run skipped the catalog.
+  What this changes for a catalog of your own:
+  - A wrong word in a catalog that the run skips stops the run.
+  - An `annotation_driven` catalog with no `mapping` is refused with the name of its file (but for
+    one that has `corroborates` and no `dispatch`); before, a run of it gave a `KeyError` after the
+    tables were emptied.
+  - A word that nothing reads is not checked: a key of `matches` that the catalog's `style` does not
+    have (`interface: 7` in a `fluent` catalog), and `steps` in a `fluent` catalog of in-process
+    dispatch that has no `dispatch_registrations`.
+  - A list in `mapping.prefix_annotation` beside `discriminators` or `request_requirement_attrs`
+    matches each of its names; before, it matched none.
+  - A catalog of key rows with `owner: [A, B]` finds the handlers of both.
+  - `media_from_config` is read in a `config_join` catalog alone.
+
+  No shipped catalog is affected: no row and no document changes.
 - Tradewind 0.19.2 (was 0.6.0), pinned to its release tag. `--auth subscription` needs the Claude Code
   login: an API key or a provider switch in the environment is not used. A model that is silent for
   300 s ends the run with an error that names the `timeout`; before, the run waited with no limit.

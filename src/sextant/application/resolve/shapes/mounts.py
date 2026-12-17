@@ -159,7 +159,7 @@ class MountReader:
         # on no object, is served where the object is mounted.
         held_object = self._rules.router_object
         on_object = held_object is not None and (
-            unbound or root.get("receiver_field") == held_object[0]
+            unbound or root.get("receiver_field") == held_object.field
         )
         if unbound or on_object:
             tree = self._lists.list_tree()

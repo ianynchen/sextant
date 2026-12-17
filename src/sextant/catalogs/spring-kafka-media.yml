@@ -8,7 +8,7 @@ style: config_join
 #
 # *The pair read `kafka`/`inbound` until OI-1's fix, declared only because the
 # wire-identity rule was keyed on the STYLE and `config_join` is nominally a
-# wire one. `resolve/passes/endpoints.py` now asks what the CATALOG derives, so a
+# wire one. `resolve/passes/declared_catalogs.py` now asks what the CATALOG derives, so a
 # top-level default that names nothing this file writes is refused rather than
 # required — and `direction: inbound` on a file whose two rules stamp one
 # inbound and one outbound column was the clearest sign it was decorative.*

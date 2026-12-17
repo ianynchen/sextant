@@ -21,6 +21,7 @@ from sextant.application.resolve.shapes.request_body import (
     declares_container,
     owns,
     paths_by_owner,
+    request_body_of,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
@@ -196,10 +197,11 @@ def _contracts_of(
     # LOAD (`Workspace.once`), and an owner's composed paths are one pass over
     # the rows this catalog owns.
     index = annotation_index(workspace)
+    request_body = request_body_of(catalog)
     # The per-type member fold is built only for a catalog whose body rule
     # reads it (`container`); every other catalog is handed an empty map and
     # never pays for a fold over `located_symbols` it would not consult.
-    members = member_annotations_by_type(workspace) if declares_container(catalog) else {}
+    members = member_annotations_by_type(workspace) if declares_container(request_body) else {}
     paths = paths_by_owner(endpoints, catalog)
     found: dict[str, dict[str, str]] = {}
     for endpoint in endpoints:
@@ -245,7 +247,7 @@ def _contracts_of(
         already = settled.get(owner, {})
         body = body_type(
             signature,
-            catalog,
+            request_body,
             paths=paths.get(owner, frozenset()),
             members=members,
         )

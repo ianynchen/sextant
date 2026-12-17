@@ -29,17 +29,17 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.base.run import After, Pass
+from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.passes.routing_conflicts import discriminators_of
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
-from sextant.application.resolve.rules.parameter_annotations import (
-    KINDS,
-    name_of,
-    request_params,
-    requirement_of,
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
+from sextant.application.resolve.rules.parameter_annotations import name_of, requirement_of
+from sextant.application.resolve.rules.request_params import (
+    CALL_STYLES,
+    request_params_of,
 )
 from sextant.application.resolve.rules.request_reads import METHOD_READ, Read, request_reads, scan
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -61,7 +61,8 @@ from sextant.domain.symbols import bare_descriptor
 _REDACTOR = Redactor.from_rules()
 
 
-def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+def record_request_requirements(resolve: Resolve) -> None:
+    workspace, catalogs = resolve.workspace, resolve.catalogs
     endpoints = [row for row in workspace.query("endpoints") if row["direction"] == "inbound"]
     rows: list[dict[str, Any]] = []
     rows.extend(_from_stash(workspace, endpoints))
@@ -72,7 +73,7 @@ def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog
     for catalog in catalogs:
         rows.extend(_from_parameters(endpoints, catalog, signatures, nullable))
         rows.extend(_from_mapping_attributes(endpoints, catalog, workspace))
-    rows.extend(_from_reads(workspace, endpoints, catalogs))
+    rows.extend(_from_reads(resolve, endpoints))
     # An empty list writes nothing rather than a no-op statement — the
     # `record_open_questions` discipline.
     if rows:
@@ -205,8 +206,9 @@ def _from_parameters(
     what `requirement_of` reads. A parameter of one of the entry's `skip_types` — the
     whole-map bindings that name nothing — is skipped, and a parameter the scanner could
     not type is a miss rather than a claim."""
-    entries = request_params(catalog)
-    if not entries:
+    # Entries that name a call are their engine's: it reads them off the calls a handler passed.
+    params = None if catalog.style in CALL_STYLES else request_params_of(catalog)
+    if params is None or not params.annotated:
         return []
     out: list[dict[str, Any]] = []
     for endpoint in endpoints:
@@ -221,8 +223,8 @@ def _from_parameters(
             if not erased:
                 continue
             for use in parameter.get("annotations", []):
-                entry = entries.get(use["annotation"])
-                if entry is None or erased in entry["skip_types"]:
+                entry = params.annotated.get(use["annotation"])
+                if entry is None or erased in entry.skip_types:
                     continue
                 # A use with NO `args` key is one the scanner did not read — D00 §5a's
                 # `unresolved: depth_limit`, where an empty `args` would be
@@ -236,12 +238,12 @@ def _from_parameters(
                 # A name that is one of the row's own path variables is bound from the
                 # path — Vert.x's `getParam` serves both alike (CP-25 row 12) — and is
                 # not a query parameter; the entry says so with `skip_path_variables`.
-                if entry["skip_path_variables"] and name in variables:
+                if entry.skip_path_variables and name in variables:
                     continue
                 out.append(
                     _entry(
                         endpoint,
-                        kind=entry["kind"],
+                        kind=entry.kind,
                         name=name,
                         value=None,
                         requirement=requirement_of(parameter, args, entry, erased, nullable),
@@ -284,9 +286,10 @@ def _from_mapping_attributes(
     it (`_expression`, CP-25 row 13); a header expression naming `Accept` or
     `Content-Type` is skipped (A4, CP-25 row 4: the framework routes those two into
     produces/consumes and never registers them as header conditions)."""
-    attrs = _request_requirement_attrs(catalog)
-    if not attrs:
+    mapping = mapping_words(catalog)
+    if mapping is None or not mapping.request_requirement_attrs:
         return []
+    attrs = mapping.request_requirement_attrs
     mine = [
         endpoint
         for endpoint in endpoints
@@ -294,8 +297,7 @@ def _from_mapping_attributes(
     ]
     if not mine:
         return []
-    annotations = effective_annotation_uses(workspace, catalog)
-    mapping = {**catalog.matches["mapping"], "discriminators": sorted(attrs)}
+    annotations = effective_annotation_uses(workspace, catalog, mapping, type_gate_of(catalog))
     out: list[dict[str, Any]] = []
     # One read per handler (GUIDELINES §8.7): a verbless mapping is one handler and eight
     # rows.
@@ -303,7 +305,7 @@ def _from_mapping_attributes(
     for endpoint in mine:
         handler = bare_descriptor(str(endpoint["handler"]))
         if handler not in expressions_of:
-            expressions_of[handler] = discriminators_of(mapping, annotations, handler)
+            expressions_of[handler] = discriminators_of(mapping, attrs, annotations, handler)
         for attribute, expressions in expressions_of[handler]:
             kind = attrs[attribute]
             for expression in expressions:
@@ -353,36 +355,13 @@ def _expression(expression: str) -> tuple[str, str | None, str] | None:
     return name, None, "absent" if value is None else "optional"
 
 
-def _request_requirement_attrs(catalog: Catalog) -> dict[str, str]:
-    """The catalog's `mapping.request_requirement_attrs` — attribute name → `kind` — or
-    empty where the mapping declares none. Closed vocabulary, refused naming the file, as
-    `request_params` is."""
-    mapping = catalog.matches.get("mapping")
-    if not isinstance(mapping, dict) or "request_requirement_attrs" not in mapping:
-        return {}
-    declared = mapping["request_requirement_attrs"]
-    where = f"loading catalog {catalog.source}: `mapping.request_requirement_attrs`"
-    if not isinstance(declared, dict):
-        raise CatalogError(f"{where} must be a mapping of attribute name to kind, got {declared!r}")
-    attrs: dict[str, str] = {}
-    for attribute, kind in declared.items():
-        if not isinstance(attribute, str) or not attribute:
-            raise CatalogError(f"{where} keys are attribute names, got {attribute!r}")
-        if kind not in KINDS:
-            raise CatalogError(f"{where} `kind` must be one of {sorted(KINDS)}, got {kind!r}")
-        attrs[attribute] = str(kind)
-    return attrs
-
-
 # The two header names `HeadersRequestCondition.parseExpressions` drops (A4, CP-25 row 4),
 # compared case-insensitively as it compares them. Media negotiation is the endpoint row's
 # own `consumes`/`produces`, never a header requirement.
 _NEGOTIATION_HEADERS = frozenset({"accept", "content-type"})
 
 
-def _from_reads(
-    workspace: Workspace, endpoints: list[dict[str, object]], catalogs: Sequence[Catalog]
-) -> list[dict[str, Any]]:
+def _from_reads(resolve: Resolve, endpoints: list[dict[str, object]]) -> list[dict[str, Any]]:
     """§5d, `request_reads`: what each inbound row's HANDLER BODY reads off the request,
     one row per read. The entries of every loaded catalog are unioned and matched against
     every inbound row's handler — by handler, not by catalog (§5d): a framework declares
@@ -401,14 +380,14 @@ def _from_reads(
     named method — the framework's own throwing accessor. A name that is not a string
     literal is a row with `name` NULL, `resolution: unresolved` (§5a). The handler body
     only, never a method it delegates to — stated on the catalogs."""
-    entries = [entry for entry in request_reads(catalogs) if entry["kind"] != METHOD_READ]
+    entries = [each for each in resolve.kept(request_reads) if each[1].kind != METHOD_READ]
     if not entries:
         return []
     handlers = {str(e["handler"]) for e in endpoints if e.get("handler") is not None}
     if not handlers:
         return []
     by_caller: dict[str, list[dict[str, Any]]] = {}
-    for site in effective_call_sites(workspace):
+    for site in effective_call_sites(resolve.workspace):
         caller = str(site["caller"])
         if caller in handlers:
             by_caller.setdefault(caller, []).append(site)
@@ -442,7 +421,7 @@ def _from_reads(
 
 PASS = Pass(
     "record_request_requirements",
-    lambda run: record_request_requirements(run.workspace, run.catalogs),
+    record_request_requirements,
     after=(
         After(
             "apply_protocol_hints",

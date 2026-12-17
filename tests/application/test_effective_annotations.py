@@ -20,9 +20,8 @@ from sextant.application.resolve.rules.effective_annotations import (
     inherited_rows_over,
     type_hierarchy,
 )
-from sextant.application.resolve.rules.effective_uses import (
-    _inherited_sibling_fqns,
-)
+from sextant.application.resolve.rules.effective_uses import _inherited_sibling_fqns
+from sextant.application.resolve.rules.mapping_words import mapping_words
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import AnnotationFact, AnnotationUse, Document, SymbolFact
@@ -1212,22 +1211,24 @@ def _sibling_catalog(**mapping: object) -> Catalog:
     )
 
 
+def _walked_siblings(catalog: Catalog) -> frozenset[str]:
+    return _inherited_sibling_fqns(catalog, mapping_words(catalog))
+
+
 def test_a_catalog_naming_siblings_without_inherit_siblings_keeps_the_mapping_only_walk():
     """Word 3 is OPT-IN (amended after the final review): a sibling list says where a
     name lives, not how the framework inherits. A catalog naming siblings and no
     `inherit_siblings` hands the walk an EMPTY sibling set, and the walk is then
     today's — the mapping row alone, Spring's own merge — while the same catalog with
     `inherit_siblings: all_or_nothing` hands it both declared siblings."""
-    assert _inherited_sibling_fqns(_sibling_catalog()) == frozenset()
-    assert _inherited_sibling_fqns(_sibling_catalog(inherit_siblings="all_or_nothing")) == (
-        _RS_SIBLINGS
-    )
+    assert _walked_siblings(_sibling_catalog()) == frozenset()
+    assert _walked_siblings(_sibling_catalog(inherit_siblings="all_or_nothing")) == (_RS_SIBLINGS)
     rows = inherited_rows_over(
         _RS_HIERARCHY,
         _RS_INTERFACE_ROWS,
         {_RS_GET},
         [_RS_PATH],
-        sibling_fqns=_inherited_sibling_fqns(_sibling_catalog()),
+        sibling_fqns=_walked_siblings(_sibling_catalog()),
     )
     assert {r["annotation"] for r in rows if r["target"] == _RS_RESOURCE_METHOD} == {_RS_GET}
 
@@ -1242,7 +1243,7 @@ def test_the_shipped_microprofile_graphql_catalog_hands_the_walk_no_siblings():
         c for c in YamlCatalogSource(catalogs_dir()).load() if c.id == "microprofile-graphql"
     )
     assert catalog.matches["mapping"].get("path_from_siblings")
-    assert _inherited_sibling_fqns(catalog) == frozenset()
+    assert _walked_siblings(catalog) == frozenset()
 
 
 @pytest.mark.pins("effective_annotations.inherited-set-agreed-as-a-whole")

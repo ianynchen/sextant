@@ -79,7 +79,7 @@ def _with_superinterfaces(interface: str, above: Mapping[str, list[str]]) -> lis
 # named in the same section and explicitly did NOT ship — it "turned out not to
 # be resolvable per match at all" and is answered by a late pass over the
 # finished table — so a catalog writing it here would be declaring a rule
-# nothing runs. Refused rather than ignored, the `validate_naming` discipline.
+# nothing runs. Refused rather than ignored, the naming checks' discipline (`words.py`).
 _RESOLVES = frozenset({"direction"})
 
 # WHICH conditions a `resolves.direction` rule may test (NFR-5). One word today,
@@ -125,14 +125,15 @@ class _DirectionFlip:
     canonical_path: bool
 
 
-def direction_flip(workspace: Workspace, catalog: Catalog) -> _DirectionFlip:
+def direction_flip(
+    workspace: Workspace, catalog: Catalog, rule: tuple[str, tuple[str, ...]] | None
+) -> _DirectionFlip:
     """This catalog's `resolves.direction` rule, evaluated against the facts.
 
     Returns the inert flip for a catalog that declares none, which is every
     catalog but one — and the workspace is not queried at all in that case, so
     the pass costs nothing where nothing asked for it.
     """
-    rule = direction_rule(catalog)
     if rule is None:
         return _DirectionFlip(None, [], [], False)
     resolved, annotations = rule
@@ -140,9 +141,9 @@ def direction_flip(workspace: Workspace, catalog: Catalog) -> _DirectionFlip:
     return _DirectionFlip(resolved, owners, handlers, serves_urls(catalog.protocol, resolved))
 
 
-def direction_rule(catalog: Catalog) -> tuple[str, list[str]] | None:
-    """The declared `(then, condition annotations)` pair, or `None` where this
-    catalog declares no direction resolution.
+def direction_rule(catalog: Catalog) -> tuple[str, tuple[str, ...]] | None:
+    """The declared `(then, condition annotations)` pair, each annotation as the
+    facts write it, or `None` where this catalog declares no direction resolution.
 
     Refused rather than ignored at every step, for the reason the loader checks
     `protocol`/`direction` at the edge (NFR-5): this value decides which way
@@ -202,8 +203,8 @@ def _resolved_direction(catalog: Catalog, declared: Any) -> str:
     return str(declared)
 
 
-def _condition_annotations(catalog: Catalog, declared: Any) -> list[str]:
-    """The annotation fqns a `when` clause tests the owner's implementers for.
+def _condition_annotations(catalog: Catalog, declared: Any) -> tuple[str, ...]:
+    """The annotations a `when` clause tests the owner's implementers for.
 
     The FQNs are catalog data on purpose and are never spelled in this module:
     which annotation marks a framework's handler bean is that framework's
@@ -230,17 +231,17 @@ def _condition_annotations(catalog: Catalog, declared: Any) -> list[str]:
             f"never holds, which reads as "
             f"'this catalog never flips' while looking like a rule that does"
         )
-    return [str(fqn) for fqn in annotations]
+    return tuple(catalog_symbol(fqn) for fqn in annotations)
 
 
 def _served_owners(
-    workspace: Workspace, declared: list[str]
+    workspace: Workspace, declared: tuple[str, ...]
 ) -> tuple[list[str], list[dict[str, str]]]:
     """Every type this module implements with a class carrying one of
     `declared`, and what handles each of those types' declared methods.
 
     **The annotation test runs through the composition pre-pass** (`A-C7`), not
-    as string equality against the declared fqns: the framework predicate this
+    as string equality against the declared names: the framework predicate this
     mirrors is meta-annotation aware, so a class wearing a module-local
     stereotype composed from one of these is a handler and a literal compare
     would leave that module's whole implemented API published as an outbound
@@ -275,7 +276,7 @@ def _served_owners(
     (NFR-1) — a shape the framework itself refuses to start on, since two beans
     would register one mapping.
     """
-    condition = {catalog_symbol(fqn) for fqn in declared}
+    condition = set(declared)
     annotation_rows = [
         {
             "target": row["target"],

@@ -13,7 +13,8 @@ nothing in Catalog orchestration, born in its own module rather than riding
 along inside `contracts.py` (2E-prep design §1e).
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from sextant.application.resolve.base.value_index import (
@@ -41,6 +42,20 @@ from sextant.domain.config_keys import carries_expression
 # `carries_expression` is defined in `domain/config_keys.py` (values/ reads it too, and this
 # module imports values); it is re-exported here so its callers keep this import.
 __all__ = ["carries_expression"]
+
+
+@dataclass(frozen=True)
+class Written:
+    """A position a catalog writes: an argument reference (`value_index.argument_slot`), or None
+    where the key stands with no value (`url_arg:`, `path_arg:`). That is not an absent key: the
+    catalog says that the call has an address, so no configured one is read and no route is a
+    catch-all for want of one, and names no argument that holds it, so the address is unread."""
+
+    reference: Any
+
+
+def written_at(block: Mapping[str, Any], key: str) -> Written | None:
+    return Written(block[key]) if key in block else None
 
 
 def arg_at(arguments: list[dict[str, Any]], index: Any) -> dict[str, Any] | None:
@@ -594,12 +609,12 @@ def walked_channels(
     ]
     if not identities:
         return None
-    return walked_with(argument, context, identities, within=within)
+    return walked_with(argument, context.values, identities, within=within)
 
 
 def walked_with(
     argument: dict[str, Any],
-    context: _Reads,
+    values: "ValueIndex | None",
     identities: Sequence[dict[str, Any]],
     reader: "Callable[[Answer | None], tuple[str | None, str | None, str]]" = channel_of_answer,
     branches: bool = True,
@@ -629,20 +644,20 @@ def walked_with(
     (`resolve_positions`), so a helper's parameter is the argument at the call the chain
     came through, never every caller the helper has. None reads every path, as before.
     """
-    if context.values is None:
+    if values is None:
         return None
     captured = argument.get(CAPTURED_AT)
     if captured is None:
         return None
     caller, ordinal, slot = captured
-    site = context.values.sites.get((str(caller), int(str(ordinal))))
+    site = values.sites.get((str(caller), int(str(ordinal))))
     if site is None:
         return None
     if within is not None:
         answers = [
             answered.get("value")
             for answered in resolve_positions(
-                context.values,
+                values,
                 {"value": (site, slot)},
                 identities,
                 within,
@@ -651,8 +666,7 @@ def walked_with(
         ]
     else:
         answers = [
-            binding.slots.get(slot)
-            for binding in resolve_site(context.values, site, identities, branches)
+            binding.slots.get(slot) for binding in resolve_site(values, site, identities, branches)
         ]
     walked = list(dict.fromkeys(reader(answer) for answer in answers))
     return walked or [(None, None, "unresolved")]

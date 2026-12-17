@@ -96,13 +96,16 @@ COMPOSE = "\x00compose"
 # says the handler reads a channel nobody can name — no edge, and never the
 # source or the wire in its place.
 CONTINUE = "\x00continue"
-# The methods a decorator on a root's handler states (`matches.annotations`, `{fqn, method}` or
-# `{fqn, method_from}`, the `spring-mvc.yml` words; D02 §2's `fluent` style): the entries ride
-# with the chain under this key, each owner a symbol tuple.
+# A chain whose root captures a handler, in a catalog that states the methods a decorator on it
+# gives (`matches.annotations`, `{fqn, method}` or `{fqn, method_from}`, the `spring-mvc.yml`
+# words; D02 §2's `fluent` style): the key rides with the chain, and its readers take the
+# entries from the catalog's `ChainWords.annotations`.
 NARROWED_BY = "\x00narrowed_by"
-# The framework class a root's handler answers by the names of its methods below
-# (`matches.supertype`, the `jakarta-servlet.yml` word; D02 §2's `fluent` style): the rule
-# (`HandlerClass`) rides with the chain under this key.
+# A chain whose handler, where it is a class below the framework class `matches.supertype` names
+# (`ChainWords.supertype`), answers by the names of its methods (the `jakarta-servlet.yml` word;
+# D02 §2's `fluent` style): the class the framework uses where the handler argument is not
+# written (the capture's `absent`) rides with the chain under this key, None where the catalog
+# states none.
 HANDLER_THROUGH = "\x00handler_through"
 # A root whose `url` capture names a class, not a text (`class_path`, approved 2026-11-30):
 # `(template, case)`, the path the class stands for, read by the engine (`fluent.urls.class_paths`).

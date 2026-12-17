@@ -1,35 +1,20 @@
 """Merges each derived row into the earlier row of its identity."""
 
-from typing import Any
-
-from sextant.application.resolve.engines.fluent.columns import ChainColumns
-from sextant.application.resolve.engines.fluent.context import DeriveContext, Kept
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Kept, RowAddress
+from sextant.application.resolve.engines.fluent.row_parts import RowParts, RowReads
 from sextant.application.resolve.engines.fluent.side_rows import registered
-from sextant.application.resolve.rules.registration_conditions import Existence
 from sextant.application.resolve.shapes.chain_match import site_key
 
 
 def kept_row(
-    context: "DeriveContext",
-    *,
-    direction: str,
-    columns: ChainColumns,
-    verb: str | None,
-    path: str | None,
-    peer: str | None,
-    path_kind: str | None,
-    row_request_shape: str | None,
-    entries: list[dict[str, Any]],
-    resolution: str,
-    alternatives: Existence | None,
-    ranked: bool,
-    source: str | None,
-    read: str | None,
+    reads: RowReads, address: RowAddress, parts: RowParts, context: "DeriveContext"
 ) -> tuple[bool, Kept | None]:
     """Whether an earlier row of the row's identity took it in (its resolution merged), and
     else the record that keeps the new row; None for a row held back for `settle`."""
+    columns, direction = reads.columns, address.direction
+    verb, path = address.verb, address.path
     kept: Kept | None = None
-    if path is not None and (verb is not None or columns.verbless) and not ranked:
+    if path is not None and (verb is not None or columns.verbless) and not parts.ranked:
         # `verb or ""` — single_call's own dedup key (`matching_method`'s
         # caller): a verbless row has no method to distinguish it by, so
         # every verbless resolved identity collapses to `(protocol,
@@ -65,7 +50,7 @@ def kept_row(
             verb or "",
             path,
             None if inbound else context.caller,
-            None if inbound else peer,
+            None if inbound else address.peer,
             columns.handler if inbound else None,
         )
         # **Rule 4 for rows of one identity** (review 3 re-review 2, m-2). Every column this
@@ -76,22 +61,22 @@ def kept_row(
         # and no surer than `partial`.
         published = (
             columns.handler,
-            row_request_shape,
+            parts.request_shape,
             columns.response_shape,
             columns.consumes,
             columns.produces,
-            path_kind,
+            address.path_kind,
             columns.method_kind,
-            entries,
+            parts.entries,
         )
         seen = context.seen.get(key)
         if seen is not None:
-            seen.merged(published, resolution)
-            registered(context, seen.rows, alternatives)
+            seen.merged(published, parts.resolution)
+            registered(context, seen.rows, reads.alternatives)
             return True, None
         kept = Kept(published)
         context.seen[key] = kept
-    elif not ranked:
+    elif not parts.ranked:
         # **One call gives one row** (ruled by the user 2026-11-05). A row the key above
         # does not hold (no path, or a verb not read) is not merged with another call's row
         # that reads the same: two requests whose address is not read are two rows. The
@@ -110,25 +95,25 @@ def kept_row(
             verb,
             path,
             context.caller,
-            peer,
-            source,
+            address.peer,
+            reads.source,
             columns.link,
-            read,
+            reads.read,
         )
         published = (
             columns.handler,
-            row_request_shape,
+            parts.request_shape,
             columns.response_shape,
             columns.consumes,
             columns.produces,
-            path_kind,
+            address.path_kind,
             columns.method_kind,
-            entries,
+            parts.entries,
         )
         seen = context.exact.get(one_call)
         if seen is not None:
-            seen.merged(published, resolution)
-            registered(context, seen.rows, alternatives)
+            seen.merged(published, parts.resolution)
+            registered(context, seen.rows, reads.alternatives)
             return True, None
         kept = Kept(published)
         context.exact[one_call] = kept

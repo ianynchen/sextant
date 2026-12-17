@@ -1,8 +1,13 @@
-"""The words of a `derived_resource` catalog, checked before a route is derived."""
+"""Reads what a `derived_resource` catalog says (D02 §2, 2O design §2): the record the engine
+runs on, or the refusal of a broken catalog before a single route is derived."""
 
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.shapes.rooting import catalog_symbols, check_type_names
+from sextant.domain.symbols import type_descriptor
 
 _REQUIRED_MATCHES = (
     "repositories",
@@ -34,9 +39,102 @@ DEFAULT_STRATEGY = "default"
 CRUD_METHOD = re.compile(r"(\w+)\((T|ID|\w+(?:\.[\w$]+)+)?\)")
 
 
-def validate_matches(catalog: Catalog) -> None:
+@dataclass(frozen=True)
+class DerivedRoute:
+    """One entry of `routes`: a route the framework serves for every exposed repository whose
+    contract licenses it (W53, `G-46`)."""
+
+    method: str
+    # Whether the route is the one of an item (`{id}` after the collection), not the collection.
+    item: bool
+    # The CRUD methods it requires one of, each written as `deleteById(ID)`.
+    needs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BasePath:
+    """`base_path`: the configuration key that prefixes every route."""
+
+    key: str
+
+
+@dataclass(frozen=True)
+class DetectionStrategy:
+    """`detection_strategy`: which repositories the framework exposes is CONFIGURABLE."""
+
+    key: str
+    # Each configured strategy to the flags it sets: the closed set `_STRATEGY_FLAGS`.
+    strategies: Mapping[str, frozenset[str]]
+
+
+@dataclass(frozen=True)
+class DerivedResourceWords:
+    """What one catalog of the style says. Every name of a type is the symbol the facts
+    write."""
+
+    # Each contract a repository may extend to the CRUD methods it licenses.
+    repositories: Mapping[str, frozenset[str]]
+    routes: tuple[DerivedRoute, ...]
+    item_segment: str
+    search_segment: str
+    # LISTS or scalars (§3.1). Plural names, so a consumer left doing a single dict lookup fails
+    # loudly rather than looking up a tuple and finding nothing.
+    resource_annotations: tuple[str, ...]
+    member_annotations: tuple[str, ...]
+    no_repository_beans: tuple[str, ...]
+    path_attribute: str
+    exported_attribute: str
+    # The methods whose own route is the framework's, so no search route.
+    crud_methods: frozenset[str]
+    base_path: BasePath
+    detection_strategy: DetectionStrategy
+
+
+def words_of(catalog: Catalog) -> DerivedResourceWords:
+    _check(catalog)
+    matches = catalog.matches
+    declared = matches["detection_strategy"]
+    return DerivedResourceWords(
+        repositories={
+            type_descriptor(fqn): frozenset(str(method) for method in crud)
+            for fqn, crud in dict(matches["repositories"]).items()
+        },
+        routes=tuple(
+            DerivedRoute(
+                method=str(route["method"]),
+                item=bool(route.get("item")),
+                needs=tuple(str(method) for method in route["needs"]),
+            )
+            for route in matches["routes"]
+        ),
+        item_segment=str(matches["item_segment"]),
+        search_segment=str(matches["search_segment"]),
+        resource_annotations=catalog_symbols(
+            matches["resource_annotation"], f"{catalog.source}: resource_annotation"
+        ),
+        member_annotations=catalog_symbols(
+            matches["member_annotation"], f"{catalog.source}: member_annotation"
+        ),
+        no_repository_beans=catalog_symbols(
+            matches["no_repository_bean"], f"{catalog.source}: no_repository_bean"
+        ),
+        path_attribute=str(matches["path_attribute"]),
+        exported_attribute=str(matches["exported_attribute"]),
+        crud_methods=frozenset(str(name) for name in matches["crud_methods"]),
+        base_path=BasePath(key=str(matches["base_path"]["key"])),
+        detection_strategy=DetectionStrategy(
+            key=str(declared["key"]),
+            strategies={
+                name: frozenset(str(flag) for flag in flags)
+                for name, flags in dict(declared["strategies"]).items()
+            },
+        ),
+    )
+
+
+def _check(catalog: Catalog) -> None:
     """Refuses a broken catalog before a single route is derived (the
-    `interface_implementation._validate_matches` precedent). Every value below
+    `interface_implementation` precedent). Every value below
     reaches a derived row's identity columns, and this style's rows are
     PREDICTIONS — a typo here is indistinguishable from a route the framework
     serves.
@@ -46,6 +144,8 @@ def validate_matches(catalog: Catalog) -> None:
     engine is reached.
     """
     matches = catalog.matches
+    for key in ("resource_annotation", "member_annotation", "no_repository_bean"):
+        check_type_names(matches, (key,), f"{catalog.source}: matches")
     missing = [key for key in _REQUIRED_MATCHES if key not in matches]
     if missing:
         raise CatalogError(

@@ -505,7 +505,7 @@ def _continue(consumer: dict[str, Any], captures: dict[str, Any], context: Chain
     terminal, so a flow needs no `get()` declared to derive. The handed-on
     chain's `CONTINUE` does not travel — the continued chain ends where it
     ends, unless the consumer's own step hands it on again."""
-    continued = prefix_captures(consumer, context, context.roots)
+    continued = prefix_captures(consumer, context, context.words.roots)
     fold_captures(
         continued, {field: value for field, value in captures.items() if field != CONTINUE}
     )
@@ -523,10 +523,11 @@ def fold_site(site: dict[str, Any], captures: dict[str, Any], context: ChainCont
     declared word too, so a terminal-named row on a listed owner poisons
     nothing. Every other unmatched row passes through uncaptured (D02
     §4)."""
-    step = matching_step(site, context.steps)
+    step = matching_step(site, context.words.steps)
     if step is None:
-        if site["owner"] in context.undeclared_owners and not reaches_terminal(site, context):
-            fold_captures(captures, dict.fromkeys(context.undeclared_poisons, POISONED))
+        undeclared = context.words.undeclared
+        if site["owner"] in undeclared.owners and not reaches_terminal(site, context):
+            fold_captures(captures, dict.fromkeys(undeclared.poisons, POISONED))
         return
     # Last wins (D02 §4): a repeated step overwrites its own earlier
     # capture here, in visitation order, with no extra bookkeeping.
@@ -549,9 +550,9 @@ def fold_site(site: dict[str, Any], captures: dict[str, Any], context: ChainCont
             captures.pop(LINK_SENDER, None)
     elif "handler" in folded and "channel_link" in captures:
         captures[READS_LINK] = captures["channel_link"]
-    fold_captures(captures, folded, step["repeats"])
-    if step["continue_via"] is not None:
-        captures[CONTINUE] = step["continue_via"]
+    fold_captures(captures, folded, step.repeats)
+    if step.continue_via is not None:
+        captures[CONTINUE] = step.continue_via
     # F5 §6.2 (W29): a `collects` step ACCUMULATES instead, because the thing it
     # reads is repeatable — a request may carry any number of headers, and
     # last-wins would keep only the final one and silently claim it was the only
@@ -698,12 +699,12 @@ def _bean_chain_capture(bean: BeanRef, field: str, context: ChainContext) -> Any
         collect=collected,
     )
     for site in sites:
-        root = matching_root(site, context.bean_roots)
+        root = matching_root(site, context.words.bean_roots)
         if root is None:
             continue
         captures = {
             **prefix_captures(site, collecting),
-            **resolve_captures(root["captures"], site),
+            **resolve_captures(root.captures, site),
         }
         fold_bean_captures(captures, collecting)
         walk(site, captures, terminal=None, context=collecting)

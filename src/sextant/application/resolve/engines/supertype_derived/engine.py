@@ -6,11 +6,14 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine, Gaps
-from sextant.application.resolve.engines.supertype_derived.catalog_words import validate_matches
 from sextant.application.resolve.engines.supertype_derived.matching import (
     ClassMatch,
     class_matches,
     decapitalized,
+)
+from sextant.application.resolve.engines.supertype_derived.words import (
+    SupertypeDerivedWords,
+    words_of,
 )
 from sextant.domain.symbols import bare_descriptor
 
@@ -65,7 +68,7 @@ _CONTENDED = (
 )
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: SupertypeDerivedWords) -> None:
     """One row per `(wire method, overriding method)` pair `class_matches` found
     resolved, plus — for an implementer whose identity could not be read at
     all, or one whose wire names collide onto a single override (I-1) — one
@@ -81,10 +84,9 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     handler AND the descriptor's own request/response contracts and streaming
     word. 2O design §1's redundancy is a merge of both halves, not a choice
     between them (fix round 2, C-2)."""
-    validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str]] = set()
-    for match in class_matches(resolve, catalog):
+    for match in class_matches(resolve, words):
         if match.service_name is not None:
             for wire_name, handler in match.resolved.items():
                 path = f"{match.service_name}/{wire_name}"
@@ -111,7 +113,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: SupertypeDerivedWords) -> list[dict[str, Any]]:
     """The `service_identity` open-question rows this catalog's own
     unresolved matches earn (2O design §1b, 2G design §6) — re-walks
     `class_matches` rather than reading `endpoints` back (`resolve/
@@ -119,10 +121,9 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     the SUPERTYPE, and this ledger's own vocabulary — `open_questions.py`'s
     comment beside `service_identity` — wants the flagged CLASS, which only
     the match itself still carries)."""
-    validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for match in class_matches(resolve, catalog):
+    for match in class_matches(resolve, words):
         reason = _reason(match)
         if reason is None:
             continue
@@ -201,4 +202,4 @@ def _row(catalog: Catalog, path: str, handler: str | None, resolution: str) -> d
     }
 
 
-ENGINE = Engine(style="supertype_derived", derive=run, gaps=Gaps(gaps, gated=False))
+ENGINE = Engine(style="supertype_derived", read=words_of, derive=run, gaps=Gaps(gaps, gated=False))

@@ -383,7 +383,7 @@ expectations are now answered too — row 43 the way the finding feared, and row
 `src/sextant/catalogs/javax-servlet.yml` declare the supertype
 (`HttpServlet` under each spelling), the address annotation and its two
 argument spellings, the seven-entry verb map, and the two `service` signatures
-that bypass dispatch. `src/sextant/application/resolve/engines/supertype_dispatch.py`
+that bypass dispatch. `src/sextant/application/resolve/engines/supertype_dispatch/engine.py`
 is the engine; verdicts 1-3 and 6-15 are each pinned by a test in
 `tests/application/test_supertype_dispatch.py`, and verdicts 5 and 16 are the
 two boundaries recorded in `docs/COVERAGE.md`.

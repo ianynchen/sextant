@@ -13,33 +13,47 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve import values
 from sextant.application.resolve.base.run import Resolve, SkippedCatalog
 from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.application.resolve.passes import endpoints
+from sextant.application.resolve.engines import engine_of
+from sextant.application.resolve.engines.config_join.words import words_of
+from sextant.application.resolve.passes import endpoints, request_requirements
+from sextant.application.resolve.passes import format as format_pass
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.shapes import chains, contracts, expansion, parse_binding
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import chain_words
 
 
 def derive_endpoints(
     workspace: Workspace, catalogs: Sequence[Catalog], capabilities: Collection[str]
 ) -> list[SkippedCatalog]:
-    """The catalogs a run over `catalogs` skipped; its rows are in the workspace."""
-    return list(endpoints.derive_endpoints(Resolve(workspace, catalogs, capabilities)).skipped)
+    """The catalogs a run over `catalogs` skipped; its rows are in the workspace.
+    As the pipeline does: every catalog read, the pass's tables emptied, then the pass."""
+    resolve = Resolve(workspace, catalogs, capabilities)
+    resolve.kept(declared_catalogs)
+    for table in endpoints.PASS.empties:
+        workspace.derive(f"{table}_reset")
+    return list(endpoints.derive_endpoints(resolve).skipped)
 
 
 def run_engine[T](
-    derive: Callable[[Resolve, Catalog], T],
+    derive: Callable[[Resolve, Catalog, Any], T],
     workspace: Workspace,
     catalog: Catalog,
     catalogs: Sequence[Catalog] | None = None,
 ) -> T:
     """`derive`, an engine's `run` or `gaps`, for `catalog` in a run over `catalogs` (that
-    one catalog where none are named)."""
-    return derive(Resolve(workspace, [catalog] if catalogs is None else catalogs), catalog)
+    one catalog where none are named), with the words its engine reads in it."""
+    engine = engine_of(catalog.style)
+    assert engine is not None
+    resolve = Resolve(workspace, [catalog] if catalogs is None else catalogs)
+    return derive(resolve, catalog, engine.read(catalog))
 
 
 def chain_ends(
     workspace: Workspace, catalog: Catalog, *args: Any, **named: Any
 ) -> Iterator[ChainEnd]:
-    return chains.chain_ends(Resolve(workspace, [catalog]), catalog, *args, **named)
+    words = chain_words(catalog)
+    return chains.chain_ends(Resolve(workspace, [catalog]), catalog, words, *args, **named)
 
 
 def derive_shapes(
@@ -56,6 +70,19 @@ def derive_endpoint_shapes(
 
 def bind_parse_calls(workspace: Workspace, catalogs: list[Catalog]) -> parse_binding.ParseBindings:
     return parse_binding.bind_parse_calls(Resolve(workspace, catalogs))
+
+
+def record_request_requirements(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+    request_requirements.record_request_requirements(Resolve(workspace, catalogs))
+
+
+def resolve_format(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+    """Only the `media_from_config` block of a catalog is read here, so that a catalog may state
+    format words and no other, which its engine would refuse."""
+    media = [
+        words_of(catalog).media for catalog in catalogs if "media_from_config" in catalog.matches
+    ]
+    format_pass.resolve_format(workspace, catalogs, [block for block in media if block])
 
 
 def stating(**stated: Any) -> Catalog:

@@ -54,9 +54,11 @@ from sextant.application.resolve.shapes.expansion import derive_shapes
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.payload_rooting import bare_reference
 from sextant.application.resolve.shapes.request_body import (
+    RequestBody,
     body_parameter,
     declares_container,
     paths_by_owner,
+    request_body_of,
 )
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
@@ -180,9 +182,10 @@ def _reached(
     # catalog that owns a row (GUIDELINES §8.7) — so the parameter this pass
     # rebinds is the one the shape pass picked, never a second reading.
     endpoints = workspace.query("endpoints")
+    bodies = {catalog.id: request_body_of(catalog) for catalog in catalogs}
     members = (
         member_annotations_by_type(workspace)
-        if any(declares_container(catalog) for catalog in catalogs)
+        if any(map(declares_container, bodies.values()))
         else {}
     )
     paths_of: dict[str, dict[str, frozenset[str]]] = {}
@@ -193,7 +196,7 @@ def _reached(
         if catalog.id not in paths_of:
             paths_of[catalog.id] = paths_by_owner(endpoints, catalog)
         parameter = _bytes_parameter(
-            endpoint, catalog, vocabulary, paths=paths_of[catalog.id], members=members
+            endpoint, bodies[catalog.id], vocabulary, paths=paths_of[catalog.id], members=members
         )
         if parameter is None:
             continue
@@ -395,7 +398,7 @@ def _argument_at(site: dict[str, Any], index: int | None) -> dict[str, Any] | No
 
 def _bytes_parameter(
     endpoint: dict[str, Any],
-    catalog: Catalog,
+    request_body: RequestBody | None,
     vocabulary: "_Vocabulary",
     *,
     paths: dict[str, frozenset[str]],
@@ -420,7 +423,7 @@ def _bytes_parameter(
     owner = str(handler)
     found = body_parameter(
         signature,
-        catalog,
+        request_body,
         paths=paths.get(owner, frozenset()),
         members=members,
     )

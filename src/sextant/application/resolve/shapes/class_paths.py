@@ -5,6 +5,7 @@ name is the catalog's.
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import CatalogError
@@ -21,7 +22,24 @@ _ENTRY_KEYS = (
 )
 
 
-def class_label_rules(matches: Mapping[str, Any], source: object) -> tuple[dict[str, Any], ...]:
+@dataclass(frozen=True)
+class ClassLabel:
+    """One `class_label` entry, a way to read the label of the unit that holds a class. What an
+    entry of another kind spells is None."""
+
+    # The field that holds the label, None for a label that is a package's name.
+    field: str | None
+    # `{nested_class, field}`: the class written in the class.
+    nested_class: str | None
+    # `{supertype, package_field, field}`: the field that names a package, on a class below
+    # `owners` (the `supertype`).
+    package_field: str | None
+    owners: tuple[str, ...]
+    # `{package_before}`: the module whose package is the label.
+    package_before: str | None
+
+
+def class_label_rules(matches: Mapping[str, Any], source: object) -> tuple[ClassLabel, ...]:
     """`matches.class_label`, checked: a list of `{nested_class, field}` (a field of a class
     written in the class), `{supertype, package_field, field}` (a field of the subclass of
     `supertype` whose `package_field` names the longest start of the class's module, or the
@@ -43,9 +61,17 @@ def class_label_rules(matches: Mapping[str, Any], source: object) -> tuple[dict[
             f"value a text (D02 §2's `fluent` style)"
         )
     return tuple(
-        {**entry, "owners": catalog_symbols(entry["supertype"], f"{source}: class_label")}
-        if "supertype" in entry
-        else dict(entry)
+        ClassLabel(
+            field=entry.get("field"),
+            nested_class=entry.get("nested_class"),
+            package_field=entry.get("package_field"),
+            owners=(
+                catalog_symbols(entry["supertype"], f"{source}: class_label")
+                if "supertype" in entry
+                else ()
+            ),
+            package_before=entry.get("package_before"),
+        )
         for entry in entries
     )
 
@@ -54,7 +80,7 @@ def class_path(
     type_: str,
     template: str,
     case: str | None,
-    rules: Sequence[Mapping[str, Any]],
+    rules: Sequence[ClassLabel],
     constants: Mapping[str, Sequence[tuple[Any, Mapping[str, Any]]]],
     below: Mapping[str, Sequence[str]],
 ) -> tuple[str, bool]:
@@ -71,20 +97,20 @@ def class_path(
 def _label(
     type_: str,
     module: str,
-    rules: Sequence[Mapping[str, Any]],
+    rules: Sequence[ClassLabel],
     constants: Mapping[str, Sequence[tuple[Any, Mapping[str, Any]]]],
     below: Mapping[str, Sequence[str]],
 ) -> str | None:
     for rule in rules:
-        if "nested_class" in rule:
-            field = f"{type_[:-1]}${rule['nested_class']}#{rule['field']}."
+        if rule.nested_class is not None:
+            field = f"{type_[:-1]}${rule.nested_class}#{rule.field}."
             if field in constants:
                 return _text(constants, field)
-        elif "package_field" in rule:
+        elif rule.package_field is not None:
             best: tuple[str, str] | None = None
-            for owner in rule["owners"]:
+            for owner in rule.owners:
                 for config in below.get(owner, ()):
-                    package = _text(constants, f"{config}{rule['package_field']}.")
+                    package = _text(constants, f"{config}{rule.package_field}.")
                     path = None if package is None else package.replace(".", "/")
                     if (
                         path is not None
@@ -93,14 +119,14 @@ def _label(
                     ):
                         best = (path, config)
             if best is not None:
-                field = f"{best[1]}{rule['field']}."
+                field = f"{best[1]}{rule.field}."
                 if field in constants:
                     return _text(constants, field)
                 return best[0].rpartition("/")[2]
-        else:
+        elif rule.package_before is not None:
             parts = module.split("/")
-            if rule["package_before"] in parts[1:]:
-                return parts[parts.index(rule["package_before"], 1) - 1]
+            if rule.package_before in parts[1:]:
+                return parts[parts.index(rule.package_before, 1) - 1]
     return None
 
 

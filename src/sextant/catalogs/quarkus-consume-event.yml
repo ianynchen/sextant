@@ -209,7 +209,7 @@ matches:
 # on the envelope itself; `payload_descriptors.py`'s `payload_descriptor_under` then asks
 # `matching_wrapper` about the type it stopped on and returns None when a
 # wrapper claims it — a declared envelope is never described as a payload. The
-# `unmatched_wrapper` flag rooting also sets is branched on by `error_advice.py`
+# `unmatched_wrapper` flag rooting also sets is branched on by `error_advice/engine.py`
 # alone and decides nothing here. Either way the envelope's own type is not
 # published as the wire's, and nothing is guessed past.
 wrappers:

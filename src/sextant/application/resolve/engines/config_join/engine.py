@@ -10,7 +10,6 @@ from sextant.application.resolve.engines.config_join.bindings import (
     bean_name_questions,
     derive_bindings,
 )
-from sextant.application.resolve.engines.config_join.catalog_words import validate_matches
 from sextant.application.resolve.engines.config_join.channels import (
     channel_name,
     channels,
@@ -20,20 +19,21 @@ from sextant.application.resolve.engines.config_join.indexed import (
     derive_indexed,
     indexed_questions,
 )
-from sextant.application.resolve.engines.config_join.rows import protocol_of
+from sextant.application.resolve.engines.config_join.rows import (
+    CHANNEL_DESTINATION,
+    NO_AGREED_VALUE,
+    protocol_of,
+)
 from sextant.application.resolve.engines.config_join.wiring import (
     derive_wired_channels,
     wired_questions,
 )
+from sextant.application.resolve.engines.config_join.word_checks import BINDING
 from sextant.application.resolve.engines.config_join.words import (
-    ADDRESS,
-    ANNOTATION_VALUE,
-    BINDING,
-    CHANNEL_DESTINATION,
-    INDEXED,
-    MEDIA,
-    NO_AGREED_VALUE,
-    WIRING,
+    ChannelBinding,
+    ConfigJoinWords,
+    MediaFromConfig,
+    words_of,
 )
 from sextant.application.resolve.engines.engine import (
     CHANNEL_NAMES,
@@ -59,7 +59,7 @@ _NO_KEY_TEMPLATE = (
 _FED_BY = "fed_by"
 
 
-def writes_only_the_channel_edge(catalog: Catalog) -> bool:
+def writes_only_the_channel_edge(words: ConfigJoinWords) -> bool:
     """Whether this catalog's whole effect on the engine loop is the `read_by`
     end of the channel edge (spec 2026-09-21 §3b): an annotation-valued
     address block with no `key` — so `derive_channels` mints no row — and no
@@ -81,20 +81,17 @@ def writes_only_the_channel_edge(catalog: Catalog) -> bool:
     turn — its rows must — and its names reach no engine that ran before it.
     `smallrye-reactive-messaging.yml` is the shipped instance, and loses
     nothing by it: a wired channel writes no `read_by` edge at all."""
-    address = catalog.matches.get(ADDRESS)
-    if (
-        not isinstance(address, dict)
-        or "key" in address
-        or WIRING in address
-        or MEDIA in catalog.matches
-        or INDEXED in catalog.matches
-    ):
-        return False
-    binding = address.get("binding")
-    return isinstance(binding, dict) and binding.get("from") == ANNOTATION_VALUE
+    return (
+        words.address is not None
+        and isinstance(words.address.binding, ChannelBinding)
+        and not words.address.binding.states_key
+        and words.address.wiring is None
+        and words.media is None
+        and words.indexed is None
+    )
 
 
-def derives_rows(catalog: Catalog) -> bool:
+def derives_rows(catalog: Catalog, words: ConfigJoinWords) -> bool:
     """Whether this catalog DERIVES endpoint rows rather than only enriching
     rows other catalogs derived — read by `resolve/passes/endpoints.py`'s ordering
     (fix round 1, M-3), which must run every deriving `config_join` catalog
@@ -117,58 +114,50 @@ def derives_rows(catalog: Catalog) -> bool:
     `derive_channels`, which `continue`s on every name (`key` is optional for
     `annotation_value` alone, and its absence is that vocabulary's honest
     statement that the framework standardises no such key). Reading only the
-    block said such a file DERIVES, which is what made `endpoints.py` demand a
+    block said such a file DERIVES, which is what made the resolver demand a
     `protocol` of `spring-integration.yml` and put `amqp` on every question it
     files. The ordering half was harmless — a catalog writing no rows may sort
-    anywhere — and the wire-identity half was not.
-
-    Read defensively rather than after `validate_matches`, because
-    `endpoints.py` asks this BEFORE any engine runs: a malformed block is
-    refused by `run`'s own validation, with the message that names the field."""
-    address = catalog.matches.get(ADDRESS)
-    if isinstance(catalog.matches.get(INDEXED), dict):
+    anywhere — and the wire-identity half was not."""
+    if words.indexed is not None:
         # The third form always mints rows: its items ARE the declarations.
         return True
     # `wiring` is the second thing that asks configuration where a channel's destination
     # is (spec 2026-10-24 §3a): it names the attribute per connector rather than one
     # `key` per catalog, and a channel it wires mints a row.
-    return isinstance(address, dict) and ("key" in address or WIRING in address)
+    address = words.address
+    if address is None:
+        return False
+    if isinstance(address.binding, ChannelBinding):
+        return address.binding.states_key or address.wiring is not None
+    return True
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: ConfigJoinWords) -> None:
     """Runs whichever of D02 §2d's two vocabularies this catalog declares.
 
     Both blocks are optional and independent — a catalog may derive
     addresses, stamp media, or do both — but a `config_join` catalog
-    declaring NEITHER is a broken file (it would run, read `resolved_config`,
-    and produce nothing at all, which reads as "this framework configures
-    nothing").
+    declaring NEITHER is a broken file, which `words_of` refuses (it would run,
+    read `resolved_config`, and produce nothing at all, which reads as "this
+    framework configures nothing").
     """
     workspace = resolve.workspace
-    validate_matches(catalog)
-    if ADDRESS in catalog.matches:
-        if _binding_source(catalog) == ANNOTATION_VALUE and WIRING in catalog.matches[ADDRESS]:
-            derive_wired_channels(workspace, catalog)
-        elif _binding_source(catalog) == ANNOTATION_VALUE:
-            derive_channels(workspace, catalog)
+    address = words.address
+    if address is not None:
+        binding = address.binding
+        if not isinstance(binding, ChannelBinding):
+            derive_bindings(workspace, catalog, address, binding)
+        elif address.wiring is not None:
+            derive_wired_channels(workspace, catalog, binding, address.wiring)
         else:
-            derive_bindings(workspace, catalog)
-    if INDEXED in catalog.matches:
-        derive_indexed(workspace, catalog)
-    if MEDIA in catalog.matches:
-        _stamp_media(workspace, catalog)
+            derive_channels(workspace, catalog, address, binding)
+    if words.indexed is not None:
+        derive_indexed(workspace, catalog, words.indexed, words.all_methods)
+    if words.media is not None:
+        _stamp_media(workspace, words.media)
 
 
-def _binding_source(catalog: Catalog) -> str:
-    """Which of `_BINDING_SOURCES` this catalog's address block names.
-
-    Read through one accessor rather than indexed at each site: `run` and
-    `gaps` both branch on it, and `validate_matches` has already refused
-    anything outside the pair, so neither caller repeats that check."""
-    return str(catalog.matches[ADDRESS]["binding"]["from"])
-
-
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: ConfigJoinWords) -> list[dict[str, Any]]:
     """The `channel_destination` open questions this catalog's unanswered
     channels earn — one per `(channel, handler)` whose destination
     configuration did not give.
@@ -201,18 +190,17 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     finds nothing here either.
     """
     workspace = resolve.workspace
-    validate_matches(catalog)
     # The third form's questions ride beside whichever address arm follows (spec
     # 2026-09-21 §7b): one per item some environment answers differently.
-    indexed = indexed_questions(workspace, catalog) if INDEXED in catalog.matches else []
-    if ADDRESS not in catalog.matches:
+    indexed = [] if words.indexed is None else indexed_questions(workspace, catalog, words.indexed)
+    address = words.address
+    if address is None:
         return indexed
-    if _binding_source(catalog) != ANNOTATION_VALUE:
-        return indexed + bean_name_questions(workspace, catalog)
-    address = catalog.matches[ADDRESS]
-    if WIRING in address:
-        return indexed + wired_questions(workspace, catalog)
-    template = address.get("key")
+    binding = address.binding
+    if not isinstance(binding, ChannelBinding):
+        return indexed + bean_name_questions(workspace, catalog, address, binding)
+    if address.wiring is not None:
+        return indexed + wired_questions(workspace, catalog, binding, address.wiring)
     config = config_values(workspace)
     placeholders = catalog.config_model.get("placeholders", DEFAULT_PLACEHOLDERS)
     # A channel some engine FED (spec 2026-09-21 §3b) has its destination answered — the
@@ -233,8 +221,8 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     # that both consumes from and publishes to one channel is still asking it
     # once.
     seen: set[tuple[str, str]] = set()
-    for channel in channels(workspace, catalog):
-        key = None if template is None else str(template).replace(BINDING, channel.name)
+    for channel in channels(workspace, binding):
+        key = None if binding.key is None else binding.key.replace(BINDING, channel.name)
         if key is not None and agreed_value_of(config, key) is not None:
             continue
         name, resolution = channel_name(config, placeholders, channel.name)
@@ -269,7 +257,7 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
 # --- job 2: serializer media stamping (D02 §2d's `media_from_config`) -----
 
 
-def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
+def _stamp_media(workspace: Workspace, media: MediaFromConfig) -> None:
     """Stamps each declared rule's media type onto the rows it names.
 
     The ENGINE computes the value and the SQL only applies it, the same
@@ -290,39 +278,35 @@ def _stamp_media(workspace: Workspace, catalog: Catalog) -> None:
     fills a column that IS NULL), so a row another evidence kind already
     answered is never overwritten by a module-level default.
     """
-    media = catalog.matches[MEDIA]
-    values = media.get("values") or {}
     config = config_values(workspace)
-    for rule in media["rules"]:
-        declared = agreed_value_of(config, str(rule["key"]))
-        if declared is None:
-            continue
-        mime = values.get(declared)
+    for rule in media.rules:
+        declared = agreed_value_of(config, rule.key)
+        mime = None if declared is None else media.values.get(declared)
         if mime is None:
             continue
-        on = rule["on"]
         workspace.derive(
             "stamp_media",
-            column=str(rule["fills"]),
+            column=rule.fills,
             # The same JSON-array-of-strings shape every other evidence kind
             # writes into these two columns (D01 §3): one declared type here,
             # since a module-level default is a single class.
-            value=json.dumps([str(mime)]),
-            protocol=str(on["protocol"]),
-            direction=str(on["direction"]),
+            value=json.dumps([mime]),
+            protocol=rule.protocol,
+            direction=rule.direction,
         )
 
 
-def _turn(catalog: Catalog) -> Turn:
+def _turn(catalog: Catalog, words: ConfigJoinWords) -> Turn:
     """The one style whose catalogs differ: the channel index writes names other engines read,
     a catalog with a destination mints rows, and the rest only stamp."""
-    if writes_only_the_channel_edge(catalog):
+    if writes_only_the_channel_edge(words):
         return CHANNEL_NAMES
-    return LATE if derives_rows(catalog) else STAMPS
+    return LATE if derives_rows(catalog, words) else STAMPS
 
 
 ENGINE = Engine(
     style="config_join",
+    read=words_of,
     derive=run,
     turn=_turn,
     mints_endpoints=derives_rows,

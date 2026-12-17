@@ -17,8 +17,8 @@ identity.
 §1f's rule is that a qualifying attribute belongs to the side of the wire that
 DECLARES it, and every attribute this key reads sits on a listener or on an
 implementation — the receiving side. An outbound catalog declaring the key would
-state a peer's configuration as this module's own, so `_validate_metadata_from`
-refuses it there (`engines/annotation_driven/catalog_words.py`). A catalog that reaches `inbound`
+state a peer's configuration as this module's own, so `metadata_words`
+refuses it there (`engines/annotation_driven/words.py`). A catalog that reaches `inbound`
 through a `resolves.direction` flip is not refused, and the pass reads each ROW's own
 `direction` rather than the catalog's declared one, because by the time it runs the
 flip has already happened and the column is final.
@@ -58,8 +58,12 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import After, Pass
-from sextant.application.resolve.engines.annotation_driven import metadata_from
+from sextant.application.resolve.engines.annotation_driven import (
+    QualifyingAttribute,
+    metadata_words,
+)
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
+from sextant.application.resolve.rules.mapping_words import mapping_words, type_gate_of
 from sextant.domain.closed_sets import Direction
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
@@ -85,7 +89,7 @@ from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 _REDACTOR = Redactor.from_rules()
 
 # The one form of value this pass refuses to answer for, spelled as
-# `engines/scheduled_work.py` spells it and for its reason: a property placeholder is
+# `engines/scheduled_work/engine.py` spells it and for its reason: a property placeholder is
 # resolved by the framework at startup out of configuration a repository cannot see
 # (GUIDELINES §8.2), so the value is carried VERBATIM and the row says `unresolved`
 # rather than guessing what was deployed.
@@ -100,7 +104,7 @@ def record_endpoint_attributes(workspace: Workspace, catalogs: Sequence[Catalog]
     what validates: a `metadata_from` block of the wrong shape is refused naming the
     file whether or not this module has a row to write from it.
     """
-    declared = [(catalog, metadata_from(catalog)) for catalog in catalogs]
+    declared = [(catalog, metadata_words(catalog)) for catalog in catalogs]
     declaring = [(catalog, entries) for catalog, entries in declared if entries]
     if not declaring:
         return
@@ -119,7 +123,7 @@ def record_endpoint_attributes(workspace: Workspace, catalogs: Sequence[Catalog]
 def _from_annotation_attributes(
     endpoints: list[dict[str, object]],
     catalog: Catalog,
-    entries: list[dict[str, Any]],
+    entries: tuple[QualifyingAttribute, ...],
     workspace: Workspace,
 ) -> list[dict[str, Any]]:
     """This catalog's entries against the rows THIS catalog minted.
@@ -137,7 +141,9 @@ def _from_annotation_attributes(
     ]
     if not mine:
         return []
-    annotations = effective_annotation_uses(workspace, catalog)
+    annotations = effective_annotation_uses(
+        workspace, catalog, mapping_words(catalog), type_gate_of(catalog)
+    )
     out: list[dict[str, Any]] = []
     # One lookup per handler (GUIDELINES §8.7): a verbless mapping is one handler and
     # eight rows, and every one of them reads the same two declarations.
@@ -147,9 +153,9 @@ def _from_annotation_attributes(
         if handler not in args_of:
             args_of[handler] = _uses_by_annotation(annotations, handler)
         for entry in entries:
-            for args in args_of[handler].get(entry["annotation"], []):
+            for args in args_of[handler].get(entry.annotation, []):
                 for value in _values(args, entry):
-                    out.append(_entry(endpoint, kind=entry["kind"], value=value))
+                    out.append(_entry(endpoint, kind=entry.kind, value=value))
     return out
 
 
@@ -198,7 +204,7 @@ def _uses_by_annotation(
     return uses
 
 
-def _values(args: dict[str, Any], entry: dict[str, Any]) -> list[str]:
+def _values(args: dict[str, Any], entry: QualifyingAttribute) -> list[str]:
     """The values one entry reads off one annotation use, in the order written.
 
     An attribute written as an array is one value per element (the queue list a
@@ -217,10 +223,9 @@ def _values(args: dict[str, Any], entry: dict[str, Any]) -> list[str]:
     beside the line, and a catalog that has not measured one says nothing. Silence is
     the honest answer where nobody measured the default (GUIDELINES §8.2).
     """
-    if entry["attribute"] not in args:
-        absent = entry["absent_value"]
-        return [] if absent is None else [absent]
-    written = args[entry["attribute"]]
+    if entry.attribute not in args:
+        return [] if entry.absent_value is None else [entry.absent_value]
+    written = args[entry.attribute]
     elements = written if isinstance(written, list) else [written]
     return [text for text in (_text(element) for element in elements) if text]
 
@@ -232,7 +237,7 @@ def _text(value: object) -> str | None:
     `bool` is checked before `int` deliberately — Python's `bool` IS an `int`, so an
     `isinstance(value, int)` test alone would spell `True` as `1` — and a boolean is
     written lowercase, which is the text a JSON boolean reads back as and the spelling
-    `annotation_driven.catalog_words._unless_equals` already compares against. An EMPTY string is
+    `rules.mapping_words._text` already compares against. An EMPTY string is
     dropped by the caller: a row whose `value` is empty states a queue, a group or a
     selector named by nothing, and the absence of a row is the statement that the
     declaration named none.

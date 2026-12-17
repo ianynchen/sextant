@@ -136,11 +136,11 @@ def _declared_kind(site: Mapping[str, Any], slot: int, context: Context) -> str 
 def _is_literal_root(root: Mapping[str, Any], context: Context) -> bool:
     literal = context.literal
     return (
-        root["owner"] in literal["owners"]
-        and root["name"] == literal["method"]
+        root["owner"] in literal.owners
+        and root["name"] == literal.method
         and (
-            literal["descriptor"] is None
-            or parameter_types(str(literal["descriptor"]))
+            literal.descriptor is None
+            or parameter_types(literal.descriptor)
             == parameter_types(str(root.get("descriptor") or "()"))
         )
     )
@@ -151,7 +151,7 @@ def _literal(root: Mapping[str, Any], kind: str, context: Context) -> Schedule:
     field or parameter, which no path changes; else its argument, read on each path with
     the trigger's key and job (`_on_paths`, `expression_of`). Steps after the root are not
     part of the expression, as they are not for `@Scheduled` (§3b)."""
-    slot = int(context.literal["arg"])
+    slot = context.literal.arg
     arguments = root["arguments"] or []
     argument = arguments[slot] if slot < len(arguments) else None
     caller = str(root["caller"])

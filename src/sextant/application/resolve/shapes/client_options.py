@@ -1,6 +1,5 @@
 """Reads the parts an options object sets on each path."""
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -17,10 +16,9 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.client_base_key import (
-    CONFIGURES,
     PARTS,
     READ_AT,
-    UNSET,
+    ClientBase,
     matches_call,
 )
 from sextant.application.resolve.values import (
@@ -30,7 +28,7 @@ from sextant.application.resolve.values import (
     read_through_hand_off,
     resolve_positions,
 )
-from sextant.domain.symbols import returned_type, type_descriptor
+from sextant.domain.symbols import returned_type
 
 # What an options object sets on ONE path, part by part (`host`, `port`, `uri`): the text a
 # setter was handed, or `None` where the part was set with a value not read here or is not
@@ -64,7 +62,7 @@ def client_defaults(
     resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any],
-    declared: Mapping[str, Any],
+    declared: ClientBase,
     within: Path | None = None,
 ) -> tuple[PathParts, ...]:
     """The defaults the client in `client_value` fills into a request, ONE per path (spec
@@ -90,7 +88,7 @@ def options_parts(
     resolve: Resolve,
     values: ValueIndex | None,
     options_value: Mapping[str, Any],
-    declared: Mapping[str, Any],
+    declared: ClientBase,
     within: Path | None = None,
 ) -> tuple[PathParts, ...]:
     """What the options object in `options_value` sets, ONE per path — the reader
@@ -130,15 +128,14 @@ class _Read:
 
 
 def _options_reader(
-    resolve: Resolve, values: ValueIndex | None, declared: Mapping[str, Any]
+    resolve: Resolve, values: ValueIndex | None, declared: ClientBase
 ) -> "_Options | None":
-    if values is None or "setters" not in declared:
+    if values is None or not declared.setters:
         return None
     readers = resolve.kept(_readers)
-    key = json.dumps(dict(declared), sort_keys=True, default=str)
-    if key not in readers:
-        readers[key] = _Options(values, declared)
-    return readers[key]
+    if declared.key not in readers:
+        readers[declared.key] = _Options(values, declared)
+    return readers[declared.key]
 
 
 def _readers(resolve: Resolve) -> "dict[str, _Options]":
@@ -154,29 +151,18 @@ class _Options:
     def __init__(
         self,
         values: ValueIndex,
-        declared: Mapping[str, Any],
+        declared: ClientBase,
     ) -> None:
         self._values = values
         self._read: dict[tuple[str, int, int | str], tuple[tuple[_Read, Path], ...]] = {}
-        self._rungs = [
-            {**rung, "owner": type_descriptor(str(rung["owner"]))} for rung in declared["ladder"]
-        ]
-        self._setters = [
-            {**setter, "owner": type_descriptor(str(setter["owner"]))}
-            for setter in declared["setters"]
-        ]
+        self._rungs = declared.ladder
+        self._setters = declared.setters
         # The framework's own value of each part an options object leaves unset (rule 5).
-        self._unset = {str(part): str(value) for part, value in declared.get(UNSET, {}).items()}
-        self._stops = frozenset((rung["owner"], str(rung["method"])) for rung in self._rungs)
-        owners = {setter["owner"] for setter in self._setters}
-        returns = {
-            type_descriptor(str(entry["owner"])): {
-                type_descriptor(str(each)) for each in entry["returns"]
-            }
-            for entry in declared.get(CONFIGURES, ())
-        }
-        owners |= set(returns)
-        self._owners = frozenset(owners)
+        self._unset = declared.unset
+        self._stops = frozenset((rung.owner, rung.method) for rung in self._rungs)
+        returns = declared.configures
+        owners = frozenset({*(setter.owner for setter in self._setters), *returns})
+        self._owners = owners
         # The methods that make a call on an options type THROUGH A FIELD (`receiver_field`):
         # the field may hold the object a chain in that method built, and D00 §5 records no
         # store from a local (`this.held = o; this.held.setDefaultPort(5)`), so the walk cannot
@@ -247,10 +233,10 @@ class _Options:
             # did not reach.
             reads = (
                 []
-                if built is None or rung is None
+                if built is None or rung is None or rung.options_arg is None
                 else [
                     read
-                    for read, options_path in self.paths_of(built, int(rung["options_arg"]))
+                    for read, options_path in self.paths_of(built, rung.options_arg)
                     if options_path.joined(path) is not None
                 ]
             )
@@ -305,7 +291,7 @@ class _Options:
                 call = self._values.sites[(caller, ordinal)]
                 setter = next((one for one in self._setters if matches_call(call, one)), None)
                 if setter is not None:
-                    parts[str(setter["part"])] = self._value(call, int(setter["value_arg"]), path)
+                    parts[str(setter.part)] = self._value(call, setter.value_arg, path)
             found.append((_Read(parts, self._built_bare(producer.chain[0]), exact), path))
         read = tuple(dict.fromkeys(found))
         self._read[key] = read
@@ -346,7 +332,7 @@ class _Options:
         a split on a call that sets none (`setSsl`) is no split for the several-splits rule."""
         call = self._values.sites.get((method, ordinal))
         return call is not None and any(
-            matches_call(call, setter) and setter["part"] in PUBLISHED_PARTS
+            matches_call(call, setter) and setter.part in PUBLISHED_PARTS
             for setter in self._setters
         )
 

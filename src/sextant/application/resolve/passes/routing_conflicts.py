@@ -53,7 +53,7 @@ is the right way round: a detector's first duty is not to invent findings.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
@@ -61,8 +61,13 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import After, Pass
 from sextant.application.resolve.rules.effective_uses import effective_annotation_uses
+from sextant.application.resolve.rules.mapping_words import (
+    MappingWords,
+    mapping_words,
+    type_gate_of,
+)
 from sextant.domain.closed_sets import Direction
-from sextant.domain.symbols import bare_descriptor, owner_of, type_descriptor
+from sextant.domain.symbols import bare_descriptor, owner_of
 
 # The one value `mapping.duplicate` may take. Absence means "several handlers on one
 # address is ordinary for this framework", which is the answer for every catalog that
@@ -79,42 +84,44 @@ def record_routing_conflicts(workspace: Workspace, catalogs: Sequence[Catalog]) 
     that set — not any single member of it — is what Spring's own condition compares.
     """
     declaring = [
-        catalog
+        (catalog, mapping)
         for catalog in catalogs
-        if str((catalog.matches.get("mapping") or {}).get("duplicate", "")) == _CONFLICT
+        if (mapping := mapping_words(catalog)) is not None
+        and mapping.duplicate == _CONFLICT
         # Hoisted out of the reporting loop, where it ran once per group though its
         # answer is a property of the catalog and the workspace alone. A catalog
         # silenced here also skips the annotation walk below, which is the expensive
         # half.
-        and not _declares_a_custom_condition(workspace, catalog)
+        and not _declares_a_custom_condition(workspace, mapping.custom_condition)
     ]
     if not declaring:
         return
     annotations = {
-        catalog.id: effective_annotation_uses(workspace, catalog) for catalog in declaring
+        catalog.id: effective_annotation_uses(workspace, catalog, mapping, type_gate_of(catalog))
+        for catalog, mapping in declaring
     }
-    by_id = {catalog.id: catalog for catalog in declaring}
+    mapping_of = {catalog.id: mapping for catalog, mapping in declaring}
     # One entry per REGISTRATION — one handler's claim on one address under one set of
     # conditions — carrying the verbs that registration was fanned out to.
     registered: dict[tuple[Any, ...], set[str | None]] = {}
     for row in workspace.query("endpoints"):
-        catalog = by_id.get(str(row["catalog_id"]))
-        if catalog is None or str(row["direction"]) != Direction.INBOUND:
+        catalog_id = str(row["catalog_id"])
+        declared = mapping_of.get(catalog_id)
+        if declared is None or str(row["direction"]) != Direction.INBOUND:
             continue
         if row["path"] is None or row["handler"] is None:
             # An unresolved row names no address, and a row naming no handler names
             # nothing that could conflict with anything.
             continue
         handler = bare_descriptor(str(row["handler"]))
-        mapping = catalog.matches.get("mapping") or {}
         registration = (
             str(row["protocol"]),
             str(row["path"]),
             None if row["consumes"] is None else str(row["consumes"]),
             None if row["produces"] is None else str(row["produces"]),
-            discriminators_of(mapping, annotations[catalog.id], handler),
+            discriminators_of(declared, declared.discriminators, annotations[catalog_id], handler),
             handler,
-            catalog.id,
+            catalog_id,
         )
         registered.setdefault(registration, set()).add(
             None if row["method"] is None else str(row["method"])
@@ -183,10 +190,13 @@ def _verbs_of(verbs: set[str | None]) -> tuple[str, ...]:
 
 
 def discriminators_of(
-    mapping: dict[str, Any], annotations: dict[str, list[dict[str, Any]]], handler: str
+    mapping: MappingWords,
+    names: Collection[str],
+    annotations: dict[str, list[dict[str, Any]]],
+    handler: str,
 ) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    """The declared discriminator attributes for one handler, class and method values
-    UNIONED, as a sorted, hashable value.
+    """The attributes `names` of the mapping's own annotations for one handler, class and
+    method values UNIONED, as a sorted, hashable value.
 
     Union rather than override because that is what Spring does:
     `ParamsRequestCondition.combine` builds a `LinkedHashSet` of one side's expressions
@@ -201,10 +211,11 @@ def discriminators_of(
     method the class implements without repeating. Reading the raw `annotations` view
     here made all three read as absent while the endpoint row still derived.
     """
-    names = [str(name) for name in mapping.get("discriminators") or []]
     if not names:
         return ()
-    wanted = {type_descriptor(str(fqn)) for fqn in _mapping_annotations(mapping)}
+    # The per-verb annotations and the class-level prefix annotation, which is where a
+    # class-wide `params` is written.
+    wanted = {one.fqn for one in mapping.annotations} | set(mapping.prefix_annotation or ())
     owner = owner_of(handler)
     found: dict[str, set[str]] = {name: set() for name in names}
     for target in (handler, owner):
@@ -223,17 +234,7 @@ def discriminators_of(
     return tuple((name, tuple(sorted(found[name]))) for name in sorted(names))
 
 
-def _mapping_annotations(mapping: dict[str, Any]) -> list[str]:
-    """Every annotation fqn this catalog's mapping block names — the per-verb ones and
-    the class-level prefix annotation, which is where a class-wide `params` is written."""
-    fqns = [str(entry["fqn"]) for entry in mapping.get("annotations") or []]
-    prefix = mapping.get("prefix_annotation")
-    if prefix is not None:
-        fqns.append(str(prefix))
-    return fqns
-
-
-def _declares_a_custom_condition(workspace: Workspace, catalog: Catalog) -> bool:
+def _declares_a_custom_condition(workspace: Workspace, wanted: str | None) -> bool:
     """Whether this ANALYSIS holds a mapping handler of its own, which could carry the
     one condition of Spring's seven that no class file states.
 
@@ -256,10 +257,8 @@ def _declares_a_custom_condition(workspace: Workspace, catalog: Catalog) -> bool
     is the direction NFR-2 asks for, and the cost is visible: `mapping.custom_condition`
     names the type in the catalog, so a reader can see exactly what silences this.
     """
-    base = (catalog.matches.get("mapping") or {}).get("custom_condition")
-    if base is None:
+    if wanted is None:
         return False
-    wanted = type_descriptor(str(base))
     # The interface arm is generality over catalog data, not a live path: both shipped
     # catalogs name a CLASS, so `interfaces` never contains it and this cannot return
     # true today (W28 review). Kept because `custom_condition` is a catalog field and a

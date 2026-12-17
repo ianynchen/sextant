@@ -9,7 +9,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.beans import BeanTable
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts
-from sextant.application.resolve.shapes.chain_entries import JoinFilter
+from sextant.application.resolve.shapes.chain_entries import ChainWords
 from sextant.application.resolve.values import Counting, Flow, HandOffs, Path
 
 
@@ -50,12 +50,8 @@ class ChainContext:
     caller: str
     sites: list[dict[str, Any]]
     by_receiver: dict[Any, list[dict[str, Any]]]
-    steps: list[dict[str, Any]]
-    terminal_names: set[str]
-    via_argument_names: dict[str, JoinFilter | None]
-    # Ruling 4 (spec 2026-10-30): the terminals written `{method, returns_receiver: true}`,
-    # which return the object they were called on and so configure it (`configures`).
-    receiver_terminals: list[dict[str, Any]]
+    # What the catalog says about its chains, with each root's owners widened (`with_heirs`).
+    words: ChainWords
     # The executing calls the value walk pairs with a terminal site, by that site's
     # `(caller, ordinal)` (`joined_through_values`) — the module's, not this caller's.
     joined: Mapping[tuple[str, int], tuple[dict[str, Any], ...]]
@@ -82,21 +78,11 @@ class ChainContext:
     # captured `handler` lambda's body name is joined to — empty for a catalog declaring
     # no `handler` capture, which never reads it.
     method_symbols: dict[str, str]
-    # §5's rule for an unknown member of a flow definition: the owners
-    # `undeclared_steps` names (SCIP form), and the fields a call on one of them that
-    # matches no declared step poisons. Both empty for a catalog declaring none.
-    undeclared_owners: tuple[str, ...]
-    undeclared_poisons: tuple[str, ...]
     # Spec 2026-09-21 §3a/§4: the module's declared beans under the catalog's
     # model — None for a catalog spelling no `bean_via`, and None again in the
     # collecting context that walks a referenced bean's own chain, which is
     # how a `bean_via` met there is not followed (one hop).
     beans: BeanTable | None
-    # §4's `beans:` — the roots a referenced bean's chain may start from.
-    bean_roots: list[dict[str, Any]]
-    # The catalog's roots, for the continuation's prefix (`prefix_captures`):
-    # the flow's own source is a root the sink chain arrives at backward.
-    roots: list[dict[str, Any]]
     # Every declared method's parameters (`declared_parameters_of`), so a
     # referenced bean's own method gets its `CallFacts` exactly as the caller
     # got its own; `facts.caller_parameters` is this caller's slice of it.

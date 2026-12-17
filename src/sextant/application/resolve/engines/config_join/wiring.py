@@ -7,19 +7,20 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dependencies import declared_coordinates, unmet_dependency
 from sextant.application.resolve.engines.config_join.channels import Channel, channels
-from sextant.application.resolve.engines.config_join.rows import addressed, binding_row
-from sextant.application.resolve.engines.config_join.words import (
-    ADDRESS,
-    ATTRIBUTE,
+from sextant.application.resolve.engines.config_join.rows import (
     BINDER_PROTOCOL,
-    BINDING,
     CHANNEL_DESTINATION,
-    CONNECTORS,
-    EXACT,
-    IGNORING_CASE,
     NO_AGREED_VALUE,
-    READ_BY_PROTOCOL,
-    WIRING,
+    addressed,
+    binding_row,
+)
+from sextant.application.resolve.engines.config_join.word_checks import ATTRIBUTE, BINDING
+from sextant.application.resolve.engines.config_join.words import (
+    Booleans,
+    ChannelBinding,
+    Connector,
+    Quote,
+    Wiring,
 )
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.domain.closed_sets import Direction
@@ -112,7 +113,9 @@ class _Wired:
         self.question = question
 
 
-def derive_wired_channels(workspace: Workspace, catalog: Catalog) -> None:
+def derive_wired_channels(
+    workspace: Workspace, catalog: Catalog, binding: ChannelBinding, wiring: Wiring
+) -> None:
     """One row per channel the wiring connects to a broker, on that connector's protocol
     (spec 2026-10-24 §3c), and none for the rest.
 
@@ -129,7 +132,7 @@ def derive_wired_channels(workspace: Workspace, catalog: Catalog) -> None:
     do."""
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str]] = set()
-    for wired in _wired(workspace, catalog):
+    for wired in _wired(workspace, binding, wiring):
         if wired.protocol is None:
             continue
         direction = wired.channel.direction
@@ -146,7 +149,7 @@ def derive_wired_channels(workspace: Workspace, catalog: Catalog) -> None:
     workspace.derive("call_endpoints", rows=rows)
 
 
-def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
+def _wired(workspace: Workspace, binding: ChannelBinding, wiring: Wiring) -> list[_Wired]:
     """The wiring rule over every channel `channels` found (spec 2026-10-24 ruling 2,
     mirroring the framework's own wiring step as CP-50 read it):
 
@@ -168,7 +171,6 @@ def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
 
     Read once per call over `channels`, `resolved_config` and the module's dependency
     set (GUIDELINES §8.7) — `run` and `gaps` each call it once."""
-    wiring = catalog.matches[ADDRESS][WIRING]
     config = config_values(workspace)
     declared = declared_coordinates(workspace) or set()
     # EVERY connector in the dependency set counts, a protocol-less entry included: the
@@ -176,14 +178,13 @@ def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
     # two connectors, and attaching Kafka there would publish a wire nobody attaches.
     present = [
         connector
-        for connector in wiring[CONNECTORS]
-        if not declared.isdisjoint(str(entry) for entry in connector["coordinates"])
+        for connector in wiring.connectors
+        if not declared.isdisjoint(connector.coordinates)
     ]
-    connector_attribute = str(wiring["connector_attribute"])
     # Every channel the framework would produce — a disabled one produces none.
     live: list[tuple[Channel, _Read]] = []
-    for channel in channels(workspace, catalog):
-        read = _attribute(config, wiring, channel, connector_attribute)
+    for channel in channels(workspace, binding):
+        read = _attribute(config, wiring, channel, wiring.connector_attribute)
         if read.configured and _disabled(config, wiring, channel):
             continue
         live.append((channel, read))
@@ -202,12 +203,10 @@ def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
             continue
         if not attaching:
             continue
-        serving = [c for c in present if _serves(c, channel.direction)]
-        if len(serving) == 1 and READ_BY_PROTOCOL not in serving[0]:
+        serving = [c for c in present if channel.direction in c.directions]
+        if len(serving) == 1:
             how = _SOLE_IN_THE_SET.format(direction=channel.direction)
-            wired.append(_Wired(channel, question=_unread_connector(channel, serving[0], how)))
-        elif len(serving) == 1:
-            wired.append(_destined(config, wiring, channel, serving[0]))
+            wired.append(_destined(config, wiring, channel, serving[0], how))
         elif serving:
             wired.append(_Wired(channel, question=_unchosen(channel, serving)))
         else:
@@ -218,7 +217,7 @@ def _wired(workspace: Workspace, catalog: Catalog) -> list[_Wired]:
 
 def _configured(
     config: dict[str, dict[str, str | None]],
-    wiring: dict[str, Any],
+    wiring: Wiring,
     channel: Channel,
     read: _Read,
 ) -> _Wired:
@@ -234,40 +233,42 @@ def _configured(
     if connector is None:
         reason = _UNKNOWN_CONNECTOR.format(connector=name, key=key)
         return _Wired(channel, question=_binder_question(channel, name, reason))
-    if READ_BY_PROTOCOL not in connector:
-        how = _CONFIGURED_BY.format(key=key)
-        return _Wired(channel, question=_unread_connector(channel, connector, how))
-    if not _serves(connector, channel.direction):
+    if connector.wire is not None and channel.direction not in connector.directions:
         reason = _ONE_SIDED_CONNECTOR.format(connector=name, key=key, direction=channel.direction)
         return _Wired(channel, question=_binder_question(channel, name, reason))
-    return _destined(config, wiring, channel, connector)
+    return _destined(config, wiring, channel, connector, _CONFIGURED_BY.format(key=key))
 
 
 def _destined(
     config: dict[str, dict[str, str | None]],
-    wiring: dict[str, Any],
+    wiring: Wiring,
     channel: Channel,
-    connector: dict[str, Any],
+    connector: Connector,
+    how: str,
 ) -> _Wired:
     """A channel wired to `connector`: its protocol, and its destination read from the
     attribute the connector names for the channel's direction — or the connector's own
     `default` where that attribute is not configured. Unread where an `unread_when`
-    attribute is configured, where the spellings disagree, or where the value is empty."""
-    protocol = str(connector["protocol"])
+    attribute is configured, where the spellings disagree, or where the value is empty. A
+    COUNTED connector is a question naming it, with `how` it came to wire the channel."""
+    wire = connector.wire
+    if wire is None:
+        return _Wired(channel, question=_unread_connector(channel, connector, how))
+    protocol = wire.protocol
     direction = channel.direction
-    attribute = str(connector["destination"][direction])
-    for rule in (connector.get("unread_when") or {}).get(direction, []):
-        beside = _attribute(config, wiring, channel, str(rule["attribute"]))
+    attribute = wire.destination[direction]
+    for rule in wire.unread_when.get(direction, ()):
+        beside = _attribute(config, wiring, channel, rule.attribute)
         if not beside.configured:
             continue
         if (
             beside.unread is not None
-            or "is" not in rule
-            or _boolean(wiring, beside.value) is rule["is"]
+            or rule.value is None
+            or _boolean(wiring.booleans, beside.value) is rule.value
         ):
             reason = _UNREAD_BESIDE.format(
                 key=" / ".join(beside.keys),
-                connector=connector["name"],
+                connector=connector.name,
                 direction=direction,
                 attribute=attribute,
             )
@@ -275,11 +276,7 @@ def _destined(
     read = _attribute(config, wiring, channel, attribute)
     if read.unread is not None:
         return _Wired(channel, protocol=protocol, unread=read.unread)
-    raw = (
-        str(read.value)
-        if read.configured
-        else str(connector["default"]).replace(BINDING, channel.name)
-    )
+    raw = str(read.value) if read.configured else wire.default.replace(BINDING, channel.name)
     if not raw:
         reason = _EMPTY_DESTINATION.format(key=" / ".join(read.keys))
         return _Wired(channel, protocol=protocol, unread=reason)
@@ -288,7 +285,7 @@ def _destined(
 
 def _attribute(
     config: dict[str, dict[str, str | None]],
-    wiring: dict[str, Any],
+    wiring: Wiring,
     channel: Channel,
     attribute: str,
 ) -> _Read:
@@ -297,10 +294,10 @@ def _attribute(
     value every environment agrees on is unread naming that key; two spellings agreeing
     are one value, and two disagreeing are unread naming both (the controller's ruling:
     which one wins is precedence nothing here measured)."""
-    name = _quoted(wiring, channel.name)
+    name = _quoted(wiring.quote, channel.name)
     keys = [
-        str(template).replace(BINDING, name).replace(ATTRIBUTE, attribute)
-        for template in wiring["keys"][channel.direction]
+        template.replace(BINDING, name).replace(ATTRIBUTE, attribute)
+        for template in wiring.keys[channel.direction]
     ]
     present = tuple(key for key in keys if key in config)
     if not present:
@@ -317,41 +314,34 @@ def _attribute(
     return _Read(True, next(iter(values.values())), None, present)
 
 
-def _quoted(wiring: dict[str, Any], name: str) -> str:
-    """A channel name as a key spells it: wrapped in `quote.with` where it contains
+def _quoted(quote: Quote | None, name: str) -> str:
+    """A channel name as a key spells it: wrapped in the mark where it contains
     `quote.containing` and is not wrapped already, verbatim otherwise."""
-    quote = wiring.get("quote")
-    if not quote:
-        return name
-    mark = str(quote["with"])
-    if str(quote["containing"]) in name and not name.startswith(mark):
-        return f"{mark}{name}{mark}"
+    if quote is not None and quote.containing in name and not name.startswith(quote.mark):
+        return f"{quote.mark}{name}{quote.mark}"
     return name
 
 
-def _disabled(
-    config: dict[str, dict[str, str | None]], wiring: dict[str, Any], channel: Channel
-) -> bool:
-    rule = wiring.get("disabled_when")
-    if not rule:
+def _disabled(config: dict[str, dict[str, str | None]], wiring: Wiring, channel: Channel) -> bool:
+    rule = wiring.disabled_when
+    if rule is None:
         return False
-    read = _attribute(config, wiring, channel, str(rule["attribute"]))
-    return read.unread is None and _boolean(wiring, read.value) is rule["is"]
+    read = _attribute(config, wiring, channel, rule.name)
+    return read.unread is None and _boolean(wiring.booleans, read.value) is rule.value
 
 
-def _attaching(config: dict[str, dict[str, str | None]], wiring: dict[str, Any]) -> bool:
+def _attaching(config: dict[str, dict[str, str | None]], wiring: Wiring) -> bool:
     """Whether an orphan takes the sole connector: `orphans` declared, and its `unless`
     key not configured, in every environment, to a value `booleans` reads as its `is`."""
-    orphans = wiring.get("orphans")
-    if not orphans:
+    if wiring.orphans is None:
         return False
-    unless = orphans.get("unless")
-    if not unless:
+    unless = wiring.orphans.unless
+    if unless is None:
         return True
-    return _boolean(wiring, agreed_value_of(config, str(unless["key"]))) is not unless["is"]
+    return _boolean(wiring.booleans, agreed_value_of(config, unless.name)) is not unless.value
 
 
-def _boolean(wiring: dict[str, Any], raw: str | None) -> bool | None:
+def _boolean(booleans: Booleans, raw: str | None) -> bool | None:
     """A configured value as the configuration system converts a boolean (`wiring.booleans`,
     CP-50 row 21): trimmed where `trimmed`, an empty value no value at all (None — the
     setting's own default applies), and otherwise `True` exactly when it is one of
@@ -359,35 +349,25 @@ def _boolean(wiring: dict[str, Any], raw: str | None) -> bool | None:
     value."""
     if raw is None:
         return None
-    booleans = wiring["booleans"]
-    value = raw.strip() if booleans.get("trimmed") else raw
+    value = raw.strip() if booleans.trimmed else raw
     if not value:
         return None
-    truths = [str(entry) for entry in booleans["true_values"]]
-    if booleans.get("ignoring_case"):
-        return value.casefold() in {entry.casefold() for entry in truths}
-    return value in truths
+    if booleans.ignoring_case:
+        return value.casefold() in {entry.casefold() for entry in booleans.true_values}
+    return value in booleans.true_values
 
 
-def _serves(connector: dict[str, Any], direction: str) -> bool:
-    """Whether a connector-table entry serves `direction`: a read entry by naming a
-    destination for it, a protocol-less one by listing it in `directions`."""
-    return direction in (connector.get("destination") or {}) or direction in (
-        connector.get("directions") or []
-    )
-
-
-def _connector_named(wiring: dict[str, Any], name: str) -> dict[str, Any] | None:
-    ignoring_case = wiring.get("connector_names", EXACT) == IGNORING_CASE
-    for connector in wiring[CONNECTORS]:
-        declared = str(connector["name"])
-        if declared == name or (ignoring_case and declared.casefold() == name.casefold()):
-            return dict(connector)
+def _connector_named(wiring: Wiring, name: str) -> Connector | None:
+    for connector in wiring.connectors:
+        if connector.name == name or (
+            wiring.ignoring_case and connector.name.casefold() == name.casefold()
+        ):
+            return connector
     return None
 
 
-def _unchosen(channel: Channel, serving: list[dict[str, Any]]) -> dict[str, Any]:
-    names = sorted(str(connector["name"]) for connector in serving)
+def _unchosen(channel: Channel, serving: list[Connector]) -> dict[str, Any]:
+    names = sorted(connector.name for connector in serving)
     listed = ", ".join(names)
     candidates = [
         {
@@ -402,11 +382,11 @@ def _unchosen(channel: Channel, serving: list[dict[str, Any]]) -> dict[str, Any]
     return _binder_row(channel, candidates, candidates[0]["reason"])
 
 
-def _unread_connector(channel: Channel, connector: dict[str, Any], how: str) -> dict[str, Any]:
+def _unread_connector(channel: Channel, connector: Connector, how: str) -> dict[str, Any]:
     """The question a channel wired to a protocol-less connector earns: the connector is
     known and counted, and the wire it carries is the part nobody read."""
-    name = str(connector["name"])
-    return _binder_question(channel, name, _UNREAD_CONNECTOR.format(connector=name, how=how))
+    reason = _UNREAD_CONNECTOR.format(connector=connector.name, how=how)
+    return _binder_question(channel, connector.name, reason)
 
 
 def _binder_question(channel: Channel, binder: str | None, reason: str) -> dict[str, Any]:
@@ -430,7 +410,9 @@ def _binder_row(
     }
 
 
-def wired_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, Any]]:
+def wired_questions(
+    workspace: Workspace, catalog: Catalog, binding: ChannelBinding, wiring: Wiring
+) -> list[dict[str, Any]]:
     """The questions `_wired` leaves: a `binder_protocol` for every channel whose wire was
     not read, and a `channel_destination` for every row whose address was not — its
     candidate carrying the reason, because the candidate is what the document prints.
@@ -440,7 +422,7 @@ def wired_questions(workspace: Workspace, catalog: Catalog) -> list[dict[str, An
     if unmet_dependency(workspace, catalog, style_gated=True) is not None:
         return []
     rows: list[dict[str, Any]] = []
-    for wired in _wired(workspace, catalog):
+    for wired in _wired(workspace, binding, wiring):
         if wired.question is not None:
             rows.append(wired.question)
             continue

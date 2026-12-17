@@ -13,22 +13,12 @@ from sextant.application.resolve.base.effective_calls import (
 )
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.single_call.arguments import wrappers_of
-from sextant.application.resolve.engines.single_call.catalog_words import (
-    IDENTITY,
-    LAMBDA_STEPS,
-    address_separator_of,
-    channel_via_forms,
-    default_address_of,
-    refuse_options_rung,
-    validate_client_rows,
-    validate_methods,
-    validate_record_wrappers,
-)
 from sextant.application.resolve.engines.single_call.context import SingleCallRun
 from sextant.application.resolve.engines.single_call.destination import (
     configured_addresses_of,
     identity_facts_of,
 )
+from sextant.application.resolve.engines.single_call.words import SingleCallWords
 from sextant.application.resolve.shapes.call_facts import (
     CarrierRules,
     call_site_index,
@@ -36,60 +26,26 @@ from sextant.application.resolve.shapes.call_facts import (
     field_facts,
     supertype_reference_by_type,
 )
-from sextant.application.resolve.shapes.client_base_key import client_base_of
-from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 
 
-def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
-    """The tables one run reads at every call site, each read once, after the refusals of a
-    malformed catalog."""
+def start_run(resolve: Resolve, catalog: Catalog, words: SingleCallWords) -> SingleCallRun:
+    """The tables one run reads at every call site, each read once."""
     workspace = resolve.workspace
-    matches = catalog.matches
-    # A catalog may name ONE library under several names (§3.1): `JmsTemplate`
-    # and the `JmsOperations` interface a codebase more often declares its field
-    # as, or a type under its old package. A scalar stays valid and every shipped
-    # catalog still writes one, so this is a widening rather than a migration.
-    owners = catalog_symbols(matches["owner"], f"{catalog.source}: matches.owner")
-    # A list, not a dict-by-name (Task 6): `arity` lets two rows share a
-    # `name` — `send(topic, payload)` and `send(topic, key, payload)` — and a
-    # dict keyed by name would let the second overwrite the first.
-    # `matching_method` scans it per call site instead.
-    methods = list(matches["methods"])
-    validate_methods(methods, catalog)
-    # Spec 2026-10-26 §3g item 2: the client's base, read by the one reader `fluent` reads it
-    # through, and None for every catalog declaring no `client_base` — whose rows are then
-    # exactly what they were.
-    client_base = client_base_of(matches, catalog.source)
-    refuse_options_rung(client_base, catalog)
-    validate_client_rows(methods, client_base, catalog)
-    # Read once per run, beside `validate_methods`, because it is checked
-    # against the rows: a separator with no paired row, or a paired row with
-    # no separator, is a file that cannot be honoured either way.
-    address_separator = address_separator_of(matches, methods, catalog)
-    methods = _hoisted_methods(methods, catalog)
-    # 2I design §4, form 2: how this client type is CONFIGURED with the
-    # address its address-less calls use. Catalog-level rather than per-row
-    # because it describes the owner, not one of its methods.
-    default_address = default_address_of(matches, catalog)
-    # **Validated on the RAW key, read from the HOISTED table** (Task 8 step 2b, user
-    # ruling 2026-10-16). The engine's own validator is a second line of defence that only
-    # a hand-built catalog ever reaches — the loader refuses a malformed wrapper block on
-    # hoist — so it keeps reading the declaration, and Task 10 retires the two together.
-    validate_record_wrappers(list(matches.get("record_wrappers", [])), catalog)
+    owners = words.owners
     call_wrappers, record_wrapper_args = wrappers_of(catalog)
     carrier_rules = CarrierRules(
         rules=rules_of(catalog),
         enums=enum_symbols(workspace),
-        type_carriers=tuple(catalog_symbol(t) for t in matches.get("type_carriers", [])),
+        type_carriers=words.type_carriers,
         call_wrappers=call_wrappers,
     )
     supertypes = supertype_reference_by_type(workspace)
     # Read once per run, the same `rules_of`/`enum_symbols` precedent (2F
     # design §4) — None for a catalog declaring no `field_sources` block, in
     # which case no address argument ever consults the field ladder.
-    field_sources = field_facts(workspace, catalog)
+    field_sources = field_facts(workspace, words.field_sources)
     # `OI-77`. Read once per run beside `field_sources`, and separately from it: a catalog
     # with no `field_sources` block gets `None` above, and a payload handed through from
     # the caller's signature has nothing to do with the field ladder.
@@ -118,7 +74,9 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     # Both read once per run, the `field_facts`/`rules_of` precedent, and
     # both empty-and-inert for every catalog declaring neither word.
     identity_facts = (
-        identity_facts_of(workspace) if any(IDENTITY in row for row in methods) else None
+        identity_facts_of(workspace)
+        if any(row.path_from_argument_type is not None for row in words.methods)
+        else None
     )
 
     # A list, not a set: the order call sites reach a shape decides the
@@ -126,7 +84,7 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     # derive_endpoint_shapes keeps for its own `referenced` accumulator.
     referenced: list[str] = []
     configured_addresses = configured_addresses_of(
-        owners, default_address, call_sites, by_caller, field_sources, supertypes
+        owners, words.default_address, call_sites, by_caller, field_sources, supertypes
     )
     rows: list[dict[str, Any]] = []
     # `endpoint_metadata` entries this engine mints, written AFTER the endpoints (`engine.run`)
@@ -153,7 +111,7 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     inherited = {
         (heir, name)
         for owner in owners
-        for name in dict.fromkeys(str(method["name"]) for method in methods)
+        for name in dict.fromkeys(row.name for row in words.methods)
         for heir in dispatch.heirs(owner, name)
     }
     # A call whose facts name no owner and whose receiver binding names one of this catalog's
@@ -181,11 +139,7 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
     return SingleCallRun(
         resolve=resolve,
         catalog=catalog,
-        owners=owners,
-        methods=methods,
-        client_base=client_base,
-        address_separator=address_separator,
-        default_address=default_address,
+        words=words,
         record_wrapper_args=record_wrapper_args,
         carrier_rules=carrier_rules,
         supertypes=supertypes,
@@ -206,68 +160,3 @@ def start_run(resolve: Resolve, catalog: Catalog) -> SingleCallRun:
         branched_paths=branched_paths,
         positions=positions,
     )
-
-
-def _hoisted_methods(methods: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, Any]]:
-    """The catalog's `methods` rows with each declared symbol in the SCIP symbol form."""
-    # `channel_via`'s declared `owner`s converted to the SCIP symbol form
-    # once, at run start, rather than once per matched call site — the
-    # `record_wrapper_args` precedent (`start_run`), and the same binding-seam
-    # discipline `call_wrappers`/`record_wrappers` keep. A copied row, never
-    # the catalog's own dict: `matches` is the loaded file, and a normalizing
-    # pass must not rewrite it in place.
-    methods = [
-        {**row, "channel_via": channel_via_forms(row)} if "channel_via" in row else row
-        for row in methods
-    ]
-    # 2I design §4, form 1: the identity rule's declared annotation converted
-    # to the SCIP symbol form once, at run start — the `channel_via` treatment
-    # above, and the same binding-seam discipline.
-    methods = [
-        {
-            **row,
-            IDENTITY: {
-                **row[IDENTITY],
-                # A LIST or a scalar (§3.1). `annotations` plural, so a consumer
-                # still doing a single dict lookup fails rather than looking up a
-                # tuple and finding nothing. This key is NOT one of F2 §3.1's
-                # twenty-one — the design's list missed it, the same way it missed
-                # `matches.steps[].owner` — and it is the one the javax/jakarta
-                # SOAP gap needed: `spring-ws-template.yml` reads the operation
-                # off `@XmlRootElement`, which moved packages, and a codebase on
-                # the old spelling got a SOAP endpoint with no operation on it
-                # (W11, `scripts/probes/w11_javax_jakarta.md` finding 3).
-                "annotations": catalog_symbols(
-                    row[IDENTITY]["annotation"],
-                    f"{catalog.source}: {IDENTITY}.annotation",
-                ),
-            },
-        }
-        if IDENTITY in row
-        else row
-        for row in methods
-    ]
-    # `lambda_steps[].owner` converted to the SCIP symbol form once, at run start — the
-    # `channel_via` treatment above and the same binding-seam discipline. A step comparing
-    # a dotted FQN against a call site's slash-and-hash symbol would match NOTHING,
-    # silently, which is what D02 §1's conversion rule exists against. Copied rows, never
-    # the catalog's own dicts: `matches` is the loaded file.
-    methods = [
-        {
-            **row,
-            LAMBDA_STEPS: [
-                {
-                    **step,
-                    "owners": catalog_symbols(
-                        step["owner"],
-                        f"{catalog.source}: {row['name']}.{LAMBDA_STEPS}[].owner",
-                    ),
-                }
-                for step in row[LAMBDA_STEPS]
-            ],
-        }
-        if LAMBDA_STEPS in row
-        else row
-        for row in methods
-    ]
-    return methods

@@ -4,11 +4,13 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import SYMBOL
-from sextant.application.resolve.engines.supertype_derived.catalog_words import BINDING_METHOD
+from sextant.application.resolve.engines.supertype_derived.words import (
+    DelegatingBean,
+    SupertypeDerivedWords,
+)
 from sextant.application.resolve.rules.annotated_symbols import annotated_symbols
 from sextant.application.resolve.shapes.identity_calls import (
     all_string_arguments,
@@ -19,7 +21,6 @@ from sextant.application.resolve.shapes.identity_calls import (
     nest_hosts,
     outer_of,
     parsed_call_sites,
-    split_call,
 )
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import resolve_site, shared_index
@@ -66,12 +67,9 @@ class ClassMatch:
     contenders: tuple[str, ...] = ()
 
 
-def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
+def class_matches(resolve: Resolve, words: SupertypeDerivedWords) -> list[ClassMatch]:
     workspace = resolve.workspace
-    marker = catalog.matches["supertype_marker"]
-    service_owner, service_method = split_call(marker["service_name_call"])
-    method_owner, method_method = split_call(marker["method_name_call"])
-
+    service, method = words.marker.service_name_call, words.marker.method_name_call
     call_sites = parsed_call_sites(workspace)
     # THE GATE (fix round 2, C-1, and 2O design §1b's own second conjunct:
     # "a class whose extends target is itself in the module's facts AND
@@ -83,11 +81,11 @@ def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
     # plus a ledger question on no gRPC evidence whatsoever. Marker-call
     # PRESENCE is what makes the supertype a generated service base; the
     # marker's ARGUMENTS only decide resolved-versus-unresolved below.
-    marked = calling_classes(call_sites, service_owner, service_method) | calling_classes(
-        call_sites, method_owner, method_method
+    marked = calling_classes(call_sites, service.owner, service.method) | calling_classes(
+        call_sites, method.owner, method.method
     )
-    service_names = first_string_arguments(call_sites, service_owner, service_method, 0)
-    wire_names = all_string_arguments(call_sites, method_owner, method_method, 1)
+    service_names = first_string_arguments(call_sites, service.owner, service.method, 0)
+    wire_names = all_string_arguments(call_sites, method.owner, method.method, 1)
     # Read once per run, the `parsed_call_sites` precedent above (W4b).
     hosts = nest_hosts(workspace)
 
@@ -99,10 +97,10 @@ def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
     # Spec §3a: a supertype whose own outer class makes no marker call takes
     # the identity of the one marked class its nest delegates to — read only
     # for a catalog that names the type such a supertype implements.
-    service_supertype = catalog.matches.get("service_supertype")
+    service_supertype = words.service_supertype
     delegated = delegated_outers(call_sites, marked, hosts) if service_supertype else {}
     identities = _Identities(marked, delegated, service_supertype, parents, hosts)
-    served = annotated_symbols(workspace, catalog.matches.get("served_by_annotation"))
+    served = annotated_symbols(workspace, words.served_by_annotation)
 
     matches: list[ClassMatch] = []
     for row in workspace.query("superclasses"):
@@ -136,7 +134,7 @@ def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
         )
         if match is not None:
             matches.append(match)
-    binding = catalog.matches.get(BINDING_METHOD)
+    binding = words.binding_method
     if binding is not None:
         known_by_bare = {bare_descriptor(symbol): symbol for symbol in known_symbols}
         # One class serving one SERVICE once: a class extending one service's base and
@@ -173,7 +171,7 @@ def class_matches(resolve: Resolve, catalog: Catalog) -> list[ClassMatch]:
     # class is served by that class. The bean's identity and wire names are its
     # base's; the handler's candidate methods are the ones the delegate type
     # declares.
-    bean = catalog.matches.get("delegating_bean")
+    bean = words.delegating_bean
     if bean is not None:
         superclass_of = _superclass_of(workspace)
         pool = _handler_pool(workspace, known_symbols, served)
@@ -301,19 +299,19 @@ class _Identities:
             return outer
         if self.service_supertype is None or outer not in self.delegated:
             return None
-        if not _reaches(supertype, catalog_symbol(self.service_supertype), self.parents):
+        if not _reaches(supertype, self.service_supertype, self.parents):
             return None
         return self.delegated[outer]
 
 
 def _delegating_beans(
-    workspace: Workspace, bean: dict[str, Any], known_symbols: set[str]
+    workspace: Workspace, bean: DelegatingBean, known_symbols: set[str]
 ) -> list[tuple[str, str]]:
     """`(bean, its delegate field's declared type, bare)` for every module class
     that DIRECTLY implements `bean.implements` — the framework reads its known
     direct implementors (CP-53 row 8). A bean declaring no such field is left
     out."""
-    implements = catalog_symbol(bean["implements"])
+    implements = bean.implements
     field_types: dict[tuple[str, str], str] = {}
     for row in workspace.query("fields"):
         raw = row["returns"]
@@ -332,7 +330,7 @@ def _delegating_beans(
             continue
         if implements not in {bare_descriptor(str(entry)) for entry in interfaces}:
             continue
-        delegate = field_types.get((bare_descriptor(bean_class), str(bean["delegate_field"])))
+        delegate = field_types.get((bare_descriptor(bean_class), bean.delegate_field))
         if delegate is not None:
             found.append((bean_class, delegate))
     return found

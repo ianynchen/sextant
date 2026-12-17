@@ -29,6 +29,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.stitch.links import DECLARED, Link
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.redaction import authority_without_userinfo
@@ -72,13 +73,14 @@ class Refusal:
     reason: str
 
 
-def route_model(matches: "Mapping[str, object]") -> "RouteModel | None":
+def route_model(catalog: Catalog) -> "RouteModel | None":
     """The `RouteModel` a catalog's `indexed` block declares, or None where it declares none.
 
-    Read defensively because this reads another engine's block: a catalog that grows a route
+    The stitcher's own reader of the block, because `stitch` does not import `resolve`. Read
+    defensively because this reads another engine's block: a catalog that grows a route
     model without a `strip` entry contributes no composition rather than half of one.
     """
-    indexed = matches.get("indexed")
+    indexed = catalog.matches.get("indexed")
     if not isinstance(indexed, dict):
         return None
     item = indexed.get("item")

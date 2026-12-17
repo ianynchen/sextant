@@ -44,7 +44,7 @@ _spec.loader.exec_module(guard_check)
 
 
 _BYPASS = "supertype_dispatch.bypassed-by"
-_SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch.py"
+_SUPERTYPE_DISPATCH = "sextant/application/resolve/engines/supertype_dispatch/engine.py"
 _DISCRIMINATING = (
     "tests/application/test_supertype_dispatch.py"
     "::test_an_address_annotation_writing_BOTH_SPELLINGS_derives_nothing"
@@ -126,7 +126,7 @@ def test_a_guard_whose_anchor_no_longer_matches_stops_the_run(tmp_path: Path):
         why="the registry has rotted",
         edits=(
             guard_check.Edit(
-                path="sextant/application/resolve/engines/supertype_dispatch.py",
+                path="sextant/application/resolve/engines/supertype_dispatch/engine.py",
                 find="a string that is not in that file",
                 replace="",
             ),

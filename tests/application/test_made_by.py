@@ -15,7 +15,7 @@ from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.shapes.made_by import validated_made_by
+from sextant.application.resolve.shapes.made_by import made_by_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -316,7 +316,7 @@ def test_a_made_by_step_that_captures_anything_but_base_is_refused():
     catalog = _catalog()
     with pytest.raises(CatalogError, match="capture `base`"):
         steps = [{"method": "baseUrl", "owner": "a.B", "captures": {"url": "arg0"}}]
-        validated_made_by(
+        made_by_of(
             replace(
                 catalog,
                 matches={

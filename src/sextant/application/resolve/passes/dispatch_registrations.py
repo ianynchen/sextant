@@ -17,8 +17,8 @@ framework type: every owner, method and argument position is the catalog's.
 
 A catalog carrying `dispatch_registrations` is an ordinary `fluent` chain catalog (`roots`,
 `steps`, `terminal`; D02 §2) whose chain ends are registrations rather than endpoint rows: the
-endpoint loop leaves it out (`endpoints._reads_by_a_later_pass`) and this pass reads it. Under
-`dispatch_registrations` it says what each registration call's arguments mean
+endpoint loop leaves it out (`Catalog.is_in_process_dispatch`) and this pass reads it.
+Under `dispatch_registrations` it says what each registration call's arguments mean
 (`Catalog.dispatch_registrations`), per exact overload. The chain is the shared walk
 (`shapes/chains.chain_ends`), receiver to result: a registration returning a NEW builder is
 followed through its result, one declared `returns_receiver: true` configures the builder it
@@ -88,10 +88,13 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.engines import annotation_driven
+from sextant.application.resolve.engines.fluent.words import FluentWords
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import synthesis_target
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT, arg_at, handler_of
 from sextant.application.resolve.shapes.call_facts import call_site_index, declared_call_sites
+from sextant.application.resolve.shapes.chain_entries import ChainWords, Step, chain_words
 from sextant.application.resolve.shapes.chains import chain_ends, method_symbols_of
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.values import RECEIVER
@@ -141,13 +144,8 @@ def record_dispatch_registrations(resolve: Resolve) -> None:
     seen: set[tuple[Any, ...]] = set()
     for catalog in declaring:
         for row in (
-            *_rows_of(resolve, catalog),
-            *_standalone_rows(workspace, catalog),
-            *(
-                annotation_driven.registrations(workspace, catalog)
-                if _reads_annotations(catalog)
-                else ()
-            ),
+            *_registered_rows(resolve, catalog),
+            *_annotated_rows(resolve, catalog),
             *_implementation_rows(workspace, catalog),
             *_receive_rows(resolve, catalog),
         ):
@@ -177,33 +175,54 @@ def dispatch_mechanism(catalog: Catalog) -> str:
 def _reads_annotations(catalog: Catalog) -> bool:
     """Whether `catalog`'s mapping is read as registrations: an annotation catalog declaring
     `dispatch` (spec 2026-11-05 §2), which the endpoint loop leaves out for the same reason
-    (`endpoints._reads_by_a_later_pass`)."""
-    return (
-        catalog.style == _ANNOTATION_STYLE
-        and catalog.dispatch is not None
-        and "key" in catalog.dispatch
-    )
+    (`Catalog.is_in_process_dispatch`)."""
+    return catalog.style == _ANNOTATION_STYLE and catalog.is_in_process_dispatch
 
 
-def _rows_of(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, Any]]:
+def _annotated_rows(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+    """The registrations of an annotation catalog, by the words its engine read."""
+    if not _reads_annotations(catalog):
+        return []
+    words = next(one.words for one in resolve.kept(declared_catalogs) if one.catalog is catalog)
+    return annotation_driven.registrations(resolve.workspace, catalog, words)
+
+
+def _registered_rows(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, Any]]:
+    """The registrations of a catalog that declares `dispatch_registrations`: those of its
+    chains, then those no chain holds."""
+    if not catalog.dispatch_registrations:
+        return
+    words = _chain_of(resolve, catalog)
+    yield from _rows_of(resolve, catalog, words)
+    yield from _standalone_rows(resolve.workspace, catalog, words)
+
+
+def _chain_of(resolve: Resolve, catalog: Catalog) -> ChainWords:
+    """What `catalog` says of its chain, from what the run read. A catalog of another style may
+    declare registrations too, and no engine read a chain in it."""
+    for one in resolve.kept(declared_catalogs):
+        if one.catalog is catalog and isinstance(one.words, FluentWords):
+            return one.words.chain
+    return chain_words(catalog)
+
+
+def _rows_of(resolve: Resolve, catalog: Catalog, words: ChainWords) -> Iterator[dict[str, Any]]:
     """One catalog's registrations, group by group, in the walk's order."""
     workspace = resolve.workspace
     registrations = catalog.dispatch_registrations
-    if not registrations:
-        return
     match = _match_of(catalog)
-    _check_steps(catalog)
+    _check_steps(catalog, words)
     index = workspace.once(call_site_index)
     dispatch = workspace.once(dispatch_of)
     if not any(
         called in index.positions_by_owner
-        for root in catalog.matches.get("roots", [])
-        for owner in catalog_symbols(root.get("owner"), f"{catalog.source}: roots[].owner")
-        for called in (owner, *dispatch.heirs(owner, str(root.get("method"))))
+        for root in words.roots
+        for owner in root.owners
+        for called in (owner, *dispatch.heirs(owner, root.method))
     ):
         return
     method_symbols = workspace.once(_handler_symbols)
-    for end in chain_ends(resolve, catalog):
+    for end in chain_ends(resolve, catalog, words):
         group = f"{end.root['caller']}#{end.root['ordinal']}"
         # A builder built with no registration on it (an immutable builder whose
         # registrations' results were dropped) is a group with nothing to write.
@@ -219,15 +238,17 @@ def _rows_of(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, Any]]:
             yield _case(group, position, site, registration, method_symbols, match)
 
 
-def _standalone_rows(workspace: Workspace, catalog: Catalog) -> Iterator[dict[str, Any]]:
+def _standalone_rows(
+    workspace: Workspace, catalog: Catalog, words: ChainWords
+) -> Iterator[dict[str, Any]]:
     """The registrations made by a call no step of a chain names: each call site of such a
     registration is a group of its own, `<caller>#<ordinal>`, at position 0
     (`messageAdapter(C, f)`, an ask's reply mapper). A call made through a type inheriting
     the declared owner is matched by `Dispatch.heirs`, as a root is."""
     stepped = {
-        (owner, str(step.get("method")), parameter_types(str(step.get("descriptor"))))
-        for step in catalog.matches.get("steps", [])
-        for owner in catalog_symbols(step.get("owner"), f"{catalog.source}: steps[].owner")
+        (owner, step.method, parameter_types(str(step.descriptor)))
+        for step in words.steps
+        for owner in _owners_of(step, catalog)
     }
     standalone = [
         registration
@@ -517,26 +538,34 @@ def _registration_of(
     )
 
 
-def _check_steps(catalog: Catalog) -> None:
+def _owners_of(step: Step, catalog: Catalog) -> tuple[str, ...]:
+    """The owners `step` names. A step that names none, which a chain may hold, is refused:
+    a registration is one overload of one owner, so nothing says which its calls are."""
+    if step.owners is None:
+        return catalog_symbols(None, f"{catalog.source}: steps[].owner")
+    return step.owners
+
+
+def _check_steps(catalog: Catalog, words: ChainWords) -> None:
     """Refuses a step carrying a `case` that names no single declared registration: its calls
     would be cases nothing says how to read, and a step and its registration spelled two ways
     would read every call of the overload as an unread case."""
-    for step in catalog.matches.get("steps", []):
-        if _CASE not in (step.get("captures") or {}):
+    for step in words.steps:
+        if _CASE not in step.captures:
             continue
-        owners = catalog_symbols(step.get("owner"), f"{catalog.source}: steps[].owner")
-        declared = step.get("descriptor")
+        owners = _owners_of(step, catalog)
+        declared = step.descriptor
         matching = [
             registration
             for registration in catalog.dispatch_registrations
             if registration["owner"] in owners
-            and registration["method"] == step.get("method")
+            and registration["method"] == step.method
             and declared is not None
-            and parameter_types(registration["descriptor"]) == parameter_types(str(declared))
+            and parameter_types(registration["descriptor"]) == parameter_types(declared)
         ]
         if len(owners) != len(matching):
             raise CatalogError(
-                f"loading catalog {catalog.source}: step `{step.get('method')}` "
+                f"loading catalog {catalog.source}: step `{step.method}` "
                 f"`{declared}` captures `{_CASE}` but {len(matching)} `dispatch_registrations` "
                 f"entries say how to read it on its {len(owners)} owner(s); each owner needs "
                 f"exactly one (spec 2026-11-04 §3b)"

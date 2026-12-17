@@ -60,23 +60,15 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.open_questions import record_open_questions
-from sextant.application.resolve.base.run import After, Pass
+from sextant.application.resolve.base.run import After, Pass, Resolve
+from sextant.application.resolve.engines.config_join.words import ConfigJoinWords, MediaFromConfig
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.passes.media_types import mime_list
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
+from sextant.application.resolve.rules.format_words import validate_formats
 from sextant.application.resolve.shapes.contracts import shape_roots_of
-from sextant.domain.closed_sets import RESERVED_FORMATS, Direction, Evidence, Format, Resolution
+from sextant.domain.closed_sets import Direction, Evidence, Format, Resolution
 from sextant.domain.symbols import bare_descriptor, package_path
-
-# The `config_join` block rung 3's vocabulary extends (D02 §2d). `format_from`
-# rides beside that block's `values` (class -> MIME) rather than in a block of
-# its own because the rules that say WHICH configuration key holds a
-# serializer, and which rows it covers, already live there: a second copy of
-# that machinery keyed on the same configuration would be two things to keep
-# in step. `values` and `format_from` answer different questions about the
-# same declared class — what MIME it implies, and what is actually on the
-# wire — and a class may legitimately appear in one and not the other.
-_MEDIA_BLOCK = "media_from_config"
-_FORMAT_FROM = "format_from"
 
 # The one key a `json_default_markers` MAPPING entry may carry (2O design §7).
 # A closed word rather than "any single-key mapping", the `PATH_FALLBACKS`
@@ -125,8 +117,11 @@ _MEDIA_COLUMNS = ("consumes", "produces")
 _MATCH_COLUMNS = ("row_id",)
 
 
-def resolve_format(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
+def resolve_format(
+    workspace: Workspace, catalogs: Sequence[Catalog], media_blocks: Sequence[MediaFromConfig]
+) -> None:
     """Stamps `(format, format_resolution)` on every endpoint row.
+    `media_blocks` are the `media_from_config` words of `catalogs`.
 
     Runs unconditionally, after every pass that binds a payload. Reads only catalog
     vocabulary, the row's own columns, `resolved_config`, and the shape
@@ -141,7 +136,7 @@ def resolve_format(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     unconstrained = frozenset(catalog.id for catalog in catalogs if catalog.format_any)
     fixed = _merged(catalogs, "format_fixed")
     media = _merged(catalogs, "media_formats")
-    serializers = _serializer_candidates(workspace, catalogs)
+    serializers = _serializer_candidates(workspace, media_blocks)
     described = _described_shapes(workspace)
     default_marker = _present_default_marker(workspace, catalogs)
 
@@ -414,20 +409,8 @@ def _block_of(catalog: Catalog, block: str) -> dict[str, Any]:
     return declared if isinstance(declared, dict) else {}
 
 
-def _media_block(catalog: Catalog) -> dict[str, Any]:
-    """The `media_from_config` block a catalog declares, or an empty one.
-
-    Reached through `matches`, which the loader carries through unread, so
-    every level of it is `Any` and each is checked rather than assumed — the
-    same reason `config_join` validates the block it owns before reading it.
-    """
-    matches = catalog.matches if isinstance(catalog.matches, dict) else {}
-    block = matches.get(_MEDIA_BLOCK)
-    return block if isinstance(block, dict) else {}
-
-
 def _serializer_candidates(
-    workspace: Workspace, catalogs: Sequence[Catalog]
+    workspace: Workspace, media_blocks: Sequence[MediaFromConfig]
 ) -> dict[tuple[str, str], list[dict[str, str]]]:
     """Rung 3's vocabulary, resolved once: `(protocol, direction)` -> the
     candidates the module's configuration actually produced.
@@ -440,28 +423,17 @@ def _serializer_candidates(
     environment, said nothing one column can carry.
 
     A class absent from `format_from` contributes nothing — the same "a gap
-    to grow the catalog from, not a guess" the media table keeps. Rules are
-    read defensively (`.get`): a malformed `media_from_config` block is
-    refused by the engine that owns that vocabulary, at derivation time, and
-    a second copy of that check here would be a second thing to keep in step.
+    to grow the catalog from, not a guess" the media table keeps.
     """
     config = config_values(workspace)
     found: dict[tuple[str, str], list[dict[str, str]]] = {}
-    for catalog in catalogs:
-        block = _media_block(catalog)
-        formats = block.get(_FORMAT_FROM)
-        if not isinstance(formats, dict) or not formats:
-            continue
-        for rule in block.get("rules") or []:
-            key, on = rule.get("key"), rule.get("on")
-            if not isinstance(key, str) or not isinstance(on, dict):
+    for block in media_blocks:
+        for rule in block.rules:
+            declared = agreed_value_of(config, rule.key)
+            if declared is None or declared not in block.format_from:
                 continue
-            declared = agreed_value_of(config, key)
-            if declared is None or declared not in formats:
-                continue
-            identity = (str(on["protocol"]), str(on["direction"]))
-            found.setdefault(identity, []).append(
-                {"format": str(formats[declared]), "seen_in": key, "why": declared}
+            found.setdefault((rule.protocol, rule.direction), []).append(
+                {"format": block.format_from[declared], "seen_in": rule.key, "why": declared}
             )
     return found
 
@@ -594,37 +566,10 @@ def _described_shapes(workspace: Workspace) -> dict[str, dict[str, str]]:
 
 
 def _validate(catalog: Catalog) -> None:
-    """Refuses a catalog whose format vocabulary names something outside
-    D00's format set, or the value the design RESERVES.
-
-    Every value below is stamped into a published column, where a typo is
-    indistinguishable from an observation — the same reason the loader checks
-    `protocol`/`direction` at the edge (NFR-5). The reserved value is refused
-    separately and by name, the 2F `from_key_prefix` precedent: a catalog
-    declaring something the design names but nothing implements must fail
-    loudly rather than be silently read as something adjacent.
-    """
-    blocks = {
-        "format_fixed": catalog.format_fixed,
-        "media_formats": catalog.media_formats,
-    }
-    declared_from = _media_block(catalog).get(_FORMAT_FROM)
-    if isinstance(declared_from, dict):
-        blocks[f"{_MEDIA_BLOCK}.{_FORMAT_FROM}"] = declared_from
-    allowed = sorted(member.value for member in Format)
-    for name, declared in blocks.items():
-        for key, value in declared.items():
-            if value in RESERVED_FORMATS:
-                raise CatalogError(
-                    f"loading catalog {catalog.source}: `{name}.{key}: {value}` is RESERVED — "
-                    f"the design names it and nothing implements it (2G design §4, §11), so a "
-                    f"catalog writing it is refused rather than read as something adjacent"
-                )
-            if value not in allowed:
-                raise CatalogError(
-                    f"loading catalog {catalog.source}: `{name}.{key}: {value}` is not one of "
-                    f"{', '.join(allowed)} — D00's closed sets are closed (NFR-5)"
-                )
+    """Refuses a catalog whose own format vocabulary cannot be honoured. The table of its
+    `media_from_config` block is checked where the block is read (`config_join/word_checks.py`)."""
+    validate_formats(catalog, "format_fixed", catalog.format_fixed)
+    validate_formats(catalog, "media_formats", catalog.media_formats)
     _validate_markers(catalog)
 
 
@@ -670,9 +615,17 @@ def _question(endpoint: dict[str, Any], answer: _Answer) -> dict[str, Any]:
     }
 
 
+def _media_blocks(resolve: Resolve) -> list[MediaFromConfig]:
+    return [
+        one.words.media
+        for one in resolve.kept(declared_catalogs)
+        if isinstance(one.words, ConfigJoinWords) and one.words.media is not None
+    ]
+
+
 PASS = Pass(
     "resolve_format",
-    lambda run: resolve_format(run.workspace, run.catalogs),
+    lambda run: resolve_format(run.workspace, run.catalogs, _media_blocks(run)),
     after=(
         After("derive_endpoint_shapes", "the ladder reads the payload columns that pass binds"),
         After(

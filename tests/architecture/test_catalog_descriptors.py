@@ -1,6 +1,6 @@
 """Every catalog `descriptor:` is pinned to bytecode somebody actually read.
 
-`single_call.catalog_words.validate_methods` refuses a `descriptor` that is not a string
+`single_call.word_checks.validate_methods` refuses a `descriptor` that is not a string
 opening with `(`, and that is the whole of the load-time check. A descriptor
 with a wrong return type, a misspelled package or a stale erasure passes it,
 CLAIMS its candidate set in `matching_method`, and makes every overload of that

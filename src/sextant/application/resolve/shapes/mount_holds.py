@@ -147,7 +147,7 @@ class RouterHolds:
     ) -> list[tuple[HoldRule, Mapping[str, Any], Path]] | None:
         """Where the prefix a router construction holds is written: the construction itself
         where a hold entry names it (its owners widened to the heirs that inherit the
-        constructor, `with_heirs`); else, for a construction of a subclass of a hold owner
+        constructor, `mounts_with_heirs`); else, for a construction of a subclass of a hold owner
         whose own `__init__` runs, each hold-matching construction of a supertype that body
         makes (`super().__init__(prefix=prefix)`), read on the path entering that body from
         this construction, so its parameters are this call's arguments. None where the

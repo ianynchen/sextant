@@ -1682,7 +1682,7 @@ def test_a_qname_format_brackets_the_scope_in_front_of_the_name_it_qualifies(
     punctuation: the braces are part of the notation, and the closing one has
     no separator equivalent at all. That is why it is a `qualifier_format`
     word rather than a two-character `qualifier_separator` — which
-    `validate_naming` refuses outright, and rightly, since `rtrim`-style
+    `_check_qualifier` refuses outright, and rightly, since `rtrim`-style
     dedupe over a `{`/`}` pair would compose a name nobody serves.
     """
     paths = _qname_paths(
@@ -4395,7 +4395,17 @@ def test_derive_endpoints_skips_and_reports_when_a_required_capability_is_missin
         protocol="http",
         direction="inbound",
         requires=("annotation_args",),
-        matches={},
+        # A whole mapping: a catalog with none is refused, not skipped.
+        matches={
+            "mapping": {
+                "annotations": [{"fqn": "com.acme.Get"}],
+                "prefix_annotation": None,
+                "path_from": ["value"],
+                "prefix_from": [],
+                "method_from": None,
+                "all_methods": [],
+            }
+        },
         source=Path("tests/needs-a-capability.yml"),
     )
 
@@ -8514,8 +8524,11 @@ def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_
     """W9/W10 review M1. The conversion lives in the call-site engine, which runs
     AFTER `endpoints_reset`, so a malformed `owner` raised with the previous run's
     rows already gone and none written — a broken file half-emptying the table,
-    the exact outcome `derive_endpoints` resolves every style up front to
-    prevent. The pre-flight refusal is what puts it back in front of the reset."""
+    the exact outcome `declared_catalogs` reads every catalog up front to
+    prevent. What is tested here is that reading refuses the key, with no engine run: the
+    order of the read and the reset is the helper's own (`resolving.py`), and the
+    pipeline's is `test_declared_catalogs.py`'s
+    `test_a_broken_word_leaves_every_table_of_the_last_run`."""
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.derive("endpoints_reset")
@@ -8533,7 +8546,7 @@ def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_
             derive_endpoints(workspace, [broken], set())
 
         assert "matches.owner" in str(refusal.value)
-        # The row the previous run wrote is still there: nothing was emptied.
+        # The row the previous run wrote is still there: the read refused, not the engine.
         assert [row["path"] for row in workspace.query("endpoints")] == ["/prior"]
     finally:
         workspace.close()
@@ -8638,6 +8651,57 @@ def test_a_prefix_annotation_written_as_a_list_gates_on_every_spelling(tmp_path:
     }
 
 
+# Every key §3.1 widened, as the path to it inside `matches`. A tuple element is a nested
+# mapping; a `[]` element is a LIST of mappings, each of which carries the key. Written down
+# here, where the one test of all of them stands: each key has one owner that checks it, and no
+# module holds them together. One has no owner: nothing reads `matches.media_values.owner` (the
+# combinator reads `matches.vocabulary.media_values.owner`), and no shipped catalog writes it.
+_WIDENED_KEYS: tuple[tuple[str, ...], ...] = (
+    ("owner",),
+    ("interface",),
+    ("supertype",),
+    ("type_annotation",),
+    ("field_annotation",),
+    ("annotation",),
+    ("container",),
+    ("handler_annotation",),
+    ("status_annotation",),
+    ("no_repository_bean",),
+    ("resource_annotation",),
+    ("member_annotation",),
+    ("registration", "owner"),
+    ("mapping", "prefix_annotation"),
+    ("reply", "annotation"),
+    ("media_values", "owner"),
+    ("roots", "[]", "owner"),
+    ("steps", "[]", "owner"),
+    ("address_from_config", "binding", "suffix", "[]", "when", "implements"),
+    ("address_from_config", "binding", "channels", "[]", "annotation"),
+    ("methods", "[]", "path_from_argument_type", "annotation"),
+)
+
+
+def _at(holder: object, path: tuple[str, ...]) -> list[tuple[str, object]]:
+    """Every `(label, value)` a widened key's path reaches, or nothing where the
+    catalog does not declare it. A `[]` step fans out over a list of mappings, so
+    `roots[].owner` yields one pair per root."""
+    if not path:
+        return []
+    key, rest = path[0], path[1:]
+    if key == "[]":
+        if not isinstance(holder, list):
+            return []
+        found = []
+        for index, element in enumerate(holder):
+            found += [(f"[{index}].{label}", value) for label, value in _at(element, rest)]
+        return found
+    if not isinstance(holder, dict) or key not in holder:
+        return []
+    if not rest:
+        return [(key, holder[key])]
+    return [(f"{key}.{label}", value) for label, value in _at(holder[key], rest)]
+
+
 def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     tmp_path: Path, fixture_facts: Path
 ):
@@ -8655,14 +8719,11 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
     reads one element, or reads the first, matches nothing — and the fixture is
     resolved twice. The endpoint rows must be identical.
 
-    `_WIDENED_KEYS` is `endpoints.py`'s own list, the same one the pre-flight
-    walks, so a key added there without a consumer that iterates lands here
-    automatically rather than needing this test to be remembered.
+    A new key that takes a list of types joins `_WIDENED_KEYS` by hand: no module holds
+    the keys together, so nothing but this test asks all of them one question.
     """
-    from sextant.application.resolve.passes.endpoints import _WIDENED_KEYS, _at
-
     # A DISTINCT absent name per occurrence. One shared name made two `fluent`
-    # steps that previously had distinct owners collide, and `validate_steps`
+    # steps that previously had distinct owners collide, and `_validate_steps`
     # refused the catalog — its overlap rule working exactly as intended, and
     # not the question this test asks.
     minted = iter(f"com.acme.no.such.Type{n}" for n in range(10_000))
@@ -8708,11 +8769,15 @@ def test_every_widened_key_a_shipped_catalog_declares_honours_a_second_spelling(
             before = len(_at(matches, path))
             rewrite(matches, path)
             touched += before
+        # A container folds into ONE annotation, so `config_join` refuses it beside a list.
+        binding = matches.get("address_from_config", {}).get("binding", {})
+        for rule in binding.get("channels", []):
+            rule.pop("container", None)
         listed.append(Catalog(**{**vars(original), "matches": matches}))
 
     # The test is worthless if it rewrote nothing — which is what a renamed key
     # would silently produce.
-    # 19 of the 20 keys in `_WIDENED_KEYS`, measured: `media_values.owner` is
+    # 20 of the 21 keys in `_WIDENED_KEYS`, measured: `media_values.owner` is
     # declared by NO shipped catalog and so cannot be reached from here — the one
     # key whose consumer this test does not drive (OI-55). The floor is on
     # occurrences, not keys, and is deliberately well under the ~55 the shipped
@@ -8868,12 +8933,14 @@ def test_a_catalog_declaring_an_unknown_class_level_value_is_refused(tmp_path: P
     fall through to the default and compose silently — the failure the conjunct
     exists to stop, reintroduced by a spelling mistake.
 
-    Refused in `derive_endpoints`'s PRE-FLIGHT, not inside the engine, and the
+    Refused where `declared_catalogs` READS it, not inside the engine, and the
     capabilities passed here are what proves it: they are deliberately too few
     for `spring-kafka` to run at all. A check inside the engine would not fire
     for a skipped catalog, so a typo would sit unnoticed until the day the
     capability arrived — and would then raise after `endpoints_reset`, taking
-    the previous run's rows with it."""
+    the previous run's rows with it. The order of the read and the reset is the helper's
+    own here (`resolving.py`); the pipeline's is `test_declared_catalogs.py`'s
+    `test_a_broken_word_leaves_every_table_of_the_last_run`."""
     kafka = next(c for c in YamlCatalogSource(CATALOGS).load() if c.id == "spring-kafka")
     broken = Catalog(
         **{
@@ -8893,7 +8960,7 @@ def test_a_catalog_declaring_an_unknown_class_level_value_is_refused(tmp_path: P
         with pytest.raises(CatalogError) as refusal:
             derive_endpoints(workspace, [broken], capabilities=set())
         assert "class_level" in str(refusal.value)
-        # Refused BEFORE the reset: the previous run's row is still there.
+        # Refused by the read, and not by an engine: the previous run's row is still there.
         assert [row["path"] for row in workspace.query("endpoints")] == ["/prior"]
     finally:
         workspace.close()
@@ -9614,13 +9681,13 @@ def test_quarkus_rest_declines_the_body_jakarta_jaxrs_derives(tmp_path: Path):
     catalogs = {c.id: c for c in YamlCatalogSource(CATALOGS).load()}
     quarkus = request_body.body_parameter(
         signature,
-        catalogs["quarkus-rest"],
+        request_body.request_body_of(catalogs["quarkus-rest"]),
         paths=frozenset({"/{id}"}),
         members={},
     )
     jakarta = request_body.body_parameter(
         signature,
-        catalogs["jakarta-jaxrs"],
+        request_body.request_body_of(catalogs["jakarta-jaxrs"]),
         paths=frozenset({"/{id}"}),
         members={},
     )

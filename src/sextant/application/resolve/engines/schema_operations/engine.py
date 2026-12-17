@@ -105,15 +105,17 @@ module.
 import json
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine, late
+from sextant.application.resolve.engines.schema_operations.words import (
+    SchemaOperationsWords,
+    words_of,
+)
 from sextant.domain.closed_sets import Resolution
 
-_OPERATIONS = "schema_operations"
 
-
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: SchemaOperationsWords) -> None:
     """Derives this catalog's root operations, then stamps their declared
     response shapes.
 
@@ -123,10 +125,8 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     keep in step.
     """
     workspace = resolve.workspace
-    _validate_matches(catalog)
-    declared = catalog.matches[_OPERATIONS]
-    schema_format = str(declared["schema_format"])
-    operations = declared["operations"]
+    schema_format = words.operations.schema_format
+    operations = words.operations.operations
 
     rows: list[dict[str, Any]] = []
     stamps: list[dict[str, Any]] = []
@@ -471,47 +471,6 @@ def _declared_response(field: dict[str, Any]) -> str:
     return json.dumps(described, sort_keys=True, separators=(",", ":"))
 
 
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before anything is read (the
-    `config_join.catalog_words.validate_matches` precedent): `schema_format` selects which
-    facts this catalog speaks for, and every `operations` value except
-    `"operation"`'s own (`run`'s comment beside its `operations.get` call) is
-    written straight into the `method` column, where a typo is
-    indistinguishable from an observation. `"operation"`'s value is still
-    required to be a non-empty string — nothing here excuses it from the rule
-    below — it is simply never read past that check.
-
-    The `operations` KEYS are deliberately unchecked against a closed set: a
-    role no fact ever carries simply matches nothing, which is the same
-    "unmapped value is a gap, not a guess" answer `config_join` gives an
-    unknown binder name — and D00's role vocabulary lives on the fact model,
-    not in a set this layer could compare against without duplicating it.
-    """
-    block = catalog.matches.get(_OPERATIONS)
-    if not isinstance(block, dict):
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` declares no `{_OPERATIONS}` "
-            f"block — a `{_OPERATIONS}` catalog declares D02 §2's one vocabulary"
-        )
-    if not isinstance(block.get("schema_format"), str) or not block["schema_format"]:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `{_OPERATIONS}.schema_format` must name "
-            f"the schema format whose roots this catalog's protocol serves (2H design §3)"
-        )
-    operations = block.get("operations")
-    valid = (
-        isinstance(operations, dict)
-        and bool(operations)
-        and all(isinstance(value, str) and value for value in operations.values())
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `{_OPERATIONS}.operations` must be a "
-            f"non-empty mapping of operation root to the `method` column value it "
-            f"derives (D01's root-operation identity), got {operations!r}"
-        )
-
-
 # `late`: it stamps a declared response shape onto rows other engines minted, and where an
 # annotation states the same operation, that row names the code serving it and must stand.
-ENGINE = Engine(style="schema_operations", derive=run, turn=late)
+ENGINE = Engine(style="schema_operations", read=words_of, derive=run, turn=late)

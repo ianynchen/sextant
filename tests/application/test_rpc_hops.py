@@ -368,6 +368,7 @@ def test_two_catalogs_declaring_the_stub_keys_are_refused(tmp_path: Path) -> Non
     """Two catalogs naming the client stub could name two different ones, and this pass
     has no rule for choosing."""
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
-    with pytest.raises(CatalogError, match="second.yml"):
+    with pytest.raises(CatalogError, match="second.yml") as refused:
         record_rpc_hops(workspace, [_catalog(), _catalog("second.yml")])
     workspace.close()
+    assert "loading catalogs grpc-java.yml, second.yml: more than one names" in str(refused.value)

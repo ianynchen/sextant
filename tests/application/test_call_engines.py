@@ -8,6 +8,7 @@ bytecode, so each behaviour is isolated and fast."""
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,15 +18,16 @@ from resolving import chain_ends, derive_endpoint_shapes, derive_endpoints
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.value_index import EXPRESSION, LITERAL, STRING, Answer
-from sextant.application.resolve.engines.single_call import catalog_words as sc_catalog_words
 from sextant.application.resolve.engines.single_call import destination as sc_destination
 from sextant.application.resolve.engines.single_call import engine as sc_engine
-from sextant.application.resolve.engines.single_call import tables as sc_tables
+from sextant.application.resolve.engines.single_call import word_checks as sc_word_checks
+from sextant.application.resolve.engines.single_call import words as sc_words
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.shapes import chains as chains_module
 from sextant.application.resolve.shapes.call_urls import split_url, url_of, url_of_answer
 from sextant.application.resolve.shapes.chain_captures import resolve_captures
+from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER
 from sextant.domain.closed_sets import OriginTier
@@ -358,9 +360,9 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
         flags.append(args[-1])
         return destination
 
-    monkeypatch.setattr(sc_tables, "client_base_of", lambda *args: {})
-    monkeypatch.setattr(sc_tables, "refuse_options_rung", lambda *args: None)
-    monkeypatch.setattr(sc_tables, "validate_client_rows", lambda *args: None)
+    monkeypatch.setattr(sc_words, "client_base_of", lambda *args: {})
+    monkeypatch.setattr(sc_words, "refuse_options_rung", lambda *args: None)
+    monkeypatch.setattr(sc_words, "validate_client_rows", lambda *args: None)
     monkeypatch.setattr(sc_engine, "sent_to", _record)
     # The decision itself is `_inexact_but_whole`'s (these `<host>` rows would say False); the
     # flag the walk answers is what must reach `sent_to`, per binding.
@@ -1626,7 +1628,7 @@ _BODY_THEN_CALLBACK = "(Ljava/lang/Object;Lcom/acme/messaging/Callback;)V"
 def test_a_row_declaring_a_descriptor_matches_only_the_overload_it_names(tmp_path: Path):
     """The positive half: `descriptor`'s parameter portion is compared against the call
     site's own `target.descriptor` (`storage/duckdb/schema.sql:243`, read at
-    `single_call/catalog_words.py:186`), so the row fires for the overload it names and the
+    `single_call.words.matching_method`), so the row fires for the overload it names and the
     address it reads is that overload's own address argument."""
     matches = {
         "owner": "com.acme.messaging.Producer",
@@ -3020,7 +3022,7 @@ def test_a_paired_destination_declared_in_a_shape_that_cannot_be_honoured_is_ref
 ):
     """Every check here catches a file that would derive a quietly WRONG
     destination rather than fail — the `validate_methods` discipline, and the
-    same stakes `annotation_driven/catalog_words.py::validate_naming` names. A separator
+    same stakes `annotation_driven/words.py::_check_naming` names. A separator
     declared with no paired row is the mirror case: the author believed they
     had asked for a composite identity and would silently get half of one."""
     catalog = _paired_catalog({**_PAIRED_MATCHES, **matches_edit}, "invented-paired-broken")
@@ -5353,7 +5355,7 @@ def test_every_shipped_catalog_still_loads_and_derives(tmp_path: Path):
     """The other half of the check above: the refusal must be a rule the
     shipped files already keep, not a rule that breaks them. Every catalog
     Sextant ships is run against a workspace with no facts at all, so what is
-    being proved is loading and validation — including `validate_steps` and
+    being proved is loading and validation — including `_validate_steps` and
     the capture check — rather than any derivation. Every capability any
     catalog declares is granted, because a catalog gated out never reaches
     its engine and so would never be validated at all.
@@ -11282,7 +11284,7 @@ def test_the_declared_format_is_what_composes_the_identity(
     UNRESOLVED rather than silently composed as a QName. A hardcoded
     composition would have published `{ns}name` for a format nobody
     implemented."""
-    monkeypatch.setattr(sc_catalog_words, "_IDENTITY_FORMATS", frozenset({"qname", "curie"}))
+    monkeypatch.setattr(sc_word_checks, "_IDENTITY_FORMATS", frozenset({"qname", "curie"}))
     caller = _MODULE + SOAPISH_CLIENT + "place(sig_a)."
     matches = {
         "owner": "com.acme.soapish.Template",
@@ -14256,7 +14258,7 @@ def test_a_flagged_terminal_naming_an_owner_configures_only_calls_on_it():
         {"owner": "com/acme/other/Sender#", "name": "send", "descriptor": "()V"},
     ]
 
-    assert configuring_calls(catalog, sites) == {(BUILDER, "send", "()V")}
+    assert configuring_calls(chain_words(catalog), sites) == {(BUILDER, "send", "()V")}
 
 
 def test_a_base_set_as_a_statement_on_a_held_builder_reaches_the_row(tmp_path: Path):
@@ -14806,6 +14808,12 @@ def test_only_an_inexact_answer_an_exact_read_would_resolve_is_joinable():
     assert not sc_destination._inexact_but_whole(None, read)
 
 
+# A row that says nothing but its name.
+_PLAIN_ROW = sc_words._method_row(
+    {"name": "get"}, None, SimpleNamespace(direction="outbound", source="test")
+)
+
+
 def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
     monkeypatch.setattr(sc_destination, "shared_index", lambda resolve: None)
     monkeypatch.setattr(
@@ -14817,14 +14825,16 @@ def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):
         ),
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
-    declared = {"client_arg": CLIENT_IS_RECEIVER}
+    declared = SimpleNamespace(client_arg=CLIENT_IS_RECEIVER)
     destination = (None, "/u/{id}", "partial")
-    assert sc_destination.sent_to(destination, site, {}, declared, None, True) == (
+    assert sc_destination.sent_to(destination, site, _PLAIN_ROW, declared, None, True) == (
         "api.x",
         "/v1/u/{id}",
         "partial",
     )
-    assert sc_destination.sent_to(destination, site, {}, declared, None, False) == destination
+    assert (
+        sc_destination.sent_to(destination, site, _PLAIN_ROW, declared, None, False) == destination
+    )
 
 
 def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_partial(monkeypatch):
@@ -14833,16 +14843,16 @@ def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_part
         sc_destination, "against_client_base", lambda *args: ("http://d.example/x", "resolved")
     )
     site = {"arguments": [], "caller": "c", "ordinal": 0, "invoke_kind": "virtual"}
-    declared = {"client_arg": CLIENT_IS_RECEIVER}
+    declared = SimpleNamespace(client_arg=CLIENT_IS_RECEIVER)
     relative = (None, "/x", "partial")
-    assert sc_destination.sent_to(relative, site, {}, declared, None, True) == (
+    assert sc_destination.sent_to(relative, site, _PLAIN_ROW, declared, None, True) == (
         "d.example",
         "/x",
         "partial",
     )
     # Not inexact: a partial address is never joined; an exact one is, at resolved.
-    assert sc_destination.sent_to(relative, site, {}, declared, None) == relative
-    assert sc_destination.sent_to((None, "/x", "resolved"), site, {}, declared, None) == (
+    assert sc_destination.sent_to(relative, site, _PLAIN_ROW, declared, None) == relative
+    assert sc_destination.sent_to((None, "/x", "resolved"), site, _PLAIN_ROW, declared, None) == (
         "d.example",
         "/x",
         "resolved",

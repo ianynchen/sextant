@@ -1,12 +1,20 @@
-"""Validates a catalog's `client_base` key at load."""
+"""Reads and checks a catalog's `client_base` key."""
 
+import json
 from collections.abc import Mapping
-from types import MappingProxyType
+from dataclasses import asdict, dataclass
+from functools import cached_property
 from typing import Any
 
-from sextant.application.ports.catalogs import CatalogError
-from sextant.application.resolve.shapes.url_join import FILL_AUTHORITY, JOINS, LADDER_JOINS
+from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.shapes.url_join import (
+    FILL_AUTHORITY,
+    JOINS,
+    LADDER_JOINS,
+    RequestUrl,
+)
 from sextant.application.resolve.values import argument_reference
+from sextant.domain.symbols import type_descriptor
 
 _KEYS = {"client_arg", "ladder", "setter", "join", "may_set_base"}
 # THE ARGUMENT RUNG (plan 3 ruling R8): a client handed its base as an argument of the call
@@ -14,7 +22,7 @@ _KEYS = {"client_arg", "ladder", "setter", "join", "may_set_base"}
 # names that argument (`base_arg`, an argument reference, `value_index.argument_slot`), and a
 # ladder of argument rungs has no block to hold a setter, so `setter` and `may_set_base`
 # are not declared.
-BASE_ARG = "base_arg"
+_BASE_ARG = "base_arg"
 _BLOCK_ONLY_KEYS = {"setter", "may_set_base"}
 # THE OPTIONS-OBJECT RUNG (Vert.x spec 2026-10-30 §3d, §3g item 7). A client configured by an
 # OBJECT handed to its factory — `WebClient.create(vertx, options)` — rather than by a block:
@@ -32,24 +40,24 @@ PARTS = ("host", "port", "uri")
 # object" (an inherited setter is declared to return a supertype, CP-56 row 112). The window
 # between the object's construction and its use reads them as configuring it, not as the
 # object escaping (ruling 4, spec 2026-10-30).
-CONFIGURES = "configures"
+_CONFIGURES = "configures"
 _CONFIGURES_KEYS = {"owner", "returns"}
 # Optional beside the setters: the framework's own value of each part an options object leaves
 # unset (`{part: value}`, spec 2026-11-02 rule 5) — Vert.x's `localhost` and 80, CP-56 row 132.
 # Used only on a path whose object the no-argument constructor built and every call on which
 # was read; anywhere else an unset part is unknown.
-UNSET = "unset"
+_UNSET = "unset"
 # Where the client sits, besides an argument index of the call executing the request: the
 # RECEIVER of the chain's root call — `client.get("/q")` is called on the client itself.
 CLIENT_IS_RECEIVER = "receiver"
 # Optional: the default port of each scheme (`{scheme: port}`), which a call that sets its
 # own scheme on the request needs to know whether Ktor writes the port (CP-54 rows 94-108).
-DEFAULT_PORTS = "default_ports"
+_DEFAULT_PORTS = "default_ports"
 # One call's `request_url`, what it sets on the request's URL before its address is read:
 # a `scheme`, and a `port` where the call sets one too.
 _REQUEST_KEYS = {"scheme", "port"}
 _RUNG_KEYS = {"owner", "method", "block_arg", "descriptor", "parent"}
-_ARGUMENT_RUNG_KEYS = {"owner", "method", BASE_ARG, "descriptor"}
+_ARGUMENT_RUNG_KEYS = {"owner", "method", _BASE_ARG, "descriptor"}
 _SETTER_KEYS = {"owner", "method", "value_arg", "descriptor"}
 # One `may_set_base` entry: an owner, optionally narrowed to a method and a descriptor, and
 # optionally to a call whose argument `arg` reads the static field `field` (`{owner, name}`)
@@ -67,39 +75,106 @@ _PARENTS = (FROM_RECEIVER,)
 _RETIRED = "relative_to_client_base"
 
 
-def client_base_of(matches: Mapping[str, Any], source: object) -> Mapping[str, Any] | None:
-    """A catalog's `matches.client_base`, validated, or None where it declares none — the one
+@dataclass(frozen=True)
+class Rung:
+    """One call of the ladder: a call that builds a client. One ladder is one shape, so every
+    rung of it names the same one of the three arguments."""
+
+    owner: str
+    method: str
+    # None: every overload is the rung.
+    descriptor: str | None
+    # The argument holding the block the base is set in.
+    block_arg: int | None
+    # The argument that is the base, an argument reference (`value_index.argument_slot`).
+    base_arg: Any
+    # The argument holding the options object.
+    options_arg: int | None
+    # Where the client this one is derived from sits (`FROM_RECEIVER`). None: derived from none.
+    parent: str | None
+
+
+@dataclass(frozen=True)
+class Setter:
+    """A call that sets the base, or one part of it."""
+
+    owner: str
+    method: str
+    # None: every overload is the setter.
+    descriptor: str | None
+    value_arg: int
+    # The part an options object's setter sets (`PARTS`). None: a block's, which sets it whole.
+    part: str | None
+
+
+@dataclass(frozen=True)
+class MaySetBase:
+    """A call that may move the base although it is not the setter. A None narrows nothing."""
+
+    owner: str
+    method: str | None
+    descriptor: str | None
+    # The argument that reads the static field `field`, `(owner, name)`. Both or neither.
+    arg: int | None
+    field: tuple[str, str] | None
+
+
+@dataclass(frozen=True)
+class ClientBase:
+    """`matches.client_base`, checked: where a client's base address is set. Every owner and
+    every type is a symbol."""
+
+    # An argument index of the call that executes the request, or `CLIENT_IS_RECEIVER`.
+    client_arg: int | str
+    ladder: tuple[Rung, ...]
+    join: str
+    # The call in a block that sets the base. None: the ladder has no block rungs.
+    setter: Setter | None
+    # The calls on an options object that each set a part. Empty: no options rungs.
+    setters: tuple[Setter, ...]
+    may_set_base: tuple[MaySetBase, ...]
+    default_ports: Mapping[str, int]
+    # An options type to the return types that mean "this same object".
+    configures: Mapping[str, tuple[str, ...]]
+    unset: Mapping[str, str]
+
+    @cached_property
+    def key(self) -> str:
+        """What the answers a run keeps are held by (`Resolve.kept`): equal for two catalogs that
+        declare the same base, which share them. Text, because a mapping has no hash."""
+        return json.dumps(asdict(self), sort_keys=True, default=str)
+
+
+def client_base_of(catalog: Catalog) -> ClientBase | None:
+    """A catalog's `matches.client_base`, checked, or None where it declares none — the one
     reader every style declaring the key calls (`fluent` and `single_call`), so the refusals
-    are written once. `source` names the catalog file in a refusal.
+    are written once.
 
     The retired `relative_to_client_base` is refused rather than ignored, so a catalog still
     spelling it does not load as one whose relative rows read `resolved`."""
-    if _RETIRED in matches:
+    if _RETIRED in catalog.matches:
         raise CatalogError(
-            f"loading catalog {source}: `{_RETIRED}` is folded into `client_base` (D02 §2, read "
-            f"by the `fluent` and `single_call` styles), which declares where the client's base "
-            f"is set; declare that instead"
+            f"loading catalog {catalog.source}: `{_RETIRED}` is folded into "
+            f"`client_base` (D02 §2, read by the `fluent` and `single_call` styles), which "
+            f"declares where the client's base is set; declare that instead"
         )
-    return _validated(matches.get("client_base"), source)
-
-
-def _validated(declared: Any, source: object) -> Mapping[str, Any] | None:
-    """`client_base`, refused unless every part is readable; None where it is absent."""
+    declared = catalog.matches.get("client_base")
     if declared is None:
         return None
-    where = f"loading catalog {source}: `client_base`"
+    where = f"loading catalog {catalog.source}: `client_base`"
     if not isinstance(declared, dict):
         raise CatalogError(f"{where} is a mapping of {sorted(_KEYS)}, got {declared!r}")
     ladder = declared.get("ladder")
     if isinstance(ladder, list) and any(
         isinstance(rung, dict) and "options_arg" in rung for rung in ladder
     ):
-        return _validated_options(declared, where)
+        _check_options(declared, where)
+        return _record(declared)
     by_argument = isinstance(ladder, list) and any(
-        isinstance(rung, dict) and BASE_ARG in rung for rung in ladder
+        isinstance(rung, dict) and _BASE_ARG in rung for rung in ladder
     )
     keys = _KEYS - _BLOCK_ONLY_KEYS if by_argument else _KEYS
-    unknown = sorted(set(declared) - keys - {DEFAULT_PORTS})
+    unknown = sorted(set(declared) - keys - {_DEFAULT_PORTS})
     missing = sorted(keys - set(declared))
     if unknown or missing:
         raise CatalogError(f"{where} declares {sorted(keys)}; unknown {unknown}, missing {missing}")
@@ -114,7 +189,8 @@ def _validated(declared: Any, source: object) -> Mapping[str, Any] | None:
     if by_argument:
         for rung in ladder:
             _argument_rung(rung, f"{where}'s `ladder` entry {rung!r}")
-        return _ladder_join(declared, where)
+        _check_ladder_join(declared, where)
+        return _record(declared)
     for rung in ladder:
         _call(rung, _RUNG_KEYS, "block_arg", f"{where}'s `ladder` entry {rung!r}")
         if "parent" in rung and rung["parent"] not in _PARENTS:
@@ -129,22 +205,76 @@ def _validated(declared: Any, source: object) -> Mapping[str, Any] | None:
         raise CatalogError(f"{where}'s `may_set_base` is a list of calls, got {may!r}")
     for entry in may:
         _may_set_entry(entry, f"{where}'s `may_set_base` entry {entry!r}")
-    ports = declared.get(DEFAULT_PORTS, {})
+    ports = declared.get(_DEFAULT_PORTS, {})
     if not isinstance(ports, dict) or not all(
         isinstance(scheme, str) and scheme and _is_port(port) for scheme, port in ports.items()
     ):
         raise CatalogError(
-            f"{where}'s `{DEFAULT_PORTS}` maps each scheme to its default port, got {ports!r}"
+            f"{where}'s `{_DEFAULT_PORTS}` maps each scheme to its default port, got {ports!r}"
         )
-    return _ladder_join(declared, where)
+    _check_ladder_join(declared, where)
+    return _record(declared)
+
+
+def _record(declared: dict[str, Any]) -> ClientBase:
+    """`declared`, checked, as the record its readers take."""
+    setter = declared.get("setter")
+    return ClientBase(
+        client_arg=declared["client_arg"],
+        ladder=tuple(
+            Rung(
+                owner=type_descriptor(rung["owner"]),
+                method=rung["method"],
+                descriptor=rung.get("descriptor"),
+                block_arg=rung.get("block_arg"),
+                base_arg=rung.get(_BASE_ARG),
+                options_arg=rung.get("options_arg"),
+                parent=rung.get("parent"),
+            )
+            for rung in declared["ladder"]
+        ),
+        join=declared["join"],
+        setter=None if setter is None else _setter(setter),
+        setters=tuple(_setter(each) for each in declared.get("setters", ())),
+        may_set_base=tuple(
+            MaySetBase(
+                owner=type_descriptor(entry["owner"]),
+                method=entry.get("method"),
+                descriptor=entry.get("descriptor"),
+                arg=entry.get("arg"),
+                field=(
+                    (type_descriptor(entry["field"]["owner"]), entry["field"]["name"])
+                    if "field" in entry
+                    else None
+                ),
+            )
+            for entry in declared.get("may_set_base", ())
+        ),
+        default_ports=declared.get(_DEFAULT_PORTS, {}),
+        configures={
+            type_descriptor(entry["owner"]): tuple(map(type_descriptor, entry["returns"]))
+            for entry in declared.get(_CONFIGURES, ())
+        },
+        unset={part: str(value) for part, value in declared.get(_UNSET, {}).items()},
+    )
+
+
+def _setter(declared: dict[str, Any]) -> Setter:
+    return Setter(
+        owner=type_descriptor(declared["owner"]),
+        method=declared["method"],
+        descriptor=declared.get("descriptor"),
+        value_arg=declared["value_arg"],
+        part=declared.get("part"),
+    )
 
 
 def _argument_rung(rung: Any, where: str) -> None:
     """One argument rung: `{owner, method, base_arg}` and an optional `descriptor`, every rung
     of its ladder one (a block rung's reader cannot read it, nor the other way)."""
-    if not isinstance(rung, dict) or BASE_ARG not in rung:
+    if not isinstance(rung, dict) or _BASE_ARG not in rung:
         raise CatalogError(
-            f"{where}: a ladder of argument rungs (`{BASE_ARG}`) mixes in another shape; one "
+            f"{where}: a ladder of argument rungs (`{_BASE_ARG}`) mixes in another shape; one "
             f"ladder is one shape"
         )
     unknown = sorted(set(rung) - _ARGUMENT_RUNG_KEYS)
@@ -157,33 +287,32 @@ def _argument_rung(rung: Any, where: str) -> None:
             raise CatalogError(f"{where} names no `{word}`")
     if "descriptor" in rung and not isinstance(rung["descriptor"], str):
         raise CatalogError(f"{where}'s `descriptor` is a method descriptor string")
-    if argument_reference(rung[BASE_ARG], spelled=False) is None:
+    if argument_reference(rung[_BASE_ARG], spelled=False) is None:
         raise CatalogError(
-            f"{where}'s `{BASE_ARG}` is an argument reference (a position, `{{keyword: name}}` "
-            f"or `{{arg: N, keyword: name}}`), got {rung[BASE_ARG]!r}"
+            f"{where}'s `{_BASE_ARG}` is an argument reference (a position, `{{keyword: name}}` "
+            f"or `{{arg: N, keyword: name}}`), got {rung[_BASE_ARG]!r}"
         )
 
 
-def _ladder_join(declared: dict[str, Any], where: str) -> Mapping[str, Any]:
-    """`declared`, once its `join` is one a ladder of block or argument rungs may use."""
+def _check_ladder_join(declared: dict[str, Any], where: str) -> None:
+    """Refuses a `join` that a ladder of block or argument rungs may not use."""
     if declared["join"] not in LADDER_JOINS:
         raise CatalogError(
             f"{where}'s `join` is one of {list(LADDER_JOINS)} for a ladder of block or argument "
             f"rungs ({list(JOINS)} by shape), got {declared['join']!r}"
         )
-    return MappingProxyType(declared)
 
 
-def _validated_options(declared: dict[str, Any], where: str) -> Mapping[str, Any]:
+def _check_options(declared: dict[str, Any], where: str) -> None:
     """An options-object `client_base`: every rung an options rung, the setters naming the part
     each sets, `fill_authority`, and the optional `configures` and `unset` — refused unless every
     part is readable."""
-    unknown = sorted(set(declared) - _OPTIONS_KEYS - {CONFIGURES, UNSET})
+    unknown = sorted(set(declared) - _OPTIONS_KEYS - {_CONFIGURES, _UNSET})
     missing = sorted(_OPTIONS_KEYS - set(declared))
     if unknown or missing:
         raise CatalogError(
             f"{where} of options rungs declares {sorted(_OPTIONS_KEYS)} and optionally "
-            f"`{CONFIGURES}` and `{UNSET}`; unknown {unknown}, missing {missing}"
+            f"`{_CONFIGURES}` and `{_UNSET}`; unknown {unknown}, missing {missing}"
         )
     if declared["client_arg"] != CLIENT_IS_RECEIVER:
         _index(declared["client_arg"], f"{where}'s `client_arg` (or `{CLIENT_IS_RECEIVER}`)")
@@ -209,7 +338,7 @@ def _validated_options(declared: dict[str, Any], where: str) -> Mapping[str, Any
             f"{where}'s `join` is `{FILL_AUTHORITY}` for a ladder of options rungs, got "
             f"{declared['join']!r}"
         )
-    for entry in declared.get(CONFIGURES, ()):
+    for entry in declared.get(_CONFIGURES, ()):
         if (
             not isinstance(entry, dict)
             or set(entry) != _CONFIGURES_KEYS
@@ -218,26 +347,25 @@ def _validated_options(declared: dict[str, Any], where: str) -> Mapping[str, Any
             or not all(isinstance(each, str) and each for each in entry["returns"])
         ):
             raise CatalogError(
-                f"{where}'s `{CONFIGURES}` entry {entry!r} is `{{owner, returns}}`: the options "
+                f"{where}'s `{_CONFIGURES}` entry {entry!r} is `{{owner, returns}}`: the options "
                 f"type and the declared return types that hand back that same object"
             )
-    unset = declared.get(UNSET, {})
+    unset = declared.get(_UNSET, {})
     if not isinstance(unset, dict) or not all(
         part in PARTS
         and (_is_port(value) if part == "port" else isinstance(value, str) and bool(value))
         for part, value in unset.items()
     ):
         raise CatalogError(
-            f"{where}'s `{UNSET}` maps a part ({list(PARTS)}) to the framework's own value of "
+            f"{where}'s `{_UNSET}` maps a part ({list(PARTS)}) to the framework's own value of "
             f"it — a port a port number, any other part a non-empty string — got {unset!r}"
         )
-    return MappingProxyType(declared)
 
 
 def request_url_of(
-    row: Mapping[str, Any], declared: Mapping[str, Any] | None, where: str
-) -> Mapping[str, Any] | None:
-    """A call row's `request_url`, validated, or None where it declares none: what the call
+    row: Mapping[str, Any], declared: ClientBase | None, where: str
+) -> RequestUrl | None:
+    """A call row's `request_url`, checked, or None where it declares none: what the call
     sets on its request's URL before the address is read — `ws("/chat")` the scheme `ws`,
     `wss("/chat")` the scheme `wss` and the port 443 (CP-54 rows 95-108). It means something
     only against a client base, and only where the base's `default_ports` names the scheme,
@@ -250,7 +378,7 @@ def request_url_of(
             f"{where} declares `request_url` and its catalog no `client_base`: what a call sets "
             f"on its request only changes the address it is joined to"
         )
-    ports = declared.get(DEFAULT_PORTS, {})
+    ports = declared.default_ports
     if (
         not isinstance(request, dict)
         or not set(request) <= _REQUEST_KEYS
@@ -263,9 +391,9 @@ def request_url_of(
     if request["scheme"] not in ports:
         raise CatalogError(
             f"{where}'s `request_url` scheme `{request['scheme']}` has no default port in the "
-            f"client base's `{DEFAULT_PORTS}` ({sorted(ports)})"
+            f"client base's `{_DEFAULT_PORTS}` ({sorted(ports)})"
         )
-    return MappingProxyType(request)
+    return RequestUrl(scheme=request["scheme"], port=request.get("port"))
 
 
 def _is_port(value: Any) -> bool:
@@ -329,11 +457,11 @@ def _index(value: Any, where: str) -> None:
 READ_AT = "captured_at"
 
 
-def matches_call(site: Mapping[str, Any], call: Mapping[str, Any]) -> bool:
+def matches_call(site: Mapping[str, Any], call: Rung | Setter) -> bool:
     """`site` is the declared call: owner and method, and the descriptor where one is
     declared."""
     return (
-        site.get("owner") == call["owner"]
-        and site.get("name") == call["method"]
-        and ("descriptor" not in call or site.get("descriptor") == call["descriptor"])
+        site.get("owner") == call.owner
+        and site.get("name") == call.method
+        and (call.descriptor is None or site.get("descriptor") == call.descriptor)
     )

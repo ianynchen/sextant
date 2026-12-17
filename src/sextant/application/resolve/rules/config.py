@@ -119,6 +119,22 @@ def config_model_of(catalogs: Sequence[Catalog]) -> Mapping[str, Any]:
     return next((c.config_model for c in catalogs if c.config_model), {})
 
 
+def settings_named(catalogs: Sequence[Catalog]) -> frozenset[str]:
+    """The settings whose holders are sources: what each catalog names with a word a
+    `from_module_holding` source of the module's config model gives."""
+    words = [
+        str(source[FROM_MODULE])
+        for source in config_model_of(catalogs).get("sources", [])
+        if FROM_MODULE in source
+    ]
+    return frozenset(
+        str(catalog.matches[word])
+        for catalog in catalogs
+        for word in words
+        if isinstance(catalog.matches.get(word), str)
+    )
+
+
 def scope_config_models(workspace: Workspace, catalogs: list[Catalog]) -> list[Catalog]:
     """`catalogs`, each model its module cannot use left out of it (plan 3 Task 4): a model
     belongs to a module whose own dependencies select its catalog, or to one whose build speaks
@@ -193,8 +209,8 @@ def resolve_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     if not declared:
         return
     # Every declared model is checked BEFORE anything is resolved — the same
-    # "broken file, not a half-empty table" discipline `derive_endpoints`
-    # keeps for an unrecognised style (`endpoints.py::_engine_for`).
+    # "broken file, not a half-empty table" discipline `declared_catalogs`
+    # keeps for an unrecognised style (`_engine_for`).
     for catalog in declared:
         _validate_model(catalog)
     entries = workspace.query("config_entries")

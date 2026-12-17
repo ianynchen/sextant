@@ -4,6 +4,7 @@ place the rest of the resolver asks."""
 
 import ast
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,7 @@ def test_each_catalog_takes_its_turn():
         if catalog.style:
             engine = engines.engine_of(catalog.style)
             assert engine is not None
-            turns[catalog.source.name] = (catalog.style, engine.turn(catalog))
+            turns[catalog.source.name] = (catalog.style, engine.turn(catalog, engine.read(catalog)))
 
     late = {"derived_resource", "schema_operations"}
     assert turns["spring-integration.yml"][1] == CHANNEL_NAMES
@@ -60,7 +61,12 @@ def test_each_catalog_takes_its_turn():
     }
 
 
-def _insert_planted(resolve: Resolve, catalog: Catalog) -> None:
+@dataclass(frozen=True)
+class _Words:
+    path: str
+
+
+def _insert_planted(resolve: Resolve, catalog: Catalog, words: _Words) -> None:
     resolve.workspace.derive(
         "call_endpoints",
         rows=[
@@ -68,7 +74,7 @@ def _insert_planted(resolve: Resolve, catalog: Catalog) -> None:
                 "protocol": catalog.protocol,
                 "direction": catalog.direction,
                 "method": "GET",
-                "path": "/planted",
+                "path": words.path,
                 "resolution": "resolved",
                 "provenance": catalog.id,
             }
@@ -76,11 +82,21 @@ def _insert_planted(resolve: Resolve, catalog: Catalog) -> None:
     )
 
 
-_PLANTED = Engine(style="planted", derive=_insert_planted)
-
-
 def test_an_engine_defined_in_this_test_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """One module with one constant, and one line in `ENGINES`: nothing else names a style."""
+    """One module with one constant, and one line in `ENGINES`: nothing else names a style. Its
+    `derive` is given the object its `read` returned, and not a second reading."""
+    read: list[_Words] = []
+    given: list[_Words] = []
+
+    def read_planted(catalog: Catalog) -> _Words:
+        read.append(_Words(path="/planted"))
+        return read[-1]
+
+    def derive_planted(resolve: Resolve, catalog: Catalog, words: _Words) -> None:
+        given.append(words)
+        _insert_planted(resolve, catalog, words)
+
+    planted = Engine(style="planted", read=read_planted, derive=derive_planted)
     catalog = Catalog(
         **{
             **vars(stating()),
@@ -94,7 +110,9 @@ def test_an_engine_defined_in_this_test_runs(tmp_path: Path, monkeypatch: pytest
     with pytest.raises(CatalogError, match="has no engine"):
         derive_endpoints(workspace, [catalog], set())
 
-    monkeypatch.setattr(engines, "ENGINES", (*engines.ENGINES, _PLANTED))
+    monkeypatch.setattr(engines, "ENGINES", (*engines.ENGINES, planted))
 
     assert derive_endpoints(workspace, [catalog], set()) == []
     assert [row["path"] for row in workspace.query("endpoints")] == ["/planted"]
+    assert len(read) == len(given) == 1
+    assert given[0] is read[0]

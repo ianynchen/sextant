@@ -18,7 +18,7 @@ from sextant.application.resolve.base.capabilities import missing_capabilities
 from sextant.application.resolve.base.dependencies import unmet_dependency
 from sextant.application.resolve.base.open_questions import record_open_questions
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.engines import engine_of
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 
 
 def record_environment_divergence(resolve: Resolve) -> None:
@@ -47,13 +47,12 @@ def record_environment_divergence(resolve: Resolve) -> None:
     """
     rows = [
         row
-        for catalog in resolve.catalogs
-        if (engine := engine_of(catalog.style)) is not None
-        and engine.gaps is not None
-        and engine.gaps.gated
-        and not missing_capabilities(catalog, resolve.capabilities)
-        and unmet_dependency(resolve.workspace, catalog, engine.dependency_gated) is None
-        for row in engine.gaps.ask(resolve, catalog)
+        for one in resolve.kept(declared_catalogs)
+        if (gaps := one.engine.gaps) is not None
+        and gaps.gated
+        and not missing_capabilities(one.catalog, resolve.capabilities)
+        and unmet_dependency(resolve.workspace, one.catalog, one.engine.dependency_gated) is None
+        for row in gaps.ask(resolve, one.catalog, one.words)
     ]
     record_open_questions(resolve.workspace, rows)
 

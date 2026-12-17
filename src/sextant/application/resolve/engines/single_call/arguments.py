@@ -5,12 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
-from sextant.application.resolve.engines.single_call.catalog_words import (
-    DESCRIPTOR,
-    LAMBDA_ARG,
-    LAMBDA_STEPS,
-    METHOD_CASE,
-)
+from sextant.application.resolve.engines.single_call.words import MethodRow
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -23,7 +18,7 @@ from sextant.domain.symbols import (
 
 
 def lambda_arguments(
-    method: dict[str, Any],
+    method: MethodRow,
     arguments: list[dict[str, Any]],
     bare_callers: dict[str, set[str]],
     by_caller: dict[str, list[dict[str, Any]]],
@@ -72,7 +67,7 @@ def lambda_arguments(
     naming none of the declared steps. The row then derives exactly what it
     derived before the key existed, which is an honest unresolved row.
     """
-    argument = arg_at(arguments, method[LAMBDA_ARG])
+    argument = arg_at(arguments, method.lambda_arg)
     if argument is None or argument.get("kind") != "lambda":
         return None, None, None
     symbol = argument.get("symbol")
@@ -88,7 +83,7 @@ def lambda_arguments(
         return None, None, None
     caller = next(iter(callers))
     sites = by_caller.get(caller, [])
-    steps = {str(step["method"]): step for step in method[LAMBDA_STEPS]}
+    steps = {step.method: step for step in method.lambda_steps}
     # Every value this body made, and the ONE it was handed. The builder a lambda
     # configures is its own PARAMETER — `to` in `to -> to.queue(…)` — so the first
     # call on it has a receiver the body never produced, and a rule admitting only
@@ -100,8 +95,7 @@ def lambda_arguments(
     owned = [
         site
         for site in sites
-        if (step := steps.get(str(site["name"]))) is not None
-        and str(site["owner"]) in step["owners"]
+        if (step := steps.get(str(site["name"]))) is not None and str(site["owner"]) in step.owners
     ]
     seeds = {
         site["receiver"]
@@ -117,10 +111,10 @@ def lambda_arguments(
         step = steps[str(site["name"])]
         if site["receiver"] is not None and site["receiver"] not in reachable:
             continue
-        if "channel_arg" in step:
-            url_argument = first_written(site["arguments"], step["channel_arg"])
-        if "body_arg" in step:
-            body_argument = arg_at(site["arguments"], step["body_arg"])
+        if step.channel_arg is not None:
+            url_argument = first_written(site["arguments"], step.channel_arg.reference)
+        if step.body_arg is not None:
+            body_argument = arg_at(site["arguments"], step.body_arg.reference)
     return url_argument, body_argument, caller
 
 
@@ -226,7 +220,7 @@ def written_slot(site: Mapping[str, Any], reference: Any) -> int | None:
 
 def producer_conforms(
     argument: dict[str, Any] | None,
-    method: dict[str, Any],
+    method: MethodRow,
     caller_sites: "Sequence[dict[str, Any]]",
     catalog: Catalog,
 ) -> bool:
@@ -247,11 +241,10 @@ def producer_conforms(
     if not isinstance(argument, dict):
         return True
     source = argument.get("source")
-    descriptor = method.get("descriptor")
-    slot = method.get("url_arg", method.get("channel_arg"))
-    if source is None or not descriptor or slot is None:
+    slot = method.address_arg
+    if source is None or method.descriptor is None or slot is None:
         return True
-    declared = descriptor_parameter_types(str(descriptor))
+    declared = descriptor_parameter_types(method.descriptor)
     # `slot` is compared with the DESCRIPTOR's parameter positions, not with a written
     # argument: a positional reference is that position on the JVM, whose arguments are
     # positional slot for slot. A keyword form names no position in a descriptor, so it
@@ -262,9 +255,9 @@ def producer_conforms(
         (site for site in caller_sites if site.get("result") == source),
         None,
     )
-    if producer is None or not producer.get(DESCRIPTOR):
+    if producer is None or not producer.get("descriptor"):
         return True
-    returned = returned_type(str(producer[DESCRIPTOR]))
+    returned = returned_type(str(producer["descriptor"]))
     if returned is None:
         return True
     return _conforms(returned, catalog_symbol(declared[slot]), catalog.type_model)
@@ -361,7 +354,7 @@ def _cased(verb: str, case: Any) -> str:
     return verb.upper() if case == "upper" else verb
 
 
-def verb_declared_at(method: dict[str, Any], arguments: list[dict[str, Any]]) -> str | None:
+def verb_declared_at(method: MethodRow, arguments: list[dict[str, Any]]) -> str | None:
     """D02 §2's two ways a `methods` row states the verb: `http_method` is a
     literal the catalog already knows (`postForObject` is always a POST, so
     the catalog states it once); `method_arg` is a position the call site
@@ -373,13 +366,12 @@ def verb_declared_at(method: dict[str, Any], arguments: list[dict[str, Any]]) ->
     None where the declared `method_arg` slot holds anything else — a verb
     passed in as a parameter, the compiler's `unresolved`. The caller keeps
     the row with `method` NULL and `resolution: unresolved` (I2)."""
-    literal = method.get("http_method")
-    if literal is not None:
-        return str(literal)
-    arg = arg_at(arguments, method.get("method_arg"))
+    if method.http_method is not None:
+        return method.http_method
+    arg = arg_at(arguments, method.method_arg)
     if arg is not None and arg.get("kind") == "string" and isinstance(arg.get("value"), str):
         # A verb the code states as text (plan 3 ruling R10), as the library sends it.
-        return _cased(str(arg["value"]), method.get(METHOD_CASE))
+        return _cased(str(arg["value"]), method.method_case)
     if arg is None or arg.get("kind") != "enum" or not arg.get("symbol"):
         return None
     return member_name(str(arg["symbol"]))

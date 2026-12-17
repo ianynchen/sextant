@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from sextant.application.ports.catalogs import CatalogError
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.shapes.inbound_routes import (
     EMPTY_PATH,
@@ -13,10 +13,13 @@ from sextant.application.resolve.shapes.inbound_routes import (
     TRAILING_SLASH,
     UNROOTED_PATH,
     WILDCARD_MOUNT_POINT,
-    WORDS,
-    validated_path_join,
+    path_join_of,
 )
-from sextant.application.resolve.shapes.rooting import catalog_symbols, router_object_of
+from sextant.application.resolve.shapes.rooting import (
+    RouterObject,
+    catalog_symbols,
+    router_object_of,
+)
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.application.resolve.values import argument_reference
 
@@ -150,15 +153,12 @@ class MountRules:
     # variable `router_named` names. None for a catalog whose routes are made on routers.
     root_setting: str | None = None
     # `router_object` (`rooting.router_object_of`): the library name that holds one router.
-    router_object: tuple[str, str, str] | None = None
+    router_object: RouterObject | None = None
 
 
-def mount_rules_of(
-    matches: Mapping[str, Any], source: object, words: bool = False
-) -> MountRules | None:
-    """The catalog's mount words, validated; None for a catalog declaring neither. `words`
-    for a `root_kind: entry_point` catalog, whose prefixes are joined as words are, by one
-    space (design 2026-11-06-reading-decorators §4): it declares no `path_join`."""
+def mount_rules_of(catalog: Catalog) -> MountRules | None:
+    """The catalog's mount words, validated; None for a catalog declaring neither."""
+    matches, source = catalog.matches, catalog.source
     declared, types = matches.get("mount"), matches.get("router_type")
     if declared is None and types is None:
         if "router_holds" in matches:
@@ -176,12 +176,6 @@ def mount_rules_of(
         for entry in matches.get("terminal", [])
     }
     roots = {entry.get("method") for entry in matches.get("roots", []) if isinstance(entry, dict)}
-    if words and "path_join" in matches:
-        raise CatalogError(
-            f"loading catalog {source}: a `root_kind: entry_point` catalog joins its words "
-            f"with one space and declares no `path_join`"
-        )
-    path_join = WORDS if words else validated_path_join(matches, source, "fluent")
     holds = matches.get("router_holds", [])
     if not isinstance(holds, list):
         raise CatalogError(f"loading catalog {source}: `router_holds` must be a list")
@@ -196,16 +190,16 @@ def mount_rules_of(
     return MountRules(
         router_types,
         tuple(_rule(entry, terminals, roots, source) for entry in declared),
-        path_join,
+        path_join_of(catalog),
         tuple(_hold(entry, source) for entry in holds),
         root_setting,
         router_object_of(matches, source),
     )
 
 
-def with_heirs(rules: MountRules, dispatch: Dispatch) -> MountRules:
+def mounts_with_heirs(rules: MountRules, dispatch: Dispatch) -> MountRules:
     """`rules` with each mount's and hold's owners widened by `Dispatch.heirs` (declared
-    owners first), as a root's are (`chain_entries._with_heirs`): a subclass that inherits the
+    owners first), as a root's are (`chain_entries.with_heirs`): a subclass that inherits the
     method — `class App(FastAPI)`'s `include_router`, `class S(APIRouter)`'s constructor — is
     called through its own name and runs the owner's."""
 

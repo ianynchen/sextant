@@ -2,6 +2,8 @@
 
 A style is a module here that binds an `ENGINE` (`engine.Engine`), and its line in `ENGINES`."""
 
+from typing import Any
+
 from sextant.application.resolve.engines import (
     annotation_driven,
     combinator,
@@ -20,7 +22,7 @@ from sextant.application.resolve.engines import (
 )
 from sextant.application.resolve.engines.engine import Engine
 
-ENGINES: tuple[Engine, ...] = (
+ENGINES: tuple[Engine[Any], ...] = (
     annotation_driven.ENGINE,
     combinator.ENGINE,
     config_join.ENGINE,
@@ -38,6 +40,6 @@ ENGINES: tuple[Engine, ...] = (
 )
 
 
-def engine_of(style: str) -> Engine | None:
+def engine_of(style: str) -> Engine[Any] | None:
     """The engine of a catalog's `style`, or None where no engine has it."""
     return next((engine for engine in ENGINES if engine.style == style), None)

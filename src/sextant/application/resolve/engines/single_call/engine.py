@@ -12,13 +12,6 @@ from sextant.application.resolve.engines.single_call.arguments import (
     record_arguments,
     verb_declared_at,
 )
-from sextant.application.resolve.engines.single_call.catalog_words import (
-    ADDRESS_PARTS,
-    DESCRIPTOR,
-    LAMBDA_ARG,
-    LAMBDA_STEPS,
-    matching_method,
-)
 from sextant.application.resolve.engines.single_call.context import (
     Destinations,
     Matched,
@@ -30,6 +23,11 @@ from sextant.application.resolve.engines.single_call.destination import (
     sent_to,
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
+from sextant.application.resolve.engines.single_call.words import (
+    SingleCallWords,
+    matching_method,
+    words_of,
+)
 from sextant.application.resolve.shapes.arguments import arg_at, capture_resolved
 from sextant.application.resolve.shapes.call_facts import CallFacts
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND, query_entries
@@ -55,7 +53,7 @@ from sextant.domain.redaction import Redactor
 _REDACTOR = Redactor.from_rules()
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: SingleCallWords) -> None:
     """Derives one endpoint row per matching call site, via `call_endpoints`
     — a parameterised insert-if-absent on the same wire identity every other
     style uses (D02 §5). `caller` is the calling method symbol, unless the
@@ -68,7 +66,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     is the catalog's own declared field, exactly as `annotation_driven`
     forwards it, and `direction` is the catalog's own declared field unless
     the matched row overrides it."""
-    per_run = start_run(resolve, catalog)
+    per_run = start_run(resolve, catalog, words)
     for position in per_run.positions:
         matched = _matched(per_run, position)
         if matched is None:
@@ -91,21 +89,14 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     if position in per_run.bound_owner:
         site = {**site, "owner": per_run.bound_owner[position]}
     if (
-        site["owner"] not in per_run.owners
+        site["owner"] not in per_run.words.owners
         and (site["owner"], site["name"]) not in per_run.inherited
     ):
         return None
     arguments = site["arguments"]
-    method = matching_method(per_run.methods, site["name"], site[DESCRIPTOR], arguments)
+    method = matching_method(per_run.words.methods, site["name"], site["descriptor"], arguments)
     if method is None:
         return None
-    # A row declaring neither `http_method` nor `method_arg` is verbless
-    # by declaration (D02 §2) — a topic has no verb. Its `verb` reads
-    # None too (`verb_declared_at` finds neither key), but that must not read as
-    # I2's "the verb could not be captured": `verbless` tells the two
-    # apart wherever `verb is not None` alone would otherwise stand in
-    # for "a verb was declared and read".
-    verbless = "http_method" not in method and "method_arg" not in method
     # NULL rather than dropped (I2): a call site matching the catalog's
     # own `owner` and `methods` IS an outbound call, and a verb the
     # scanner could not read — an `HttpMethod` arriving as a parameter
@@ -122,7 +113,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         referenced=per_run.referenced,
         caller_parameters=per_run.caller_parameters.get(caller, ()),
     )
-    if "record_arg" in method:
+    if method.record_arg is not None:
         # `record_arg` names an argument whose *linked constructor*
         # carries both identity and payload (D02 §2, Task 7) —
         # `send(ProducerRecord)`'s one argument is the record, not the
@@ -130,7 +121,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         # declaring `record_arg` alongside `url_arg`/`channel_arg`/
         # `body_arg`/`response_arg`, so this is the row's only source
         # for both.
-        record = arg_at(arguments, method["record_arg"])
+        record = arg_at(arguments, method.record_arg.reference)
         url_argument, body_argument = record_arguments(record, per_run.record_wrapper_args, facts)
         # `record_arg` is always a declared position (the row is only
         # reached here because it has one) — always True, the same
@@ -141,9 +132,9 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         # identity (D02 §2) — `validate_methods` already refused a row
         # declaring both, so at most one of the two is ever present
         # here.
-        url_argument = first_written(arguments, method.get("url_arg", method.get("channel_arg")))
-        body_argument, body_declared = body_of(arguments, method.get("body_arg"))
-        if LAMBDA_ARG in method:
+        url_argument = first_written(arguments, method.address_arg)
+        body_argument, body_declared = body_of(arguments, method.body_arg)
+        if method.lambda_steps:
             # THE DESTINATION IS INSIDE THE ARGUMENT (`OI-74`, W57).
             # `sqsTemplate.send(to -> to.queue("shipments-lambda").payload(event))`
             # hands the whole send over as one builder lambda, so every
@@ -159,7 +150,7 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
             if lambda_body is not None:
                 body_argument = lambda_body
             body_declared = body_declared or any(
-                "body_arg" in step for step in method[LAMBDA_STEPS]
+                step.body_arg is not None for step in method.lambda_steps
             )
             # AND THE FRAME MOVES WITH THEM (W57 review, Critical 1). Every
             # value these arguments refer to — a `parameter` INDEX, a `source`
@@ -189,13 +180,13 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
     # not a call without an address. Only where the catalog declares the
     # word AND the row names no position of its own: a declared position
     # is the call's own answer and always wins.
-    configured = per_run.default_address is not None and not (
-        {"url_arg", "channel_arg", "record_arg", LAMBDA_ARG} & method.keys()
+    configured = per_run.words.default_address is not None and not (
+        method.address or method.record_arg or method.lambda_steps
     )
     if configured:
         declaring = declaring_type(caller)
         url_argument = None if declaring is None else per_run.configured_addresses.get(declaring)
-    address_declared = configured or bool({"url_arg", "channel_arg", LAMBDA_ARG} & method.keys())
+    address_declared = configured or bool(method.address or method.lambda_steps)
     # `channel_arg` aliases `url_arg` in the grammar but not in the
     # READER (final review, IMPORTANT): a destination is an opaque
     # expression, never a URL to split. SQS's canonical destination is a
@@ -240,7 +231,6 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
         site=site,
         arguments=arguments,
         method=method,
-        verbless=verbless,
         verb=verb,
         caller=caller,
         facts=facts,
@@ -255,11 +245,11 @@ def _matched(per_run: SingleCallRun, position: int) -> Matched | None:
 def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> None:
     """The rows of the call `matched` sent to `addressed`, one per destination, with the
     captures every row of the call shares."""
-    response_argument = arg_at(matched.arguments, matched.method.get("response_arg"))
+    response_argument = arg_at(matched.arguments, matched.method.response_arg)
     # `direction` on a row overrides the catalog's own declared
     # direction (D02 §2) — Pub/Sub's `subscribe` is inbound even inside
     # an otherwise outbound file.
-    row_direction = matched.method.get("direction", per_run.catalog.direction)
+    row_direction = matched.method.direction
     # An inbound row's deriving method is the consumer, not the caller
     # (D02 §2): it lands in `handler`, and `caller` stays NULL — the
     # same handler/caller split `derive_endpoints.sql` keeps for the
@@ -301,7 +291,7 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
     # **A relative address joins the client's base** (spec 2026-10-26 §3g item 2), and an
     # address one of several parts is kept unjoined (item 4). Only for a catalog declaring
     # either, so every other row is minted exactly as before.
-    if per_run.client_base is not None or ADDRESS_PARTS in matched.method:
+    if per_run.words.client_base is not None or matched.method.address_parts is not None:
         minted = [
             (
                 row_verb,
@@ -309,7 +299,7 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
                     destination,
                     matched.site,
                     matched.method,
-                    per_run.client_base,
+                    per_run.words.client_base,
                     per_run.resolve,
                     inexact,
                 ),
@@ -380,13 +370,13 @@ def _write_rows(
         # constructor whose payload slot could not be read narrows this
         # row's resolution the same way.
         captures_read = (
-            (row_verb is not None or matched.verbless)
+            (row_verb is not None or matched.method.verbless)
             # The descriptors are what these captures PRODUCED, and passing them is
             # what stops a row claiming a read failure over a column that was read
             # (`OI-77`, W43's review).
             and capture_resolved(matched.body_declared, matched.body_argument, request_shape)
             and capture_resolved(
-                matched.method.get("response_arg") is not None,
+                matched.method.response_arg is not None,
                 response_argument,
                 response_shape,
             )
@@ -443,7 +433,7 @@ def _write_rows(
             "path_kind": None,
             "method_kind": None,
         }
-        if path is not None and (matched.verb is not None or matched.verbless):
+        if path is not None and (matched.verb is not None or matched.method.verbless):
             # F5 §6.1 rule 1 (W27 fix): `caller` and `peer` are IN the key. Without
             # them `seen` spans the whole module, so a second caller reaching one
             # path was dropped outright — measured on a two-caller probe, two hosts
@@ -507,8 +497,8 @@ def _write_rows(
                 }
             )
         per_run.rows.append(row)
-        if path is not None and (matched.verb is not None or matched.verbless):
+        if path is not None and (matched.verb is not None or matched.method.verbless):
             per_run.seen[key] = row
 
 
-ENGINE = Engine(style="single_call", derive=run)
+ENGINE = Engine(style="single_call", read=words_of, derive=run)

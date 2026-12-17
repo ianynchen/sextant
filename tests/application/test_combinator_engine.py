@@ -38,10 +38,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from resolving import derive_endpoints
+from resolving import derive_endpoints, record_request_requirements
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.passes.request_requirements import record_request_requirements
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document, SymbolFact
@@ -3633,7 +3632,7 @@ def test_half_a_nest_shaped_continuation_is_refused(tmp_path: Path):
 
 
 def test_two_continuations_sharing_a_name_need_distinct_owners(tmp_path: Path):
-    """`chain_entries.validate_steps`' rule, for the same reason: silent last-wins
+    """`chain_entries._validate_steps`' rule, for the same reason: silent last-wins
     would hide exactly the bug the check exists for. An owner-free entry
     matches every owner, so it collides with any sibling regardless of what
     that sibling declares."""

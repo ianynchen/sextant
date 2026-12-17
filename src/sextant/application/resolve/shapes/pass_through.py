@@ -34,7 +34,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sextant.application.ports.catalogs import CatalogError
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch
 from sextant.application.resolve.base.value_index import ValueIndex
@@ -122,11 +122,12 @@ class Handler:
     alternatives: tuple[str, ...] = ()
 
 
-def pass_through_of(matches: Mapping[str, Any], source: object) -> PassThroughRule | None:
+def pass_through_of(catalog: Catalog) -> PassThroughRule | None:
     """`matches.passes_on`, `framework_handlers` and `handler_methods`, validated, or None for a
     catalog declaring no `passes_on` — whose every handler answers, as before the rule."""
+    matches = catalog.matches
     declared = matches.get("passes_on")
-    where = f"loading catalog {source}:"
+    where = f"loading catalog {catalog.source}:"
     if declared is None:
         for word in ("framework_handlers", "handler_methods"):
             if word in matches:

@@ -72,17 +72,17 @@ import json
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import Selector, ancestry_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine
-from sextant.application.resolve.shapes.rooting import catalog_symbols
-from sextant.domain.symbols import bare_descriptor, method_name, type_descriptor
-
-_REQUIRED_MATCHES = ("supertype", "address", "members", "dispatch", "bypassed_by")
-_MEMBERS = "overridden_dispatch_methods"
+from sextant.application.resolve.engines.supertype_dispatch.words import (
+    SupertypeDispatchWords,
+    words_of,
+)
+from sextant.domain.symbols import bare_descriptor, method_name
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,7 @@ class _ClassMatch:
     handlers: tuple[tuple[str, str], ...]
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: SupertypeDispatchWords) -> None:
     """One row per `(address, declared dispatch override)` pair.
 
     `caller`/`peer` are NULL (this is the inbound side, and the declaration is
@@ -117,10 +117,9 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     constant of the declaration itself, and the one this style cannot read is
     the one that derives no row at all rather than an unresolved one.
     """
-    _validate_matches(catalog)
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str, str, str]] = set()
-    for match in _matches(resolve.workspace, catalog):
+    for match in _matches(resolve.workspace, words):
         for address in match.addresses:
             for operation, handler in match.handlers:
                 key = (catalog.protocol, catalog.direction, operation, address)
@@ -131,17 +130,12 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def _matches(workspace: Workspace, catalog: Catalog) -> list[_ClassMatch]:
-    matches = catalog.matches
-    # A LIST or a scalar (§3.1): the abstract base may be reachable under more
-    # than one name — the javax/jakarta case is NOT this (those are separate
-    # catalogs, §3.3), but a base renamed between major versions of one library is.
-    supertypes = catalog_symbols(matches["supertype"], f"{catalog.source}: matches.supertype")
-    address = matches["address"]
-    annotation = type_descriptor(address["annotation"])
-    keys = [str(key) for key in address["args"]]
-    dispatch = {_selector(entry): str(entry["method"]) for entry in matches["dispatch"]}
-    bypass = {_selector(entry) for entry in matches["bypassed_by"]}
+def _matches(workspace: Workspace, words: SupertypeDispatchWords) -> list[_ClassMatch]:
+    supertypes = words.supertypes
+    annotation = words.address.annotation
+    keys = list(words.address.args)
+    dispatch = {entry.selector: entry.method for entry in words.dispatch}
+    bypass = set(words.bypassed_by)
 
     addresses_by_class = _addresses(workspace, annotation, keys)
     members_by_class = _members(workspace)
@@ -450,13 +444,6 @@ def _members(workspace: Workspace) -> dict[str, dict[Selector, str]]:
     return result
 
 
-def _selector(entry: dict[str, Any]) -> Selector:
-    return (
-        str(entry["name"]),
-        tuple(type_descriptor(parameter) for parameter in entry["parameters"]),
-    )
-
-
 def _row(catalog: Catalog, operation: str, address: str, handler: str) -> dict[str, Any]:
     return {
         "protocol": catalog.protocol,
@@ -479,87 +466,4 @@ def _row(catalog: Catalog, operation: str, address: str, handler: str) -> dict[s
     }
 
 
-def _validate_matches(catalog: Catalog) -> None:
-    """Refuses a broken catalog before any class is matched — the
-    `interface_implementation._validate_matches` precedent.
-
-    Every key here could be WRONG without being INVALID (GUIDELINES §10's own
-    test for a guard), and the `dispatch` parameter list is the sharpest of
-    them: omitted, it would read as a name-only selector, which CP-9 row 18
-    measured publishing an address nothing serves.
-    """
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `supertype_dispatch` needs `supertype`, `address`, "
-            f"`members`, `dispatch` and `bypassed_by` (2O design §3b). `bypassed_by` may "
-            f"be empty, but a supertype with no bypass says so rather than omitting it"
-        )
-    if not isinstance(matches["supertype"], (str, list)):
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `supertype` must be a dotted type name "
-            f"or a list of them (§3.1), got {matches['supertype']!r} (2O design §3b)"
-        )
-    if matches["members"] != _MEMBERS:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches.members: {matches['members']}` "
-            f"is not `{_MEMBERS}` (2O design §3b's only vocabulary for this style)"
-        )
-    _validate_address(catalog, matches["address"])
-    _validate_selectors(catalog, matches["dispatch"], "dispatch", operation=True)
-    _validate_selectors(catalog, matches["bypassed_by"], "bypassed_by", operation=False)
-
-
-def _validate_address(catalog: Catalog, declared: Any) -> None:
-    valid = (
-        isinstance(declared, dict)
-        and isinstance(declared.get("annotation"), str)
-        and isinstance(declared.get("args"), list)
-        and bool(declared["args"])
-        and all(isinstance(key, str) for key in declared["args"])
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `address` must be "
-            f"`{{annotation, args}}` — a dotted annotation name and a non-empty list of "
-            f"the argument spellings that carry the address, of which a declaration "
-            f"writes exactly one — got {declared!r} (2O design §3b)"
-        )
-
-
-def _validate_selectors(catalog: Catalog, declared: Any, key: str, *, operation: bool) -> None:
-    """Refuses a member table whose entries the selector cannot honour.
-
-    `dispatch` must be non-empty — a style deriving from overridden members
-    with no member to look for derives nothing at all, silently, which is the
-    permanently-quiet rule §10 warns about. `bypassed_by` may be empty: that
-    is a claim, and an explicit one.
-    """
-    entries = declared if isinstance(declared, list) else None
-    valid = entries is not None and (bool(entries) or not operation)
-    if valid:
-        assert entries is not None
-        for entry in entries:
-            if not (
-                isinstance(entry, dict)
-                and isinstance(entry.get("name"), str)
-                and isinstance(entry.get("parameters"), list)
-                and all(isinstance(parameter, str) for parameter in entry["parameters"])
-                and (not operation or isinstance(entry.get("method"), str))
-            ):
-                valid = False
-                break
-    if not valid:
-        shape = "{name, parameters, method}" if operation else "{name, parameters}"
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `{key}` must be a "
-            f"{'non-empty ' if operation else ''}list of `{shape}` entries — a member is "
-            f"identified by its name AND its parameter types in order, so an entry naming "
-            f"no `parameters` is a selector the language does not have (GUIDELINES §8.1) — "
-            f"got {declared!r} (2O design §3b)"
-        )
-
-
-ENGINE = Engine(style="supertype_dispatch", derive=run)
+ENGINE = Engine(style="supertype_dispatch", read=words_of, derive=run)

@@ -123,7 +123,10 @@ def composed_address(
         # step says, and no client base is joined to it. The path is the address's own.
         if captures.get(DESTINATION) == UNREAD_DESTINATION:
             return [(None, read[1], read[2])]
-        if context.client_base is not None and context.client_base["join"] == FILL_AUTHORITY:
+        if (
+            context.words.client_base is not None
+            and context.words.client_base.join == FILL_AUTHORITY
+        ):
             found = []
             for filled, exact in _with_client_defaults(read, captures, context):
                 peer, path, resolution = _with_stated_authority(
@@ -226,7 +229,7 @@ def _stated_part(captures: dict[str, Any], field: str, context: DeriveContext) -
     read = _part_text(argument)
     if read is not None:
         return read
-    walked = walked_with(argument, context, (), reader=_part_answer, within=context.path)
+    walked = walked_with(argument, context.values, (), reader=_part_answer, within=context.path)
     texts = {text for _, text, resolution in walked or () if resolution == "resolved" and text}
     return texts.pop() if len(texts) == 1 else None
 
@@ -296,11 +299,11 @@ def _with_client_defaults(
         return [(captures, True)]
     client = _client_of(captures, context)
     # A client the chain holds no executing call for is not reached: its defaults are unknown.
-    if client is None:
+    if client is None or context.words.client_base is None:
         return [(None, True)]
     readings: list[tuple[dict[str, Any] | None, bool]] = []
     for defaults in client_defaults(
-        context.resolve, context.values, client, context.client_base or {}, context.path
+        context.resolve, context.values, client, context.words.client_base, context.path
     ):
         texts = [defaults.parts.get(part) for part in missing]
         if any(text is None for text in texts):
@@ -332,11 +335,11 @@ def with_request_options(
     the row says who is called went unread. A read uri makes the chain a row (`serves`), where
     the root alone named no address, and so does a uri set and not read or not known: the row
     then carries the address reader's word for it."""
-    if context.client_base is None:
+    if context.words.client_base is None:
         return [(captures, True)]
     readings: list[tuple[dict[str, Any], bool]] = []
     for each in options_parts(
-        context.resolve, context.values, captures[OPTIONS], context.client_base, context.path
+        context.resolve, context.values, captures[OPTIONS], context.words.client_base, context.path
     ):
         filled = dict(captures)
         for part, field in _OPTION_CAPTURES.items():
@@ -386,7 +389,7 @@ def _against_client_base(
     keeps its relative address as it always has."""
     peer, path, resolution = address
     if (
-        context.client_base is None
+        context.words.client_base is None
         or peer is not None
         or path is None
         # A relative text the walk read INEXACTLY (rule 9) is whole and is joined, staying `partial`.
@@ -402,7 +405,7 @@ def _against_client_base(
     # (`composed_address`: `base + path`, the two concatenated as written, peer NULL; the
     # `${billing.url}/invoices` pins) — and `partial`, never joined.
     joined, resolution = against_client_base(
-        context.resolve, context.values, client, context.client_base, path
+        context.resolve, context.values, client, context.words.client_base, path
     )
     if resolution != str(Resolution.RESOLVED):
         return None, joined, resolution
@@ -419,9 +422,9 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
     for a chain the walk held no executing call for (`chain_joins.hold_executing_call`: it
     reached its terminal through no argument join, or through one with two executing
     calls, whose clients would be two)."""
-    if context.client_base is None:
+    if context.words.client_base is None:
         return None
-    if context.client_base["client_arg"] == CLIENT_IS_RECEIVER:
+    if context.words.client_base.client_arg == CLIENT_IS_RECEIVER:
         # The client the root call is made ON (`client.get(…)`), read where the root reads it.
         root = context.root
         if root is None:
@@ -430,7 +433,7 @@ def _client_of(captures: dict[str, Any], context: DeriveContext) -> dict[str, An
     executing = captures.get(EXECUTED_BY)
     if executing is None:
         return None
-    slot = int(context.client_base["client_arg"])
+    slot = int(context.words.client_base.client_arg)
     return captured_at(arg_at(executing["arguments"], slot), executing, slot)
 
 

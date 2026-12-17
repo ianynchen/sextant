@@ -1,5 +1,6 @@
 """Folds what one call contributes to a route."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -14,7 +15,6 @@ from sextant.application.resolve.engines.combinator.context import (
 from sextant.application.resolve.engines.combinator.model import (
     IDENTITY_POISON,
     METHOD,
-    NO_VERB,
     PATH,
     Requirement,
     Route,
@@ -22,6 +22,7 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
     merged_route,
 )
+from sextant.application.resolve.engines.combinator.words import MediaRead, RequirementRule, Rule
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
     array_elements,
@@ -42,9 +43,7 @@ def _requirement_constraint(site: dict[str, Any], context: TreeContext) -> Route
     its continuation declares, filled from this call's literals, or the empty route for
     a pass-through declaring none. Only ever called on a pass-through."""
     continuation = matching_continuation(site, context)
-    if continuation is None or continuation.request_requirement is None:
-        return Route()
-    return Route(requirements=(_requirement_of(site, continuation.request_requirement),))
+    return _required(site, None if continuation is None else continuation.request_requirement)
 
 
 def constraints_of(site: dict[str, Any], scope: Scope) -> list[Route]:
@@ -53,14 +52,14 @@ def constraints_of(site: dict[str, Any], scope: Scope) -> list[Route]:
     context = scope.context
     key = (str(site["owner"]), str(site["name"]))
     if key in context.verb_names and not falls_to_media(site, context):
-        verb = matching_rule(site, context.verbs)
+        verb = matching_rule(site, context.words.verbs)
         return verb_constraints(site, verb, scope) if verb else [Route(poisons=IDENTITY_POISON)]
     if key in context.prefix_names:
-        prefix = matching_rule(site, context.prefixes)
+        prefix = matching_rule(site, context.words.prefixes)
         if prefix is None:
             return [Route(poisons=IDENTITY_POISON)]
         return prefix_constraints(site, prefix, scope)
-    media = context.media.get(key)
+    media = context.words.media.get(key)
     if media is not None:
         return [_media_constraints(site, media, scope)]
     if key in context.requirement_names:
@@ -68,17 +67,17 @@ def constraints_of(site: dict[str, Any], scope: Scope) -> list[Route]:
         # parameter or cookie constrains WHO is served and nothing about the address —
         # its whole contribution is one requirement on the route that reaches it. An
         # overload no rule accepts is the G-13 row, as a verb's is.
-        rule = matching_rule(site, context.request_requirements)
+        rule = matching_rule(site, context.words.request_requirements)
         if rule is None:
             return [Route(poisons=IDENTITY_POISON)]
-        return [Route(requirements=(_requirement_of(site, rule),))]
-    composer = context.composers.get(key)
+        return [_required(site, rule.request_requirement)]
+    composer = context.words.composers.get(key)
     if composer is not None:
         return _composed_constraints(site, composer, scope)
     return []
 
 
-def prefix_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> list[Route]:
+def prefix_constraints(site: dict[str, Any], rule: Rule, scope: Scope) -> list[Route]:
     """What a prefix rule contributes, from whichever positions it declares (spec
     2026-09-19 §4b): a literal path at `path_arg`, or the constraints of the predicate
     at `predicate_arg` — a path prefix or a media guard alike, whatever the predicate's
@@ -93,23 +92,29 @@ def prefix_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope)
         return [Route(poisons=IDENTITY_POISON)]
     arguments = site["arguments"]
     branches = [Route()]
-    if "path_arg" in rule or "predicate_arg" in rule:
-        position = rule["path_arg"] if "path_arg" in rule else rule["predicate_arg"]
-        branches = argument_constraints(arg_at(arguments, position), scope, (PATH,))
-    if "verb_arg" in rule:
-        verbs = _verbs_at(arg_at(arguments, rule["verb_arg"]), scope)
+    position = rule.path_arg or rule.predicate_arg
+    if position is not None:
+        branches = argument_constraints(arg_at(arguments, position.reference), scope, (PATH,))
+    if rule.verb_arg is not None:
+        verbs = _verbs_at(arg_at(arguments, rule.verb_arg), scope)
         read = [Route(verb=verb) for verb in verbs] or [Route(poisons=(METHOD,))]
         branches = [merged_route(branch, verb) for branch in branches for verb in read]
-    if "media_arg" in rule:
-        media = _media_constraints(site, rule, scope)
+    if rule.media is not None:
+        media = _media_constraints(site, rule.media, scope)
         branches = [merged_route(branch, media) for branch in branches]
-    if "request_requirement" in rule:
-        required = Route(requirements=(_requirement_of(site, rule["request_requirement"]),))
+    if rule.request_requirement is not None:
+        required = _required(site, rule.request_requirement)
         branches = [merged_route(branch, required) for branch in branches]
     return branches
 
 
-def _requirement_of(site: dict[str, Any], declared: dict[str, Any]) -> Requirement:
+def _required(site: dict[str, Any], declared: RequirementRule | None) -> Route:
+    """What a rule declaring `declared` demands of a request, or the empty route for one
+    that demands nothing."""
+    return Route() if declared is None else Route(requirements=(_requirement_of(site, declared),))
+
+
+def _requirement_of(site: dict[str, Any], declared: RequirementRule) -> Requirement:
     """One declared `request_requirement` — `{kind, name_arg, value_arg?, requirement}`
     — filled from the call's own arguments (spec 2026-09-19 §4b, §5c). The name is the
     string literal at `name_arg`, or NULL with the row `unresolved`: the requirement
@@ -124,15 +129,15 @@ def _requirement_of(site: dict[str, Any], declared: dict[str, Any]) -> Requireme
     router's `queryParam(name, predicate)` must not read two ways for one fact.
     `evidence` is the D00 §4 value every metadata row carries."""
     arguments = site["arguments"]
-    name = _string_literal(arg_at(arguments, declared["name_arg"]))
+    name = _string_literal(arg_at(arguments, declared.name_arg))
     value: str | None = None
-    if "value_arg" in declared:
-        value = _string_literal(arg_at(arguments, declared["value_arg"]))
+    if declared.value_arg is not None:
+        value = _string_literal(arg_at(arguments, declared.value_arg))
     return Requirement(
-        kind=str(declared["kind"]),
+        kind=declared.kind,
         name=name,
         value=value,
-        requirement=str(declared["requirement"]),
+        requirement=declared.requirement,
         resolution="resolved" if name is not None else "unresolved",
         evidence="compiler",
     )
@@ -181,7 +186,7 @@ def chained_constraints(site: dict[str, Any], scope: Scope) -> list[Route]:
     chain.reverse()
     context = scope.context
     head = chain[0] if chain else site
-    if chain and matching_rule(head, context.origins) is not None:
+    if chain and matching_rule(head, context.words.origins) is not None:
         chain = chain[1:]
     elif head["receiver"] is not None or head_on_the_origin(head, scope).poisons:
         return [Route(poisons=IDENTITY_POISON)]
@@ -189,7 +194,7 @@ def chained_constraints(site: dict[str, Any], scope: Scope) -> list[Route]:
     opening = False
     for call in chain:
         key = (str(call["owner"]), str(call["name"]))
-        if key in context.negators:
+        if key in context.words.negators:
             return [Route(poisons=IDENTITY_POISON)]
         if is_pass_through(call, context):
             # The alternative an `or()` opened may BE the pass-through — `a.or().host(h)`
@@ -206,7 +211,7 @@ def chained_constraints(site: dict[str, Any], scope: Scope) -> list[Route]:
             else:
                 branches = [merged_route(branch, c) for branch in branches for c in contributed]
             continue
-        composer = context.chain_composers.get(key)
+        composer = context.words.chain_composers.get(key)
         if composer is not None:
             if composer == "or":
                 opening = True
@@ -222,7 +227,7 @@ def chained_constraints(site: dict[str, Any], scope: Scope) -> list[Route]:
     return branches
 
 
-def verb_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> list[Route]:
+def verb_constraints(site: dict[str, Any], rule: Rule, scope: Scope) -> list[Route]:
     """The verb, merged with whatever its declared positions contribute: a literal path
     at `path_arg`, a predicate's own constraints at `predicate_arg`, both, or neither —
     a verb naming no position at all is a catch-all, and it is RESOLVED: nothing was
@@ -246,39 +251,35 @@ def verb_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -
     2026-10-26 §3b) — the unresolved one a receiver off the origin yields included: a
     WebSocket route registered on another `Route` is still a WebSocket route."""
     if not receiver_argument_is_the_origin(site, rule, scope):
-        return [Route(poisons=IDENTITY_POISON, protocol=rule.get("protocol"))]
+        return [Route(poisons=IDENTITY_POISON, protocol=rule.protocol)]
     arguments = site["arguments"]
-    if "verb_arg" in rule:
-        verbs = _verbs_at(arg_at(arguments, rule["verb_arg"]), scope)
+    if rule.verb_arg is not None:
+        verbs = _verbs_at(arg_at(arguments, rule.verb_arg), scope)
         branches = [Route(verb=verb) for verb in verbs] or [Route(poisons=(METHOD,))]
-    elif rule.get("verb") == NO_VERB:
-        registered = rule.get("registered_verb")
-        branches = [
-            Route(verbless=True, registered_verb=None if registered is None else str(registered))
-        ]
+    elif rule.verbless:
+        branches = [Route(verbless=True, registered_verb=rule.registered_verb)]
     else:
-        verb = rule.get("verb")
-        branches = [Route(verb=None if verb is None else str(verb))]
-    if "protocol" in rule:
-        branches = [replace(branch, protocol=str(rule["protocol"])) for branch in branches]
-    if "path" in rule:
-        branches = [
-            merged_route(branch, Route(path_parts=(str(rule["path"]),))) for branch in branches
-        ]
-    if "path_arg" in rule:
-        paths = argument_constraints(arg_at(arguments, rule["path_arg"]), scope, (PATH,))
+        branches = [Route(verb=rule.verb)]
+    if rule.protocol is not None:
+        branches = [replace(branch, protocol=rule.protocol) for branch in branches]
+    if rule.path is not None:
+        branches = [merged_route(branch, Route(path_parts=(rule.path,))) for branch in branches]
+    if rule.path_arg is not None:
+        paths = argument_constraints(arg_at(arguments, rule.path_arg.reference), scope, (PATH,))
         branches = [merged_route(branch, path) for branch in branches for path in paths]
-    if "predicate_arg" in rule:
-        predicates = argument_constraints(arg_at(arguments, rule["predicate_arg"]), scope, (PATH,))
+    if rule.predicate_arg is not None:
+        predicates = argument_constraints(
+            arg_at(arguments, rule.predicate_arg.reference), scope, (PATH,)
+        )
         branches = [
             merged_route(branch, predicate) for branch in branches for predicate in predicates
         ]
-    if "media_arg" in rule:
+    if rule.media is not None:
         # Spec 2026-09-21 §7a: a verb rule may read a media constraint off one of its
         # own positions, as a prefix does (`prefix_constraints`) — the route declared
         # under a media guard alone, `accept(MediaType, handler)`, whose media IS the
         # route's own constraint and whose path is the served any-path pattern.
-        media = _media_constraints(site, rule, scope)
+        media = _media_constraints(site, rule.media, scope)
         branches = [merged_route(branch, media) for branch in branches]
     return branches
 
@@ -301,7 +302,7 @@ def _verbs_at(argument: dict[str, Any] | None, scope: Scope) -> list[str]:
     # The declared field table before an enum constant's own name: `HttpMethod.Get` is an
     # `enum`-kind argument (a static field typed as its own owner, D00 §5), and its name
     # `Get` is not the verb `GET` the table says it is.
-    field_verb = static_field_value(argument, scope.context.verb_fields)
+    field_verb = static_field_value(argument, scope.context.words.verb_fields)
     if field_verb is not None:
         return [field_verb]
     if argument.get("kind") == "enum" and argument.get("symbol") is not None:
@@ -309,15 +310,15 @@ def _verbs_at(argument: dict[str, Any] | None, scope: Scope) -> list[str]:
         # the table does not know (D02 §2): poisoned, as `fluent` reads it, never its own
         # member name.
         owner = owner_of(bare_descriptor(str(argument["symbol"])))
-        if any(declared == owner for declared, _ in scope.context.verb_fields):
+        if any(declared == owner for declared, _ in scope.context.words.verb_fields):
             return []
         return [member_name(str(argument["symbol"]))]
-    verb = _getter_value(argument, scope, scope.context.verb_getters)
+    verb = _getter_value(argument, scope, scope.context.words.verb_getters)
     return [] if verb is None else [verb]
 
 
 def _getter_value(
-    argument: dict[str, Any], scope: Scope, getters: dict[tuple[str, str], str]
+    argument: dict[str, Any], scope: Scope, getters: Mapping[tuple[str, str], str]
 ) -> str | None:
     """A constant read through a GETTER (spec 2026-09-19 §4b): the argument is the result
     of a call — its `kind` neither `string` nor `enum`, its `source` the value id the
@@ -333,7 +334,7 @@ def _getter_value(
     return getters.get((str(producing["owner"]), str(producing["name"])))
 
 
-def _media_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope) -> Route:
+def _media_constraints(site: dict[str, Any], media: MediaRead, scope: Scope) -> Route:
     """A media predicate's contribution: every argument the catalog can read as
     a wire value, sorted and distinct.
 
@@ -360,8 +361,8 @@ def _media_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope)
     vararg slot alike.
     """
     arguments = site["arguments"]
-    if "media_arg" in rule:
-        declared = arg_at(arguments, rule["media_arg"])
+    if media.arg is not None:
+        declared = arg_at(arguments, media.arg.reference)
         arguments = [] if declared is None else [declared]
     values: list[str] = []
     for argument in expanded_arguments(arguments):
@@ -369,7 +370,7 @@ def _media_constraints(site: dict[str, Any], rule: dict[str, Any], scope: Scope)
         if value is not None and value not in values:
             values.append(value)
     read = tuple(sorted(values))
-    if rule["fills"] == "consumes":
+    if media.fills == "consumes":
         return Route(consumes=read)
     return Route(produces=read)
 
@@ -386,14 +387,17 @@ def _media_value(argument: dict[str, Any], scope: Scope) -> str | None:
     if kind == "string" and isinstance(argument.get("value"), str):
         return str(argument["value"])
     if kind != "enum":
-        return _getter_value(argument, scope, context.media_getters)
+        return _getter_value(argument, scope, context.words.media_getters)
     symbol = argument.get("symbol")
     if symbol is None:
         return None
     symbol = str(symbol)
-    if context.media_owners is not None and owner_of(symbol) not in context.media_owners:
+    if (
+        context.words.media_owners is not None
+        and owner_of(symbol) not in context.words.media_owners
+    ):
         return None
-    return context.media_values.get(member_name(symbol))
+    return context.words.media_values.get(member_name(symbol))
 
 
 def _composed_constraints(site: dict[str, Any], composer: str, scope: Scope) -> list[Route]:
@@ -464,4 +468,4 @@ def _literal_path(literal: str, context: TreeContext) -> str:
     """One literal path segment as the framework will join it (`join_prefix`, shared with
     `fluent`): the catalog's `path_join` applied, or the literal untouched when none is
     declared. Every literal the fold reads for a path position passes through here."""
-    return join_prefix(None, literal, context.path_join)
+    return join_prefix(None, literal, context.words.path_join)

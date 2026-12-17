@@ -367,7 +367,7 @@ CREATE TABLE IF NOT EXISTS error_handlers (
     handler       TEXT,
     -- The type that DECLARES the handler — an advice class, or the controller
     -- whose own handlers are scoped to itself (Spring's own rule, mirrored in
-    -- `resolve/engines/error_advice.py`).
+    -- `resolve/engines/error_advice/engine.py`).
     advice        TEXT,
     -- The class-level annotation that made `advice` a handler container, as
     -- the facts spell it. It is what tells the two containers apart, and the

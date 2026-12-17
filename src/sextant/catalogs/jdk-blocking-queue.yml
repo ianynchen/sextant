@@ -4,7 +4,7 @@ style: fluent
 # No wire: a value put on a queue is taken off it by code in the same process (spec 2026-11-05
 # §1, §4 item 7). Every hop this file's sends give is written under `in_process`; this catalog
 # mints no endpoint row. `fluent` names no engine here: a catalog declaring `dispatch` with a
-# `key` is left out of the endpoint loop whole (`endpoints._reads_by_a_later_pass`) and read
+# `key` is left out of the endpoint loop whole (`Catalog.is_in_process_dispatch`) and read
 # by the dispatch passes, so it declares no roots.
 protocol: in_process
 direction: inbound

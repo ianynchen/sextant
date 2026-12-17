@@ -10,9 +10,10 @@ this module and neither keeps a version of its own.
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from sextant.application.ports.catalogs import CatalogError
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.call_urls import HOLE, UNREADABLE_HOST
 from sextant.domain.closed_sets import ANY_METHOD
 from sextant.domain.paths import EXPRESSION_OPENS
@@ -72,16 +73,29 @@ def _media_strings(argument: Any) -> list[str]:
     return []
 
 
-def validated_path_join(matches: Mapping[str, Any], source: object, style: str) -> str | None:
-    """`matches.path_join`, checked at load so a typo is refused rather than read as
-    verbatim, which would publish the glued address the word exists to prevent: absent, or
-    `leading_slash`, the one rule; on a `fluent` catalog also `concatenate`, verbatim with
-    nothing cleaned (`CONCATENATE`), or `single_slash` (`SINGLE_SLASH`), which only `fluent`
-    applies. `style` names the D02 style the refusal cites."""
+def path_join_of(catalog: Catalog) -> str | None:
+    """How a prefix and a path are joined. `matches.path_join` is checked so a typo is refused
+    rather than read as verbatim, which would publish the glued address the word exists to
+    prevent: absent, or `leading_slash`, the one rule; on a `fluent` catalog also
+    `concatenate`, verbatim with nothing cleaned (`CONCATENATE`), or `single_slash`
+    (`SINGLE_SLASH`), which only `fluent` applies. The `mount` of a `root_kind: entry_point`
+    catalog joins words (`WORDS`), which is a rule and no value of the catalog's."""
+    matches, style = catalog.matches, catalog.style
+    mounts = matches.get("mount") is not None
+    if mounts and catalog.root_kind is not None:
+        if "path_join" in matches:
+            raise CatalogError(
+                f"loading catalog {catalog.source}: a `root_kind: entry_point` catalog joins its "
+                f"words with one space and declares no `path_join`"
+            )
+        return WORDS
     allowed = (LEADING_SLASH, CONCATENATE, SINGLE_SLASH) if style == "fluent" else (LEADING_SLASH,)
+    # `null` is absent where no prefix is joined, and a mistake where one is.
+    if style == "fluent" and not mounts and matches.get("path_join") is None:
+        return None
     if matches.get("path_join", LEADING_SLASH) not in allowed:
         raise CatalogError(
-            f"loading catalog {source}: `path_join: "
+            f"loading catalog {catalog.source}: `path_join: "
             f"{matches.get('path_join')!r}` — the "
             f"{'only value is' if len(allowed) == 1 else 'values are'} "
             f"{', '.join(f'`{value}`' for value in allowed)}; "
@@ -90,12 +104,13 @@ def validated_path_join(matches: Mapping[str, Any], source: object, style: str) 
     return matches.get("path_join")
 
 
-def validated_verbless_serves(matches: Mapping[str, Any], source: object, style: str) -> str | None:
-    """`verbless_serves` (Vert.x spec §3a), the word `fluent` and `annotation_driven` catalogs
-    share: `any` for a framework whose route with no verb serves every verb of an open set,
-    absent for one that says nothing. Any other value is a broken file — the one answer the
-    row can carry is `method_kind = any`. `style` names the D02 style the refusal cites."""
-    declared = matches.get("verbless_serves")
+def verbless_serves_of(holder: Mapping[str, Any], source: object, style: str) -> str | None:
+    """`verbless_serves` (Vert.x spec §3a), the word `fluent` catalogs write in `matches` and
+    `annotation_driven` ones in `mapping` (the `holder`): `any` for a framework whose route
+    with no verb serves every verb of an open set, absent for one that says nothing. Any other
+    value is a broken file — the one answer the row can carry is `method_kind = any`. `style`
+    names the D02 style the refusal cites."""
+    declared = holder.get("verbless_serves")
     if declared is not None and declared != ANY_METHOD:
         raise CatalogError(
             f"loading catalog {source}: `verbless_serves` is `{ANY_METHOD}`, got "
@@ -133,7 +148,17 @@ CONSTRUCT_NAME = "construct_name"
 _WORD_FALLBACK_KEYS = frozenset({"name", "lower", "replace", "drop_suffixes"})
 
 
-def validated_word_fallback(declared: Any, where: str) -> dict[str, Any] | None:
+@dataclass(frozen=True)
+class WordFallback:
+    """How a framework respells a handler's name as the word of its chain."""
+
+    lower: bool
+    # Each text to the text that stands for it, applied in the file's order.
+    replace: Mapping[str, str]
+    drop_suffixes: tuple[str, ...]
+
+
+def validated_word_fallback(declared: Any, where: str) -> WordFallback | None:
     """A `fluent` catalog's `path_fallback` (design 2026-11-06-reading-decorators §3c,
     approved): what a chain's own word is where its root's `url` capture reads no argument —
     `construct_name`, the handler's own name, or the mapping `{name: construct_name, lower,
@@ -142,7 +167,7 @@ def validated_word_fallback(declared: Any, where: str) -> dict[str, Any] | None:
     if declared is None:
         return None
     if declared == CONSTRUCT_NAME:
-        return {"lower": False, "replace": {}, "drop_suffixes": ()}
+        return WordFallback(lower=False, replace={}, drop_suffixes=())
     replace = declared.get("replace", {}) if isinstance(declared, dict) else None
     suffixes = declared.get("drop_suffixes", []) if isinstance(declared, dict) else None
     if (
@@ -159,22 +184,20 @@ def validated_word_fallback(declared: Any, where: str) -> dict[str, Any] | None:
             f"{where}: `path_fallback` is `{CONSTRUCT_NAME}` or `{{name: {CONSTRUCT_NAME}, "
             f"lower: bool, replace: {{from: to}}, drop_suffixes: [word]}}`, got {declared!r}"
         )
-    return {
-        "lower": bool(declared.get("lower", False)),
-        "replace": dict(replace),
-        "drop_suffixes": tuple(suffixes),
-    }
+    return WordFallback(
+        lower=declared.get("lower", False), replace=replace, drop_suffixes=tuple(suffixes)
+    )
 
 
-def fallback_word(rule: Mapping[str, Any], name: str) -> str:
+def fallback_word(rule: WordFallback, name: str) -> str:
     """`name` respelled as a `path_fallback` states, each part in order: lower case, each
     `replace` pair, then a last part in `drop_suffixes` removed with the `-` before it, where
     the name has a `-` (click 8.5.0's `command`: `init_data_command` is `init-data`)."""
-    word = name.lower() if rule["lower"] else name
-    for old, new in rule["replace"].items():
+    word = name.lower() if rule.lower else name
+    for old, new in rule.replace.items():
         word = word.replace(old, new)
     left, separator, last = word.rpartition("-")
-    if separator and last in rule["drop_suffixes"]:
+    if separator and last in rule.drop_suffixes:
         word = left
     return word
 

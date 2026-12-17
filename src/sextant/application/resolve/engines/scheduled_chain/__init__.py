@@ -2,7 +2,7 @@
 §3b, §3d).
 
 The second shape of evidence for `scheduled_work`, beside the annotation engine
-(`engines/scheduled_work.py`): a schedule BUILT in code rather than declared on a method. A
+(`engines/scheduled_work/engine.py`): a schedule BUILT in code rather than declared on a method. A
 style is a shape of evidence, not a framework, so this engine names no framework type —
 every owner, method and kind word is the catalog's.
 

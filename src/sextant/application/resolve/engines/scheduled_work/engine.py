@@ -44,21 +44,17 @@ being published as the schedule itself.
 import json
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.engine import Engine, never
+from sextant.application.resolve.engines.scheduled_work.words import ScheduledWorkWords, words_of
 from sextant.application.resolve.rules.config import config_model_of, placeholder_rule
-from sextant.application.resolve.shapes.rooting import catalog_symbols
 
 _ANNOTATION = "annotation"
-_CONTAINER = "container"
-_TRIGGERS = "triggers"
-_DISABLED = "disabled"
-_REQUIRED_MATCHES = (_ANNOTATION, _CONTAINER, _TRIGGERS)
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: ScheduledWorkWords) -> None:
     """One row per trigger attribute each claimed declaration writes.
 
     Rows are emitted in a deterministic order — declaration target, then the
@@ -67,7 +63,7 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     once per resolve by the pipeline, never here, because a second catalog
     (§4a's "Quartz: later catalog, same table") writes to the same table.
     """
-    triggers = _validate_matches(catalog)
+    triggers = words.triggers
     # The one form of expression this pass refuses to answer for: a property placeholder,
     # which the framework resolves at startup out of configuration none of which a
     # repository can see (§8.2), so the expression is carried verbatim and the row says
@@ -76,9 +72,9 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     # catalog's alone, which declares none; with no model declared anywhere it reads as the
     # default opener. A caller handing one catalog gets that catalog's model.
     opener = placeholder_rule(config_model_of(resolve.catalogs))[0]["open"]
-    disabled = _validate_disabled(catalog, triggers)
+    disabled = words.disabled
     rows: list[dict[str, Any]] = []
-    for target, args in _declarations(resolve.workspace, catalog):
+    for target, args in _declarations(resolve.workspace, words):
         for attribute in sorted(triggers):
             if attribute not in args:
                 continue
@@ -130,7 +126,9 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     resolve.workspace.derive("scheduled_work_insert", rows=rows)
 
 
-def _declarations(workspace: Workspace, catalog: Catalog) -> list[tuple[str, dict[str, Any]]]:
+def _declarations(
+    workspace: Workspace, words: ScheduledWorkWords
+) -> list[tuple[str, dict[str, Any]]]:
     """Every claimed declaration as `(method symbol, arguments)`, sorted.
 
     Two shapes reach this, and both are one annotation as far as the framework
@@ -149,10 +147,8 @@ def _declarations(workspace: Workspace, catalog: Catalog) -> list[tuple[str, dic
     invokes. `derive_endpoints.sql`'s own `handler-is-a-method` join is the
     same conjunct on the wire side.
     """
-    # A LIST or a scalar (§3.1). Plural names, so any consumer left comparing
-    # with `==` fails loudly instead of matching nothing.
-    annotations = catalog_symbols(catalog.matches[_ANNOTATION], f"{catalog.source}: annotation")
-    containers = catalog_symbols(catalog.matches[_CONTAINER], f"{catalog.source}: container")
+    annotations = words.annotations
+    containers = words.containers
     methods = {str(row["symbol"]) for row in workspace.query("method_symbols")}
     found: list[tuple[str, dict[str, Any]]] = []
     for row in workspace.query("annotations"):
@@ -231,67 +227,4 @@ def _verbatim(value: object) -> str | None:
     return None
 
 
-def _validate_matches(catalog: Catalog) -> dict[str, object]:
-    """Refuses a broken catalog before any declaration is read — the
-    `injected_client._validate_matches` precedent, and the same reason: the
-    values reach a published column, where a typo is indistinguishable from an
-    observation."""
-    matches = catalog.matches
-    missing = [key for key in _REQUIRED_MATCHES if key not in matches]
-    if missing:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `matches` is missing "
-            f"{', '.join(missing)} — `scheduled_work` needs `annotation`, `container` and "
-            f"`triggers` (2O design §4a)"
-        )
-    triggers = matches[_TRIGGERS]
-    valid = (
-        isinstance(triggers, dict)
-        and bool(triggers)
-        and all(isinstance(key, str) and isinstance(kind, str) for key, kind in triggers.items())
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `triggers` must be a non-empty mapping of "
-            f"`attribute: trigger kind`, got {triggers!r} (2O design §4a)"
-        )
-    return dict(triggers)
-
-
-def _validate_disabled(catalog: Catalog, triggers: dict[str, object]) -> dict[str, str]:
-    """The framework's own "never schedule this" value, per trigger attribute.
-
-    OPTIONAL, and absent means the framework has no such value rather than
-    that nobody looked — `OI-2` is exactly the second state, and what retires
-    it is a probe, so a catalog claiming a sentinel cites one (`measured:`) and
-    a catalog claiming none says so in prose.
-
-    Refused rather than ignored where the key names an attribute `triggers`
-    does not: such an entry withdraws nothing, silently, and the mistake it
-    reads as — a sentinel written against the wrong spelling of an attribute —
-    is the one this key exists to prevent. Values are compared against the
-    expression the declaration WROTE, so they are strings for the same reason
-    `_verbatim` returns one.
-    """
-    disabled = catalog.matches.get(_DISABLED)
-    if disabled is None:
-        return {}
-    valid = isinstance(disabled, dict) and all(
-        isinstance(key, str) and isinstance(value, str) for key, value in disabled.items()
-    )
-    if not valid:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `disabled` must be a mapping of "
-            f"`attribute: the value that withdraws it`, got {disabled!r} (`OI-2`)"
-        )
-    unknown = sorted(set(disabled) - set(triggers))
-    if unknown:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `disabled` names {unknown}, which "
-            f"`triggers` does not — a sentinel on an attribute no schedule is read from "
-            f"withdraws nothing at all"
-        )
-    return dict(disabled)
-
-
-ENGINE = Engine(style="scheduled_work", derive=run, mints_endpoints=never)
+ENGINE = Engine(style="scheduled_work", read=words_of, derive=run, mints_endpoints=never)

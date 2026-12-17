@@ -3,7 +3,6 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
@@ -15,6 +14,7 @@ from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS
 from sextant.application.resolve.engines.fluent.route_order import order_of
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.chain_context import ChainEnd
+from sextant.application.resolve.shapes.chain_entries import ChainWords
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.shapes.inbound_routes import fallback_word
@@ -31,7 +31,7 @@ from sextant.domain.symbols import bare_descriptor, method_name
 def _fallback_word(end: ChainEnd, entry_points: EntryPoints) -> str | None:
     """A mount chain's own word from its handler's name (`path_fallback`), or None where its
     handler is not a function this module names or no fallback is declared."""
-    fallback = entry_points.fallback_of(end.root)
+    fallback = entry_points.path_fallback.of(end.root)
     handler = handler_symbol(end.captures.get("handler"), dict(entry_points.method_symbols))
     if fallback is None or handler is None:
         return None
@@ -44,7 +44,7 @@ def mounts_of(
     index: ValueIndex,
     resolve: Resolve,
     refuses_unrooted: bool,
-    catalog: Catalog,
+    chain: ChainWords,
     entry_points: "EntryPoints | None" = None,
 ) -> tuple[MountReader | None, dict[tuple[str, int], Mount], dict[int, int]]:
     """The module's mounts (Vert.x spec §3c), by the mount call's site, the reader of the
@@ -187,7 +187,7 @@ def mounts_of(
         rules,
         list(mounts.values()),
         refuses_unrooted,
-        catalog,
+        chain,
         None if entry_points is None else entry_points.programs,
         owners,
     )
@@ -240,12 +240,12 @@ def router_reader(
     rules: MountRules,
     mounts: Sequence[Mount],
     refuses_unrooted: bool,
-    catalog: Catalog,
+    chain: ChainWords,
     programs: Mapping[tuple[str, int], str] | None = None,
     owners: Mapping[tuple[str, int], str] | None = None,
 ) -> MountReader:
     """The reader of which router a route is made on and what serves it, over `mounts`."""
-    configuring = configuring_calls(catalog, index.sites.values())
+    configuring = configuring_calls(chain, index.sites.values())
     dispatch = workspace.once(dispatch_of)
     declared = router_producers(index, rules.router_types, dispatch.ancestors, configuring)
     return MountReader(

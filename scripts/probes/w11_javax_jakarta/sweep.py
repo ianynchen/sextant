@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.passes.endpoints import derive_endpoints
+from sextant.application.resolve.passes.endpoints import PASS, derive_endpoints
 from sextant.domain.closed_sets import (
     ConstructKind,
     OriginTier,
@@ -280,6 +280,8 @@ def derived(facts: list, catalog_ids: tuple[str, ...]) -> list[dict]:
         write_fact_file(root / "facts" / "Client.jsonl", _DOC, facts)
         workspace = DuckDbWorkspace(root / "ws.duckdb")
         workspace.load_facts(root / "facts")
+        for table in PASS.empties:
+            workspace.derive(f"{table}_reset")
         derive_endpoints(
             Resolve(
                 workspace,
@@ -403,14 +405,16 @@ def excluded_body(family: str) -> str:
     envelope is described AS the payload. Not silence and not a hole — a wrong
     contract, published.
     """
-    from sextant.application.resolve.shapes.request_body import body_parameter
+    from sextant.application.resolve.shapes.request_body import body_parameter, request_body_of
 
     signature = {
         "parameters": [
             {"name": "message", "type": {"symbol": f"{family}/jms/Message#"}, "annotations": []}
         ]
     }
-    picked = body_parameter(signature, catalog("spring-jms"), paths=frozenset(), members={})
+    picked = body_parameter(
+        signature, request_body_of(catalog("spring-jms")), paths=frozenset(), members={}
+    )
     return "nothing (excluded)" if picked is None else picked[1]["type"]["symbol"]
 
 

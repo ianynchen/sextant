@@ -30,7 +30,7 @@ class Catalog:
     # shipped file that nothing reads and every reader believes.
     #
     # The catalog's engine is where the two cases are told apart
-    # (`Engine.mints_endpoints`), and `resolve/passes/endpoints.py` refuses a catalog
+    # (`Engine.mints_endpoints`), and `resolve/passes/declared_catalogs.py` refuses a catalog
     # that declares the wrong one, as it refuses a style with no engine: the loader
     # knows neither.
     protocol: str
@@ -147,7 +147,7 @@ class Catalog:
     # of them — every catalog before Task 8, and the invented catalogs tests
     # construct by hand — still loads. **All four are read today**:
     # `wrappers` by `resolve/shapes/shape_rules.py`'s `rules_of` and
-    # `engines/error_advice.py:230`, and `nullability`, `serialization` and
+    # `engines/error_advice/engine.py`, and `nullability`, `serialization` and
     # `known_types` by the same `rules_of`. *This comment read
     # "only Task 9's wrapper unwrapping reads `wrappers` today, the rest wait on
     # Tasks 10 and 11" until the 2O documentation sweep (`A-Mi10`); the wait
@@ -398,7 +398,7 @@ class Catalog:
     # `roots` as a program entry point, with no wire identity, so the catalog declares no
     # `protocol` or `direction`. None for every catalog whose rows are endpoints. Checked by
     # the loader (D00 §4's `root_kind`, the one member a catalog produces); read by
-    # `resolve/engines/fluent/` and `resolve/passes/endpoints.py`.
+    # `resolve/engines/fluent/` and `Engine.mints_endpoints`.
     root_kind: str | None = None
 
     # What a stated library call does with one of its arguments (`value-models/`'s
@@ -409,6 +409,21 @@ class Catalog:
     # `arg` a position. The value walk reads them (`ValueIndex.stated_returns`). The source
     # reads them once and hands every catalog the same tuple, as `hand_off_effects`.
     returns_arguments: tuple[dict[str, Any], ...] = ()
+
+    @property
+    def is_in_process_dispatch(self) -> bool:
+        """Whether this catalog declares in-process `dispatch` (spec 2026-11-05 §1-§2): it
+        describes registrations, sends and receives, never endpoint rows — a dispatch is a hop. A
+        `fluent` chain catalog carrying `dispatch_registrations` is one whose chain ends are
+        registrations; an `annotation_driven` catalog is one whose mapping reads each annotated
+        method as a registration (`annotation_driven.registrations`). It mints no row, stamps none
+        and feeds no boundary kind, so no engine runs it: it is left out of the engine loop whole
+        — no endpoint validation, and no skip or run reported for it — and read by its own passes,
+        `resolve/passes/dispatch_registrations.py` and `dispatch_hops.py`, after every engine.
+        Decided by the setting rather than by a style of its own, so each style keeps its one
+        vocabulary. A catalog of KEY rows declares `dispatch: {mechanism}` alone (no `key`): its
+        rows are endpoint rows, and it runs as any catalog of its style."""
+        return self.dispatch is not None and "key" in self.dispatch
 
 
 class CatalogError(ValueError):

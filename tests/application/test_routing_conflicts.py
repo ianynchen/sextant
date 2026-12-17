@@ -264,6 +264,34 @@ def test_a_class_level_condition_separates_two_classes(tmp_path: Path):
     )
 
 
+@pytest.mark.parametrize("prefix", [CLASS_MAPPING, [CLASS_MAPPING, "org.acme.rest.Path"]])
+def test_a_class_level_condition_is_read_off_every_spelling_of_the_prefix(
+    tmp_path: Path, prefix: str | list[str]
+):
+    """`prefix_annotation` is one annotation, written as one name or as a list of its spellings
+    (D02 §3.1). Each spelling carries the class's conditions, so the form of the word changes no
+    answer."""
+    workspace = _workspace(
+        tmp_path,
+        [("GET", "/x", FIRST), ("GET", "/x", ELSEWHERE)],
+        [
+            _annotation(OWNER, CLASS_MAPPING, {"params": "v=1"}),
+            _annotation(OTHER_OWNER, CLASS_MAPPING, {"params": "v=2"}),
+            _annotation(FIRST, GET_MAPPING, {"value": ["/x"]}),
+            _annotation(ELSEWHERE, GET_MAPPING, {"value": ["/x"]}),
+        ],
+    )
+
+    record_routing_conflicts(
+        workspace,
+        [_catalog(duplicate="conflict", discriminators=["params"], prefix_annotation=prefix)],
+    )
+    conflicts = _conflicts(workspace)
+    workspace.close()
+
+    assert conflicts == []
+
+
 def test_one_handler_on_two_rows_is_not_a_conflict(tmp_path: Path):
     """A method reachable at one address through two annotations is one registration.
     The count that matters is DISTINCT handlers, and a rule counting rows would report

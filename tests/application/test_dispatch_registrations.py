@@ -10,6 +10,7 @@ rows directly, because it is a rule over rows. The whole pipeline over real byte
 `tests/e2e/test_actors_delivered.py`.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -126,6 +127,7 @@ def _rows(
     facts: list,
     hierarchy: tuple[tuple[str, str], ...] = (),
     catalog_id: str = "pekko-actor-handlers",
+    catalog: Catalog | None = None,
 ) -> list[dict]:
     """The `dispatch_registrations` rows `facts` give, `hierarchy` as `(child, superclass)` pairs,
     each written as the child's own symbol fact naming its superclass, as the extractor
@@ -161,7 +163,9 @@ def _rows(
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     try:
         workspace.load_facts(tmp_path / "facts")
-        record_dispatch_registrations(Resolve(workspace, [_handlers_catalog(catalog_id)]))
+        record_dispatch_registrations(
+            Resolve(workspace, [catalog or _handlers_catalog(catalog_id)])
+        )
         return workspace.query("dispatch_registrations")
     finally:
         workspace.close()
@@ -1187,6 +1191,26 @@ def test_a_registration_is_loaded_with_its_positions(tmp_path: Path):
             "returns_value": True,
         },
     )
+
+
+def test_a_catalog_of_no_style_registers_the_calls_it_names(tmp_path: Path):
+    """No engine reads a chain in a catalog with no `style`, and its registrations are read all
+    the same: none is a step of a chain, so each call is a group of its own."""
+    adapter = _site(
+        _caller("start"),
+        0,
+        f"{_P}/actor/typed/javadsl/ActorContext#",
+        "messageAdapter",
+        f"(Ljava/lang/Class;{_FUNCTION})L{_P}/actor/typed/ActorRef;",
+        receiver=9,
+        result=1,
+        arguments=(_class("Listed"), _handler("adapt")),
+    )
+    fluent = _handlers_catalog()
+    rows = _rows(tmp_path / "declared", [adapter], catalog=replace(fluent, style="", matches={}))
+
+    assert _cases(rows) == [("start#0", 0, "Listed#", None, False, "adapt")]
+    assert rows == _rows(tmp_path / "fluent", [adapter], catalog=fluent)
 
 
 def test_a_view_is_loaded_with_the_object_it_views(tmp_path: Path):

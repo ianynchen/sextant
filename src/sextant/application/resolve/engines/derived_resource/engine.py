@@ -7,8 +7,11 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.derived_resource.catalog_words import validate_matches
 from sextant.application.resolve.engines.derived_resource.repositories import exposed_repositories
+from sextant.application.resolve.engines.derived_resource.words import (
+    DerivedResourceWords,
+    words_of,
+)
 from sextant.application.resolve.engines.engine import Engine, Gaps, late
 from sextant.application.resolve.rules.agreed_config import agreed_value_of, config_values
 from sextant.domain.paths import canonical_http_path, serves_urls
@@ -35,7 +38,7 @@ class _BasePath:
     per_environment: dict[str, str | None] | None = None
 
 
-def run(resolve: Resolve, catalog: Catalog) -> None:
+def run(resolve: Resolve, catalog: Catalog, words: DerivedResourceWords) -> None:
     """One row per route in §2b's table, per exposed repository, plus one per
     exported query method.
 
@@ -52,29 +55,28 @@ def run(resolve: Resolve, catalog: Catalog) -> None:
     its representation the way an undeclared Spring MVC mapping does, it serves
     HAL. `consumes` stays NULL — the request side IS negotiated.
     """
-    validate_matches(catalog)
-    repositories = exposed_repositories(resolve.workspace, catalog)
+    repositories = exposed_repositories(resolve.workspace, words)
     if not repositories:
         return
-    base = _base_path(resolve.workspace, catalog)
-    item_segment = str(catalog.matches["item_segment"])
-    search_segment = str(catalog.matches["search_segment"])
+    base = _base_path(resolve.workspace, words)
+    item_segment = words.item_segment
+    search_segment = words.search_segment
     produces = _produces(catalog)
 
     rows: list[dict[str, Any]] = []
     seen: set[tuple[str, str | None, str]] = set()
     for repository in repositories:
         for route in repository.routes:
-            segments = [item_segment] if route.get("item") else []
+            segments = [item_segment] if route.item else []
             path = _path(catalog, base, repository.collection, *segments)
-            _append(rows, seen, catalog, base, str(route["method"]), path, None, produces)
+            _append(rows, seen, catalog, base, route.method, path, None, produces)
         for name, handler in sorted(repository.queries.items()):
             path = _path(catalog, base, repository.collection, search_segment, name)
             _append(rows, seen, catalog, base, "GET", path, handler, produces)
     resolve.workspace.derive("call_endpoints", rows=rows)
 
 
-def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
+def gaps(resolve: Resolve, catalog: Catalog, words: DerivedResourceWords) -> list[dict[str, Any]]:
     """The `environment_divergence` question a base path that DIFFERS between
     environments earns (2O design §2b) — one per exposed repository, keyed to
     its collection route, because that is the identity whose prefix is in
@@ -84,11 +86,10 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
     `resolve/passes/service_identity.py` states: a question is asked when every
     engine has run.
     """
-    validate_matches(catalog)
-    base = _base_path(resolve.workspace, catalog)
+    base = _base_path(resolve.workspace, words)
     if base.resolved or not base.per_environment:
         return []
-    key = str(catalog.matches["base_path"]["key"])
+    key = words.base_path.key
     candidates = json.dumps(
         [
             {
@@ -108,7 +109,7 @@ def gaps(resolve: Resolve, catalog: Catalog) -> list[dict[str, Any]]:
             "candidates": candidates,
             "evidence": f"{key} differs between environments",
         }
-        for repository in exposed_repositories(resolve.workspace, catalog)
+        for repository in exposed_repositories(resolve.workspace, words)
     ]
 
 
@@ -187,13 +188,13 @@ def _produces(catalog: Catalog) -> str | None:
     return json.dumps(declared, separators=(",", ":")) if declared else None
 
 
-def _base_path(workspace: Workspace, catalog: Catalog) -> _BasePath:
+def _base_path(workspace: Workspace, words: DerivedResourceWords) -> _BasePath:
     """`spring.data.rest.base-path` as this run can answer it — read if
     present, never required (2O design §2b): the framework's own default is
     empty, so a module with no configuration derives its whole route set at
     `/`, and a catalog that named the capability in `requires` would be
     skipped on exactly those modules."""
-    key = str(catalog.matches["base_path"]["key"])
+    key = words.base_path.key
     config = config_values(workspace)
     per_environment = config.get(key)
     if not per_environment:
@@ -206,6 +207,7 @@ def _base_path(workspace: Workspace, catalog: Catalog) -> _BasePath:
 
 ENGINE = Engine(
     style="derived_resource",
+    read=words_of,
     derive=run,
     # A controller that serves the same URL is the row that must stand.
     turn=late,

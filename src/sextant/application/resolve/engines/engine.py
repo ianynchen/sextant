@@ -1,8 +1,9 @@
 """What an engine states about itself, so that no step of a run names a style to know when an
 engine runs, what gates it or what it asks.
 
-An engine module binds one `ENGINE`, and `engines.ENGINES` lists it. `derive_endpoints` and the
-two passes that file an engine's questions read everything they need from that constant."""
+An engine module binds one `ENGINE`, and `engines.ENGINES` lists it. `declared_catalogs`,
+`derive_endpoints` and the two passes that file an engine's questions read everything they need
+from that constant."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -32,33 +33,33 @@ LATE = Turn(2)
 STAMPS = Turn(3)
 
 
-def observed(catalog: Catalog) -> Turn:
+def observed(catalog: Catalog, words: object) -> Turn:
     return OBSERVED
 
 
-def late(catalog: Catalog) -> Turn:
+def late(catalog: Catalog, words: object) -> Turn:
     return LATE
 
 
-def addressed(catalog: Catalog) -> bool:
+def addressed(catalog: Catalog, words: object) -> bool:
     """A catalog's rows are endpoints unless it derives program entry points (`root_kind`,
     design 2026-11-06-reading-decorators §5): a program is started, not addressed, so its rows
     go to `roots`."""
     return catalog.root_kind is None
 
 
-def never(catalog: Catalog) -> bool:
+def never(catalog: Catalog, words: object) -> bool:
     """The engine writes a table of its own (2O design §4): no catalog of it has a wire
     identity to declare."""
     return False
 
 
 @dataclass(frozen=True)
-class Gaps:
+class Gaps[W]:
     """The open questions of an engine's catalogs. They are asked after every engine has run,
     because some answers are known only then (`Gaps.gated`)."""
 
-    ask: Callable[[Resolve, Catalog], list[dict[str, Any]]]
+    ask: Callable[[Resolve, Catalog, W], list[dict[str, Any]]]
     # Whether they are asked only of a catalog that ran. False where the questions read
     # evidence that names the framework, so a skipped catalog finds nothing, or the finished
     # tables, so a question is true whichever catalog was skipped.
@@ -66,20 +67,26 @@ class Gaps:
 
 
 @dataclass(frozen=True)
-class Engine:
-    """One style of catalog (D02 §2) and all that is true of it."""
+class Engine[W]:
+    """One style of catalog (D02 §2) and all that is true of it. `W` is what the style's
+    catalogs say, as its engine reads it."""
 
     style: str
+    # The words of one catalog, or a refusal of a broken one, which every function below is
+    # given. Asked of every catalog of the run before any table is emptied, and again after
+    # `bind_receivers` (`passes/declared_catalogs.py`), so it reads the catalog alone: the
+    # second answer is the first.
+    read: Callable[[Catalog], W]
     # Writes what one catalog derives, at the catalog's turn.
-    derive: Callable[[Resolve, Catalog], None]
-    turn: Callable[[Catalog], Turn] = observed
+    derive: Callable[[Resolve, Catalog, W], None]
+    turn: Callable[[Catalog, W], Turn] = observed
     # Whether a catalog mints rows into `endpoints`, and so declares a protocol and a direction.
-    mints_endpoints: Callable[[Catalog], bool] = addressed
+    mints_endpoints: Callable[[Catalog, W], bool] = addressed
     # Whether the rule of the style holds only where the module's build declares the framework
     # (`base/dependencies.py`): true where code that names the framework nowhere can match. An
     # engine that matches an annotation, a type or a schema states False, because the match is
     # the evidence and a build that does not record a transitive would only take rows away.
     dependency_gated: bool = False
     # Runs once, before the first turn, with every catalog of the style that will run.
-    prepare: Callable[[Resolve, Sequence[Catalog]], None] | None = None
-    gaps: Gaps | None = None
+    prepare: Callable[[Resolve, Sequence[tuple[Catalog, W]]], None] | None = None
+    gaps: Gaps[W] | None = None

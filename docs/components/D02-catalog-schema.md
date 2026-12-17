@@ -987,17 +987,27 @@ document to say which is which rather than let a reader count headings. **Fourte
 engine**, each a module of `application/resolve/engines/` that binds an `ENGINE`, listed in
 `engines/__init__.py`'s `ENGINES`, which is what a catalog's `style:` is resolved against and
 the only place the answer lives. The constant (`engines/engine.py`) states all that is true of
-the style: its turn, whether its catalogs mint endpoint rows, whether it is gated on the
-module's build, and the questions it files. The other two
-are:
+the style: how its catalogs are read, its turn, whether its catalogs mint endpoint rows, whether
+it is gated on the module's build, and the questions it files.
+
+**Each word of `matches` has one owner**, the one module that reads the word and refuses a wrong
+value of it: `words_of` in the `words.py` of the engine for a word of one style, or a shared
+reader (`resolve/rules/`, `resolve/shapes/`) for a word that more than one style has. The owner
+gives a frozen record, and every other function takes the record.
+Where a rule holds between two words (`mount` needs `router_type`, a `{label}` in a `class_path`
+needs `class_label`), an owner may also ask whether the other word is there.
+`tests/architecture/test_catalog_word_readers.py` lists the owners. A new word is a field of its
+owner's record, with its check, and a line in this document.
+
+The other two are:
 
 - **`protocol_hint` is a resolve PASS, not an engine** — no catalog declares it, and one
   that did would be refused by name. Its own section states this and gives its position in
   the pipeline.
 - **`filesystem` is SPECIFIED HERE AND NOT IMPLEMENTED.** No engine exists, no shipped
   catalog declares it, and a catalog that did would abort the resolve by name
-  (`endpoints._engine_for`, called for every catalog before `endpoints_reset` runs, so nothing is
-  half-emptied behind it). It is the design
+  (`passes/declared_catalogs.py::_engine_for`, called for every catalog before a table is emptied, so
+  nothing is half-emptied behind it). It is the design
   for the first non-JVM route shape and is written down so a later phase inherits the
   reasoning; nothing in it describes behaviour that runs today. Its section says so again
   at the top, in the `default_produces` model §5.3 names.
@@ -1062,8 +1072,9 @@ Five rules follow, and none of them names a framework:
   The default is `prefix` because every catalog written before this key assumed composition;
   making it required would refuse ten shipped files to state a rule nine already follow. A
   messaging catalog must therefore declare `sibling` explicitly rather than rely on anything.
-  The value is refused in `derive_endpoints`'s pre-flight, before any table is emptied — an
-  engine-level check would not fire at all for a catalog skipped on capabilities.
+  The value is refused when the catalogs are read (`passes/declared_catalogs.py`), before any
+  table is emptied — a check inside the engine's run would not fire at all for a catalog skipped
+  on capabilities.
 
 - **`prefix_annotation` names the type-level annotation carrying the path prefix**, and it
   reads `path_from` like everything else. It stays a separate field rather than being inferred
@@ -1263,7 +1274,7 @@ matches:
   (`entry_identities.check_made_by`) anywhere but an outbound `annotation_driven` catalog, and
   unless it declares exactly the four keys with `owner` and `method` names and `class_arg` an
   argument index (the one rule for the word and its keys); only the steps are
-  checked where the word is read (`made_by.validated_made_by`): every step names an `owner`
+  checked where the word is read (`made_by.made_by_of`): every step names an `owner`
   (only an owner-declared step folds backward) and captures `base` and nothing else. Declared today by `retrofit.yml`
   only; `@HttpExchange`'s `HttpServiceProxyFactory` and MicroProfile's `RestClientBuilder`
   need more than this word (see COVERAGE).
@@ -1533,7 +1544,7 @@ mapping:
   `qualifier_format`, either word declared without `qualifier_from` is refused — both
   describe a scope, and neither means anything on a catalog that reads none.
 - **The scheme lives in the engine, not the query.** `storage/` may not name a protocol
-  (ARCHITECTURE §10), and a URI scheme is one, so `annotation_driven/catalog_words.py` maps the declared
+  (ARCHITECTURE §10), and a URI scheme is one, so `annotation_driven/words.py` maps the declared
   word to a `printf` template and the SQL composes only the package half into it.
 
 **Phase 2I generalises it a sixth time, for a framework that exposes what a class DECLARES
@@ -1898,7 +1909,7 @@ mapping:
   review; it used to fire for any catalog naming a sibling list, and
   `microprofile-graphql.yml` names one — `OI-35` — under a framework with no such rule, so
   an implementor method carrying only its own `@Name` lost the inherited `@Query`). Any
-  other word is refused by name (`annotation_driven/catalog_words.py::validate_naming`). Where declared,
+  other word is refused by name (`rules/mapping_words.py`). Where declared,
   the inheritance walk (`effective_annotations.py::inherited_rows_over`) carries the
   annotations the catalog's `path_from_siblings`, `produces_from_siblings`,
   `consumes_from_siblings` and `protocol_hint.hint_annotations` lists name
@@ -1952,7 +1963,7 @@ mapping:
 
 - **`inherit_unoverridden: true` — a concrete class serves the mapped methods it INHERITS
   without overriding, each under the class's own prefix.** A boolean, opt-in, and anything
-  but `true` or `false` is refused by name (`annotation_driven/catalog_words.py::validate_naming`). Ruling
+  but `true` or `false` is refused by name (`rules/mapping_words.py`). Ruling
   8 of the 2026-10-30 object-identity design; switched on only where probe CP-58
   (`scripts/probes/cp58-inherited-mappings/RESULT.md`) measured the framework doing it —
   `spring-web`, `spring-mvc` (Spring MVC 6.2.18), `jakarta-jaxrs` (Jersey 3.1.11),
@@ -4912,7 +4923,7 @@ matches:
 | `client_call_owner` | one dotted type | The type whose static methods send a stub's call (`ClientCalls#blockingUnaryCall`, `#asyncUnaryCall`); a stub method's first call into it is the hop's `ordinal`. |
 
 Both are required together, each one string, beside a `supertype_marker`; a malformed pair
-refuses the catalog as the keys above do (`rules/client_keys.py::validate_client_keys`, which the
+refuses the catalog as the keys above do (`rules/client_keys.py::client_keys_of`, which the
 pass also calls, since it reads a catalog the engine may have skipped). More than one
 declared catalog carrying them refuses the resolve, naming every file: two could name two
 different stubs, and the pass does not choose.
@@ -5640,8 +5651,9 @@ handler could tighten it.
 
 > **SPECIFIED HERE, NOT YET USED.** There is no `filesystem` engine in
 > `application/resolve/engines/__init__.py`'s `ENGINES`, no shipped catalog declares this style,
-> and a catalog that declared it would raise `CatalogError` from `_engine_for` at the top of
-> `derive_endpoints` — before any table is touched, so the run aborts rather than degrading.
+> and a catalog that declared it would raise `CatalogError` from `_engine_for`
+> (`passes/declared_catalogs.py`) — before any table is touched, so the run aborts rather than
+> degrading.
 > Everything
 > below is design for a phase that has not run — the shape of the evidence, the source
 > precedence, and the vocabulary a catalog would use — and none of it describes behaviour
@@ -7101,8 +7113,9 @@ engine reads it (`request_reads.method_reads`) to doubt an any-method row: where
 handler, or a wrapper the handler's path ran through, makes such a read in its body or in
 module code it hands the request to, the row is `partial`, method not read. The scanner
 writes an attribute read on a parameter whose class is not known as an ownerless call of
-that name, so the entry matches it. Only `django.yml` declares one, so no other catalog's
-rows are doubted (`tests/application/test_request_requirements.py::test_only_django_declares_a_method_read`).
+that name, so the entry matches it. Only `django.yml` and `aiohttp-server.yml` declare one, so
+no other catalog's rows are doubted
+(`tests/application/test_request_requirements.py::test_only_django_and_aiohttp_declare_a_method_read`).
 
 **Mechanism 4 — `request_params` naming a call**, on a `root_kind: entry_point` `fluent`
 catalog (design 2026-11-06-reading-decorators §3d, approved), read off the decorators a
@@ -7381,7 +7394,7 @@ a broker routes on, keeps its rows. **It is no style**: a setting and five block
 `matches` (`dispatch_registrations`, `dispatch_sends`, `dispatch_receives`, `dispatch_views`,
 `dispatch_implementations`) that a catalog of an existing style carries, read by passes after
 the engines. **A catalog whose `dispatch` names a `key` mints no endpoint row**:
-`derive_endpoints` leaves it out of the engine loop whole (`endpoints._reads_by_a_later_pass`:
+the run leaves it out of the engine loop whole (`passes/declared_catalogs.py`:
 no endpoint validation, no run or skip reported), whatever its style. A key catalog declaring
 `dispatch: {mechanism}` alone keeps its endpoint rows (its inbound rows are the keys).
 
@@ -7438,8 +7451,8 @@ matches:
   - `returns_value` — the handler's return is a value handed to its own receiver
     (`delivers`): `resolve/passes/dispatch_hops.py` continues the hop from each class it returns.
 - **A `fluent` catalog carrying `dispatch_registrations`** describes registrations: its chain
-  ends are registration GROUPS, not endpoint rows. `derive_endpoints` leaves it out of the
-  engine loop whole (`endpoints._reads_by_a_later_pass`: no endpoint validation, no run or
+  ends are registration GROUPS, not endpoint rows. The run leaves it out of the
+  engine loop whole (`passes/declared_catalogs.py`: no endpoint validation, no run or
   skip reported) and `resolve/passes/dispatch_registrations.py` reads it into
   `dispatch_registrations` (D01 §3) after the engines. The chain is the shared walk
   (`shapes/chains.chain_ends`), receiver to result, in the `fluent` words: a registration

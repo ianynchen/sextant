@@ -16,16 +16,16 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from resolving import derive_endpoints, value_index
+from resolving import derive_endpoints, run_engine, value_index
 
 from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import scheduled_chain
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.passes.roots import record_roots
+from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.chains import configuring_calls
 from sextant.application.resolve.values import producers_of, terms
 from sextant.cli.app import cli
@@ -77,7 +77,7 @@ def _entries_in(analyzed: Path, method: str) -> list[dict]:
     catalogs = _catalogs()
     workspace = DuckDbWorkspace(analyzed)
     try:
-        entries = scheduled_chain.entries(Resolve(workspace, catalogs), _quartz(catalogs))
+        entries = run_engine(scheduled_chain.entries, workspace, _quartz(catalogs), catalogs)
     finally:
         workspace.close()
     return [entry.row for entry in entries if f"/{method}(" in entry.caller]
@@ -517,7 +517,7 @@ def test_only_the_flagged_overload_is_a_configuring_call():
         {"owner": TRIGGER_BUILDER, "name": "forJob", "descriptor": descriptor}
         for descriptor in (flagged, other)
     ]
-    assert configuring_calls(catalog, sites) == {(TRIGGER_BUILDER, "forJob", flagged)}
+    assert configuring_calls(chain_words(catalog), sites) == {(TRIGGER_BUILDER, "forJob", flagged)}
 
 
 @pytest.mark.pins("values.a-CONFIGURING-call-is-not-an-escape")

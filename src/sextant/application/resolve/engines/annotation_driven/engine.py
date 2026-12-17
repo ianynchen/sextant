@@ -4,38 +4,32 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.engines.annotation_driven.catalog_words import (
-    FALLBACK_PREFIX_ATTR,
-    FALLBACK_SCOPE_SEPARATOR,
-    NAMESPACE_DEFAULTS,
-    PATH_FALLBACKS,
-    mapping_annotation,
-    sibling_sources,
-    type_media_sources,
-    validate_naming,
-)
-from sextant.application.resolve.engines.annotation_driven.corroboration import corroboration, gaps
+from sextant.application.resolve.engines.annotation_driven.corroboration import gaps
 from sextant.application.resolve.engines.annotation_driven.direction import (
     direction_flip,
     locally_implemented,
 )
-from sextant.application.resolve.engines.engine import Engine, Gaps
-from sextant.application.resolve.rules.effective_uses import (
-    synthetic_annotations,
+from sextant.application.resolve.engines.annotation_driven.words import (
+    NAMESPACE_DEFAULTS,
+    PATH_FALLBACKS,
+    AnnotationWords,
+    Reply,
+    words_of,
 )
-from sextant.application.resolve.shapes import made_by
-from sextant.application.resolve.shapes.inbound_routes import validated_verbless_serves
+from sextant.application.resolve.engines.engine import Engine, Gaps
+from sextant.application.resolve.rules.effective_uses import synthetic_annotations
+from sextant.application.resolve.rules.mapping_words import MappedAnnotation, Sibling, TypeMedia
+from sextant.application.resolve.shapes.made_by import addressed_candidates
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
-from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
 from sextant.application.resolve.shapes.shape_rules import rules_of
 from sextant.domain.paths import serves_urls
 
 
-def stage(resolve: Resolve, catalogs: Sequence[Catalog]) -> None:
+def stage(resolve: Resolve, catalogs: Sequence[tuple[Catalog, AnnotationWords]]) -> None:
     """Derives every candidate row of every catalog in `catalogs` in ONE
     execution of `derive_endpoints.sql`, into the `endpoint_candidates` table
     `insert` then reads per catalog (P-4).
@@ -57,13 +51,17 @@ def stage(resolve: Resolve, catalogs: Sequence[Catalog]) -> None:
     what the annotation cannot support. A batch with nothing in it runs
     nothing: `insert` is never asked for a catalog that was not staged.
     """
-    params = [params_for(resolve.workspace, catalog) for catalog in catalogs if _derives(catalog)]
+    params = [
+        params_for(resolve.workspace, catalog, words)
+        for catalog, words in catalogs
+        if _derives(words)
+    ]
     if not params:
         return
     resolve.workspace.derive("endpoints", catalogs=params)
 
 
-def insert(resolve: Resolve, catalog: Catalog) -> None:
+def insert(resolve: Resolve, catalog: Catalog, words: AnnotationWords) -> None:
     """This catalog's turn: its staged rows go into `endpoints` — every one
     whose wire identity no earlier turn minted (`insert_endpoints.sql` states
     the rule) — and then its declared replies.
@@ -73,87 +71,46 @@ def insert(resolve: Resolve, catalog: Catalog) -> None:
     and which row survives for a wire identity two of them share is decided
     by whose turn came first. Asking the guard here, per turn, is what keeps
     that answer exactly what it was when the whole derivation ran per turn."""
-    if not _derives(catalog):
+    if not _derives(words):
         return
     # Android outbound spec M8: an annotation-declared client's rows take the server address
-    # of the object that made the client, before the guard below compares them. Nothing for
-    # a catalog declaring no `made_by`.
-    made_by.addressed_candidates(resolve, catalog)
+    # of the object that made the client, before the guard below compares them.
+    if words.made_by is not None:
+        addressed_candidates(resolve, catalog, words.made_by)
     resolve.workspace.derive("endpoints_insert", catalog_id=catalog.id)
-    # Optional (D02 §2, amended): a catalog with no `reply` block declares no
-    # second-row rule at all — the HTTP catalogs, which never see @SendTo.
-    if "reply" in catalog.matches:
-        _derive_replies(resolve.workspace, catalog)
+    if words.reply is not None:
+        _derive_replies(resolve.workspace, catalog, words.reply)
 
 
-def _derives(catalog: Catalog) -> bool:
+def _derives(words: AnnotationWords) -> bool:
     """Whether this catalog derives rows at all — false for a corroboration-only
     catalog, which `stage` and `insert` both leave alone for the reason `stage`
     states."""
-    return corroboration(catalog) is None or "mapping" in catalog.matches
+    return words.mapping is not None
 
 
-def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
+def params_for(workspace: Workspace, catalog: Catalog, words: AnnotationWords) -> dict[str, Any]:
     """The catalog's own protocol, direction, annotation identifiers and
     mapping declaration, as the one STRUCT row `derive_endpoints.sql` reads
     for it — every field a pure function of the catalog and the fact tables.
     The engine here is generic: it never names a framework or a protocol, only
-    forwards what the catalog declares.
+    forwards what the catalog declares. What a word means stands on its field
+    in `AnnotationWords` and `MappingWords`.
 
     Every field is filled, even where the catalog declares nothing (NULL, an
     empty list): the rows travel as one JSON value, and a struct key the
     statement declares that a row does not carry is the slow route
     `DuckDbWorkspace.derive` keeps for hand-built test rows, not one a
     production row may take."""
-    mapping = catalog.matches["mapping"]
-    validate_naming(catalog, mapping)
-    declared_on = _declared_on(catalog)
-    type_annotation = catalog.matches.get("type_annotation")
-    # A LIST or a scalar (§3.1), and optional — None where the catalog declares no
-    # type-level gate at all, which the SQL still tests with `IS NULL`.
-    type_annotation_fqns = (
-        None
-        if type_annotation is None
-        else list(catalog_symbols(type_annotation, f"{catalog.source}: type_annotation"))
-    )
-    flip = direction_flip(workspace, catalog)
-    prefix_annotation = mapping["prefix_annotation"]
-    # Optional too (Retrofit, spring-jms): no class-level prefix shape.
-    prefix_fqns = (
-        None
-        if prefix_annotation is None
-        else list(
-            catalog_symbols(prefix_annotation, f"{catalog.source}: mapping.prefix_annotation")
-        )
-    )
-    # CP-22 row 2 (spec §3f): `peer_from` used to be read off the SAME
-    # annotation row `prefix_from` is — true for `@FeignClient`, where prefix
-    # and peer share one annotation, but not for MicroProfile REST Client,
-    # whose prefix sits on `@Path` and whose peer sits on `@RegisterRestClient`
-    # — two different annotations. `peer_annotation` names the second one and
-    # defaults to `prefix_annotation` where a catalog declares none, so every
-    # catalog shipped before this word reads `peer_from` exactly where it
-    # always did and derives byte-identically.
-    peer_annotation = mapping.get("peer_annotation") or prefix_annotation
-    peer_fqns = (
-        None
-        if peer_annotation is None
-        else list(catalog_symbols(peer_annotation, f"{catalog.source}: mapping.peer_annotation"))
-    )
-    mapping_annotations = [mapping_annotation(mapping, m) for m in mapping["annotations"]]
+    mapping = words.mapping
+    assert mapping is not None  # `_derives`, which `stage` asks first
+    flip = direction_flip(workspace, catalog, words.direction_rule)
     return {
+        "catalog_id": catalog.id,
         "protocol": catalog.protocol,
         "direction": catalog.direction,
-        # Optional (D02 §2, amended): absence means "no type-level gate".
-        "type_annotation": type_annotation_fqns,
-        # 2I design §4: WHICH KIND of construct this catalog's rules describe,
-        # or NULL where the catalog describes declarations on any construct —
-        # which is every catalog written before it. One annotation family can
-        # mark both a service and the generated client stub of one, and the
-        # two are opposite directions of the same wire; without this the two
-        # catalogs would each derive both, and a module would be reported as
-        # calling the very operations it serves.
-        "declared_on": declared_on,
+        "type_annotation": _listed(words.type_gate),
+        "declared_on": words.declared_on,
         # 2I design §4's SEI fence — `derive_endpoints.sql`'s own comment
         # states what it refuses and why it is scoped rather than universal.
         # Read only for the one catalog shape that can be wrong without it, so
@@ -161,122 +118,42 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # `$direction`/`$declared_on` test already evaluates false for it.
         "locally_implemented": (
             locally_implemented(workspace)
-            if catalog.direction == "outbound" and declared_on == "interface"
+            if catalog.direction == "outbound" and words.declared_on == "interface"
             else []
         ),
-        "prefix_annotation": prefix_fqns,
-        # `peer_from` reads off THIS annotation, not `prefix_annotation` —
-        # the two differ only for MicroProfile REST Client today (spec §3f).
-        "peer_annotation": peer_fqns,
-        # F2 §3.5's relationship conjunct. How a class-level annotation relates
-        # to the methods inside it — `prefix` (compose, the HTTP shape) or
-        # `sibling` (a method naming its own destination is its OWN
-        # registration, the messaging shape). Defaults to `prefix`, which is
-        # what every catalog written before it assumed.
-        "class_level": _class_level(mapping, catalog),
-        # `method` is absent for an annotation that pre-sets none, and the
-        # derivation reads that absence as "every method in all_methods".
-        "mapping_annotations": mapping_annotations,
-        "path_from": list(mapping["path_from"]),
-        # `OI-35`: the name sources that live on OTHER annotations of the same
-        # declaration, consulted in the order the catalog lists them and only
-        # where every `path_from` alias was absent. Empty for every catalog that
-        # declares none, which is every catalog written before this word — an
-        # empty list matches no annotation, so the lookup finds nothing and the
-        # composed address is exactly what it was. The ordinal is attached HERE
-        # rather than relied on in the query, because a list's order is not a
-        # column and `min_by` needs one to be able to say "first present".
-        "path_from_siblings": sibling_sources(catalog, mapping),
-        # Spec 2026-09-18 §3b word 1: the media siblings — `@Produces`/`@Consumes` on a
-        # JAX-RS method sit beside a verb annotation that declares no attribute at
-        # all (CP-18 row 1). Same closed shape and order rule as the path siblings;
-        # read only where every `produces_from`/`consumes_from` alias is absent.
-        "produces_from_siblings": sibling_sources(catalog, mapping, "produces_from_siblings"),
-        "consumes_from_siblings": sibling_sources(catalog, mapping, "consumes_from_siblings"),
-        # Spec 2026-09-18 §3b word 2: the class-level media DEFAULT — `@Produces`/
-        # `@Consumes` on the resource TYPE, applied only where the method itself
-        # (including its own siblings, above) declared none. A different word from
-        # the two above it because the sibling being read sits on the TYPE rather
-        # than the method, and `type_media_sources` keys it by `produces`/
-        # `consumes` rather than by ordinal position in a single list.
-        "type_media_from_siblings": type_media_sources(catalog, mapping),
-        "prefix_from": list(mapping["prefix_from"]),
-        "peer_from": list(mapping.get("peer_from", [])),
-        "method_from": mapping["method_from"],
-        "all_methods": list(mapping["all_methods"]),
-        # Vert.x spec §3a: `any` where a mapping naming no method serves every method of an
-        # open set, so the derivation writes ONE row marked `method_kind = any` instead of
-        # fanning `all_methods` out; NULL for every catalog that says nothing, Spring's
-        # closed-enum fan-out included. The word `fluent` catalogs already use.
-        "verbless_serves": validated_verbless_serves(mapping, catalog.source, "annotation_driven"),
-        # The attributes whose value is a regular expression, not a path: the derivation
-        # publishes it verbatim as a pattern row. Empty for every catalog declaring none.
-        "pattern_from": list(mapping.get("pattern_from", [])),
-        "catalog_id": catalog.id,
-        # Optional (media evidence kind (a), spec §4): absent on every
-        # catalog that declares neither, so it derives NULL with zero YAML
-        # change — the HTTP catalogs are the only ones that declare these.
-        "consumes_from": list(mapping.get("consumes_from", [])),
-        "produces_from": list(mapping.get("produces_from", [])),
-        # 2H design §1's two naming forms, both optional and both inert
-        # unless declared. `path_fallback` says what the declared name is when
-        # every `path_from` alias is absent; `qualifier_from`/
-        # `qualifier_separator` compose a scope named on the SAME annotation
-        # in front of that name. Absent on every catalog written before them,
-        # which is what keeps their derivations byte-identical.
-        "path_fallback": mapping.get("path_fallback"),
-        # The catalog-level word's own prefix data, for the one row shape that
-        # carries no mapping annotation to read a per-annotation word off — an
-        # unannotated exposed member (`$members`). Empty where the catalog
-        # declares no fallback at all, and empty for `construct_name`.
-        "path_fallback_prefixes": list(PATH_FALLBACKS.get(str(mapping.get("path_fallback")), ())),
-        # Spec 2026-09-22 §2b: WHICH attribute of the declaring type's own
-        # `type_annotation` use carries the prefix
-        # `prefixed_capitalized_construct_name` composes. NULL for every
-        # catalog that declares no such word — which is every catalog written
-        # before it — so the derivation's own prefix read finds no row and the
-        # composition is inert. `_validate_fallback_prefix_attr` above refuses
-        # the word without the attribute and the attribute without the word, so
-        # this is never NULL on a catalog whose fallback reads it.
-        "fallback_prefix_attr": mapping.get(FALLBACK_PREFIX_ATTR),
-        # Spec 2026-09-22 §1d: the punctuation `declaring_type_scoped_name`
-        # puts between the declaring type's simple name and the name that won.
-        # NULL for every catalog that declares no such word, so the
-        # derivation's branch is unreachable for them and their addresses are
-        # byte-identical. `_validate_fallback_scope_separator` refuses the word
-        # without it and it without the word, so this is never NULL on a
-        # catalog whose fallback composes with it.
-        "fallback_scope_separator": mapping.get(FALLBACK_SCOPE_SEPARATOR),
-        "qualifier_from": list(mapping.get("qualifier_from", [])),
-        "qualifier_separator": mapping.get("qualifier_separator"),
-        # 2I design §2's two QName forms, both optional and both inert unless
-        # declared. `qualifier_format` names a composition that is not a
-        # separator at all — `{scope}name` is one bracketed token, and its
-        # closing brace has no separator equivalent — so it REPLACES
-        # `qualifier_separator` rather than joining it. `namespace_default`
-        # says what the scope is when the attribute carrying it is absent,
-        # which for a spec that defines that default is a fact about the
-        # framework rather than a guess.
-        "qualifier_format": mapping.get("qualifier_format"),
+        "prefix_annotation": _listed(mapping.prefix_annotation),
+        "peer_annotation": _listed(mapping.peer_annotation),
+        "class_level": mapping.class_level,
+        "mapping_annotations": [_mapping_annotation(one) for one in mapping.annotations],
+        "path_from": list(mapping.path_from),
+        "path_from_siblings": _sibling_rows(mapping.path_from_siblings),
+        "produces_from_siblings": _sibling_rows(mapping.produces_from_siblings),
+        "consumes_from_siblings": _sibling_rows(mapping.consumes_from_siblings),
+        "type_media_from_siblings": _type_media_rows(mapping.type_media_from_siblings),
+        "prefix_from": list(mapping.prefix_from),
+        "peer_from": list(mapping.peer_from),
+        "method_from": mapping.method_from,
+        "all_methods": list(mapping.all_methods),
+        "verbless_serves": mapping.verbless_serves,
+        "pattern_from": list(mapping.pattern_from),
+        "consumes_from": list(mapping.consumes_from),
+        "produces_from": list(mapping.produces_from),
+        "path_fallback": mapping.path_fallback,
+        # The mapping's own word's prefix data, for the one row shape that
+        # carries no annotation to read a word off — an unannotated exposed
+        # member (`$members`). Empty where the catalog declares no fallback at
+        # all, and empty for `construct_name`.
+        "path_fallback_prefixes": list(PATH_FALLBACKS.get(str(mapping.path_fallback), ())),
+        "fallback_prefix_attr": mapping.fallback_prefix_attr,
+        "fallback_scope_separator": mapping.fallback_scope_separator,
+        "qualifier_from": list(mapping.qualifier_from),
+        "qualifier_separator": mapping.qualifier_separator,
+        "qualifier_format": mapping.qualifier_format,
         # The declared word's TEMPLATE, not the word: see `NAMESPACE_DEFAULTS`.
-        # NULL where the catalog declares no default, which is what keeps the
-        # derivation below inert for every catalog but the ones that ask.
-        "namespace_template": NAMESPACE_DEFAULTS.get(str(mapping.get("namespace_default"))),
-        # 2I design §2, word 3: the class-gate MEMBER rule. NULL where a
-        # catalog declares none, which is every catalog whose framework
-        # exposes only what an annotation marks.
-        "members": mapping.get("members"),
-        # What joins a TYPE-level prefix to the address it prefixes, and the
-        # character deduped where both halves already spell it. Optional and
-        # inert while absent, so a catalog composing a Kafka topic — which has
-        # no segments to join — keeps the bare concatenation it always had.
-        "path_separator": mapping.get("path_separator"),
-        # 2O Task 7 Step 3: a CONSTANT prefix the framework itself puts in
-        # front of every address this catalog derives — not read from any
-        # annotation, because no annotation states it. It joins the front of
-        # the type-level prefix under the same seam rule, so a catalog
-        # declaring none composes exactly what it always did.
-        "path_prefix": mapping.get("path_prefix"),
+        "namespace_template": NAMESPACE_DEFAULTS.get(str(mapping.namespace_default)),
+        "members": mapping.members,
+        "path_separator": mapping.path_separator,
+        "path_prefix": mapping.path_prefix,
         # 2O design §8: this catalog's addresses are URLs THIS MODULE SERVES,
         # so the derivation composes the URL the framework serves rather than
         # the characters the two annotations happened to spell (CP-1). Decided
@@ -322,93 +199,51 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # inheritance walk each time) and handed to the SQL as synthetic
         # `annotations` rows rather than as a second code path there.
         "synthetic_annotations": synthetic_annotations(
-            workspace,
-            catalog,
-            {str(m["fqn"]) for m in mapping_annotations},
-            prefix_fqns,
-            type_annotation_fqns,
+            workspace, catalog, mapping, words.type_gate
         ),
     }
 
 
-# F2 §3.5. How a class-level annotation relates to the methods inside it.
-#
-# `prefix` composes the two, which is right where composition is real: an HTTP
-# `@RequestMapping("/api")` on the class and `@GetMapping("/orders")` on the
-# method address `/api/orders`, and a WebSocket `@ServerEndpoint("/live")` whose
-# `@OnMessage` methods carry no address of their own take the class's unchanged.
-#
-# `sibling` is right where it is not. Measured per framework in
-# `scripts/probes/w14_listener_registration.md`: `@KafkaListener` and
-# `@RabbitListener` are both `@Target(TYPE, METHOD)`, both declare a destination
-# attribute, and both registrars declare TWO paths — `findListenerAnnotations`
-# taking a `Class` beside one taking a `Method`, feeding
-# `processMultiMethodListeners` beside `processKafkaListener` — with neither
-# excluding the other. A class carrying both therefore registers TWO containers
-# on two topics, and composing them produced `orderspayments`, a destination no
-# broker carries, at `resolved`.
-_CLASS_LEVEL = "class_level"
-_PREFIX = "prefix"
-_SIBLING = "sibling"
-_CLASS_LEVEL_VALUES = (_PREFIX, _SIBLING)
+def _listed(names: tuple[str, ...] | None) -> list[str] | None:
+    return None if names is None else list(names)
 
 
-def _class_level(mapping: dict[str, Any], catalog: Catalog) -> str:
-    """The declared relationship, defaulting to `prefix`.
-
-    Defaulted rather than required, and this is the one decision here worth
-    stating: every catalog written before §3.5 assumed composition, so requiring
-    the key would refuse ten shipped files to describe a rule nine of them
-    already follow. The default is the OLD behaviour, so adding the key changes
-    only the catalogs that declare it.
-
-    What the default is NOT is a claim that composition is right for an
-    undeclared catalog — it is a claim that this key is how a catalog says
-    otherwise. A messaging catalog that declares neither still composes, which
-    is why `spring-kafka.yml` and `spring-rabbit.yml` declare it explicitly
-    rather than relying on anything.
-    """
-    declared = mapping.get(_CLASS_LEVEL, _PREFIX)
-    if declared not in _CLASS_LEVEL_VALUES:
-        # Unreachable through `derive_endpoints`, which refuses this in its
-        # pre-flight before `endpoints_reset` — kept because this function is
-        # also the one a future caller would reach first, and a reader should
-        # not have to know the pre-flight exists to know the value is closed.
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `mapping.{_CLASS_LEVEL}: {declared!r}` is not "
-            f"one of {list(_CLASS_LEVEL_VALUES)} (F2 §3.5)"
-        )
-    return str(declared)
+def _mapping_annotation(one: MappedAnnotation) -> dict[str, Any]:
+    """One entry of `mapping.annotations`, as the SQL reads it: every key is always there,
+    because a JSON struct with a missing key and one with a null key are not the same row."""
+    return {
+        "fqn": one.fqn,
+        "methods": _listed(one.methods),
+        "requires_qualifier": one.requires_qualifier,
+        "unless_attribute": None if one.unless is None else one.unless.attribute,
+        "unless_equals": None if one.unless is None else one.unless.equals,
+        "path_fallback": one.path_fallback,
+        # What the query strips off the name is the ENGINE's, not a catalog's and not the SQL's:
+        # `NAMESPACE_DEFAULTS`' arrangement.
+        "path_fallback_prefixes": list(PATH_FALLBACKS.get(str(one.path_fallback), ())),
+    }
 
 
-# WHICH construct kinds a catalog may confine itself to (2I design §4). A
-# subset of D00's own ConstructKind set rather than the whole of it, because
-# only a TYPE can enclose the methods this engine derives from — naming a
-# method kind here would gate every row out and read as "this catalog derives
-# nothing", which is not something a file should be able to say by accident.
-_DECLARED_ON = frozenset({"class", "interface"})
+def _sibling_rows(siblings: tuple[Sibling, ...]) -> list[dict[str, Any]]:
+    """Each with its place in the list: a list's order is not a column, and `min_by` needs one
+    to be able to say "first present"."""
+    return [
+        {"ordinal": ordinal, "annotation": one.annotation, "arg": one.arg}
+        for ordinal, one in enumerate(siblings, 1)
+    ]
 
 
-def _declared_on(catalog: Catalog) -> str | None:
-    """The construct kind this catalog's declarations sit on, checked against
-    the closed set — the `validate_naming` discipline, at the one place the
-    value is still cheap to fix (NFR-5, `yaml_source.py`'s own reason for
-    checking `protocol`/`direction` at the edge).
-
-    An unrecognised word read as "no gate" is the dangerous direction: a
-    catalog written to describe generated client stubs would derive an
-    OUTBOUND row for every server class carrying the same annotations, and a
-    module would be published as calling the operations it serves."""
-    declared = catalog.matches.get("declared_on")
-    if declared is not None and declared not in _DECLARED_ON:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: `declared_on: {declared}` is not one of "
-            f"{', '.join(sorted(_DECLARED_ON))} (2I design §4)"
-        )
-    return None if declared is None else str(declared)
+def _type_media_rows(media: TypeMedia | None) -> list[dict[str, Any]]:
+    if media is None:
+        return []
+    return [
+        {"column": column, **row}
+        for column, siblings in (("produces", media.produces), ("consumes", media.consumes))
+        for row in _sibling_rows(siblings)
+    ]
 
 
-def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
+def _derive_replies(workspace: Workspace, catalog: Catalog, reply: Reply) -> None:
     """D02 §2's `reply` block: a listener's declared reply (`@SendTo` and
     its like) derives a second, OUTBOUND row per listed destination —
     `caller` the handler, payload the handler's own return type — plus one
@@ -431,10 +266,6 @@ def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
     contract — rather than a fresh lookup, since a reply row's payload IS
     that response type.
     """
-    reply = catalog.matches["reply"]
-    # A LIST or a scalar (§3.1); plural so a stale `==` cannot survive.
-    reply_annotations = catalog_symbols(reply["annotation"], f"{catalog.source}: reply.annotation")
-    destination_attr = reply["destination_from"]
     rules = rules_of(catalog)
     enums = enum_symbols(workspace)
     # `payload_descriptor_under` requires an accumulator, and this one is
@@ -469,12 +300,12 @@ def _derive_replies(workspace: Workspace, catalog: Catalog) -> None:
         if descriptor is None:
             continue
         uses = workspace.query("annotations_of", target=handler)
-        reply_use = next((use for use in uses if use["annotation"] in reply_annotations), None)
+        reply_use = next((use for use in uses if use["annotation"] in reply.annotations), None)
         if reply_use is None:
             rows.append(_reply_row(catalog, handler, None, "unresolved", descriptor))
             continue
         args = json.loads(str(reply_use["args"])) if reply_use["args"] is not None else {}
-        destinations = _destinations_of(args, destination_attr)
+        destinations = _destinations_of(args, reply.destination_from)
         # A BARE reply annotation — declared, but naming no destination at
         # all — lands on the very same path-NULL `unresolved` row the
         # no-annotation branch above emits (final review, CRITICAL). It used
@@ -557,6 +388,7 @@ def _reply_row(
 
 ENGINE = Engine(
     style="annotation_driven",
+    read=words_of,
     # `stage` derives the rows of every catalog in one statement, and `insert` moves one
     # catalog's into `endpoints` at its turn: the call engines run between these catalogs, and
     # the first to mint a wire identity keeps it.

@@ -24,11 +24,12 @@ import json
 from pathlib import Path
 
 import pytest
-from resolving import derive_endpoints, run_engine
+from resolving import derive_endpoints, record_request_requirements, run_engine
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines import config_join
+from sextant.application.resolve.engines.config_join.words import words_of
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.passes.service_identity import record_service_identity_gaps
 from sextant.application.resolve.rules.config import resolve_config
@@ -196,7 +197,7 @@ def _catalog(
     matches: dict | None = None, *, direction: str = "inbound", protocol: str = "kafka"
 ) -> Catalog:
     """`protocol` is a parameter for one reason (OI-1): a catalog declaring no
-    `key` mints no endpoint row, and `resolve/passes/endpoints.py` refuses a wire
+    `key` mints no endpoint row, and `resolve/passes/declared_catalogs.py` refuses a wire
     identity on a catalog that mints none. Every catalog here that derives
     rows keeps the default pair; the key-less ones declare neither, exactly as
     the shipped `spring-integration.yml` does."""
@@ -1373,7 +1374,7 @@ def test_a_stamping_catalog_runs_after_every_deriving_one_whatever_its_filename(
 
     **The binding side is OUTBOUND for the sake of that adversity (OI-1).** A
     stamping catalog now declares no wire identity at all — it mints no
-    endpoint row, so `resolve/passes/endpoints.py` refuses the pair on it — and an
+    endpoint row, so `resolve/passes/declared_catalogs.py` refuses the pair on it — and an
     absent `direction` sorts on the wrong side of the `direction != "inbound"`
     tiebreak. Against an INBOUND binding catalog the tiebreak alone would
     order these two correctly and the rank under test would never be
@@ -2671,7 +2672,7 @@ def test_the_shipped_channel_catalog_declares_no_wire_identity():
     `amqp` on every question a Kafka- or JMS-fed channel files."""
     catalog = _spring_integration()
     assert (catalog.protocol, catalog.direction) == ("", "")
-    assert config_join.derives_rows(catalog) is False
+    assert config_join.derives_rows(catalog, words_of(catalog)) is False
 
 
 def test_the_shipped_media_catalog_declares_no_wire_identity():
@@ -2687,7 +2688,7 @@ def test_the_shipped_media_catalog_declares_no_wire_identity():
         if entry.id == "spring-kafka-media"
     )
     assert (catalog.protocol, catalog.direction) == ("", "")
-    assert config_join.derives_rows(catalog) is False
+    assert config_join.derives_rows(catalog, words_of(catalog)) is False
 
 
 # --- F2 §3.4: cardinality, and the protocol that is never defaulted ---------
@@ -3390,8 +3391,6 @@ def test_header_query_and_cookie_predicates_are_the_rows_requirements(tmp_path: 
     rows = _edge_rows(workspace)
     stash = _edge_stash(workspace)
     workspace.derive("endpoint_metadata_reset")
-    from sextant.application.resolve.passes.request_requirements import record_request_requirements
-
     record_request_requirements(workspace, [catalog])
     metadata = sorted(
         (r["method"], r["path"], r["caller"], r["kind"], r["name"], r["value"], r["requirement"])

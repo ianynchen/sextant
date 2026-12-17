@@ -12,6 +12,7 @@ from sextant.application.resolve.engines.fluent.context import (
     DeriveContext,
     Judged,
     Kept,
+    RowAddress,
 )
 from sextant.application.resolve.engines.fluent.handlers import handler_paths_of
 from sextant.application.resolve.engines.fluent.identities import kept_row
@@ -19,7 +20,7 @@ from sextant.application.resolve.engines.fluent.parts import ORDER
 from sextant.application.resolve.engines.fluent.request_flow import wrapper_methods
 from sextant.application.resolve.engines.fluent.responses import handler_response
 from sextant.application.resolve.engines.fluent.route_order import order_of, placed
-from sextant.application.resolve.engines.fluent.row_parts import row_parts
+from sextant.application.resolve.engines.fluent.row_parts import RowParts, RowReads, row_parts
 from sextant.application.resolve.engines.fluent.served_paths import accepted_path, served_path
 from sextant.application.resolve.engines.fluent.side_rows import (
     edge,
@@ -101,12 +102,11 @@ def derive_captured(
         and view is None
         and direction == "inbound"
         and "http_method" not in captures
-        and context.verbless_serves is not None
+        and context.words.verbless_serves is not None
         and not (
             NARROWED_BY in captures
             and narrowed_verbs(
                 captures.get("handler"),
-                captures[NARROWED_BY],
                 context,
                 handler_paths_of(captures.get("handler"), context),
             )[0]
@@ -177,7 +177,7 @@ def derive_captured(
     columns = read_columns(end, captures, context, direction, answering, last_handler, reads_link)
     if columns is None:
         return
-    _derive_rows(captures, context, direction, answering, last_handler, read, source, columns)
+    _derive_rows(captures, context, direction, answering, read, source, columns)
 
 
 def _derive_rows(
@@ -185,7 +185,6 @@ def _derive_rows(
     context: "DeriveContext",
     direction: str,
     answering: "Judged | None",
-    last_handler: str | None,
     read: str | None,
     source: str | None,
     columns: ChainColumns,
@@ -220,6 +219,16 @@ def _derive_rows(
         # (ruling R2 of 2026-11-25), as calls under `if False:` do.
         if alternatives is not None and not alternatives.tied:
             continue
+        address = RowAddress(
+            direction=direction,
+            verb=verb,
+            peer=peer,
+            path=path,
+            path_kind=path_kind,
+            resolution=url_resolution,
+            query=(),
+            prefix=prefix,
+        )
         # 2O design §8, folded in from single_call: identity is the URL the
         # framework serves, canonicalized before the dedup key below is built
         # from it (`domain/paths.py`). Inert for every fluent catalog shipped
@@ -227,19 +236,10 @@ def _derive_rows(
         # rather than left implicit, because a future inbound fluent catalog
         # would need it and would otherwise have to rediscover it.
         if path is not None and serves_urls(context.catalog.protocol, direction):
-            path = accepted_path(
-                path,
-                url_resolution,
-                path_kind,
-                prefix,
-                columns.refused_verb,
-                columns.end,
-                columns.handler,
-                context,
-                direction,
-            )
-            if path is None:
+            accepted = accepted_path(address, columns, context)
+            if accepted is None:
                 continue
+            address = accepted
         # A route the framework does not serve derives nothing — below a refusal, which the
         # framework raises when the route is made, before any `disable()` could run.
         if not columns.serving:
@@ -248,120 +248,59 @@ def _derive_rows(
         # Below a refusal too, which the framework raises before any handler runs.
         if answering is None:
             continue
-        served = served_path(
-            path,
-            peer=peer,
-            url_resolution=url_resolution,
-            path_kind=path_kind,
-            verb=verb,
-            prefix=prefix,
-            captures=captures,
-            context=context,
-            direction=direction,
-            columns=columns,
-        )
+        served = served_path(address, columns, captures, context)
         if served is None:
             continue
-        path, query, url_resolution = served
-        _derive_row(
-            captures,
-            context,
-            direction=direction,
+        reads = RowReads(
+            columns=columns,
+            captures=captures,
             answering=answering,
-            last_handler=last_handler,
             read=read,
             source=source,
-            columns=columns,
-            verb=verb,
-            peer=peer,
-            path=path,
-            url_resolution=url_resolution,
-            query=query,
-            prefix=prefix,
-            path_kind=path_kind,
             alternatives=alternatives,
         )
+        _derive_row(reads, served, context)
 
 
-def _derive_row(
-    captures: dict[str, Any],
-    context: "DeriveContext",
-    *,
-    direction: str,
-    answering: "Judged",
-    last_handler: str | None,
-    read: str | None,
-    source: str | None,
-    columns: ChainColumns,
-    verb: str | None,
-    peer: str | None,
-    path: str | None,
-    url_resolution: str,
-    query: tuple[tuple[str, str | None], ...],
-    prefix: Prefix,
-    path_kind: str | None,
-    alternatives: Existence | None,
-) -> None:
+def _derive_row(reads: RowReads, address: RowAddress, context: "DeriveContext") -> None:
     """One row of the chain, on the path the framework serves it at: merged into an earlier row
     of its identity, or written with its edges and its metadata."""
-    parts = row_parts(
-        columns,
-        captures,
-        context,
-        direction,
-        answering,
-        verb,
-        path,
-        url_resolution,
-        query,
-        prefix,
-    )
+    columns = reads.columns
+    parts = row_parts(reads, address, context)
     if parts is None:
         return
     # Every row not held back writes the `roots` rows of its recipes (N11), a merged one too.
     if not parts.ranked:
         recipe_roots(
-            context, (*parts.recipes, *columns.through), verb, path, columns.method_kind, path_kind
+            context,
+            (*parts.recipes, *columns.through),
+            address.verb,
+            address.path,
+            columns.method_kind,
+            address.path_kind,
         )
-    merged, kept = kept_row(
-        context,
-        direction=direction,
-        columns=columns,
-        verb=verb,
-        path=path,
-        peer=peer,
-        path_kind=path_kind,
-        row_request_shape=parts.request_shape,
-        entries=parts.entries,
-        resolution=parts.resolution,
-        alternatives=alternatives,
-        ranked=parts.ranked,
-        source=source,
-        read=read,
-    )
+    merged, kept = kept_row(reads, address, parts, context)
     if merged:
         return
     metadata: list[dict[str, Any]] = [] if parts.ranked else context.metadata
     # After the dedup (`identities.kept_row`'s `return`) on purpose: a row the key already saw
     # writes no second copy of its own metadata either.
     metadata.extend(parts.entries)
-    if not _write_edges(
-        context, direction, columns, last_handler, read, source, path, parts.resolution
-    ):
+    if not _write_edges(reads, address, parts.resolution, context):
         return
     row = {
         "protocol": context.catalog.protocol,
-        "direction": direction,
+        "direction": address.direction,
         # Not `str(verb)`: a verbless chain's `verb` is genuinely None
         # (no root ever declared `http_method`), and `str(None)` would
         # write the literal text "None" into a column NULL is supposed
         # to mean "no verb" — single_call's own `method: verb` (never
         # stringified) is the same answer for the same reason.
-        "method": verb,
-        "path": path,
+        "method": address.verb,
+        "path": address.path,
         "handler": columns.handler,
         "caller": context.caller,
-        "peer": peer,
+        "peer": address.peer,
         "handler_signature": None,
         "resolution": parts.resolution,
         "evidence": "compiler",
@@ -370,37 +309,20 @@ def _derive_row(
         "response_shape": columns.response_shape,
         "consumes": columns.consumes,
         "produces": columns.produces,
-        "path_kind": path_kind if path is not None else None,
+        "path_kind": address.path_kind if address.path is not None else None,
         "method_kind": columns.method_kind,
     }
-    _file_unread_columns(context, direction, columns, verb, path, row)
-    _write_variants(
-        captures,
-        context,
-        answering=answering,
-        columns=columns,
-        row=row,
-        read_resolution=parts.read_resolution,
-        ranked=parts.ranked,
-        metadata=metadata,
-        prefix=prefix,
-        alternatives=alternatives,
-        kept=kept,
-    )
+    _file_unread_columns(columns, address, row, context)
+    _write_variants(reads, parts, row, metadata, address.prefix, kept, context)
 
 
 def _write_edges(
-    context: "DeriveContext",
-    direction: str,
-    columns: ChainColumns,
-    last_handler: str | None,
-    read: str | None,
-    source: str | None,
-    path: str | None,
-    resolution: str,
+    reads: RowReads, address: RowAddress, resolution: str, context: "DeriveContext"
 ) -> bool:
     """Writes the channel edges one row's chain names; False where the chain's `fed_by` edge
     stands in for an inbound row, which then derives nothing."""
+    columns, read, source = reads.columns, reads.read, reads.source
+    direction, path, handler = address.direction, address.path, reads.answering.symbol
     if source is not None:
         # Finding 4: the channel-sourced chain reached a wire — the source
         # channel's wire end is this row, an outbound `fed_by`.
@@ -416,10 +338,8 @@ def _write_edges(
     # after the handler overwrote (`OI-115`'s shape). Only a handler the
     # chain could name and a link it could read: an unread handler is no
     # reader, and an unreadable link is a channel nobody can name.
-    if direction == "inbound" and read is not None and last_handler is not None:
-        context.bindings.append(
-            edge(_READ_BY, read, last_handler, context, direction, protocol=None)
-        )
+    if direction == "inbound" and read is not None and handler is not None:
+        context.bindings.append(edge(_READ_BY, read, handler, context, direction, protocol=None))
     if columns.link is not None and direction == "inbound" and columns.link_after_handler:
         # Finding 3: a link AFTER the handler is the handler's OUTPUT channel
         # — `sends_to`, and the row derives with that handler: the wire's
@@ -447,19 +367,14 @@ def _write_edges(
 
 
 def _file_unread_columns(
-    context: "DeriveContext",
-    direction: str,
-    columns: ChainColumns,
-    verb: str | None,
-    path: str | None,
-    row: dict[str, Any],
+    columns: ChainColumns, address: RowAddress, row: dict[str, Any], context: "DeriveContext"
 ) -> None:
     """Files why a column of one inbound row was not read, where nothing on the row says it."""
     # A column not read says why where nothing on the row does (`not_read`, ruled
     # 2026-11-25): the doubt of an any-method row, and a path not read of a registration
     # in a loop, whose values no rule lists.
-    if direction == "inbound" and context.not_read is not None:
-        if columns.doubt is not None and verb is None:
+    if address.direction == "inbound" and context.not_read is not None:
+        if columns.doubt is not None and address.verb is None:
             file_not_read(
                 context.not_read,
                 row,
@@ -470,7 +385,7 @@ def _file_unread_columns(
             )
         at = registered_at(columns.end)
         if (
-            path is None
+            address.path is None
             and context.values is not None
             and (context.values.sites.get(at) or {}).get("loop_group") is not None
         ):
@@ -485,18 +400,13 @@ def _file_unread_columns(
 
 
 def _write_variants(
-    captures: dict[str, Any],
-    context: "DeriveContext",
-    *,
-    answering: "Judged",
-    columns: ChainColumns,
+    reads: RowReads,
+    parts: RowParts,
     row: dict[str, Any],
-    read_resolution: str,
-    ranked: bool,
     metadata: list[dict[str, Any]],
     prefix: Prefix,
-    alternatives: Existence | None,
     kept: Kept | None,
+    context: "DeriveContext",
 ) -> None:
     """Writes one row per body the row's handler dispatch can run, held back for `settle`
     where the row is ranked."""
@@ -504,31 +414,33 @@ def _write_variants(
     # several handlers on one route already are: one row per answering body, each judged
     # on its own, `narrowed` among them (`settle`). The route's metadata goes with the
     # first, since every one is the same registration.
-    variants = answering.alternatives or (answering,)
+    variants = reads.answering.alternatives or (reads.answering,)
     for position, variant in enumerate(variants):
         variant_row = row
         if len(variants) > 1:
-            variant_resolution = read_resolution
+            variant_resolution = parts.read_resolution
             if variant.outcome == UNREADABLE and variant_resolution == str(Resolution.RESOLVED):
                 variant_resolution = str(Resolution.PARTIAL)
             variant_row = {**row, "handler": variant.symbol, "resolution": variant_resolution}
-            if columns.from_handler and context.response_fallback is not None:
+            if reads.columns.from_handler and context.response_fallback is not None:
                 # A response read from the handler is each body's own.
                 own = handler_response(variant, context.response_fallback, context)
                 variant_row["response_shape"] = own.shape
                 if not own.whole and variant_resolution == str(Resolution.RESOLVED):
                     variant_row["resolution"] = str(Resolution.PARTIAL)
         variant_unread = variant.unread if variant.outcome == UNREADABLE else None
-        registered(context, [variant_row], alternatives)
-        if ranked and context.candidates is not None:
+        registered(context, [variant_row], reads.alternatives)
+        if parts.ranked and context.candidates is not None:
             context.candidates.append(
                 Candidate(
                     row=variant_row,
                     metadata=metadata if position == 0 else [],
-                    registered=registered_at(columns.end),
+                    registered=registered_at(reads.columns.end),
                     unread=variant_unread,
                     places=placed(
-                        prefix, registered_at(columns.end), order_of(captures.get(ORDER))
+                        prefix,
+                        registered_at(reads.columns.end),
+                        order_of(reads.captures.get(ORDER)),
                     ),
                 )
             )

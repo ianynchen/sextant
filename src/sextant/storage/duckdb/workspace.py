@@ -154,12 +154,12 @@ _NAMED_DERIVATIONS = {
     "links_reset": "reset_links.sql",
     "links_insert": "insert_links.sql",
     # Spec 2026-09-19 §4d/§5a. A reset/insert pair like `endpoint_metadata`'s and
-    # for the same reason: the reset runs once per resolve from `derive_endpoints`
+    # for the same reason: the reset runs once per resolve before `derive_endpoints`
     # (beside `endpoints_reset`, ahead of every engine), the insert once per engine run.
     "route_requirements_reset": "reset_route_requirements.sql",
     "route_requirements_insert": "insert_route_requirements.sql",
     # Spec 2026-09-21 §3b. The same pair, for the same reason: the reset runs once per
-    # resolve from `derive_endpoints` beside `route_requirements_reset`, the insert once
+    # resolve before `derive_endpoints` beside `route_requirements_reset`, the insert once
     # per engine run that learned an end of a channel.
     "channel_bindings_reset": "reset_channel_bindings.sql",
     "channel_bindings_insert": "insert_channel_bindings.sql",

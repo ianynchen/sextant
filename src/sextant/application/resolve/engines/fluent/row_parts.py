@@ -1,21 +1,39 @@
 """Reads what one row of a chain publishes beside its address."""
 
+from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from sextant.application.resolve.engines.fluent.columns import ChainColumns
-from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
+from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged, RowAddress
 from sextant.application.resolve.engines.fluent.parameters import row_parameters
 from sextant.application.resolve.engines.fluent.side_rows import host_entries, metadata_row
+from sextant.application.resolve.rules.registration_conditions import Existence
 from sextant.application.resolve.shapes.arguments import capture_resolved
 from sextant.application.resolve.shapes.call_urls import QUERY_KIND
 from sextant.application.resolve.shapes.chain_words import COLLECTED
 from sextant.application.resolve.shapes.inbound_routes import file_refusal
-from sextant.application.resolve.shapes.mount_places import Prefix
 from sextant.application.resolve.shapes.pass_through import UNREADABLE
 from sextant.domain.closed_sets import Resolution
 
 
-class _RowParts(NamedTuple):
+@dataclass(frozen=True)
+class RowReads:
+    """What the chain of one row was read as, beside the row's address."""
+
+    columns: ChainColumns
+    captures: dict[str, Any]
+    # The handler that answers the request, also on an outbound row whose chain names one. A
+    # chain in which none does gives no row.
+    answering: Judged
+    # The channel the chain's handler reads (`rows.derive_captured`).
+    read: str | None
+    # The channel a channel-sourced chain starts on.
+    source: str | None
+    # Where the calls that make the row run (OI-368). None: under no test.
+    alternatives: Existence | None
+
+
+class RowParts(NamedTuple):
     """What one row publishes beside its address (`row_parts`)."""
 
     request_shape: str | None
@@ -29,22 +47,13 @@ class _RowParts(NamedTuple):
     entries: list[dict[str, Any]]
 
 
-def row_parts(
-    columns: ChainColumns,
-    captures: dict[str, Any],
-    context: "DeriveContext",
-    direction: str,
-    answering: "Judged",
-    verb: str | None,
-    path: str | None,
-    url_resolution: str,
-    query: tuple[tuple[str, str | None], ...],
-    prefix: Prefix,
-) -> _RowParts | None:
+def row_parts(reads: RowReads, address: RowAddress, context: "DeriveContext") -> RowParts | None:
     """What one row publishes beside its address: its request shape, the recipes its handler's
     parameters run, its resolution, that resolution before the handler's own doubt, whether it
     is held back for `settle`, and its metadata entries. None where the handler's parameters
     refuse the route, the refusal filed."""
+    columns, captures = reads.columns, reads.captures
+    direction, verb, path = address.direction, address.verb, address.path
     # Checkpoint ruling I1, folded in from single_call: a capture that
     # WAS reached but which the scanner could not read drops the row's
     # resolution; a capture never reached at all is simply not part of
@@ -76,7 +85,7 @@ def row_parts(
     parameter_entries: list[dict[str, Any]] = []
     recipes: tuple[str, ...] = ()
     if (
-        context.parameter_rules is not None
+        context.words.parameters is not None
         and direction == "inbound"
         and columns.handler is not None
     ):
@@ -84,11 +93,11 @@ def row_parts(
             columns.handler,
             verb,
             path,
-            url_resolution,
-            context.parameter_rules,
+            address.resolution,
+            context.words.parameters,
             context,
             captures.get("dependencies"),
-            prefix,
+            address.prefix,
         )
         # A refused route is never published, whether or not this run files questions.
         if refused_by is not None:
@@ -112,8 +121,8 @@ def row_parts(
         and columns.response.read
     )
     resolution = (
-        url_resolution
-        if captures_read and url_resolution != str(Resolution.UNRESOLVED)
+        address.resolution
+        if captures_read and address.resolution != str(Resolution.UNRESOLVED)
         else str(Resolution.UNRESOLVED)
     )
     # N9: a response read from the handler that names no one type leaves the row's address
@@ -128,7 +137,7 @@ def row_parts(
     if columns.end.inexact and resolution == str(Resolution.RESOLVED):
         resolution = str(Resolution.PARTIAL)
     read_resolution = resolution
-    unreadable = answering.outcome == UNREADABLE
+    unreadable = reads.answering.outcome == UNREADABLE
     if unreadable and resolution == str(Resolution.RESOLVED):
         resolution = str(Resolution.PARTIAL)
     # An inbound row of a catalog declaring `passes_on` is held back (`settle`): which of
@@ -160,12 +169,12 @@ def row_parts(
                 verb,
                 path,
             )
-            for name, value in query
+            for name, value in address.query
         ),
         *parameter_entries,
-        *host_entries(prefix, context, direction, verb, path, columns.handler),
+        *host_entries(address.prefix, context, direction, verb, path, columns.handler),
     ]
-    return _RowParts(
+    return RowParts(
         request_shape=row_request_shape,
         recipes=recipes,
         resolution=resolution,
