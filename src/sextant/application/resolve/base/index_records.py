@@ -83,8 +83,8 @@ class Declarations:
     # (`Bindings.open_filled`).
     declared_parameters: Mapping[tuple[str, int], Mapping[str, Any]]
     # Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
-    # §5a, N1), as `(default, annotation_value)`: what `ValueIndex.parameter_values` is made
-    # of. Empty for a JVM module, whose parameters write neither.
+    # §5a, N1), as `(default, annotation_value)`: what `parameter_markers.parameter_values`
+    # is made of. Empty for a JVM module, whose parameters write neither.
     evaluated: Mapping[tuple[str, int], tuple[Mapping[str, Any] | None, Mapping[str, Any] | None]]
     # The return type each method of a `c3` module declares (`signature.returns`), by bare
     # descriptor, as the fact writes it; a method two facts declare differently has none.

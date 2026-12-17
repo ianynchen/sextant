@@ -191,17 +191,6 @@ class Answer:
     replaceable: bool = dataclass_field(default=False, compare=False, repr=False)
 
 
-@dataclass(frozen=True)
-class ParameterValues:
-    """What a parameter's `def` evaluates for it (D00 §5a, N1): its `default` and its
-    `annotation_value`, each an entry of the argument grammar, and `body`, the method whose
-    frame resolves them (`defining_body`): None where the naming rule names two."""
-
-    body: str | None
-    default: Mapping[str, Any] | None
-    annotation: Mapping[str, Any] | None
-
-
 class Kept[K, V]:
     """**The one way an answer worked out inside a walk is kept for another asker** (task 8
     re-review R3-1). Each answer is held beside every read working it out made that a binding
@@ -482,12 +471,6 @@ class ValueIndex:
     # key expression, or `not_readable` where a name rule is no literal. Read by `Producers.value`
     # before any write of the field (plan 3 Task 5, R24).
     settings_fields: Mapping[str, "Answer"] = dataclass_field(default_factory=dict)
-    # Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
-    # §5a, N1): what an unfilled argument passes (`Parameters._default`) and what
-    # `parameter_markers` reads. Empty for a JVM module, whose parameters write neither.
-    parameter_values: Mapping[tuple[str, int], ParameterValues] = dataclass_field(
-        default_factory=dict
-    )
     # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
     # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
     recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)

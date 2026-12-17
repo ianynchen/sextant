@@ -34,13 +34,9 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from sextant.application.resolve.base.value_index import (
-    Kept,
-    ParameterValues,
-    ValueIndex,
-    constructed,
-)
+from sextant.application.resolve.base.value_index import Code, Kept, ValueIndex, constructed
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
+from sextant.application.resolve.values.rows import defining_body
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
 ANNOTATED_FORMS = frozenset(
@@ -54,6 +50,32 @@ ANNOTATED_FORMS = frozenset(
 _DEFAULT_READER = "parameter_markers:default"
 _FORM_READER = "parameter_markers:form"
 _LIST_READER = "parameter_markers:list"
+
+
+@dataclass(frozen=True)
+class ParameterValues:
+    """What a parameter's `def` evaluates for it (D00 §5a, N1): its `default` and its
+    `annotation_value`, each an entry of the argument grammar, and `body`, the method whose
+    frame resolves them (`defining_body`): None where the naming rule names two."""
+
+    body: str | None
+    default: Mapping[str, Any] | None
+    annotation: Mapping[str, Any] | None
+
+
+def parameter_values(code: Code) -> Mapping[tuple[str, int], ParameterValues]:
+    """Each parameter that writes a `default` or an `annotation_value`, `(method, index)` (D00
+    §5a, N1): what an unfilled argument passes (`Parameters._default`) and what
+    `parameter_markers` reads. Empty for a JVM module, whose parameters write neither."""
+    return code.fold(_parameter_values)
+
+
+def _parameter_values(code: Code) -> dict[tuple[str, int], ParameterValues]:
+    declared = code.declared.call_parameters.keys()
+    return {
+        key: ParameterValues(defining_body(key[0], declared), *values)
+        for key, values in code.declared.evaluated.items()
+    }
 
 
 @dataclass(frozen=True)
@@ -123,7 +145,7 @@ def _built(index: ValueIndex, held: MarkersRead) -> Mapping[tuple[str, int], tup
     found: dict[tuple[str, int], tuple[Marker, ...]] = {}
     held.building = True
     stops = _constructions(index)
-    for key, values in index.parameter_values.items():
+    for key, values in parameter_values(index.code).items():
         if values.body is None:
             continue
         # Kept with what they were read through that a binding round can change

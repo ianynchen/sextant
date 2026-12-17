@@ -73,9 +73,14 @@ class Parameters:
         self._index = walk._index
         self._deps = walk._deps
         # Imported here: `parameter_markers` reads every value through this module's walk.
-        from sextant.application.resolve.values.parameter_markers import MarkersRead, markers_read
+        from sextant.application.resolve.values.parameter_markers import (
+            MarkersRead,
+            markers_read,
+            parameter_values,
+        )
 
         self._markers: MarkersRead = walk._index.fold(markers_read)
+        self._parameter_values = parameter_values(walk._index.code)
         self._recipes = walk._index.fold(recipes_kept)
         self._yielded = walk._index.code.fold(_yielded_values)
 
@@ -128,7 +133,7 @@ class Parameters:
         # no caller, it is the only path: the framework's fill is no longer outside the code.
         recipe = (
             self._walk.resolve((RECIPE_PATHS, method, index), trail, ())
-            if self._index.recipes.calls and (method, index) in self._index.parameter_values
+            if self._index.recipes.calls and (method, index) in self._parameter_values
             else ()
         )
         self._walk.depends((READ_CALLERS, method))
@@ -218,7 +223,7 @@ class Parameters:
         a field a call's result is written to. `_unfilled` where there is no default (every
         JVM parameter), where the body is not known, and where the call's `*` or `**` argument
         may fill the parameter (`unpacked_may_fill`): then no default is passed for certain."""
-        held = self._index.parameter_values.get((method, index))
+        held = self._parameter_values.get((method, index))
         if held is None or held.default is None or held.body is None:
             return only(trail, _unfilled(method, index))
         site = self._index.calls.sites.get(call)

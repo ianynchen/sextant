@@ -24,6 +24,7 @@ from sextant.application.resolve.passes.receiver_binding import bind_until_settl
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths
 from sextant.application.resolve.values.core import suffixes, suffixes_kept
+from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -1805,7 +1806,7 @@ def test_an_implemented_symbols_parameters_come_from_its_implementation(tmp_path
     index = value_index(workspace)
     init = next(s for s in index.declared.call_parameters if "app/a/Mower#<init>(" in s)
     assert [name for name, _ in index.declared.call_parameters[init]] == ["f", "mode"]
-    assert index.parameter_values[(init, 0)].default["kind"] == "null"
+    assert parameter_values(index.code)[(init, 0)].default["kind"] == "null"
     workspace.close()
 
 

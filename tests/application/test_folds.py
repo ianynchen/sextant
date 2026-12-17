@@ -182,7 +182,7 @@ def test_the_markers_are_asked_while_they_are_built(tmp_path: Path, libraries):
 
     named = {key[0].split("#", 1)[1].split("(")[0]: key for key in found}
     assert asked == [(named["outer"], True, ())]
-    assert len(read) == len(index.parameter_values) == 2
+    assert len(read) == len(markers.parameter_values(index.code)) == 2
     assert [len(found[key]) for key in named.values()] == [1, 1]
     assert markers.markers_of(index, held, named["outer"], []) == found[named["outer"]]
 
@@ -209,6 +209,7 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
         "_hands_on",
         "_heirs",
         "_never_return",
+        "_parameter_values",
         "_read_hand_offs",
         "_yielded_values",
     }

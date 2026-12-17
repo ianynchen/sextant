@@ -13,7 +13,6 @@ from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     Answer,
     Code,
-    ParameterValues,
     ValueIndex,
 )
 from sextant.application.resolve.values.hand_offs import stated_hands
@@ -29,7 +28,6 @@ from sextant.application.resolve.values.index_tables import (
     class_receivers_of,
 )
 from sextant.application.resolve.values.paths import unresolved
-from sextant.application.resolve.values.rows import defining_body
 from sextant.application.resolve.values.terms import (
     ENVIRONMENT_READ,
     INHERITED_FORMS,
@@ -63,15 +61,10 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     stated = _stated(resolve, leaves_out)
     code, callers = _read_code(resolve, stated)
     call_edges = read_call_edges(code, callers)
-    declared = code.declared
     return ValueIndex(
         code,
         call_edges,
         **_catalog_tables(code),
-        parameter_values={
-            key: ParameterValues(defining_body(key[0], declared.call_parameters.keys()), *values)
-            for key, values in declared.evaluated.items()
-        },
         recipes=recipe_calls(stated.bean_models),
     )
 

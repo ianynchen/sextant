@@ -40,6 +40,10 @@ class Decided:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        # Imported here: `parameter_markers` reads every value through the walk.
+        from sextant.application.resolve.values.parameter_markers import parameter_values
+
+        self._parameter_values = parameter_values(walk._index.code)
 
     def tested(
         self, guards: str, method: str, trail: Trail, frames: "Frames"
@@ -146,7 +150,7 @@ class Decided:
             if value.get("kind") == "parameter" and value.get("value") is not None:
                 index = int(str(value["value"]))
                 self._walk.depends((READ_CALLERS, method))
-                held = self._index.parameter_values.get((method, index))
+                held = self._parameter_values.get((method, index))
                 for caller, ordinal, slot in self._index.call_edges.callers.get(
                     (method, index), ()
                 ):
