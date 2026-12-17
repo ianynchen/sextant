@@ -122,6 +122,9 @@ class DeriveContext:
     # the framework's own spelling (`/*`). None for every catalog not declaring it, whose
     # address-less chain reads as an unread address.
     pathless_serves: str | None = None
+    # `matches.path_join` (`inbound_routes.path_join_of`): how the framework joins a prefix and
+    # a path, which says too whether it cleans the path it serves. None for verbatim.
+    path_join: str | None = None
     # `matches.path_prefix` (the `annotation_driven` word, plan 2026-11-22 Task 2): a literal
     # in front of every inbound address, outermost mount prefix included, joined by the
     # catalog's `path_join`. None for every catalog not declaring it.

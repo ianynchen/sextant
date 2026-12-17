@@ -9,7 +9,11 @@ from typing import Any
 import pytest
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.inbound_routes import WORDS
+from sextant.application.resolve.shapes.inbound_routes import (
+    WORDS,
+    path_join_of,
+    verbless_serves_of,
+)
 from sextant.application.resolve.shapes.mount_rules import mount_rules_of
 
 
@@ -89,6 +93,13 @@ ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
             (None, None, *[Refused("`root_setting` is the name of a setting")] * 2),
         ),
         ("served_only_mounted", {}, _held, (False, *[ONLY_A_FLAG] * 3)),
+        ("path_join", {}, path_join_of, (None, *[Refused("leave it out for verbatim")] * 3)),
+        (
+            "verbless_serves",
+            {},
+            lambda catalog: verbless_serves_of(catalog.matches, catalog.source, "fluent"),
+            (None, None, *[Refused("`verbless_serves` is `any`")] * 2),
+        ),
     ],
 )
 def test_absent_null_and_empty_read_as_today(
@@ -116,3 +127,11 @@ def test_a_catalog_of_commands_joins_its_words_with_a_space():
 
     with pytest.raises(CatalogError, match="declares no `path_join`"):
         mount_rules_of(replace(commands, matches={**MOUNTS, "path_join": "concatenate"}))
+
+
+def test_only_a_fluent_catalog_joins_by_another_rule_than_the_leading_slash():
+    routes = _written(path_join="single_slash")
+    assert path_join_of(routes) == "single_slash"
+
+    with pytest.raises(CatalogError, match="the only value is `leading_slash`"):
+        path_join_of(replace(routes, style="combinator"))

@@ -12,7 +12,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sextant.application.ports.catalogs import CatalogError
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.call_urls import HOLE, UNREADABLE_HOST
 from sextant.domain.closed_sets import ANY_METHOD
 from sextant.domain.paths import EXPRESSION_OPENS
@@ -72,16 +72,25 @@ def _media_strings(argument: Any) -> list[str]:
     return []
 
 
-def validated_path_join(matches: Mapping[str, Any], source: object, style: str) -> str | None:
-    """`matches.path_join`, checked at load so a typo is refused rather than read as
-    verbatim, which would publish the glued address the word exists to prevent: absent, or
-    `leading_slash`, the one rule; on a `fluent` catalog also `concatenate`, verbatim with
-    nothing cleaned (`CONCATENATE`), or `single_slash` (`SINGLE_SLASH`), which only `fluent`
-    applies. `style` names the D02 style the refusal cites."""
+def path_join_of(catalog: Catalog) -> str | None:
+    """How a prefix and a path are joined. `matches.path_join` is checked so a typo is refused
+    rather than read as verbatim, which would publish the glued address the word exists to
+    prevent: absent, or `leading_slash`, the one rule; on a `fluent` catalog also
+    `concatenate`, verbatim with nothing cleaned (`CONCATENATE`), or `single_slash`
+    (`SINGLE_SLASH`), which only `fluent` applies. A `root_kind: entry_point` catalog joins
+    words (`WORDS`), which is a rule and no value of the catalog's."""
+    matches, style = catalog.matches, catalog.style
+    if catalog.root_kind is not None:
+        if "path_join" in matches:
+            raise CatalogError(
+                f"loading catalog {catalog.source}: a `root_kind: entry_point` catalog joins its "
+                f"words with one space and declares no `path_join`"
+            )
+        return WORDS
     allowed = (LEADING_SLASH, CONCATENATE, SINGLE_SLASH) if style == "fluent" else (LEADING_SLASH,)
     if matches.get("path_join", LEADING_SLASH) not in allowed:
         raise CatalogError(
-            f"loading catalog {source}: `path_join: "
+            f"loading catalog {catalog.source}: `path_join: "
             f"{matches.get('path_join')!r}` — the "
             f"{'only value is' if len(allowed) == 1 else 'values are'} "
             f"{', '.join(f'`{value}`' for value in allowed)}; "
@@ -90,12 +99,12 @@ def validated_path_join(matches: Mapping[str, Any], source: object, style: str) 
     return matches.get("path_join")
 
 
-def validated_verbless_serves(matches: Mapping[str, Any], source: object, style: str) -> str | None:
-    """`verbless_serves` (Vert.x spec §3a), the word `fluent` and `annotation_driven` catalogs
-    share: `any` for a framework whose route with no verb serves every verb of an open set,
+def verbless_serves_of(holder: Mapping[str, Any], source: object, style: str) -> str | None:
+    """`verbless_serves` (Vert.x spec §3a), the word `fluent` catalogs write in `matches` and
+    `annotation_driven` ones in `mapping` (the `holder`): `any` for a framework whose route with no verb serves every verb of an open set,
     absent for one that says nothing. Any other value is a broken file — the one answer the
     row can carry is `method_kind = any`. `style` names the D02 style the refusal cites."""
-    declared = matches.get("verbless_serves")
+    declared = holder.get("verbless_serves")
     if declared is not None and declared != ANY_METHOD:
         raise CatalogError(
             f"loading catalog {source}: `verbless_serves` is `{ANY_METHOD}`, got "

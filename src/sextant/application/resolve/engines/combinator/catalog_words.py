@@ -5,16 +5,14 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.engines.combinator.context import declares_a_route
 from sextant.application.resolve.engines.combinator.model import FOLLOW_ALL, NO_VERB
-from sextant.application.resolve.shapes.inbound_routes import MEDIA_FIELDS, validated_path_join
+from sextant.application.resolve.shapes.inbound_routes import MEDIA_FIELDS
 from sextant.application.resolve.shapes.member_values import names_members
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Protocol
 
 # `MEDIA_FIELDS`, the two roles a `media` rule may fill, is validated at load rather than
 # discovered at derive time: a typo silently mislabels every media value a catalog reads
-# (`ports/catalogs.py`'s own discipline). `LEADING_SLASH`, the one `path_join` a catalog may
-# declare, is checked at load so a typo is refused rather than read as verbatim, which would
-# publish the glued address the word exists to prevent. Both are `inbound_routes`'.
+# (`ports/catalogs.py`'s own discipline). It is `inbound_routes`'.
 # The values a verb rule's `protocol` may name (spec 2026-10-26 §3b) — D00's closed set,
 # checked at load for the reason `MEDIA_FIELDS` is: a misspelt protocol files every row
 # the rule derives under a word nothing links.
@@ -44,10 +42,9 @@ def validate_matches(catalog: Catalog) -> None:
     A verb rule says where its handler sits OR that there is none — both is
     two answers, and `extends_receiver` on a rule saying neither is a builder
     verb that declares no route, which is a continuation misfiled. An origin
-    names an owner and a method, or it names nothing a receiver could match. A
-    `path_join` is `leading_slash` or absent — a misspelt one read as absent
-    would glue every slashless segment to its parent, the address the word
-    exists to prevent. `origin_param` names a parameter of a BODY, so it sits
+    names an owner and a method, or it names nothing a receiver could match.
+    (`path_join` is checked by its owner, `inbound_routes.path_join_of`.)
+    `origin_param` names a parameter of a BODY, so it sits
     only on a rule that links one (`body_arg`); `receiver_arg` names an
     argument position, so where the rule declares an `arity` it lies inside
     it — a position the call cannot carry would poison every row (spec §12).
@@ -293,7 +290,6 @@ def validate_matches(catalog: Catalog) -> None:
                 f"that carries a chain declares a route of its own (D02 §2's `combinator` "
                 f"style)"
             )
-    validated_path_join(catalog.matches, catalog.source, "combinator")
     # Spec 2026-09-19 §4c: `all_methods` is the framework's own default-methods list, as
     # the annotation style already spells it — a non-empty list of upper-case tokens.
     all_methods = catalog.matches.get("all_methods")

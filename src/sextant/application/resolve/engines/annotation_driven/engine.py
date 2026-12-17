@@ -27,7 +27,7 @@ from sextant.application.resolve.rules.effective_uses import (
     synthetic_annotations,
 )
 from sextant.application.resolve.shapes import made_by
-from sextant.application.resolve.shapes.inbound_routes import validated_verbless_serves
+from sextant.application.resolve.shapes.inbound_routes import verbless_serves_of
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.shapes.shape_fields import enum_symbols
@@ -210,7 +210,7 @@ def params_for(workspace: Workspace, catalog: Catalog) -> dict[str, Any]:
         # open set, so the derivation writes ONE row marked `method_kind = any` instead of
         # fanning `all_methods` out; NULL for every catalog that says nothing, Spring's
         # closed-enum fan-out included. The word `fluent` catalogs already use.
-        "verbless_serves": validated_verbless_serves(mapping, catalog.source, "annotation_driven"),
+        "verbless_serves": verbless_serves_of(mapping, catalog.source, "annotation_driven"),
         # The attributes whose value is a regular expression, not a path: the derivation
         # publishes it verbatim as a pattern row. Empty for every catalog declaring none.
         "pattern_from": list(mapping.get("pattern_from", [])),

@@ -271,13 +271,13 @@ def pathless_serves_of(matches: dict[str, Any], catalog: Catalog) -> str | None:
     return declared
 
 
-def path_prefix_of(matches: dict[str, Any], catalog: Catalog) -> str | None:
+def path_prefix_of(matches: dict[str, Any], path_join: str | None, catalog: Catalog) -> str | None:
     """`matches.path_prefix`: the literal every inbound address is served behind (Django's
     leading `/`). Only a `concatenate` join composes it as written: anything but a non-empty
     string, or a prefix under another join, is a broken file, never read as absent."""
     declared = matches.get("path_prefix")
     if declared is not None and not (
-        isinstance(declared, str) and declared and matches.get("path_join") == CONCATENATE
+        isinstance(declared, str) and declared and path_join == CONCATENATE
     ):
         raise CatalogError(
             f"loading catalog {catalog.source}: `path_prefix` is a non-empty string beside "

@@ -14,6 +14,7 @@ from sextant.application.resolve.engines.combinator.model import (
     TreeContext,
 )
 from sextant.application.resolve.shapes.arguments import arg_at
+from sextant.application.resolve.shapes.inbound_routes import path_join_of
 from sextant.application.resolve.shapes.member_values import member_table
 from sextant.application.resolve.shapes.rooting import catalog_symbol, catalog_symbols
 from sextant.domain.paths import serves_urls
@@ -106,7 +107,7 @@ def context_of(workspace: Workspace, catalog: Catalog) -> TreeContext:
         continuations=_continuations_of(matches.get("continuations", [])),
         origins=origins,
         origin_names=frozenset((rule["owner"], rule["method"]) for rule in origins),
-        path_join=matches.get("path_join"),
+        path_join=path_join_of(catalog),
         serves_urls=serves_urls(catalog.protocol, catalog.direction),
         continuation_handlers=frozenset(
             entry["handler_arg"] for entry in entries if "handler_arg" in entry

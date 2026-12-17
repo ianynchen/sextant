@@ -13,8 +13,7 @@ from sextant.application.resolve.shapes.inbound_routes import (
     TRAILING_SLASH,
     UNROOTED_PATH,
     WILDCARD_MOUNT_POINT,
-    WORDS,
-    validated_path_join,
+    path_join_of,
 )
 from sextant.application.resolve.shapes.rooting import (
     RouterObject,
@@ -158,11 +157,8 @@ class MountRules:
 
 
 def mount_rules_of(catalog: Catalog) -> MountRules | None:
-    """The catalog's mount words, validated; None for a catalog declaring neither. The prefixes
-    of a `root_kind: entry_point` catalog are joined as words are, by one space (design
-    2026-11-06-reading-decorators §4): it declares no `path_join`."""
+    """The catalog's mount words, validated; None for a catalog declaring neither."""
     matches, source = catalog.matches, catalog.source
-    words = catalog.root_kind is not None
     declared, types = matches.get("mount"), matches.get("router_type")
     if declared is None and types is None:
         if "router_holds" in matches:
@@ -180,12 +176,6 @@ def mount_rules_of(catalog: Catalog) -> MountRules | None:
         for entry in matches.get("terminal", [])
     }
     roots = {entry.get("method") for entry in matches.get("roots", []) if isinstance(entry, dict)}
-    if words and "path_join" in matches:
-        raise CatalogError(
-            f"loading catalog {source}: a `root_kind: entry_point` catalog joins its words "
-            f"with one space and declares no `path_join`"
-        )
-    path_join = WORDS if words else validated_path_join(matches, source, "fluent")
     holds = matches.get("router_holds", [])
     if not isinstance(holds, list):
         raise CatalogError(f"loading catalog {source}: `router_holds` must be a list")
@@ -200,7 +190,7 @@ def mount_rules_of(catalog: Catalog) -> MountRules | None:
     return MountRules(
         router_types,
         tuple(_rule(entry, terminals, roots, source) for entry in declared),
-        path_join,
+        path_join_of(catalog),
         tuple(_hold(entry, source) for entry in holds),
         root_setting,
         router_object_of(matches, source),

@@ -50,9 +50,7 @@ def accepted_path(
         # A pattern is never checked: Vert.x skips `checkPath` for a regex route.
         and path_kind != PATH_KIND_PATTERN
         # A join that supplies the slash (`single_slash`) roots a path behind a prefix.
-        and not (
-            prefix.text is not None and context.catalog.matches.get("path_join") == SINGLE_SLASH
-        )
+        and not (prefix.text is not None and context.path_join == SINGLE_SLASH)
         and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))
     ):
         file_refusal(
@@ -68,7 +66,7 @@ def accepted_path(
         return None
     # A framework joining by plain concatenation serves the path as written
     # (`path_join: concatenate`, ruling R23; `single_slash`, D02): nothing is cleaned.
-    if context.catalog.matches.get("path_join") not in (CONCATENATE, SINGLE_SLASH):
+    if context.path_join not in (CONCATENATE, SINGLE_SLASH):
         path = canonical_http_path(path, path_kind)
     return path
 

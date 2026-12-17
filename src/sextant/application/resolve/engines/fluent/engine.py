@@ -70,8 +70,9 @@ from sextant.application.resolve.shapes.expansion import model_fields
 from sextant.application.resolve.shapes.inbound_routes import (
     file_refusal,
     not_read_rows,
+    path_join_of,
     refusal_rows,
-    validated_verbless_serves,
+    verbless_serves_of,
 )
 from sextant.application.resolve.shapes.mount_places import Mount
 from sextant.application.resolve.shapes.mount_questions import unread_prefix_rows
@@ -122,9 +123,10 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
     validate_url_channel_exclusivity(chain, catalog)
     verb_fields = verb_fields_of(matches, catalog)
     refuses_unrooted = refuses_unrooted_path(matches, catalog)
-    verbless_serves = validated_verbless_serves(matches, catalog.source, "fluent")
+    verbless_serves = verbless_serves_of(matches, catalog.source, "fluent")
     pathless_serves = pathless_serves_of(matches, catalog)
-    path_prefix = path_prefix_of(matches, catalog)
+    path_join = path_join_of(catalog)
+    path_prefix = path_prefix_of(matches, path_join, catalog)
     class_dispatch = class_dispatch_of(matches, catalog, chain)
     validate_route_captures(chain, catalog)
     pass_through = pass_through_of(matches, catalog.source)
@@ -303,6 +305,7 @@ def run(resolve: Resolve, catalog: Catalog, words: Catalog) -> None:
                 roots=roots,
                 verbless_serves=verbless_serves,
                 pathless_serves=pathless_serves,
+                path_join=path_join,
                 path_prefix=path_prefix,
                 class_dispatch=class_dispatch,
                 judged=judged,
