@@ -176,9 +176,9 @@ class SingleCallWords:
 
 def words_of(catalog: Catalog) -> SingleCallWords:
     matches = catalog.matches
-    if catalog.dispatch is not None and "key" in catalog.dispatch:
+    if catalog.is_in_process_dispatch:
         # No engine runs a catalog of in-process dispatch
-        # (`declared_catalogs._reads_by_a_later_pass`), and its blocks are the loader's. Only
+        # (`Catalog.is_in_process_dispatch`), and its blocks are the loader's. Only
         # the refusal `passes/dispatch_hops.py` had for every catalog holds for it, so nothing
         # else of it is refused here.
         validate_key_rows(matches.get("methods") or [], catalog)

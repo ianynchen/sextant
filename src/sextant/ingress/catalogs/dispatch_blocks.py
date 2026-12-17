@@ -436,11 +436,7 @@ def _registers(catalog: Catalog) -> bool:
         catalog.dispatch_registrations
         or catalog.dispatch_implementations
         or catalog.dispatch_receives
-        or (
-            catalog.style == "annotation_driven"
-            and catalog.dispatch is not None
-            and "key" in catalog.dispatch
-        )
+        or (catalog.style == "annotation_driven" and catalog.is_in_process_dispatch)
     )
 
 

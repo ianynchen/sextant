@@ -315,7 +315,7 @@ def words_of(catalog: Catalog) -> AnnotationWords:
     # (`registrations.py`) and derives no row. It composes no address, so it may leave out what an
     # address needs and write a word beside none of those that give it an effect. Its one name
     # fallback is one that no address has.
-    registers = catalog.dispatch is not None and "key" in catalog.dispatch
+    registers = catalog.is_in_process_dispatch
     if not registers:
         check_type_names(catalog.matches, ("reply", "annotation"), f"{catalog.source}: matches")
     if mapping is not None:

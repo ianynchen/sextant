@@ -68,9 +68,9 @@ class ScheduledChainWords:
 
 def words_of(catalog: Catalog) -> ScheduledChainWords | None:
     """None for a catalog of in-process dispatch: no engine runs it
-    (`declared_catalogs._reads_by_a_later_pass`), and the pass that reads its chain asks for
+    (`Catalog.is_in_process_dispatch`), and the pass that reads its chain asks for
     `chain_words` itself, so the words of a job and a schedule are not demanded of it."""
-    if catalog.dispatch is not None and "key" in catalog.dispatch:
+    if catalog.is_in_process_dispatch:
         return None
     check_chain_names(catalog)
     kinds, literal, default_group, default_schedule = _schedule_words(catalog)

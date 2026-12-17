@@ -36,7 +36,7 @@ class Declared:
     catalog: Catalog
     engine: Engine[Any]
     words: Any
-    # Whether the engine loop runs it: False for what `_reads_by_a_later_pass` names.
+    # Whether the engine loop runs it: not a catalog that `Catalog.is_in_process_dispatch` names.
     runs: bool
 
 
@@ -60,25 +60,10 @@ def declared_catalogs(resolve: Resolve) -> tuple[Declared, ...]:
 def _declared(catalog: Catalog) -> Declared:
     engine = _engine_for(catalog)
     words = engine.read(catalog)
-    runs = not _reads_by_a_later_pass(catalog)
+    runs = not catalog.is_in_process_dispatch
     if runs:
         _wire_identity_checked(catalog, engine, words)
     return Declared(catalog, engine, words, runs)
-
-
-def _reads_by_a_later_pass(catalog: Catalog) -> bool:
-    """Whether no engine here runs `catalog`: a catalog declaring in-process `dispatch` (spec
-    2026-11-05 §1-§2) describes registrations, sends and receives, never endpoint rows — a
-    dispatch is a hop. A `fluent` chain catalog carrying `dispatch_registrations` is one
-    whose chain ends are registrations; an `annotation_driven` catalog is one whose mapping
-    reads each annotated method as a registration (`annotation_driven.registrations`). It
-    mints no row, stamps none and feeds no boundary kind, so it is left out of the engine
-    loop whole — no endpoint validation, and no skip or run reported for it — and read by
-    its own passes, `resolve/passes/dispatch_registrations.py` and `dispatch_hops.py`, after every
-    engine. Decided by the setting rather than by a style of its own, so each style keeps
-    its one vocabulary. A catalog of KEY rows declares `dispatch: {mechanism}` alone (no
-    `key`): its rows are endpoint rows, and it runs as any catalog of its style."""
-    return catalog.dispatch is not None and "key" in catalog.dispatch
 
 
 def _wire_identity_checked(catalog: Catalog, engine: Engine[Any], words: object) -> None:

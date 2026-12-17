@@ -9,7 +9,7 @@ direction: inbound
 # In-process dispatch keyed by the event's TYPE, every listener whose event type the event's
 # class is assignable to receiving it (spec 2026-11-05 §1). Declaring `dispatch` is what makes
 # this annotation catalog's mapping read as registrations rather than endpoint rows
-# (`declared_catalogs._reads_by_a_later_pass`, `annotation_driven.registrations`).
+# (`Catalog.is_in_process_dispatch`, `annotation_driven.registrations`).
 dispatch: { key: type, match: all, mechanism: spring-events }
 
 detect:

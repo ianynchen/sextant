@@ -8314,8 +8314,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/declared_catalogs.py",
-                find='    return catalog.dispatch is not None and "key" in catalog.dispatch\n',
-                replace="    return False  # guard disabled by scripts/guard_check.py\n",
+                find="    runs = not catalog.is_in_process_dispatch\n",
+                replace="    runs = True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

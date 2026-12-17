@@ -186,9 +186,9 @@ class FluentWords:
 
 def words_of(catalog: Catalog) -> FluentWords:
     matches = catalog.matches
-    if catalog.dispatch is not None and "key" in catalog.dispatch:
+    if catalog.is_in_process_dispatch:
         # No engine runs a catalog of in-process dispatch
-        # (`declared_catalogs._reads_by_a_later_pass`): its chain ends are registrations
+        # (`Catalog.is_in_process_dispatch`): its chain ends are registrations
         # (`passes/dispatch_registrations.py`) and never rows, and it may spell no root at all.
         # So no word of a row, and no rule between two words, is asked of it; and nothing reads
         # the chain of one that declares no registration.
