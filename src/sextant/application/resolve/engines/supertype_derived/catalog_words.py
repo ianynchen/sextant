@@ -3,7 +3,7 @@
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.rules.client_keys import validate_client_keys
+from sextant.application.resolve.rules.client_keys import client_keys_of
 
 _REQUIRED_MATCHES = ("supertype_marker", "members")
 _REQUIRED_MARKER = ("service_name_call", "method_name_call")
@@ -69,7 +69,7 @@ def validate_matches(catalog: Catalog) -> None:
                 f"loading catalog {catalog.source}: `matches.delegating_bean` must be "
                 f"`{{implements, delegate_field}}`, got {bean!r} (spec 2026-10-25 §3b)"
             )
-    validate_client_keys(catalog)
+    client_keys_of(catalog)
 
 
 def _validate_call(catalog: Catalog, declared: Any, key: str) -> None:

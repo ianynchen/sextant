@@ -11,6 +11,7 @@ from resolving import derive_endpoint_shapes, derive_endpoints
 from test_shapes import _MODULE, _annotation, _document, _signature, _string, _type, _write
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.rules.client_keys import ClientKeys, client_keys_of
 from sextant.application.resolve.shapes import contracts
 from sextant.application.resolve.shapes.call_facts import field_sources_of, type_carriers_of
 from sextant.application.resolve.shapes.client_base_key import client_base_of
@@ -68,6 +69,7 @@ NO_ROUTER_TYPE = Refused("`mount` without `router_type`")
 PASSES_ON = {"passes_on": [{"owner": "com.acme.Context", "method": "next"}]}
 NO_NAMES = Refused("is a list of names")
 VERBATIM = Refused("leave it out for verbatim")
+NOT_ONE_TYPE = Refused("must name one type")
 ONLY_A_FLAG = Refused("`served_only_mounted` is `true` or `false`")
 
 
@@ -185,6 +187,13 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
             lambda catalog: pass_through_of(catalog).handler_methods,
             (frozenset(), NO_NAMES, frozenset(), NO_NAMES),
         ),
+        ("client_stub_supertype", {}, client_keys_of, (None, *[NOT_ONE_TYPE] * 3)),
+        (
+            "client_call_owner",
+            {"client_stub_supertype": "com.acme.Stub"},
+            client_keys_of,
+            (NOT_ONE_TYPE,) * 4,
+        ),
     ],
 )
 def test_absent_null_and_empty_read_as_today(
@@ -197,6 +206,11 @@ def test_absent_null_and_empty_read_as_today(
             continue
         with pytest.raises(answer.error, match=answer.text):
             read(catalog)
+
+
+def test_the_client_side_is_held_as_the_facts_write_it():
+    words = {"client_stub_supertype": "com.acme.Stub", "client_call_owner": "com.acme.Calls"}
+    assert client_keys_of(_written(**words)) == ClientKeys("com/acme/Stub#", "com/acme/Calls#")
 
 
 def test_the_router_holds_need_the_type_of_the_router():
