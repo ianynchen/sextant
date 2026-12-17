@@ -7,6 +7,7 @@ against the Django that `fixtures/orders-django` locks. The rules are measured i
 `scripts/probes/django_admin_rules.md`.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,6 @@ from fixture_python import FIXTURES
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.resolve.engines import fluent
-from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.class_paths import class_label_rules
 from sextant.application.resolve.shapes.rooting import router_object_of
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -344,4 +344,4 @@ def test_a_changed_by_that_is_not_well_formed_is_refused():
     (catalog,) = (c for c in source.load() if c.id == "django-admin")
     matches = {**catalog.matches, "changed_by": ["get_urls"]}
     with pytest.raises(CatalogError, match="changed_by"):
-        fluent.catalog_words.class_dispatch_of(matches, catalog, chain_words(catalog))
+        fluent.words.words_of(replace(catalog, matches=matches))

@@ -37,7 +37,7 @@ def root_method_kind(end: ChainEnd, context: "DeriveContext") -> str | None:
     root = matching_root(dict(end.root), context.roots) if end.root else None
     if root is None or "http_method" in root.captures:
         return None
-    return context.verbless_serves
+    return context.words.verbless_serves
 
 
 def captured_verb(argument: Any, context: "DeriveContext") -> str | None:
@@ -46,7 +46,7 @@ def captured_verb(argument: Any, context: "DeriveContext") -> str | None:
     and None where nothing could read it — the honest gap, not the root's default."""
     if isinstance(argument, str):
         return argument
-    return string_value(argument) or static_field_value(argument, context.verb_fields)
+    return string_value(argument) or static_field_value(argument, context.words.verb_fields)
 
 
 def narrowed_verbs(
@@ -101,7 +101,7 @@ def narrowed_verbs(
                 else next(
                     (
                         one
-                        for one in context.chain.annotations
+                        for one in context.words.chain.annotations
                         if one.method == named["name"] and named.get("owner") in one.owners
                     ),
                     None,

@@ -6,7 +6,7 @@ from sextant.domain.closed_sets import PATH_KIND_PATTERN
 
 # The captures that are parts of one address (2F design §4's base
 # composition; `host` and `port`, Vert.x spec §3d) — `channel`'s alternative, and what
-# `validate_url_channel_exclusivity` weighs against it as a group.
+# `_validate_url_channel_exclusivity` weighs against it as a group.
 ADDRESS_FIELDS = ("base", "url", "host", "port", "options")
 # The capture naming an options object a request is made FROM (Vert.x's `request(m,
 # RequestOptions)`, spec §3d): read by the catalog's `client_base` setters, as the client's

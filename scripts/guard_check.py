@@ -1916,7 +1916,7 @@ GUARDS: dict[str, Guard] = {
         "catalog meant to order unordered",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/catalog_words.py",
+                path="sextant/application/resolve/engines/fluent/words.py",
                 find="            captures[ORDER] == LAST or "
                 "ARG_REFERENCE.match(str(captures[ORDER]))\n",
                 replace="            True  # guard disabled by scripts/guard_check.py\n",
@@ -2367,7 +2367,7 @@ GUARDS: dict[str, Guard] = {
         why="without it `destination: server` loads and reads as a chain whose destination is read",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/fluent/catalog_words.py",
+                path="sextant/application/resolve/engines/fluent/words.py",
                 find="        if DESTINATION in captures and captures[DESTINATION] != "
                 "UNREAD_DESTINATION:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
@@ -2874,7 +2874,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/columns.py",
-                find='    method_kind = context.verbless_serves if verbless and direction == "inbound" else None\n',
+                find='    method_kind = context.words.verbless_serves if verbless and direction == "inbound" else None\n',
                 replace="    method_kind = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2887,7 +2887,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/columns.py",
-                find="        destinations = [(None, context.pathless_serves, str(Resolution.RESOLVED))]\n",
+                find="        destinations = [(None, context.words.pathless_serves, str(Resolution.RESOLVED))]\n",
                 replace="        destinations = [composed_address(captures, context)]\n",
             ),
         ),
@@ -2952,8 +2952,8 @@ GUARDS: dict[str, Guard] = {
         "address, or a disabled route served",
         edits=(
             Edit(
-                path=_FLUENT,
-                find="    validate_route_captures(chain, catalog)\n",
+                path="sextant/application/resolve/engines/fluent/words.py",
+                find="    _validate_route_captures(chain, catalog)\n",
                 replace="",
             ),
             Edit(
@@ -2962,7 +2962,7 @@ GUARDS: dict[str, Guard] = {
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/application/resolve/engines/fluent/catalog_words.py",
+                path="sextant/application/resolve/engines/fluent/words.py",
                 find="    if declared is not None and not (isinstance(declared, str) and declared):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -3019,7 +3019,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/served_paths.py",
-                find="        context.refuses_unrooted\n",
+                find="        context.words.refuses_unrooted\n",
                 replace="        True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -9933,7 +9933,7 @@ GUARDS: dict[str, Guard] = {
             ),
             Edit(
                 path="sextant/application/resolve/engines/fluent/verbs.py",
-                find="    return string_value(argument) or static_field_value(argument, context.verb_fields)\n",
+                find="    return string_value(argument) or static_field_value(argument, context.words.verb_fields)\n",
                 replace="    return string_value(argument)  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -9992,7 +9992,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/fluent/addresses.py",
-                find="        context.client_base is None\n",
+                find="        context.words.client_base is None\n",
                 replace="        True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

@@ -56,7 +56,7 @@ def class_view(
     serves (`_class_rows`), each no surer than `partial` where another path of the value names
     no such class. None where no path does: the handler reads as it always has."""
     absent: str | None = captures[HANDLER_THROUGH]
-    supertype = context.chain.supertype
+    supertype = context.words.chain.supertype
     argument = captures.get("handler")
     # A handler argument that is not written, where the catalog states the class the framework
     # then uses (the capture's `absent`): the call is the one the `url` was captured at.
@@ -66,7 +66,7 @@ def class_view(
         return None
     at = placed.get(CAPTURED_AT)
     index = context.values
-    if at is None or index is None or context.class_dispatch is None:
+    if at is None or index is None or context.words.class_dispatch is None:
         return None
     site = index.sites.get((str(at[0]), int(str(at[1]))))
     if site is None:
@@ -162,7 +162,7 @@ def _owner_rows(
             )
         }
         for filled, handled, inexact in _class_rows(
-            owner, made, captures, context.chain.supertype, context, narrowed, owner == absent
+            owner, made, captures, context.words.chain.supertype, context, narrowed, owner == absent
         ):
             # A path of the handler value that names no class, or that allows other methods,
             # leaves every row unsure. So does a registration made on an object of a class the
@@ -182,7 +182,7 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     # holds an object the module made: its registrations are no surer, by whichever call.
     # shortcut: any write counts, a plain object of the library class too; read the written
     # object's class when a project writes one that defines nothing.
-    held = context.chain.router_object
+    held = context.words.chain.router_object
     index = context.values
     if (
         held is not None
@@ -206,7 +206,7 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
     # Only the classes below the one the catalog declares the registration on: where the module
     # writes that class itself (Home Assistant's `HomeAssistantHTTP`), its methods are the
     # framework's own.
-    declared = {owner for root in context.chain.roots for owner in root.owners}
+    declared = {owner for root in context.words.chain.roots for owner in root.owners}
     below = itertools.takewhile(lambda type_: type_ not in declared, order)
     return any(type_ in dispatch.scanned and type_ in written for type_ in below)
 
@@ -216,7 +216,7 @@ def _configured_router(site: Mapping[str, Any], context: "DeriveContext") -> boo
     catalog whose paths take a `path_suffix` the object holds (`SimpleRouter(trailing_slash=
     False)` serves `users`, not `users/`): the catalog states the default alone, so a
     construction that writes an argument gives rows no surer than `partial`."""
-    table = context.class_dispatch
+    table = context.words.class_dispatch
     if table is None or table.path_suffix is None or context.mounts is None:
         return False
     index = context.values
@@ -301,11 +301,11 @@ def _class_rows(
     written (the capture's `absent`), so the table is its own: every entry is a row, the
     handler named where the class's methods were read, and the class not read leaves no row
     unsure."""
-    assert context.class_dispatch is not None
+    assert context.words.class_dispatch is not None
     assert context.values is not None
     dispatch = context.resolve.workspace.once(dispatch_of)
     members, read, fields = context.resolve.workspace.once(_class_members)
-    table = context.class_dispatch
+    table = context.words.class_dispatch
     order, unread = dispatch.order_through_headers(owner)
     if unread is None:
         unread = next((type_ for type_ in order if type_ not in read), None)
@@ -416,7 +416,7 @@ def _member_routes(
     `True` or `False`), its own path part (`path_from`, the method's name where the argument
     is not written), and whether a part was not read (the row is `partial`: its methods are
     then none, or its path part the hole)."""
-    table = context.class_dispatch
+    table = context.words.class_dispatch
     assert table is not None
     if not table.members:
         return []
@@ -435,13 +435,13 @@ def _member_routes(
                     (
                         one
                         for one in table.members
-                        if one["method"] == made["name"] and made.get("owner") in one["owners"]
+                        if one.method == made["name"] and made.get("owner") in one.owners
                     ),
                     None,
                 )
                 if entry is None:
                     continue
-                listed = listed_verbs(entry["method_from"], dict(made))
+                listed = listed_verbs(entry.method_from, dict(made))
                 verbs = listed if isinstance(listed, tuple) else (listed,)
                 read = tuple(
                     dict.fromkeys(
@@ -449,8 +449,8 @@ def _member_routes(
                         for verb in verbs
                     )
                 )
-                item = arg_at(made["arguments"], entry["item_from"])
-                path = arg_at(made["arguments"], entry["path_from"])
+                item = arg_at(made["arguments"], entry.item_from)
+                path = arg_at(made["arguments"], entry.path_from)
                 # An empty `url_path` is the method's name too (the framework's `or`).
                 own = (
                     name

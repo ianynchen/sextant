@@ -187,7 +187,7 @@ def read_columns(
     # Vert.x throws at `route("bad")`, before any `method(…)` on the route runs: a refused path
     # is ONE refusal, under the verb the root named, however many verbs the chain went on to
     # add (`file_refusal` keeps one row per address).
-    refused_verb = root_verb(chain_verbs.end, context) if context.refuses_unrooted else None
+    refused_verb = root_verb(chain_verbs.end, context) if context.words.refuses_unrooted else None
     # Spec §3c: every prefix the route's router is served under, one row each; the root alone
     # where no mount received it. Read by the router reader of a module that mounts nothing
     # too, for the router each prefix places the route on (`settle`).
@@ -300,7 +300,7 @@ def _read_verbs(
     # A verbless route of a framework that serves it for every verb says so on the row
     # (`method_kind`, Vert.x spec §3a), never by the NULL method alone, which reads as "nobody
     # read the verb".
-    method_kind = context.verbless_serves if verbless and direction == "inbound" else None
+    method_kind = context.words.verbless_serves if verbless and direction == "inbound" else None
     return _ChainVerbs(
         end=end,
         declared_verb=declared_verb,
@@ -324,7 +324,7 @@ def _read_destinations(
     # 2F's `base`, composed into one address by `composed_address` — OR a
     # `channel` capture (Task 12: an opaque destination, never split into a
     # peer — D02 §2's `fluent` style, the same rule `single_call`'s own
-    # `channel_arg` keeps) — `validate_url_channel_exclusivity` refuses a catalog whose
+    # `channel_arg` keeps) — `_validate_url_channel_exclusivity` refuses a catalog whose
     # roots/steps declare both ANYWHERE (checked over their union, not per
     # entry — fix round 1), so at most one is ever folded in here.
     # `channel`'s own ladder mirrors
@@ -370,13 +370,13 @@ def _read_destinations(
         else:
             destinations = literal
     elif (
-        context.pathless_serves is not None
+        context.words.pathless_serves is not None
         and direction == "inbound"
         and not any(field in captures for field in ADDRESS_FIELDS)
     ):
         # A route that never named a path serves every path, in the framework's own spelling
         # (`pathless_serves`), read in full: the framework stores no path, and that is exact.
-        destinations = [(None, context.pathless_serves, str(Resolution.RESOLVED))]
+        destinations = [(None, context.words.pathless_serves, str(Resolution.RESOLVED))]
     else:
         # One per url argument, and per path the client's defaults are read on (rule 4): a
         # destination two paths give alike is one.

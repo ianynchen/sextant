@@ -41,7 +41,7 @@ def validate_captures(method: str, captures: Mapping[str, Any], catalog: Catalog
     time, where the site is known.
 
     `url`/`channel` exclusivity is NOT checked here, per entry — that is
-    `validate_url_channel_exclusivity`'s own job, over the UNION of every
+    `_validate_url_channel_exclusivity`'s own job, over the UNION of every
     root's and every step's own captures (fix round 1: a per-entry-only
     check let `channel` on one step and `url` on a DIFFERENT step load with
     no error at all, silently discarding the url capture at derive time —

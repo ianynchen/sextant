@@ -88,6 +88,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.engines import annotation_driven
+from sextant.application.resolve.engines.fluent.words import FluentWords
 from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.passes.dispatch_object_keys import RECEIVER_OBJECT, ObjectKeys
 from sextant.application.resolve.rules.effective_annotations import synthesis_target
@@ -195,9 +196,18 @@ def _registered_rows(resolve: Resolve, catalog: Catalog) -> Iterator[dict[str, A
     chains, then those no chain holds."""
     if not catalog.dispatch_registrations:
         return
-    words = chain_words(catalog)
+    words = _chain_of(resolve, catalog)
     yield from _rows_of(resolve, catalog, words)
     yield from _standalone_rows(resolve.workspace, catalog, words)
+
+
+def _chain_of(resolve: Resolve, catalog: Catalog) -> ChainWords:
+    """What `catalog` says of its chain, from what the run read. A catalog of another style may
+    declare registrations too, and no engine read a chain in it."""
+    for one in resolve.kept(declared_catalogs):
+        if one.catalog is catalog and isinstance(one.words, FluentWords):
+            return one.words.chain
+    return chain_words(catalog)
 
 
 def _rows_of(resolve: Resolve, catalog: Catalog, words: ChainWords) -> Iterator[dict[str, Any]]:

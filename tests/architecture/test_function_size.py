@@ -11,7 +11,7 @@ from ratchet import REPO, code_lines, ratchet
 
 FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/passes/presence_verdicts.py::presence_verdicts": 269,
-    "src/sextant/application/resolve/engines/fluent/engine.py::run": 258,
+    "src/sextant/application/resolve/engines/fluent/engine.py::run": 219,
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 242,
     "src/sextant/egress/render/document.py::assemble_module_document": 237,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,
@@ -37,7 +37,6 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/passes/receiver_binding.py::_with_new_callers": 106,
     "src/sextant/application/resolve/engines/fluent/parameters.py::row_parameters": 105,
     "src/sextant/application/resolve/values/stated.py::StatedValues._stated_on_ancestor": 104,
-    "src/sextant/application/resolve/engines/fluent/catalog_words.py::class_dispatch_of": 103,
     "src/sextant/ingress/extract/python/library_headers.py::LibraryHeaders._class_bodies": 102,
 }
 

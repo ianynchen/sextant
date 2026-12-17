@@ -43,14 +43,14 @@ def accepted_path(
     # one whose first piece is unread (`prefix + "/x"`) is undecided and keeps
     # today's behaviour (`inbound_routes.is_unrooted`).
     if (
-        context.refuses_unrooted
+        context.words.refuses_unrooted
         and direction == "inbound"
         and context.refusals is not None
         and url_resolution in (str(Resolution.RESOLVED), str(Resolution.PARTIAL))
         # A pattern is never checked: Vert.x skips `checkPath` for a regex route.
         and path_kind != PATH_KIND_PATTERN
         # A join that supplies the slash (`single_slash`) roots a path behind a prefix.
-        and not (prefix.text is not None and context.path_join == SINGLE_SLASH)
+        and not (prefix.text is not None and context.words.path_join == SINGLE_SLASH)
         and is_unrooted(path, url_resolution == str(Resolution.RESOLVED))
     ):
         file_refusal(
@@ -66,7 +66,7 @@ def accepted_path(
         return None
     # A framework joining by plain concatenation serves the path as written
     # (`path_join: concatenate`, ruling R23; `single_slash`, D02): nothing is cleaned.
-    if context.path_join not in (CONCATENATE, SINGLE_SLASH):
+    if context.words.path_join not in (CONCATENATE, SINGLE_SLASH):
         path = canonical_http_path(path, path_kind)
     return path
 
@@ -133,10 +133,10 @@ def served_path(
                 method_kind=columns.method_kind,
                 path=(
                     path
-                    if context.path_prefix is None
+                    if context.words.path_prefix is None
                     or direction != "inbound"
                     or path_kind == PATH_KIND_PATTERN
-                    else context.path_prefix + path
+                    else context.words.path_prefix + path
                 ),
                 path_kind=path_kind,
                 prefix=prefix,
@@ -145,10 +145,10 @@ def served_path(
     # The catalog's own literal goes in front of everything, mounts included; a pattern
     # is published verbatim (`url_is: pattern`).
     if (
-        context.path_prefix is not None
+        context.words.path_prefix is not None
         and path is not None
         and direction == "inbound"
         and path_kind != PATH_KIND_PATTERN
     ):
-        path = context.path_prefix + path
+        path = context.words.path_prefix + path
     return path, query, url_resolution

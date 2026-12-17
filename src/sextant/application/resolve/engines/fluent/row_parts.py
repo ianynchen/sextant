@@ -76,7 +76,7 @@ def row_parts(
     parameter_entries: list[dict[str, Any]] = []
     recipes: tuple[str, ...] = ()
     if (
-        context.parameter_rules is not None
+        context.words.parameters is not None
         and direction == "inbound"
         and columns.handler is not None
     ):
@@ -85,7 +85,7 @@ def row_parts(
             verb,
             path,
             url_resolution,
-            context.parameter_rules,
+            context.words.parameters,
             context,
             captures.get("dependencies"),
             prefix,

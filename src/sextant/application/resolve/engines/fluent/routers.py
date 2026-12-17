@@ -31,7 +31,7 @@ from sextant.domain.symbols import bare_descriptor, method_name
 def _fallback_word(end: ChainEnd, entry_points: EntryPoints) -> str | None:
     """A mount chain's own word from its handler's name (`path_fallback`), or None where its
     handler is not a function this module names or no fallback is declared."""
-    fallback = entry_points.fallback_of(end.root)
+    fallback = entry_points.path_fallback.of(end.root)
     handler = handler_symbol(end.captures.get("handler"), dict(entry_points.method_symbols))
     if fallback is None or handler is None:
         return None

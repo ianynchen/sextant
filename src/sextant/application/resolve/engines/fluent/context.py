@@ -7,11 +7,10 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.application.resolve.rules.parameter_rules import ParameterRules
+from sextant.application.resolve.engines.fluent.words import FluentWords, PathFallback
 from sextant.application.resolve.rules.registration_conditions import Conditions, Existence
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
-from sextant.application.resolve.shapes.chain_entries import ChainWords, Root
-from sextant.application.resolve.shapes.client_base_key import ClientBase
+from sextant.application.resolve.shapes.chain_entries import Root
 from sextant.application.resolve.shapes.expansion import ModelFields
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Place, Prefix, weaker
 from sextant.application.resolve.shapes.mounts import MountReader
@@ -22,23 +21,13 @@ from sextant.domain.closed_sets import Resolution
 @dataclass(frozen=True)
 class EntryPoints:
     """What a `root_kind: entry_point` catalog's chains read beside the walk (design
-    2026-11-06-reading-decorators §3c, §4): the catalog's `path_fallback` and each root's
-    own, the method symbols a handler's bare name joins to, and the programs the module's
-    build names (`programs_of`)."""
+    2026-11-06-reading-decorators §3c, §4): the catalog's `path_fallback`, the method symbols
+    a handler's bare name joins to, and the programs the module's build names
+    (`programs_of`)."""
 
-    fallback: dict[str, Any] | None
-    # `(owners, method, fallback)` of each root entry declaring a `path_fallback` of its own.
-    root_fallbacks: tuple[tuple[tuple[str, ...], str, dict[str, Any]], ...]
+    path_fallback: PathFallback
     method_symbols: Mapping[str, str]
     programs: Mapping[tuple[str, int], str]
-
-    def fallback_of(self, root: Mapping[str, Any]) -> dict[str, Any] | None:
-        """The `path_fallback` of the first root entry the call `root` matches, where that
-        entry declares one, else the catalog's."""
-        for owners, method, fallback in self.root_fallbacks:
-            if root.get("owner") in owners and root.get("name") == method:
-                return fallback
-        return self.fallback
 
 
 @dataclass(frozen=True)
@@ -72,9 +61,9 @@ class DeriveContext:
     resolve: Resolve
     caller: str
     catalog: Catalog
-    # What the catalog says about its chains, each root's owners as the catalog names them
-    # (`_changed_router` asks for the declared class itself); `roots` has them widened.
-    chain: ChainWords
+    # What the catalog says, each root's owners as the catalog names them (`_changed_router`
+    # asks for the declared class itself); `roots` has them widened.
+    words: FluentWords
     facts: CallFacts
     carrier_rules: CarrierRules
     field_sources: FieldFacts | None
@@ -94,46 +83,12 @@ class DeriveContext:
     # §3b: the `fed_by` edges this run's chains wrote, one per chain that captured a
     # readable `channel_link`; inserted once by `run`, the `rows` discipline.
     bindings: list[dict[str, Any]]
-    # Spec 2026-10-26 §3a: the static fields that name a verb (`verb_values.fields`),
-    # keyed on `(owner, field name)` — what an `http_method: argN` capture reads when
-    # its argument is a static field (`enum`- or `field`-kind, D00 §5). Empty for a
-    # catalog declaring none.
-    verb_fields: dict[tuple[str, str], str]
-    # Spec 2026-10-26 §3c: where the executing CLIENT's base address is set
-    # (`matches.client_base`, read by `shapes.client_base_key.client_base_of`) — a relative
-    # address is relative to it. None for every catalog not declaring it, whose relative
-    # address reads as it always has.
-    client_base: ClientBase | None = None
-    # DR-6 (Vert.x spec §3a). `matches.refuses_unrooted_path`: the framework THROWS on a
-    # served path that is empty or has no leading `/`, where another repairs it, so a
-    # resolved path of that shape is filed in `refusals` and derives no row. False for
-    # every catalog not declaring it, whose paths are repaired as they always were.
-    refuses_unrooted: bool = False
+    # The registrations the framework refuses (DR-6), one per route it would raise on.
     refusals: dict[tuple[str, str | None, str | None], dict[str, Any]] | None = None
     # The catalog's roots, so a refusal is filed under the verb its ROOT named
     # (`root_verb`): the framework throws when the route is made, before any later step. Each
     # with the types that inherit its method beside the owners the catalog names (`with_heirs`).
     roots: Sequence[Root] = ()
-    # Vert.x spec §3a. `matches.verbless_serves`: what a chain that never captured a verb
-    # serves — `any` (`ANY_METHOD`) for a framework whose route with no verb answers every
-    # verb, written on the row as `method_kind` beside its NULL method. None for every
-    # catalog not declaring it, whose verbless row says nothing about verbs.
-    verbless_serves: str | None = None
-    # `matches.pathless_serves`: the path a chain that never captured an address serves, in
-    # the framework's own spelling (`/*`). None for every catalog not declaring it, whose
-    # address-less chain reads as an unread address.
-    pathless_serves: str | None = None
-    # `matches.path_join` (`inbound_routes.path_join_of`): how the framework joins a prefix and
-    # a path, which says too whether it cleans the path it serves. None for verbatim.
-    path_join: str | None = None
-    # `matches.path_prefix` (the `annotation_driven` word, plan 2026-11-22 Task 2): a literal
-    # in front of every inbound address, outermost mount prefix included, joined by the
-    # catalog's `path_join`. None for every catalog not declaring it.
-    path_prefix: str | None = None
-    # `matches.dispatch` and `matches.bypassed_by` (the `supertype_dispatch` words, plan
-    # 2026-11-22 Task 5), for a root whose handler is a class below the catalog's `supertype`
-    # (`HANDLER_THROUGH`). None for every catalog declaring none.
-    class_dispatch: "ClassDispatch | None" = None
     # The walk's index, for the hop ladders (Task 9), shared with the walk
     # (`index_build.shared_index`).
     values: "ValueIndex | None" = None
@@ -173,10 +128,6 @@ class DeriveContext:
     response_fallback: "ResponseFallback | None" = None
     # The prefixes the end being derived serves under, read once (`derive`); None until then.
     prefixes: tuple[Prefix, ...] | None = None
-    # `matches.request_params` on an inbound catalog whose entries name the marker calls a
-    # handler's parameters carry (plan 2026-11-08-python-fastapi-inbound N3, N4), read on each
-    # row with the request body (`row_parameters`). None for every other catalog.
-    parameter_rules: ParameterRules | None = None
     # The recipes the rows' framework runs before their handlers (`row_parameters`), as
     # `roots` rows to write (N11), and the recipe calls a `dependencies=` position names,
     # read once (`_dependency_calls`). None for a catalog that reads no parameters.
@@ -283,28 +234,3 @@ class ResponseFallback:
     none_types: frozenset[str]
     ancestors: Mapping[str, Sequence[tuple[str, str, bool]]]
     returns: Mapping[str, Any]
-
-
-@dataclass(frozen=True)
-class ClassDispatch:
-    """`matches.dispatch` (`{name, method}`, a method of the class and the verb it serves) and
-    `matches.bypassed_by` (`{name}`), read for a handler that is a class below `supertype`."""
-
-    # `(name, method, item, path)`: no name is a route no method of the class answers (its row
-    # names no handler); no method is a route that serves as the catalog's verbless row does;
-    # `path` is a fixed part after the item part (approved 2026-11-30).
-    verbs: tuple[tuple[str | None, str | None, bool, str | None], ...]
-    bypassed: tuple[str, ...]
-    # `item_segment`: the path part of one item, put after the registered path for a
-    # `dispatch` entry or a `member_routes` row that serves an item (`item: true`); and
-    # `path_suffix`, the text the framework puts after every path it builds. None where the
-    # catalog declares neither: the registered path is the route's.
-    item_segment: str | None = None
-    path_suffix: str | None = None
-    # `member_routes` (`{fqn, method_from, path_from, item_from}`): a decorator on a method of
-    # the class that makes the method a route of its own below the registered path.
-    members: tuple[Mapping[str, Any], ...] = ()
-    # `changed_by` (`{name}`): a method that builds the routes of the class. Where a class of
-    # the module defines one, the table is changed in a way not read: no row is surer than
-    # `partial` (approved 2026-12-01).
-    changed: tuple[str, ...] = ()

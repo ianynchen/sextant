@@ -405,7 +405,7 @@ def class_paths(
         return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None
     dispatch = context.resolve.workspace.once(dispatch_of)
-    rules = context.chain.class_labels
+    rules = context.words.chain.class_labels
     owners = [owner for rule in rules for owner in rule.owners]
     below = {
         owner: [type_ for type_ in dispatch.ancestors if is_below(type_, [owner], dispatch)]

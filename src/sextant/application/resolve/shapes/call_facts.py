@@ -54,7 +54,7 @@ class CarrierRules:
     rules: Rules
     enums: set[str]
     type_carriers: tuple[str, ...]
-    call_wrappers: dict[str, int]
+    call_wrappers: Mapping[str, int]
 
 
 def type_carriers_of(catalog: Catalog) -> tuple[str, ...]:

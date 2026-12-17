@@ -3849,7 +3849,9 @@ def test_an_inexact_relative_url_is_joined_to_the_client_base_and_stays_partial(
     monkeypatch.setattr(
         addresses, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
     )
-    context = SimpleNamespace(client_base={"join": "base"}, resolve=None, values=None)
+    context = SimpleNamespace(
+        words=SimpleNamespace(client_base={"join": "base"}), resolve=None, values=None
+    )
     relative = (None, "/x", "resolved")
     assert addresses._against_client_base(relative, {}, context) == (
         "svc.example",
@@ -3919,7 +3921,9 @@ def test_an_inexact_template_with_an_unread_host_takes_no_peer_from_the_client_b
     monkeypatch.setattr(
         addresses, "against_client_base", lambda *args: ("http://svc.example/x", "resolved")
     )
-    context = SimpleNamespace(client_base={"join": "base"}, resolve=None, values=None)
+    context = SimpleNamespace(
+        words=SimpleNamespace(client_base={"join": "base"}), resolve=None, values=None
+    )
     unread_host = {"kind": "expression", "value": "{}/x", "inexact": True}
     named_hole = {"kind": "expression", "value": "/owners/{ownerId}", "inexact": True}
 

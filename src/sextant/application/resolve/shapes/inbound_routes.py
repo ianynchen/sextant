@@ -10,6 +10,7 @@ this module and neither keeps a version of its own.
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
@@ -147,7 +148,17 @@ CONSTRUCT_NAME = "construct_name"
 _WORD_FALLBACK_KEYS = frozenset({"name", "lower", "replace", "drop_suffixes"})
 
 
-def validated_word_fallback(declared: Any, where: str) -> dict[str, Any] | None:
+@dataclass(frozen=True)
+class WordFallback:
+    """How a framework respells a handler's name as the word of its chain."""
+
+    lower: bool
+    # Each text to the text that stands for it, applied in the file's order.
+    replace: Mapping[str, str]
+    drop_suffixes: tuple[str, ...]
+
+
+def validated_word_fallback(declared: Any, where: str) -> WordFallback | None:
     """A `fluent` catalog's `path_fallback` (design 2026-11-06-reading-decorators §3c,
     approved): what a chain's own word is where its root's `url` capture reads no argument —
     `construct_name`, the handler's own name, or the mapping `{name: construct_name, lower,
@@ -156,7 +167,7 @@ def validated_word_fallback(declared: Any, where: str) -> dict[str, Any] | None:
     if declared is None:
         return None
     if declared == CONSTRUCT_NAME:
-        return {"lower": False, "replace": {}, "drop_suffixes": ()}
+        return WordFallback(lower=False, replace={}, drop_suffixes=())
     replace = declared.get("replace", {}) if isinstance(declared, dict) else None
     suffixes = declared.get("drop_suffixes", []) if isinstance(declared, dict) else None
     if (
@@ -173,22 +184,20 @@ def validated_word_fallback(declared: Any, where: str) -> dict[str, Any] | None:
             f"{where}: `path_fallback` is `{CONSTRUCT_NAME}` or `{{name: {CONSTRUCT_NAME}, "
             f"lower: bool, replace: {{from: to}}, drop_suffixes: [word]}}`, got {declared!r}"
         )
-    return {
-        "lower": bool(declared.get("lower", False)),
-        "replace": dict(replace),
-        "drop_suffixes": tuple(suffixes),
-    }
+    return WordFallback(
+        lower=declared.get("lower", False), replace=replace, drop_suffixes=tuple(suffixes)
+    )
 
 
-def fallback_word(rule: Mapping[str, Any], name: str) -> str:
+def fallback_word(rule: WordFallback, name: str) -> str:
     """`name` respelled as a `path_fallback` states, each part in order: lower case, each
     `replace` pair, then a last part in `drop_suffixes` removed with the `-` before it, where
     the name has a `-` (click 8.5.0's `command`: `init_data_command` is `init-data`)."""
-    word = name.lower() if rule["lower"] else name
-    for old, new in rule["replace"].items():
+    word = name.lower() if rule.lower else name
+    for old, new in rule.replace.items():
         word = word.replace(old, new)
     left, separator, last = word.rpartition("-")
-    if separator and last in rule["drop_suffixes"]:
+    if separator and last in rule.drop_suffixes:
         word = left
     return word
 

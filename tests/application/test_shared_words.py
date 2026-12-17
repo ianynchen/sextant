@@ -454,7 +454,7 @@ def test_the_request_reads_are_read_once(tmp_path: Path, monkeypatch: pytest.Mon
         return request_reads_of(catalog)
 
     monkeypatch.setattr(request_reads_module, "request_reads_of", counted)
-    catalog = _written(request_reads=[{**READ, "owner": "com.acme.Request"}])
+    catalog = _written(roots=[], request_reads=[{**READ, "owner": "com.acme.Request"}])
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     resolve = Resolve(workspace, [catalog])
     resolve.kept(declared_catalogs)

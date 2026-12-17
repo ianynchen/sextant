@@ -101,7 +101,7 @@ def derive_captured(
         and view is None
         and direction == "inbound"
         and "http_method" not in captures
-        and context.verbless_serves is not None
+        and context.words.verbless_serves is not None
         and not (
             NARROWED_BY in captures
             and narrowed_verbs(
