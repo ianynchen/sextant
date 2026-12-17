@@ -13,7 +13,6 @@ import ast
 from ratchet import REPO
 
 READERS: set[str] = {
-    "sextant.application.resolve.passes.dispatch_hops",
     "sextant.application.resolve.engines.annotation_driven.words",
     "sextant.application.resolve.engines.combinator.catalog_words",
     "sextant.application.resolve.engines.combinator.context",
@@ -31,7 +30,7 @@ READERS: set[str] = {
     "sextant.application.resolve.engines.scheduled_chain.catalog_words",
     "sextant.application.resolve.engines.scheduled_work.words",
     "sextant.application.resolve.engines.schema_operations.words",
-    "sextant.application.resolve.engines.single_call.tables",
+    "sextant.application.resolve.engines.single_call.words",
     "sextant.application.resolve.engines.supertype_derived.words",
     "sextant.application.resolve.engines.supertype_dispatch.words",
     "sextant.application.resolve.passes.format",

@@ -1,7 +1,7 @@
 """Dropping the return type from a catalog's descriptor must not make two rows
 ambiguous (F2 §4.1, JLS 8.4.2).
 
-`single_call.catalog_words.matching_method` compares PARAMETER TYPES, not the whole descriptor: a
+`single_call.words.matching_method` compares PARAMETER TYPES, not the whole descriptor: a
 method is identified by its name and parameter types, and comparing the return type as
 well made every row version-dependent by accident — ten `spring-kafka-template` rows
 declare `CompletableFuture`, the Spring Kafka 3.x return, and the identical call in a

@@ -20,6 +20,7 @@ from fixture_build import FIXTURES, compile_fixture
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.query.trace import trace_of
+from sextant.application.resolve.engines.single_call.words import words_of
 from sextant.application.resolve.passes.dispatch_hops import _keyed_methods, _Reading
 from sextant.application.resolve.passes.dispatch_registrations import dispatch_mechanism
 from sextant.application.resolve.passes.roots import Root
@@ -716,7 +717,7 @@ def test_a_malformed_key_class_is_refused(tmp_path: Path, methods: str, refused:
     class, every inbound row reads its key at `channel_arg`, since the key pass replaces them
     all."""
     with pytest.raises(CatalogError, match=refused):
-        _keyed_methods(_keyed_catalog(tmp_path, methods))
+        words_of(_keyed_catalog(tmp_path, methods))
 
 
 @pytest.mark.pins("key-handlers.every-INBOUND-row-of-a-keyed-catalog-is-read")
@@ -729,6 +730,6 @@ def test_an_inbound_row_reads_the_class_its_producer_names_elsewhere(tmp_path: P
     ) + _REGISTER.replace("VIA", _VIA).replace(
         "arity: 1,", "arity: 1, direction: outbound,"
     ).replace("register", "find")
-    assert [method["name"] for method in _keyed_methods(_keyed_catalog(tmp_path, methods))] == [
-        "register"
-    ]
+    assert [
+        method.name for method in _keyed_methods(words_of(_keyed_catalog(tmp_path, methods)))
+    ] == ["register"]

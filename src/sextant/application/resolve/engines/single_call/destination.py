@@ -12,19 +12,17 @@ from sextant.application.resolve.engines.single_call.arguments import (
     verb_from_answer,
     written_slot,
 )
-from sextant.application.resolve.engines.single_call.catalog_words import (
-    ADDRESS_ARG_2,
-    ADDRESS_PARTS,
-    IDENTITY,
-    LAMBDA_ARG,
-    LAMBDA_STEPS,
-    METHOD_CASE,
-)
 from sextant.application.resolve.engines.single_call.context import (
     Destinations,
     IdentityFacts,
     Matched,
     SingleCallRun,
+)
+from sextant.application.resolve.engines.single_call.words import (
+    DefaultAddress,
+    MethodRow,
+    TypeIdentity,
+    Written,
 )
 from sextant.application.resolve.shapes.arguments import (
     arg_at,
@@ -44,10 +42,6 @@ from sextant.application.resolve.values import RECEIVER, resolve_site, shared_in
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import bare_descriptor, owner_of
 
-# What a call sets on its request's URL before its address is read (spec 2026-10-26 §3g item
-# 2): read by `shapes.client_base_key.request_url_of`, meaningful only beside `client_base`.
-_REQUEST_URL = "request_url"
-
 # D00 §5's argument kind for a string the code ASSEMBLES — javac's
 # `makeConcatWithConstants` recipe, read by the extractor into `pieces` and a
 # template. `fluent` spells it once too; the two are the same word from the same
@@ -64,7 +58,7 @@ _UNRESOLVED = "unresolved"
 _MERGE = "merge"
 
 
-def _channel_declared(method: dict[str, Any]) -> bool:
+def _channel_declared(method: MethodRow) -> bool:
     """Whether this row's destination is a CHANNEL — an opaque identity kept
     whole — rather than a URL for CP-2's peer/path split.
 
@@ -73,15 +67,15 @@ def _channel_declared(method: dict[str, Any]) -> bool:
     `url_of` instead would turn an SQS queue name into a fabricated peer plus a
     truncated path, which is the mistake the alias exists to prevent.
     """
-    return "channel_arg" in method or any(
-        "channel_arg" in step for step in method.get(LAMBDA_STEPS, ())
+    return method.channel_arg is not None or any(
+        step.channel_arg is not None for step in method.lambda_steps
     )
 
 
 def sent_to(
     destination: tuple[str | None, str | None, str],
     site: dict[str, Any],
-    method: dict[str, Any],
+    method: MethodRow,
     declared: ClientBase | None,
     resolve: Resolve,
     inexact: bool = False,
@@ -114,11 +108,11 @@ def sent_to(
     WebSocket's), split into peer and path by CP-2 for a `url_arg` row (an SSE stream's)."""
     peer, path, resolution = destination
     arguments = site["arguments"] or []
-    path_only = ADDRESS_PARTS in method
+    path_only = method.address_parts is not None
     if path_only:
         # The text at the row's own position, never `destination`, which CP-2 may already
         # have split as if it were an address.
-        stated = arg_at(arguments, method.get("url_arg", method.get("channel_arg")))
+        stated = arg_at(arguments, method.address_arg)
         if not (
             isinstance(stated, dict)
             and stated.get("kind") == "string"
@@ -130,7 +124,7 @@ def sent_to(
         path = str(stated["value"])
         if carries_expression(path):
             return destination
-        if any(_given(arg_at(arguments, position)) for position in method[ADDRESS_PARTS]):
+        if any(_given(arg_at(arguments, position)) for position in method.address_parts or ()):
             return None, path, str(Resolution.UNRESOLVED)
     elif (
         peer is not None
@@ -170,7 +164,7 @@ def sent_to(
         client,
         declared,
         path,
-        method.get(_REQUEST_URL),
+        method.request_url,
         path_only,
     )
     if resolution == str(Resolution.RESOLVED) and not _channel_declared(method):
@@ -204,7 +198,7 @@ def identity_facts_of(workspace: Workspace) -> IdentityFacts:
 
 def _argument_type_identity(
     arguments: list[dict[str, Any]],
-    rule: dict[str, Any],
+    rule: TypeIdentity,
     caller: str,
     facts: IdentityFacts | None,
 ) -> tuple[str | None, str | None]:
@@ -242,7 +236,7 @@ def _argument_type_identity(
     an unresolved identity, and it is the answer this returns."""
     if facts is None:
         return None, None
-    index = parameter_index(arg_at(arguments, rule["arg"]))
+    index = parameter_index(arg_at(arguments, rule.arg))
     if index is None:
         return None, None
     parameters = facts.signatures.get(caller, {}).get("parameters") or []
@@ -272,25 +266,25 @@ def _argument_type_identity(
     args = next(
         (
             found
-            for name in rule["annotations"]
+            for name in rule.annotations
             if (found := facts.annotations.get((payload_type, name))) is not None
         ),
         None,
     )
     if args is None:
         return None, None
-    name = _attribute(args, str(rule["name_from"]))
+    name = _attribute(args, rule.name_from)
     if name is None:
         return None, payload_type
-    if "qualifier_from" not in rule:
+    if rule.qualifier_from is None:
         return name, payload_type
-    qualifier = _attribute(args, str(rule["qualifier_from"]))
+    qualifier = _attribute(args, rule.qualifier_from)
     if qualifier is None:
         return None, payload_type
-    return _composed(str(rule["format"]), qualifier, name), payload_type
+    return _composed(rule.format, qualifier, name), payload_type
 
 
-def _composed(declared: str, qualifier: str, name: str) -> str | None:
+def _composed(declared: str | None, qualifier: str, name: str) -> str | None:
     """The scope and the name joined in the DECLARED format — branching on the
     word rather than assuming today's only one, the same shape
     `derive_endpoints.sql` gives `$qualifier_format`.
@@ -326,7 +320,7 @@ def declaring_type(caller: str) -> str | None:
 
 def configured_addresses_of(
     owners: tuple[str, ...],
-    setup: dict[str, Any] | None,
+    setup: DefaultAddress | None,
     call_sites: list[dict[str, Any]],
     by_caller: dict[str, list[dict[str, Any]]],
     field_sources: FieldFacts | None,
@@ -354,7 +348,7 @@ def configured_addresses_of(
         return {}
     candidates: dict[str, set[str | None]] = {}
     for site in call_sites:
-        if site["owner"] not in owners or site["name"] != setup["method"]:
+        if site["owner"] not in owners or site["name"] != setup.method:
             continue
         caller = str(site["caller"])
         declaring = declaring_type(caller)
@@ -368,7 +362,7 @@ def configured_addresses_of(
             supertypes=supertypes, caller_call_sites=by_caller.get(caller, []), referenced=[]
         )
         argument = address_argument(
-            arg_at(site["arguments"], setup["arg"]), field_sources, facts, caller
+            arg_at(site["arguments"], setup.arg), field_sources, facts, caller
         )
         value = (
             str(argument["value"])
@@ -467,22 +461,26 @@ def destinations_of(per_run: SingleCallRun, matched: Matched) -> Destinations:
     # identity's to fill instead. The two captures are independent: an
     # unreadable address still leaves the operation named, and an
     # unreadable operation still leaves the peer.
-    if IDENTITY in matched.method:
-        return _identity_destinations(per_run, matched)
-    elif ADDRESS_ARG_2 in matched.method:
-        return _paired_destinations(per_run, matched, read_destination)
-    elif "channel_via" in matched.method:
+    identity = matched.method.path_from_argument_type
+    second = matched.method.address_arg_2
+    if identity is not None:
+        return _identity_destinations(per_run, matched, identity)
+    elif second is not None:
+        return _paired_destinations(per_run, matched, second, read_destination)
+    elif matched.method.channel_via is not None:
         return _channel_via_destinations(per_run, matched, read_destination)
     else:
         return _declared_destinations(per_run, matched, read_destination)
 
 
-def _identity_destinations(per_run: SingleCallRun, matched: Matched) -> Destinations:
+def _identity_destinations(
+    per_run: SingleCallRun, matched: Matched, identity: TypeIdentity
+) -> Destinations:
     """Form 1: the peer from the address, and the path from the identity the declared type of
     the argument handed over carries."""
     peer, address_resolution = peer_of(matched.url_argument)
     path, identity_type = _argument_type_identity(
-        matched.arguments, matched.method[IDENTITY], matched.caller, per_run.identity_facts
+        matched.arguments, identity, matched.caller, per_run.identity_facts
     )
     resolved = path is not None and (
         not matched.address_declared or address_resolution == "resolved"
@@ -494,6 +492,7 @@ def _identity_destinations(per_run: SingleCallRun, matched: Matched) -> Destinat
 def _paired_destinations(
     per_run: SingleCallRun,
     matched: Matched,
+    second: Written,
     read_destination: Callable[[dict[str, Any] | None], tuple[str | None, str | None, str]],
 ) -> Destinations:
     """The paired destination: two values at the call, joined by the catalog's separator."""
@@ -507,12 +506,12 @@ def _paired_destinations(
         _paired_destination(
             read_destination(matched.url_argument),
             address_argument(
-                arg_at(matched.arguments, matched.method[ADDRESS_ARG_2]),
+                arg_at(matched.arguments, second.reference),
                 per_run.field_sources,
                 matched.facts,
                 matched.caller,
             ),
-            str(per_run.address_separator),
+            str(per_run.words.address_separator),
         )
     ]
     return Destinations(destinations)
@@ -581,11 +580,11 @@ def _channel_via_destinations(
     # `validate_methods` already refuses `channel_via` on a row declaring neither
     # position, so the slot is always there; narrowed rather than cast so the
     # guarantee stays checkable if that validator ever changes.
-    declared_slot = matched.method.get("url_arg", matched.method.get("channel_arg"))
+    declared_slot = matched.method.address_arg
     # The written argument the catalog's reference names (`argument_slot`), which is
     # what the walk's slots are keyed by: a position counts positional arguments.
     channel_slot = written_slot(matched.site, declared_slot)
-    if literal[2] == "resolved" or not matched.method["channel_via"]:
+    if literal[2] == "resolved" or not matched.method.channel_via:
         destinations = [literal]
     elif not producer_conforms(
         matched.url_argument, matched.method, matched.facts.caller_call_sites, per_run.catalog
@@ -675,7 +674,7 @@ def _declared_destinations(
     # shipped row still: where `address_argument` replaced the field with its
     # configuration expression, `url_argument` is a `string` here and neither this
     # arm nor the concat one is reached.
-    declared_url = matched.method.get("url_arg", matched.method.get("channel_arg"))
+    declared_url = matched.method.address_arg
     url_slot = written_slot(matched.site, declared_url)
     assembled_kinds = (_CONCAT, _FIELD)
     if (
@@ -686,7 +685,7 @@ def _declared_destinations(
         # `site`'s (W57's Critical, one layer out), and a `default_address` row's
         # came off the receiver's configuration rather than any argument. Walking
         # `site` for either resolves a slot of the wrong call.
-        and LAMBDA_ARG not in matched.method
+        and not matched.method.lambda_steps
         and not matched.configured
         and isinstance(matched.url_argument, dict)
         and (
@@ -732,7 +731,7 @@ def _walked_destinations(
     # — the same split `read_destination` makes above, and for the same reason:
     # a destination is an opaque identity kept whole, never a URL to split.
     read_answer = channel_of_answer if _channel_declared(matched.method) else url_of_answer
-    method_slot = matched.method.get("method_arg")
+    method_slot = matched.method.method_arg
     # **Whether either slot the row reads is one of several branches** (ruling 7):
     # a `narrowed` verb or path makes the row `narrowed`, decided per binding
     # because `with_authority` below re-derives the resolution from the text.
@@ -742,9 +741,7 @@ def _walked_destinations(
             (
                 matched.verb
                 if verb_slot is None
-                else verb_from_answer(
-                    binding.slots.get(verb_slot), matched.method.get(METHOD_CASE)
-                ),
+                else verb_from_answer(binding.slots.get(verb_slot), matched.method.method_case),
                 read_answer(binding.slots.get(url_slot)),
                 _is_narrowed(binding.slots.get(url_slot))
                 or (verb_slot is not None and _is_narrowed(binding.slots.get(verb_slot))),

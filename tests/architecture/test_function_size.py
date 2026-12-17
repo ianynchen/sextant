@@ -23,7 +23,6 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/shapes/chains.py::chain_ends": 172,
     "extractor-jvm/src/main/java/dev/sextant/extractor/MethodFacts.java::MethodFacts.visitMethod": 160,
     "src/sextant/ingress/extract/python/statements.py::Statements._statement": 158,
-    "src/sextant/application/resolve/engines/single_call/catalog_words.py::validate_methods": 157,
     "src/sextant/application/resolve/passes/condition_routes.py::class_routes_of": 146,
     "src/sextant/ingress/extract/python/callees.py::Callees.callee": 130,
     "src/sextant/api/system.py::system_analyze": 128,

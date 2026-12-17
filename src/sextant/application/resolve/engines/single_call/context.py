@@ -7,8 +7,8 @@ from typing import Any, NamedTuple
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.engines.single_call.words import MethodRow, SingleCallWords
 from sextant.application.resolve.shapes.call_facts import CallFacts, CarrierRules, FieldFacts
-from sextant.application.resolve.shapes.client_base_key import ClientBase
 from sextant.application.resolve.values import shared_index
 
 
@@ -39,11 +39,7 @@ class SingleCallRun:
 
     resolve: Resolve
     catalog: Catalog
-    owners: tuple[str, ...]
-    methods: list[dict[str, Any]]
-    client_base: ClientBase | None
-    address_separator: str | None
-    default_address: dict[str, Any] | None
+    words: SingleCallWords
     record_wrapper_args: dict[str, list[tuple[str | None, int, int | str]]]
     carrier_rules: CarrierRules
     supertypes: dict[str, dict[str, Any]]
@@ -79,8 +75,7 @@ class Matched:
     position: int
     site: dict[str, Any]
     arguments: list[dict[str, Any]]
-    method: dict[str, Any]
-    verbless: bool
+    method: MethodRow
     verb: str | None
     caller: str
     facts: CallFacts

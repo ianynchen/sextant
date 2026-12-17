@@ -92,6 +92,8 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.run import After, Pass, Resolve
+from sextant.application.resolve.engines.single_call.words import MethodRow, SingleCallWords
+from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.passes.dispatch_cases import (
     certain_cases,
     reached_by,
@@ -127,10 +129,6 @@ _REFERENCE = "L"
 # The call form that names exactly the method it runs (`dispatch.py`): no override can run
 # in its place, so its body is the value's producer.
 _STATIC = "static"
-# The `single_call` row word whose entries name the producer of an inbound key, and the
-# entry word naming which of that producer's arguments holds the key's class.
-_CHANNEL_VIA = "channel_via"
-_CLASS_ARG = "class_arg"
 # The `dispatch.key` naming a channel object rather than the value's class.
 _OBJECT_KEY = "object"
 # A value read, as `(class, constant, call site in its method, what was not read, declared)`:
@@ -200,14 +198,18 @@ def record_key_handlers(resolve: Resolve) -> None:
     while every one of them still has its registering method as `handler`: a key no handler
     serves is still served here, and a call naming it stays a hop."""
     workspace = resolve.workspace
-    keyed = [catalog for catalog in resolve.catalogs if _keyed_methods(catalog)]
+    keyed = [
+        (one.catalog, one.words)
+        for one in resolve.kept(declared_catalogs)
+        if isinstance(one.words, SingleCallWords) and _keyed_methods(one.words)
+    ]
     if not keyed:
         return
-    reading = _Reading(workspace, keyed[0].type_model)
+    reading = _Reading(workspace, keyed[0][0].type_model)
     dropped: list[dict[str, Any]] = []
     rows: dict[tuple[Any, ...], dict[str, Any]] = {}
-    for catalog in keyed:
-        classes = _key_classes(resolve, catalog)
+    for catalog, words in keyed:
+        classes = _key_classes(resolve, catalog, words)
         for row in workspace.query("endpoints"):
             if (
                 row["catalog_id"] != catalog.id
@@ -267,41 +269,21 @@ _KEPT_COLUMNS = (
 )
 
 
-def _keyed_methods(catalog: Catalog) -> list[dict[str, Any]]:
+def _keyed_methods(words: SingleCallWords) -> list[MethodRow]:
     """The `single_call` method rows whose key's class is read: every INBOUND row of a catalog
-    one of whose `channel_via` entries names `class_arg` (its shape checked where the loader
-    hoists it). `class_arg` is a fact about the producer, so it sits on every entry naming
-    that producer — outbound rows' too — and reaches an inbound row through the hoisted table
-    even where the row names only the key's first step (`init(Entity.of(KEY, …))`). Each such
-    inbound row must read its key at `channel_arg`: the pass replaces every inbound row of the
-    catalog, and a row with no key position would lose its handler to a class nothing read."""
-    methods = catalog.matches.get("methods") or []
-    if not any(_reads_class(method) for method in methods):
+    one of whose `channel_via` entries names `class_arg`, whichever row carries it
+    (`word_checks.validate_key_rows`, which gives each such row its `channel_arg`)."""
+    if not any(_reads_class(method) for method in words.methods):
         return []
-    keyed = []
-    for method in methods:
-        if method.get("direction", catalog.direction) != str(Direction.INBOUND):
-            continue
-        if not isinstance(method.get("channel_arg"), int):
-            raise CatalogError(
-                f"loading catalog {catalog.source}: `{method.get('name')}` is an inbound row "
-                f"reading no `channel_arg` in a catalog whose keys name their class "
-                f"(`{_CLASS_ARG}`): the class is read where an inbound key is "
-                f"(spec 2026-11-04 §3d item 6)"
-            )
-        keyed.append(method)
-    return keyed
+    return [method for method in words.methods if method.direction == str(Direction.INBOUND)]
 
 
-def _reads_class(method: Mapping[str, Any]) -> bool:
-    via = method.get(_CHANNEL_VIA)
-    return isinstance(via, list) and any(
-        isinstance(entry, dict) and _CLASS_ARG in entry for entry in via
-    )
+def _reads_class(method: MethodRow) -> bool:
+    return any(call.class_arg is not None for call in method.channel_via or ())
 
 
 def _key_classes(
-    resolve: Resolve, catalog: Catalog
+    resolve: Resolve, catalog: Catalog, words: SingleCallWords
 ) -> dict[tuple[str | None, str | None], set[str | None]]:
     """Each inbound key a declared call registers, `(registering method, key)`, mapped to the
     classes read for it (None: not read).
@@ -313,12 +295,14 @@ def _key_classes(
     and its class are one answer, and two keys built in one helper stay apart without any
     pairing afterwards."""
     values = shared_index(resolve)
-    owner = type_descriptor(str(catalog.matches["owner"]))
     classes: dict[tuple[str | None, str | None], set[str | None]] = {}
-    for method in _keyed_methods(catalog):
-        slot = int(method["channel_arg"])
-        entry = {"owner": owner, "method": method["name"], "descriptor": method["descriptor"]}
-        for site, _ in declared_call_sites(resolve.workspace, [entry]):
+    for method in _keyed_methods(words):
+        slot = int(method.address_arg)
+        entries = [
+            {"owner": owner, "method": method.name, "descriptor": method.descriptor}
+            for owner in words.owners
+        ]
+        for site, _ in declared_call_sites(resolve.workspace, entries):
             # No path at all is one key, None: the one row `single_call` writes for such a site.
             answers = [
                 binding.slots.get(slot)

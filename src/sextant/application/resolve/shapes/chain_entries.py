@@ -341,7 +341,7 @@ def _root(root: dict[str, Any], catalog: Catalog, where: str) -> Root:
     """One `roots` (or `beans` — `where`) entry as the walk reads it."""
     # Validated on the RAW (pre-`catalog_symbol`) entry, before
     # `_channel_via_forms` ever dereferences an `owner` — the same two-phase
-    # discipline `single_call.catalog_words.validate_methods` keeps for its own
+    # discipline `single_call.word_checks.validate_methods` keeps for its own
     # `channel_via` (shape first, symbol conversion only once shape is
     # known-good).
     validate_channel_via_entries(root, catalog)

@@ -3160,9 +3160,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="                else verb_from_answer(\n"
-                "                    binding.slots.get(verb_slot), matched.method.get(METHOD_CASE)\n"
-                "                ),\n",
+                find="                else verb_from_answer("
+                "binding.slots.get(verb_slot), matched.method.method_case),\n",
                 replace="                else None,  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5018,8 +5017,8 @@ GUARDS: dict[str, Guard] = {
         "PAYLOAD as an AMQP destination, a JMS destination and a SOAP service address",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/single_call/catalog_words.py",
-                find="    if any(DESCRIPTOR in row for row in candidates):",
+                path="sextant/application/resolve/engines/single_call/words.py",
+                find="    if any(row.descriptor is not None for row in candidates):",
                 replace="    if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -5051,7 +5050,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path=_SINGLE_CALL,
                 find="    if (\n"
-                '        site["owner"] not in per_run.owners\n'
+                '        site["owner"] not in per_run.words.owners\n'
                 '        and (site["owner"], site["name"]) not in per_run.inherited\n'
                 "    ):\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n",
@@ -5086,9 +5085,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/arguments.py",
-                find='        if (step := steps.get(str(site["name"]))) is not None',
+                find='        if (step := steps.get(str(site["name"]))) is not None and ',
+                # guard disabled by scripts/guard_check.py: any name reads the first step.
                 replace='        if (step := steps.get(str(site["name"]), next(iter(steps.values()))))'
-                " is not None  # guard disabled",
+                " is not None and ",
             ),
         ),
     ),
@@ -5104,8 +5104,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/arguments.py",
-                find='        and str(site["owner"]) in step["owners"]',
-                replace="        and True  # guard disabled by scripts/guard_check.py",
+                find=' and str(site["owner"]) in step.owners\n',
+                replace="  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -8239,8 +8239,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DISPATCH_HOPS,
-                find='        if method.get("direction", catalog.direction) != str(Direction.INBOUND):\n',
-                replace="        if not _reads_class(method):  # guard disabled by scripts/guard_check.py\n",
+                find="    return [method for method in words.methods if method.direction == "
+                "str(Direction.INBOUND)]\n",
+                replace="    return [method for method in words.methods if _reads_class(method)]"
+                "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -10158,7 +10160,7 @@ GUARDS: dict[str, Guard] = {
         "and would fail with an AssertionError, naming no file",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/single_call/catalog_words.py",
+                path="sextant/application/resolve/engines/single_call/word_checks.py",
                 find="    if declared is not None and declared.setters:\n        raise CatalogError(\n",
                 replace="    if False:  # guard disabled by scripts/guard_check.py\n"
                 "        raise CatalogError(\n",
@@ -10594,7 +10596,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
                 find="        if any(_given(arg_at(arguments, position)) for position in "
-                "method[ADDRESS_PARTS]):\n"
+                "method.address_parts or ()):\n"
                 "            return None, path, str(Resolution.UNRESOLVED)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10610,7 +10612,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="    path_only = ADDRESS_PARTS in method\n",
+                find="    path_only = method.address_parts is not None\n",
                 replace="    path_only = False  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -10652,7 +10654,7 @@ GUARDS: dict[str, Guard] = {
         "base — the base's service published for a call Ktor sends elsewhere",
         edits=(
             Edit(
-                path="sextant/application/resolve/engines/single_call/catalog_words.py",
+                path="sextant/application/resolve/engines/single_call/word_checks.py",
                 find="    for row in rows:\n"
                 "        where = f\"loading catalog {catalog.source}: `{row['name']}`\"\n",
                 replace="    for row in []:  # guard disabled by scripts/guard_check.py\n"

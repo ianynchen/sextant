@@ -337,7 +337,7 @@ def with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str)
 def validate_channel_via_entries(entry: dict[str, Any], catalog: Catalog) -> None:
     """Refuses a broken `channel_via` or `url_via` ladder before any call
     site is matched, on one RAW (pre-`catalog_symbol`) `roots`/`steps`
-    entry — the same two-phase discipline `single_call.catalog_words.validate_methods`
+    entry — the same two-phase discipline `single_call.word_checks.validate_methods`
     keeps for its own `channel_via` (shape checked here; `_channel_via_forms`'s
     symbol conversion only ever runs on an entry this already passed).
     A ladder without the capture it reads for (`channel_via` without

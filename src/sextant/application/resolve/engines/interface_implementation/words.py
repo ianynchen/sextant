@@ -125,7 +125,7 @@ def _check(catalog: Catalog) -> None:
 def _channel_via_entries(registration: dict[str, Any]) -> list[Any]:
     """`channel_via`'s `{owner, method, arg}` | `[{...}, ...]` grammar,
     normalized to a list without touching the entries themselves — the
-    `single_call.catalog_words._channel_via_entries` precedent, shared in spirit rather
+    `single_call.word_checks.channel_via_entries` precedent, shared in spirit rather
     than in code (this module owns its own `registration` shape, not a
     `methods` row)."""
     via = registration.get("channel_via")

@@ -26,7 +26,7 @@ def matching_root(site: dict[str, Any], roots: Sequence[Root]) -> Root | None:
 def _same_overload(declared: str | None, site: dict[str, Any]) -> bool:
     """Whether `site` is the overload an entry's `declared` descriptor names — every overload
     where the entry declares none, else the one whose PARAMETER TYPES are the
-    declared ones. The parameter portion alone, `single_call.catalog_words.matching_method`'s
+    declared ones. The parameter portion alone, `single_call.words.matching_method`'s
     own rule (F2 §4.1): a method is identified by its name and parameter types,
     and a return type moves between framework releases without a caller's source
     changing — ten `spring-kafka-template` rows once matched nothing in a 2.x
