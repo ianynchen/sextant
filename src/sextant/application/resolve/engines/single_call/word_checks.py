@@ -8,7 +8,6 @@ from sextant.application.resolve.shapes.arguments import valid_via_arity
 from sextant.application.resolve.shapes.client_base_key import (
     CLIENT_IS_RECEIVER,
     ClientBase,
-    request_url_of,
 )
 from sextant.application.resolve.shapes.rooting import names_a_type
 from sextant.domain.closed_sets import Direction
@@ -99,16 +98,11 @@ def refuse_options_rung(declared: ClientBase | None, catalog: Catalog) -> None:
         )
 
 
-def validate_client_rows(
-    rows: list[dict[str, Any]], declared: ClientBase | None, catalog: Catalog
-) -> None:
-    """Refuses a broken `request_url` or `address_parts` before any call site is matched, the
-    `validate_methods` discipline: `request_url` through the client base's own reader, which
-    also refuses it on a catalog with no base to join; `address_parts` as a non-empty list of
-    argument positions."""
+def validate_client_rows(rows: list[dict[str, Any]], catalog: Catalog) -> None:
+    """Refuses a broken `method_case` or `address_parts` before any call site is matched, the
+    `validate_methods` discipline: `address_parts` as a non-empty list of argument positions."""
     for row in rows:
         where = f"loading catalog {catalog.source}: `{row['name']}`"
-        request_url_of(row, declared, where)
         case = row.get(METHOD_CASE)
         if case is not None and (case not in _METHOD_CASES or "method_arg" not in row):
             raise CatalogError(
@@ -130,9 +124,10 @@ def validate_client_rows(
 def validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
     """Refuses a broken `methods` row before any call site is matched — the
     `chain_entries._validate_steps` precedent: an unchecked value does not stay in
-    the file (`ports/catalogs.py`'s own discipline), so this runs once, at
-    `run` start, over every declared row, rather than lazily on whichever
-    row a call site happens to reach first.
+    the file (`ports/catalogs.py`'s own discipline), so this runs where the
+    run's catalogs are read (`passes/declared_catalogs.py`), over every
+    declared row and for a catalog the run then skips too, rather than lazily
+    on whichever row a call site happens to reach first.
 
     `url_arg` and `channel_arg` name the same capture (D02 §2); a row
     declaring both is a broken catalog, not two pieces of evidence. A row's

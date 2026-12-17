@@ -10596,7 +10596,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
                 find="        if any(_given(arg_at(arguments, position)) for position in "
-                "method.address_parts or ()):\n"
+                "parts):\n"
                 "            return None, path, str(Resolution.UNRESOLVED)\n",
                 replace="        pass  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -10612,8 +10612,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/single_call/destination.py",
-                find="    path_only = method.address_parts is not None\n",
-                replace="    path_only = False  # guard disabled by scripts/guard_check.py\n",
+                find="    parts = method.address_parts\n",
+                replace="    parts = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -10647,8 +10647,8 @@ GUARDS: dict[str, Guard] = {
         ),
     ),
     "single_call.a-malformed-request-url-or-address-parts-is-refused": Guard(
-        what="`validate_client_rows` refuses a `request_url` with no base or no default port, "
-        "a malformed `request_url`, and `address_parts` that names no positions",
+        what="`words_of` refuses a `request_url` with no base or no default port, a malformed "
+        "`request_url`, and `address_parts` that names no positions",
         why="each loads silently otherwise: a `request_url` nothing can render, or "
         "`address_parts: 2`, which reads no part and so joins a host-bearing call onto the "
         "base — the base's service published for a call Ktor sends elsewhere",
@@ -10659,6 +10659,12 @@ GUARDS: dict[str, Guard] = {
                 "        where = f\"loading catalog {catalog.source}: `{row['name']}`\"\n",
                 replace="    for row in []:  # guard disabled by scripts/guard_check.py\n"
                 "        where = f\"loading catalog {catalog.source}: `{row['name']}`\"\n",
+            ),
+            Edit(
+                path="sextant/application/resolve/engines/single_call/words.py",
+                find="        request_url=request_url_of(\n            row, client_base,",
+                replace="        request_url=request_url_of(  # guard disabled by "
+                "scripts/guard_check.py\n            {}, client_base,",
             ),
         ),
     ),

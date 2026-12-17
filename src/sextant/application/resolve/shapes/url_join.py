@@ -1,7 +1,7 @@
 """Joins a relative address onto a base by a library's measured rule."""
 
 from collections.abc import Mapping
-from typing import Any
+from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
 # The join Ktor's `DefaultRequest` makes, read off its 3.6.0 bytecode
@@ -24,6 +24,16 @@ JOINS = (REPLACE_LAST_SEGMENT, FILL_AUTHORITY, APPEND_TO_BASE)
 LADDER_JOINS = (REPLACE_LAST_SEGMENT, APPEND_TO_BASE)
 
 
+@dataclass(frozen=True)
+class RequestUrl:
+    """One call's `request_url`, what it sets on the request's URL before its address is read
+    (`client_base_key.request_url_of`)."""
+
+    scheme: str
+    # None: the call sets no port, so the base's stays.
+    port: int | None
+
+
 def has_host(address: str) -> bool:
     """An absolute address: a scheme and a host, which is what replaces a base (CP-54
     rows 55, 85) where a relative one would be resolved against it (row 86)."""
@@ -35,7 +45,7 @@ def join_url(
     base: str,
     relative: str,
     rule: str,
-    request: Mapping[str, Any] | None = None,
+    request: RequestUrl | None = None,
     default_ports: Mapping[str, int] | None = None,
     path_only: bool = False,
 ) -> str | None:
@@ -66,7 +76,7 @@ def join_url(
 def _with_request_scheme(
     base: str,
     relative: str,
-    request: Mapping[str, Any],
+    request: RequestUrl,
     ports: Mapping[str, int],
     path_only: bool = False,
 ) -> str | None:
@@ -107,15 +117,14 @@ def _with_request_scheme(
     except ValueError:
         return None
     base_port = stated if stated is not None else ports.get(origin.scheme)
-    called = str(request["scheme"])
-    default = ports.get(called)
+    default = ports.get(request.scheme)
     if base_port is None or default is None:
         return None
-    port = int(request.get("port", base_port))
+    port = base_port if request.port is None else request.port
     host = origin.netloc if stated is None else origin.netloc[: origin.netloc.rfind(":")]
     sent = urlsplit(joined)
     authority = host if port == default else f"{host}:{port}"
-    return urlunsplit((called, authority, sent.path, sent.query, sent.fragment))
+    return urlunsplit((request.scheme, authority, sent.path, sent.query, sent.fragment))
 
 
 def _path_onto(base: str, path: str) -> str | None:

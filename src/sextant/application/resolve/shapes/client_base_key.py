@@ -4,11 +4,15 @@ import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from functools import cached_property
-from types import MappingProxyType
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.url_join import FILL_AUTHORITY, JOINS, LADDER_JOINS
+from sextant.application.resolve.shapes.url_join import (
+    FILL_AUTHORITY,
+    JOINS,
+    LADDER_JOINS,
+    RequestUrl,
+)
 from sextant.application.resolve.values import argument_reference
 from sextant.domain.symbols import type_descriptor
 
@@ -360,8 +364,8 @@ def _check_options(declared: dict[str, Any], where: str) -> None:
 
 def request_url_of(
     row: Mapping[str, Any], declared: ClientBase | None, where: str
-) -> Mapping[str, Any] | None:
-    """A call row's `request_url`, validated, or None where it declares none: what the call
+) -> RequestUrl | None:
+    """A call row's `request_url`, checked, or None where it declares none: what the call
     sets on its request's URL before the address is read — `ws("/chat")` the scheme `ws`,
     `wss("/chat")` the scheme `wss` and the port 443 (CP-54 rows 95-108). It means something
     only against a client base, and only where the base's `default_ports` names the scheme,
@@ -389,7 +393,7 @@ def request_url_of(
             f"{where}'s `request_url` scheme `{request['scheme']}` has no default port in the "
             f"client base's `{_DEFAULT_PORTS}` ({sorted(ports)})"
         )
-    return MappingProxyType(request)
+    return RequestUrl(scheme=request["scheme"], port=request.get("port"))
 
 
 def _is_port(value: Any) -> bool:

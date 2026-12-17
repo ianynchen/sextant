@@ -59,6 +59,7 @@ from sextant.application.resolve.shapes.client_base_key import (
 )
 from sextant.application.resolve.shapes.member_values import static_field_value
 from sextant.application.resolve.shapes.url_join import (
+    RequestUrl,
     has_host,
     join_url,
     marks_query_or_fragment,
@@ -427,7 +428,7 @@ def against_client_base(
     client_value: Mapping[str, Any] | None,
     declared: ClientBase,
     address: str,
-    request: Mapping[str, Any] | None = None,
+    request: RequestUrl | None = None,
     path_only: bool = False,
 ) -> tuple[str, str]:
     """What `address`, read in full as the code states it, is sent to by a client that may

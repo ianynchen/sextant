@@ -14809,7 +14809,9 @@ def test_only_an_inexact_answer_an_exact_read_would_resolve_is_joinable():
 
 
 # A row that says nothing but its name.
-_PLAIN_ROW = sc_words._method_row({"name": "get"}, SimpleNamespace(direction="outbound"))
+_PLAIN_ROW = sc_words._method_row(
+    {"name": "get"}, None, SimpleNamespace(direction="outbound", source="test")
+)
 
 
 def test_the_joinable_flag_decides_the_client_base_join(monkeypatch):

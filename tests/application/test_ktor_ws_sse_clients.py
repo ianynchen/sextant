@@ -31,7 +31,11 @@ from test_client_base import _FILE, _base, _call, _fn, _top_level
 from sextant.application.ports.catalogs import CatalogError
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.shapes.url_join import REPLACE_LAST_SEGMENT, join_url
+from sextant.application.resolve.shapes.url_join import (
+    REPLACE_LAST_SEGMENT,
+    RequestUrl,
+    join_url,
+)
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -438,10 +442,10 @@ def test_a_configuration_key_base_under_a_websocket_call_is_carried_without_the_
 
 # --- The WebSocket join, one assertion per CP-54 row (m) -----------------------------------
 _PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
-_WS_REQUEST = {"scheme": "ws"}
-_WSS_ADDRESS_REQUEST = {"scheme": "wss", "port": 443}
-_SESSION_REQUEST = {"scheme": "ws", "port": 80}
-_WSS_PARTS_REQUEST = {"scheme": "wss"}
+_WS_REQUEST = RequestUrl(scheme="ws", port=None)
+_WSS_ADDRESS_REQUEST = RequestUrl(scheme="wss", port=443)
+_SESSION_REQUEST = RequestUrl(scheme="ws", port=80)
+_WSS_PARTS_REQUEST = RequestUrl(scheme="wss", port=None)
 
 
 @pytest.mark.pins("ktor.a-WEBSOCKET-call-sends-with-its-OWN-scheme-and-port")

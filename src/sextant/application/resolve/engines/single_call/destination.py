@@ -108,8 +108,9 @@ def sent_to(
     WebSocket's), split into peer and path by CP-2 for a `url_arg` row (an SSE stream's)."""
     peer, path, resolution = destination
     arguments = site["arguments"] or []
-    path_only = method.address_parts is not None
-    if path_only:
+    parts = method.address_parts
+    path_only = parts is not None
+    if parts is not None:
         # The text at the row's own position, never `destination`, which CP-2 may already
         # have split as if it were an address.
         stated = arg_at(arguments, method.address_arg)
@@ -124,7 +125,7 @@ def sent_to(
         path = str(stated["value"])
         if carries_expression(path):
             return destination
-        if any(_given(arg_at(arguments, position)) for position in method.address_parts or ()):
+        if any(_given(arg_at(arguments, position)) for position in parts):
             return None, path, str(Resolution.UNRESOLVED)
     elif (
         peer is not None

@@ -18,6 +18,7 @@ from sextant.application.resolve.engines.single_call.words import (
     words_of,
 )
 from sextant.application.resolve.shapes.call_facts import FieldSources
+from sextant.application.resolve.shapes.url_join import RequestUrl
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
@@ -204,10 +205,12 @@ def test_a_builder_lambda_s_steps_are_records(shipped: dict[str, Catalog]):
 def test_a_client_base_s_rows_hold_what_the_call_sets(shipped: dict[str, Catalog]):
     words = words_of(shipped["ktor-websocket-client"])
     parts = next(row for row in words.methods if row.address_parts)
+    secure = next(row for row in words.methods if row.name == "wss")
 
     assert words.client_base is not None
     assert parts.address_parts == (2, 3)
-    assert parts.request_url == {"scheme": "ws"}
+    assert parts.request_url == RequestUrl(scheme="ws", port=None)
+    assert secure.request_url == RequestUrl(scheme="wss", port=443)
 
 
 def test_a_paired_destination_holds_its_separator(shipped: dict[str, Catalog]):
@@ -234,8 +237,8 @@ def test_a_position_with_no_value_is_not_an_absent_one(shipped: dict[str, Catalo
     assert getattr(_row(catalog), key) is None
 
 
-@pytest.mark.parametrize("key", ["body_arg", "response_arg"])
-def test_a_capture_with_no_value_is_an_absent_one(shipped: dict[str, Catalog], key: str):
+@pytest.mark.parametrize("key", ["body_arg", "response_arg", "address_parts", "request_url"])
+def test_a_word_with_no_value_is_an_absent_one(shipped: dict[str, Catalog], key: str):
     catalog = shipped["spring-kafka-template"]
 
     assert _row(catalog, **{key: None}) == _row(catalog)

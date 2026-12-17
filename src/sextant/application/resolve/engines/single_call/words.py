@@ -1,7 +1,7 @@
 """Reads what a `single_call` catalog says (D02 §2): the record the engine runs on, or the
 refusal of a catalog whose words cannot be honoured (`word_checks.py`)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,8 +32,13 @@ from sextant.application.resolve.shapes.call_facts import (
     field_sources_of,
     type_carriers_of,
 )
-from sextant.application.resolve.shapes.client_base_key import ClientBase, client_base_of
+from sextant.application.resolve.shapes.client_base_key import (
+    ClientBase,
+    client_base_of,
+    request_url_of,
+)
 from sextant.application.resolve.shapes.rooting import catalog_symbols
+from sextant.application.resolve.shapes.url_join import RequestUrl
 from sextant.domain.symbols import parameter_types
 
 
@@ -132,8 +137,8 @@ class MethodRow:
     lambda_steps: tuple[LambdaStep, ...]
     path_from_argument_type: TypeIdentity | None
     # What the call sets on its request's URL before its address is read (spec 2026-10-26 §3g
-    # item 2): `{scheme, port?}`, meaningful only beside `client_base`.
-    request_url: Mapping[str, Any] | None
+    # item 2), meaningful only beside `client_base`.
+    request_url: RequestUrl | None
 
     @property
     def address(self) -> Written | None:
@@ -192,11 +197,11 @@ def words_of(catalog: Catalog) -> SingleCallWords:
     validate_methods(rows, catalog)
     client_base = client_base_of(catalog)
     refuse_options_rung(client_base, catalog)
-    validate_client_rows(rows, client_base, catalog)
+    validate_client_rows(rows, catalog)
     # Checked against the rows: a separator with no paired row, or a paired row with no
     # separator, is a file that cannot be honoured either way.
     address_separator = address_separator_of(matches.get(ADDRESS_SEPARATOR), rows, catalog)
-    methods = tuple(_method_row(row, catalog) for row in rows)
+    methods = tuple(_method_row(row, client_base, catalog) for row in rows)
     default_address = matches.get(DEFAULT_ADDRESS)
     validate_default_address(default_address, catalog)
     # `record_wrappers` is read from the table the loader hoisted
@@ -216,7 +221,7 @@ def words_of(catalog: Catalog) -> SingleCallWords:
     return words
 
 
-def _method_row(row: dict[str, Any], catalog: Catalog) -> MethodRow:
+def _method_row(row: dict[str, Any], client_base: ClientBase | None, catalog: Catalog) -> MethodRow:
     http_method = row.get("http_method")
     parts = row.get(ADDRESS_PARTS)
     return MethodRow(
@@ -236,7 +241,7 @@ def _method_row(row: dict[str, Any], catalog: Catalog) -> MethodRow:
             else None
         ),
         address_arg_2=_written(row, ADDRESS_ARG_2),
-        address_parts=tuple(parts or ()) if ADDRESS_PARTS in row else None,
+        address_parts=None if parts is None else tuple(parts),
         record_arg=_written(row, "record_arg"),
         body_arg=row.get("body_arg"),
         response_arg=row.get("response_arg"),
@@ -253,7 +258,9 @@ def _method_row(row: dict[str, Any], catalog: Catalog) -> MethodRow:
             for step in row.get(LAMBDA_STEPS, ())
         ),
         path_from_argument_type=_type_identity(row[IDENTITY], catalog) if IDENTITY in row else None,
-        request_url=row.get("request_url"),
+        request_url=request_url_of(
+            row, client_base, f"loading catalog {catalog.source}: `{row['name']}`"
+        ),
     )
 
 
