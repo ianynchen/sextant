@@ -58,9 +58,9 @@ def _counting_product(*lists):  # type: ignore[no-untyped-def]
 _joined = elements.Elements.joined
 
 
-def _counting_joined(self, template, argument, method, origin, trail, frames):  # type: ignore[no-untyped-def]
+def _counting_joined(self, template, argument, method, trail, frames):  # type: ignore[no-untyped-def]
     _template[0] = template
-    answered = _joined(self, template, argument, method, origin, trail, frames)
+    answered = _joined(self, template, argument, method, trail, frames)
     ANSWERS.append((template, 0 if answered is None else len(answered)))
     return answered
 
@@ -96,7 +96,7 @@ def main(argv: list[str]) -> int:
             for position in set(positions_asked(sites, asks)):
                 site = index.calls.sites.get((position.caller, position.ordinal))
                 if site is not None:
-                    core.Walk(index, ()).at(site, position.slot)
+                    core.Walk(index, deps=[]).at(site, position.slot)
             workspace.close()
         if not ANSWERS:
             continue
