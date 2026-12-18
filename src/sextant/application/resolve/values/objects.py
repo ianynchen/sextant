@@ -17,13 +17,14 @@ from sextant.application.resolve.base.value_index import (
     unscanned,
 )
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import (
     BINDING,
     EXTERNAL,
-    FRAME,
     LAST,
     NON_ENUMERABLE,
     OBJECT_OF,
@@ -78,10 +79,14 @@ class Objects:
     def __init__(
         self,
         walk: "Walk",
+        asker_frames: AskerFrames,
+        outside: OutsideReads,
         asking: frozenset[tuple[str, tuple[str, int]]],
         together: Mapping[tuple[str, Any], frozenset[str]] | None,
     ) -> None:
         self._walk = walk
+        self._asker_frames = asker_frames
+        self._outside = outside
         self._index = walk._index
         self._deps = walk._deps
         self._classes = walk._index.code.fold(ClassReads)
@@ -101,13 +106,6 @@ class Objects:
         # of: a read that would ask one of them again answers as it did before ruling 1
         # rather than recurse.
         self._asking = asking
-        # Set on an object walk (`_objects`) only: how many of the frames it was started in
-        # are the asker's, and every read this walk made of those frames (`frame_in`,
-        # `object_site`, `object_writes`). What the walk answers depends on the asker's
-        # frames through these reads and nothing else, so its answer serves every asker
-        # whose frames read the same.
-        self.base: int | None = None
-        self.reads: list[tuple[Any, ...]] = []
         # Per field: each call of a method writing it, with the objects that call was made on
         # (`Objects._setter_calls_of`), per field and reads in progress.
         self._setter_calls: Kept[
@@ -126,8 +124,8 @@ class Objects:
         else is the method's own `this`, or a shape this does not place, and is answered as
         it always was. A field the facts mark `static` holds one value for every reader and
         is never placed."""
-        if self.base is not None and len(frames) <= self.base:
-            self.reads.append((LAST, frames[-1] if frames else None))
+        if self._asker_frames.base is not None and len(frames) <= self._asker_frames.base:
+            self._asker_frames.reads.append((LAST, frames[-1] if frames else None))
         if not frames or reader is None or symbol in self._index.declared.static_fields:
             return None
         callee, (caller, ordinal) = frames[-1]
@@ -155,7 +153,7 @@ class Objects:
         position = _plain_read(self._classes, symbol, reader)
         if len(position) == 2:
             return self._walk.resolve(position, trail, frames)
-        key = (reader, _frame_of(frames, reader))
+        key = (reader, frame_of(frames, reader))
         self._own_reads.setdefault(key, set()).add(symbol)
         together = self._together.get(key)
         if together is None:
@@ -284,10 +282,10 @@ class Objects:
         asking = self._asking | {(symbol, site)}
         # `base` is None outside an object walk, and 0 for one started with no frames of the
         # asker's: neither has asker's frames to record a read of.
-        if self.base:
+        if self._asker_frames.base:
             # What follows reads the asker's frames whole (an object walk keyed on them, the
             # receiver's frame): this walk's answer serves only the very same frames.
-            self.reads.append((WHOLE,))
+            self._asker_frames.reads.append((WHOLE,))
         outer = frames[:-1]
         read, cut = self._objects(symbol, site, outer, asking)
         if all(built is None for built, _, _, _ in read):
@@ -329,7 +327,7 @@ class Objects:
                 # setter, which nothing here calls, is handed. That second object is from
                 # outside, and answers what one does (`from_outside`), never the other
                 # construction's `/app-api`.
-                reached.extend(self._walk.bindings.from_outside(symbol, on_object, frames))
+                reached.extend(self._outside.from_outside(symbol, on_object, frames))
                 continue
             constructed = self._index.calls.sites[built]
             constructor = with_descriptor(
@@ -432,7 +430,7 @@ class Objects:
         `asking` is every object read in progress, the one this serves included.
 
         Kept for the index (`_built_kept`): the walk below starts from nothing but
-        these four, and reads `frames` only where it records doing so (`Objects.reads`). An
+        these four, and reads `frames` only where it records doing so (`AskerFrames.reads`). An
         answer is reused for any frames that read the same, which is most of them: a receiver
         that never reaches a parameter of a framed method reads none."""
         owner = owner_of(symbol)
@@ -471,7 +469,7 @@ class Objects:
             deps=self._deps,
             asking=asking,
         )
-        walk.objects.base = len(frames)
+        walk.asker_frames.base = len(frames)
         ends: list[End] = []
         walked = walk.of_site(self._index.calls.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:
@@ -491,22 +489,12 @@ class Objects:
         return (
             (
                 frames,
-                tuple(dict.fromkeys(walk.objects.reads)),
+                tuple(dict.fromkeys(walk.asker_frames.reads)),
                 tuple(dict.fromkeys(ends)),
                 walk.cuts != 0,
             ),
             walk.cuts == 0,
         )
-
-    def frame_in(self, frames: "Frames", method: str) -> tuple[str, int] | None:
-        """`_frame_of`, recording on an object walk which of the asker's frames it read."""
-        if self.base is None:
-            return _frame_of(frames, method)
-        found = _frame_of(frames[self.base :], method)
-        if found is None:
-            found = _frame_of(frames[: self.base], method)
-            self.reads.append((FRAME, method, found))
-        return found
 
     def _setter_calls_of(
         self, symbol: str, asking: frozenset[tuple[str, tuple[str, int]]]
@@ -558,7 +546,7 @@ def _receiver_of(row: Mapping[str, Any], frames: "Frames") -> tuple[Any, ...]:
         held = ("parameter", int(str(row["receiver_parameter"])))
     else:
         held = ("field", row.get("receiver_field"))
-    return (caller, _frame_of(frames, caller), held)
+    return (caller, frame_of(frames, caller), held)
 
 
 def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, Writes]":
@@ -585,13 +573,6 @@ def _reads_alike(frames: Frames, held: Frames, reads: tuple[tuple[Any, ...], ...
         if read[0] == LAST:
             if (frames[-1] if frames else None) != read[1]:
                 return False
-        elif _frame_of(frames, read[1]) != read[2]:
+        elif frame_of(frames, read[1]) != read[2]:
             return False
     return True
-
-
-def _frame_of(frames: Frames, method: str) -> tuple[str, int] | None:
-    for framed, site in reversed(frames):
-        if framed == method:
-            return site
-    return None

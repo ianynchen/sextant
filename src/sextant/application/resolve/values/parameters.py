@@ -19,6 +19,7 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.recipes import (
     recipe_calls_of,
@@ -84,10 +85,11 @@ class Parameters:
 
     One per walk: it reaches every other position through the `Walk` it holds."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: "Walk", asker_frames: AskerFrames) -> None:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
+        self._asker_frames = asker_frames
         # Imported here: `parameter_markers` reads every value through this module's walk.
         from sextant.application.resolve.values.parameter_markers import (
             MarkersRead,
@@ -124,7 +126,7 @@ class Parameters:
         parameter IS the argument at that call — `log(ctx).next()` — and stopping there would
         name a handler that never received this value.
         """
-        frame = self._walk.objects.frame_in(frames, method)
+        frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
             slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:

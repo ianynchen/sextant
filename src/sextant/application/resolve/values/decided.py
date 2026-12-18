@@ -12,6 +12,7 @@ from sextant.application.resolve.base.value_index import (
     Step,
     Trail,
 )
+from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.guards import guards_of, truth_of
 from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.terms import (
@@ -37,9 +38,10 @@ class Decided:
 
     One per walk: it reaches every other position through the `Walk` it holds."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: "Walk", asker_frames: AskerFrames) -> None:
         self._walk = walk
         self._index = walk._index
+        self._asker_frames = asker_frames
         # Imported here: `parameter_markers` reads every value through the walk.
         from sextant.application.resolve.values.parameter_markers import parameter_values
 
@@ -217,7 +219,7 @@ class Decided:
         # reader's by the coherence rule.
         if trail:
             return [(trail, every)]
-        if self._walk.objects.frame_in(frames, method) is None:
+        if self._asker_frames.frame_in(frames, method) is None:
             if not self._may_decide(str(guards), method):
                 return [(trail, every)]
             frames = ()

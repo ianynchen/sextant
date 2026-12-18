@@ -17,12 +17,14 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
 )
+from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.elements import Elements
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.merges import Merges
 from sextant.application.resolve.values.objects import Objects
+from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.parameters import Parameters
 from sextant.application.resolve.values.paths import (
     combine,
@@ -213,18 +215,22 @@ class Walk:
         # longer. A strong one is a circle, which keeps the walk, and the index it reads, in
         # memory until the garbage collector runs (`analyze` raises the collector's thresholds).
         walk: Walk = proxy(self)
+        # What an object walk read of its asker's frames (`AskerFrames`): this walk's own,
+        # never its asker's or a sibling's.
+        self.asker_frames = AskerFrames()
         self.identity = CallIdentity(walk)
-        self.decided = Decided(walk)
+        self.decided = Decided(walk, self.asker_frames)
         self.windows = Windows(walk)
         self.elements = Elements(walk)
         self.merges = Merges(walk)
         self.stated = StatedValues(walk)
         self.returns = Returns(walk)
         self.producers = Producers(walk)
-        self.parameters = Parameters(walk)
+        self.parameters = Parameters(walk, self.asker_frames)
         self.writes = BindingWrites(walk)
-        self.bindings = Bindings(walk)
-        self.objects = Objects(walk, asking, together)
+        outside = OutsideReads(walk, self.writes)
+        self.bindings = Bindings(walk, outside)
+        self.objects = Objects(walk, self.asker_frames, outside, asking, together)
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
@@ -326,7 +332,7 @@ class Walk:
         it (R39): a parameter, read through its callers, and a binding read plainly (not on an
         object, not unseen), outside an object walk, whose answers depend on the asker's
         frames through reads it records."""
-        if self.objects.base is not None:
+        if self.asker_frames.base is not None:
             return False
         return position[0] in (PARAMETER, RECIPE_RUN, RECIPE_PATHS) or (
             position[0] == BINDING and (len(position) == 2 or isinstance(position[2], frozenset))

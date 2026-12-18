@@ -53,6 +53,9 @@ CIRCLES: list[frozenset[str]] = [
             "sextant.application.resolve.values.identity",
             "sextant.application.resolve.values.merges",
             "sextant.application.resolve.values.objects",
+            # In the circle until part 5 Task 4: it imports `BindingWrites` (`writes`) and
+            # `Walk` (`core`) for their types, and `writes` still imports `core`.
+            "sextant.application.resolve.values.outside",
             "sextant.application.resolve.values.parameters",
             "sextant.application.resolve.values.producers",
             "sextant.application.resolve.values.readers",

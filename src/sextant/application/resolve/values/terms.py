@@ -403,7 +403,7 @@ Writes = tuple[
 ]
 
 
-# What an object walk read of its asker's frames (`Objects.reads`): the frame of a method, the
+# What an object walk read of its asker's frames (`AskerFrames.reads`): the frame of a method, the
 # innermost frame, or the frames whole.
 FRAME = "frame"
 LAST = "last"
