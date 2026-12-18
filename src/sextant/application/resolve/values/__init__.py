@@ -155,7 +155,7 @@ from sextant.application.resolve.values.readers import (
     resolve_site,
     undecorated_maker,
 )
-from sextant.application.resolve.values.recipes import recipe_bodies
+from sextant.application.resolve.values.root_walks import recipe_bodies
 from sextant.application.resolve.values.rows import argument_reference, called_function, held_at_end
 from sextant.application.resolve.values.splits import Flow, counts_split, inexact, split_sites
 from sextant.application.resolve.values.terms import (

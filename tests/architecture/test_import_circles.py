@@ -45,7 +45,6 @@ CIRCLES: list[frozenset[str]] = [
     # The value walk (part 5).
     frozenset(
         {
-            "sextant.application.resolve.values.parameter_markers",
             "sextant.application.resolve.values.bindings",
             "sextant.application.resolve.values.core",
             "sextant.application.resolve.values.decided",
@@ -58,8 +57,6 @@ CIRCLES: list[frozenset[str]] = [
             "sextant.application.resolve.values.outside",
             "sextant.application.resolve.values.parameters",
             "sextant.application.resolve.values.producers",
-            "sextant.application.resolve.values.readers",
-            "sextant.application.resolve.values.recipes",
             "sextant.application.resolve.values.returns",
             "sextant.application.resolve.values.stated",
             "sextant.application.resolve.values.windows",

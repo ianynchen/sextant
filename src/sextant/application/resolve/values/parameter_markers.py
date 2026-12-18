@@ -16,7 +16,7 @@ walk exists.
 - The default's producing call: the path's end, where the walk ends at a call (a library call
   whose body was not read, or a construction: `fastapi.params.Depends(f)` makes its value as
   `fastapi.param_functions.Depends(f)` does, and the walk stops at every construction a site
-  makes, `_constructions`).
+  makes, `constructions`).
 - An annotation is `Annotated[T, m1, m2]` where its value is the static call
   `<form>#__class_getitem__` of `typing/Annotated#` or `typing_extensions/Annotated#` (ruling
   R8): the paths to that call, then each metadata argument's producing call, in written order.
@@ -37,18 +37,10 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from sextant.application.resolve.base.value_index import Code, Kept, ValueIndex, constructed
-from sextant.application.resolve.values import (
-    EXTERNAL,
-    PRODUCER,
-    Path,
-    Producer,
-    held_at_end,
-    producer_paths,
-)
 from sextant.application.resolve.values.paths import ends_with_paths
-from sextant.application.resolve.values.recipes import recipe_calls_of
-from sextant.application.resolve.values.rows import defining_body
-from sextant.application.resolve.values.walking import Walking
+from sextant.application.resolve.values.rows import defining_body, held_at_end
+from sextant.application.resolve.values.terms import EXTERNAL, Producer
+from sextant.application.resolve.values.walking import PRODUCER, Walking
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
 ANNOTATED_FORMS = frozenset(
@@ -61,7 +53,7 @@ ANNOTATED_FORMS = frozenset(
 # stop set, since a path's end depends on it.
 _DEFAULT_READER = "parameter_markers:default"
 _FORM_READER = "parameter_markers:form"
-_LIST_READER = "parameter_markers:list"
+LIST_READER = "parameter_markers:list"
 
 
 @dataclass(frozen=True)
@@ -123,16 +115,6 @@ def markers_read(index: ValueIndex) -> MarkersRead:
     return MarkersRead()
 
 
-def parameter_markers(index: ValueIndex) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
-    """Each parameter's markers, `(method, index)` -> defaults' then annotations', each by
-    path and in written order, for every parameter that has one. Built once per `index`
-    (module docstring), by walks started inside one root walk: no position asked for them."""
-    # Imported here: the walk's module imports this one.
-    from sextant.application.resolve.values.core import Walk
-
-    return built_markers(Walk(index, deps=[]), index.fold(markers_read))
-
-
 def markers_of(walk: Walking, held: MarkersRead, key: tuple[str, int]) -> tuple[Marker, ...]:
     """The markers of the parameter `key`, for the walk `walk`: it depends on what they were
     read through. `held` is the index's `markers_read`.
@@ -158,7 +140,7 @@ def built_markers(walk: Walking, held: MarkersRead) -> Mapping[tuple[str, int], 
     index = walk.index
     found: dict[tuple[str, int], tuple[Marker, ...]] = {}
     held.building = True
-    stops = _constructions(index)
+    stops = constructions(index)
     for key, values in parameter_values(index.code).items():
         if values.body is None:
             continue
@@ -216,27 +198,6 @@ def recipe_sites(
             (str(one.site["caller"]), int(str(one.site["ordinal"]))): one.site for one in chosen
         }.values()
     )
-
-
-def producing_calls(
-    index: ValueIndex, site: Mapping[str, Any], slot: int, within: Path | None = None
-) -> tuple[Mapping[str, Any], ...]:
-    """The call each path of `site`'s argument at `slot` ends at (`call_ended_at`), the walk stopping
-    at every construction and every recipe call (`recipe_calls_of`): each element of a list
-    written there is a path of its own, so `dependencies=[Depends(a), Depends(b)]` gives both
-    calls. `within`, a path the reader already took, keeps only the paths agreeing with it.
-    Each call once."""
-    found: dict[tuple[str, int], Mapping[str, Any]] = {}
-    stops = _constructions(index) | frozenset(recipe_calls_of(index.code).calls)
-    for producer, path in producer_paths(
-        index, site, slot, replace(PRODUCER, declared=stops), shared=_LIST_READER
-    ):
-        if within is not None and path.joined(within) is None:
-            continue
-        made = call_ended_at(index, producer)
-        if made is not None:
-            found[(str(made["caller"]), int(str(made["ordinal"])))] = made
-    return tuple(found.values())
 
 
 def _call_of(marker: Marker) -> tuple[str, str]:
@@ -298,7 +259,7 @@ def _metadata(
     return combined
 
 
-def _constructions(index: ValueIndex) -> frozenset[tuple[str, str]]:
+def constructions(index: ValueIndex) -> frozenset[tuple[str, str]]:
     """Every construction a site makes, as the walk's stops: a value an object's construction
     made ends its path at that call, which is the marker, as a call of a function is. The same
     set on every walk, so the readers' shared upward paths hold one answer."""

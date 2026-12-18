@@ -46,26 +46,6 @@ def recipes_kept(index: ValueIndex) -> Kept[Any, tuple["Reached", ...]]:
     return Kept()
 
 
-def recipe_values(
-    index: ValueIndex, site: Mapping[str, Any], parameter: tuple[str, int] | None
-) -> tuple["Reached", ...]:
-    """The recipe a recipe call `site` names (`beans.RecipeCalls`, N5), one answer per path:
-    its `recipe_arg` read by the call reader (`CALL_READER`), so a
-    function value names its body, a class is the class object and a construction its
-    instance. A call handed no recipe, or `None`, names the type `parameter` is written to
-    hold under `empty_recipe: parameter_type`, a class object each; `not_readable` where the
-    parameter writes none, or the call's argument may be in an unpacked one. Read once per
-    call and parameter for as long as `index` lives; a recipe whose value is read through
-    itself is a `cycle`. Read by a walk started inside one root walk: no position asked."""
-    # Imported here: the walk's module imports this one.
-    from sextant.application.resolve.values.core import Walk
-
-    recipes = recipe_calls_of(index.code)
-    return recipe_values_for(
-        Walk(index, deps=[]), recipes, index.fold(recipes_kept), site, parameter
-    )
-
-
 def recipe_values_for(
     asker: Walking,
     recipes: RecipeCalls,
@@ -157,14 +137,3 @@ def recipe_runs(index: ValueIndex, answer: Answer) -> tuple[str, ...]:
         "invoke_kind": "virtual",
     }
     return tuple(dispatch.candidates(call))
-
-
-def recipe_bodies(
-    index: ValueIndex, site: Mapping[str, Any], parameter: tuple[str, int] | None
-) -> tuple[str, ...]:
-    """Every body a recipe call `site` makes the framework run (`recipe_values`, then
-    `recipe_runs`), each once, in the order its paths give them."""
-    found: dict[str, None] = {}
-    for _, answer in recipe_values(index, site, parameter):
-        found.update(dict.fromkeys(recipe_runs(index, answer)))
-    return tuple(found)
