@@ -159,6 +159,14 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **An index of the value walk that is dropped is free at once.** Each walk and its parts held one
+  another, so an index that a round of the receiver binding dropped stayed in memory until the
+  garbage collector ran, and `analyze` raises the thresholds of the collector.
+- **Each round of the receiver binding reads the tables of its own call edges.** Later rounds read
+  two tables of the first round (`changed_lists`, `unscanned`). On Home Assistant, 9 calls on a list
+  or tuple field (`energy/sensor.py` `_source_sensors`, `group/entity.py` `trackable`) were `partial`
+  or `unresolved` with "an empty collection". They are now resolved to `builtins/list#` or
+  `builtins/tuple#`, by the written type of the field.
 - **A Python project analyzed from the folder above it keeps its module fact.** Where the folder has
   the project's name (`cd ~/code; sextant module analyze mealie`) and the code is at the top of the
   repository, the clean-up of old fact files also removed the module's own fact. The code was then
@@ -377,6 +385,9 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
+- **The index of the value walk holds records** (SEXTANT-603, part 4 of 8): the `Code` that no
+  binding round changes, and the call edges; every other table is built by the module that reads
+  it. No row changes, apart from the two fixes above.
 - **A wrong word that an engine reads is refused before a table of the last run is emptied, also
   where the run would skip the catalog.** Every word of `matches` has one owner now, which reads it
   into a typed record when the catalogs are read. Before, most words were checked when the engine

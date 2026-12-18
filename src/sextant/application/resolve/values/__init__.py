@@ -57,8 +57,10 @@ five edge kinds out of three existing tables and stores nothing. It carries no V
 answers themselves live in D00 §5's argument grammar, on `method_returns` and on the call
 sites, so the walk reads those too, and `call_edges` for the one question the edges cannot
 answer (was a body read at all, which is what separates `external` from `not_readable`).
-One reader per fact query (`index_reads`), folded into `ValueIndex` once
-(`index_build.value_index`).
+One reader per fact query (`index_reads`), each giving one record: the `ValueIndex` holds the
+`Code` no binding round changes and the round's `CallEdges` (`index_build.value_index`), and
+every other table is a fold of one of the two, in the module that reads it (`Code.fold`,
+`ValueIndex.fold`).
 
 **A slot is read off the PROJECTION, and that is load-bearing rather than tidy** (fix
 round, 2026-09-23). `effective_call_sites` is the row every engine sees: a compiler-emitted
@@ -123,9 +125,9 @@ into `value_resolutions`, and publishes nothing.
 
 **A run has one index, and every reader of a value asks for it** (`shared_index`): the fold
 costs 0.16 s on `mall-admin`, more than walking every position in that corpus put together
-(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding builds its own, which
-a round then changes, and the shadow run its own without the words `SHADOW_LEAVES_OUT` names
-(`index_build.value_index`).
+(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding builds its own, whose
+`CallEdges` alone a round changes (`ValueIndex.after_round`), and the shadow run its own without
+the words `SHADOW_LEAVES_OUT` names (`index_build.value_index`).
 """
 
 from sextant.application.resolve.values.control_flow import never_return

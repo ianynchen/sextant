@@ -395,15 +395,15 @@ class Code:
 
 
 class ValueIndex:
-    """The six reads the walk needs, folded once (GUIDELINES §8.7: cost is a design
+    """The records the walk reads, read once (GUIDELINES §8.7: cost is a design
     input, decided before the code exists — and this walk is asked about one position at
     a time, thousands of times, over an edge query that is 59,254 rows on `mall-admin`).
 
     It is NOT cached on the workspace: `Workspace.once` refuses a value built from
-    anything but fact queries, and two of these five (`value_edges`, which reads
-    `return_flows` and `call_edges`, and `call_edges` itself) are derived — a derivation
-    run after the fold would leave it stale. So the lifetime is the CALLER's, stated here
-    as a parameter rather than hidden in a cache with no invalidation.
+    anything but fact queries, and two of its records (`ValueEdges`, which reads
+    `return_flows` and `call_edges`, and `CallEdges` itself) are read from derived tables —
+    a derivation run after the read would leave them stale. So the lifetime is the CALLER's,
+    stated here as a parameter rather than hidden in a cache with no invalidation.
 
     Every other table of the walk is a fold, in the module that reads it: of `code` where it
     reads nothing a binding round changes, of this index where it does.

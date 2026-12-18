@@ -339,7 +339,8 @@ frames)` on the empty path and joined onto every path that reaches it by the coh
 (`_combine`): a path that chose another context than the prefix already chose is dropped, as
 the walk dropped it at that crossing, so the paths are the same and stay apart (M-1). The
 receiver reader keeps these sets on the index (`values.core.suffixes`), shared by every site of a
-round and emptied with each round's new index; every other reader keeps its own. An answer
+round and carried to each round's new index less what the round changed (below); every other
+reader keeps its own. An answer
 resting on a position still being worked out (a cycle) is not kept, as before. **`PATH_CAP`
 bounds the work, not only the answer**: a parameter's loop over its callers and a binding's
 writes stop once past 256 paths, `non_enumerable`, so the work is positions × 256 rather than the
@@ -386,10 +387,10 @@ markers on one path hold together and two paths stay alternatives. Each value is
 alias, a helper returning the call and each write of a field are followed; a path ending
 anywhere but a call (a literal, a construction, a value the walk cannot read) gives no
 marker. The producer reader keeps two ends at two library calls apart (`Answer.made_by`), as
-it keeps two ends at two parameters apart. Built once per `ValueIndex` and kept on it, as
-the walk's upward paths are: the index reads derived tables, so `Workspace.once` cannot hold
-it, and the function takes the index, so it cannot be asked before the catalog-aware index
-exists. It names no framework; which marker calls mean what is catalog data.
+it keeps two ends at two parameters apart. A fold of the `ValueIndex`
+(`parameter_markers.markers_read`), as the walk's upward paths are: the walk it runs reads the
+call edges, so `Workspace.once` cannot hold it and a binding round builds it again, and the
+function takes the index, so it cannot be asked before the catalog-aware index exists. It names no framework; which marker calls mean what is catalog data.
 
 **A parameter that names its recipe** (plan 2026-11-08-python-fastapi-inbound N5, ruling R14;
 [D02](D02-catalog-schema.md) §1c `injection: names_recipe`): where one of a parameter's markers
@@ -432,6 +433,30 @@ calls — the reads of every path it was built on included, and a round drops on
 read one of the parts its edges changed. The table is the one a whole re-walk
 over `call_edges` redrawn each round leaves (`bind_until_settled(incremental=False)`, measured
 equal on polar).
+
+**The index the walk reads** (`resolve/base/value_index.py`, its records in
+`base/index_records.py`; spec 2026-12-16 Part 4). `Code` holds what no binding round changes:
+the records read from the facts and the run's first catalog (`CallSites`, `ValueEdges`,
+`Declarations`, `FieldWrites`, `MethodReturns`, `Stated`), the `Dispatch` and the module's
+`CallRules`. A `ValueIndex` holds its `Code` and the one record a round changes, `CallEdges`
+(each parameter's callers, each site's callees, each writer's call sites, the sites that reached
+a body). A record is frozen and holds tuples and frozensets: a reader converts what it reads,
+the index does not. Every other table is a fold, built at its first ask by the module that
+reads it (`ClassReads`, `TypeReads`, `StatedReturns`, `HandOffs`, the lists a call changes,
+the shared upward paths), and a part of the walk asks for its folds once, when it is made,
+never per position. What a round does with a table follows from the object it folds
+(`ValueIndex.after_round`): a fold of `Code` (`Code.fold`) reads no call edge, so every round's
+index shares it; a fold of the index (`ValueIndex.fold`) reads them, so the next index builds
+it again at its first ask; with `carried`, the next index gets this table as `carried` changes
+it for what the round changed (the shared upward paths, `values.core.suffixes_kept`); with
+`compared`, the round builds it on the next index at once and adds what `compared` finds
+different to what the round changed, so a walk that read it is walked again (the lists a call
+changes, `values.writes`, read as `READ_LISTS`). A fold is carried or compared, never both. A
+fold holds the records it reads, never its `Code` or its index, and a walk gives its parts a
+weak reference to itself, so an index that a round drops is free at once, not when the garbage
+collector runs. A run has three indexes (`values.index_build`): the shared one, which every
+reader of a value asks for; the receiver binding's, which each round replaces; and the shadow
+run's, without the words `SHADOW_LEAVES_OUT` names.
 
 **None of the above is built.** The pass as designed — `dispatch`, `dispatch_site`, RTA
 narrowing, the indexed-boundary tier — does not exist in `src/`, and neither does the
