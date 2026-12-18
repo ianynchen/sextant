@@ -621,6 +621,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-628 | [SEXTANT-622](https://app.plane.so/portolan/browse/SEXTANT-622/) | The walk guard (`tests/architecture/test_nested_walks_pass_their_reads.py`) does not see a write into an object a walk part holds (`held.found[key] = ...`); no walk reads such a cache today |
 | OI-629 | [SEXTANT-623](https://app.plane.so/portolan/browse/SEXTANT-623/) | `Stated` holds the catalog's own dicts, not frozen copies; nothing writes into them today |
 | OI-630 | [SEXTANT-624](https://app.plane.so/portolan/browse/SEXTANT-624/) | `ValueIndex` is not frozen: `__slots__` stops new attributes, but nothing refuses an assignment after `__init__` |
+| OI-631 | [SEXTANT-625](https://app.plane.so/portolan/browse/SEXTANT-625/) | Probe `scripts/probes/cp37_join_product/product_sizes.py:99` builds `core.Walk(index, ())` without `deps`: a TypeError since before part 5; the fix is `core.Walk(index, deps=[])` |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |

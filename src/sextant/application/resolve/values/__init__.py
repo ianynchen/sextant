@@ -115,6 +115,14 @@ before Task 7 — a producer whose value nothing names answers with a reason.
 — and names that call, because a block argument is not a value and the reader that needs one
 reads it off the call itself. The value walk declares nothing, so its answers are unchanged.
 
+**A reader is a `Reader`, a part is a class that takes `Walking`** (spec 2026-12-16 Part 5,
+`walking.py`). The options of one kind of reader are one frozen `Reader` (`VALUE_READER`,
+`PRODUCER`, `TYPE`, `CHAIN`, ...); what belongs to one walk (`index`, `deps`, `shared`,
+`asking`, `together`) stays on `Walk`. Each part holds `Walking` and the parts it names, built
+bottom-up in `Walk.__init__`, so no part imports `core` or `readers`. A walk inside a walk is
+`Walking.inside`, which hands on the asker's read stack; the entries with no asker are in
+`root_walks.py`.
+
 **One engine consumes this, and the migrations add the rest** (§3c). Task 4's measurement
 was the gate before any engine called it and §7a's shadow read is the gate before each
 migration; `resolve/engines/interface_implementation/engine.py` is the first through both (Task 7,
