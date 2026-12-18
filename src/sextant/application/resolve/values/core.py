@@ -52,8 +52,7 @@ from sextant.application.resolve.values.terms import (
     Position,
     Window,
 )
-from sextant.application.resolve.values.walking import VALUE as VALUE_READER
-from sextant.application.resolve.values.walking import Reader
+from sextant.application.resolve.values.walking import VALUE_READER, Reader
 from sextant.application.resolve.values.windows import Windows
 from sextant.application.resolve.values.writes import BindingWrites
 from sextant.domain.symbols import (
@@ -181,7 +180,7 @@ class Walk:
         # answer kept for another asker is kept with its reads, and hands them on (`Kept`).
         self._deps: list[set[Any]] = deps
         # The options of the kind of reader this walk serves (`Reader`), the same for every walk
-        # of the reader. The default is the value walk's (`walking.VALUE`).
+        # of the reader. The default is the value walk's (`VALUE_READER`).
         self.reader = reader
         self._memo: Kept[tuple[Position, Trail], tuple[Reached, ...]] = Kept()
         # The position and window computes this root resolve has made (`WALK_BUDGET`, R26), and

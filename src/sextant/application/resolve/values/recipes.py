@@ -26,6 +26,7 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     RECIPE_READER,
 )
+from sextant.application.resolve.values.walking import CALL_READER
 
 if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
@@ -52,7 +53,7 @@ def recipe_values(
     index: ValueIndex, site: Mapping[str, Any], parameter: tuple[str, int] | None
 ) -> tuple["Reached", ...]:
     """The recipe a recipe call `site` names (`beans.RecipeCalls`, N5), one answer per path:
-    its `recipe_arg` read by the call reader (`readers.CALL`), so a
+    its `recipe_arg` read by the call reader (`CALL_READER`), so a
     function value names its body, a class is the class object and a construction its
     instance. A call handed no recipe, or `None`, names the type `parameter` is written to
     hold under `empty_recipe: parameter_type`, a class object each; `not_readable` where the
@@ -110,9 +111,8 @@ def _read_recipe(
     if slot is not None and slot != UNPACKED_SLOT:
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.core import Walk
-        from sextant.application.resolve.values.readers import CALL
 
-        walk = Walk(index, CALL, deps=deps, shared=RECIPE_READER)
+        walk = Walk(index, CALL_READER, deps=deps, shared=RECIPE_READER)
         for path, answer in walk.at(site, slot):
             if answer.kind == ABSENT and answer.null:
                 found.extend((path, one) for _, one in _parameter_type(index, recipes, parameter))

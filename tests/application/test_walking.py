@@ -1,7 +1,7 @@
 """`Reader`: the options of one kind of reader."""
 
-from sextant.application.resolve.values.readers import (
-    CALL,
+from sextant.application.resolve.values.walking import (
+    CALL_READER,
     CHAIN,
     OBJECT_WALK,
     PRODUCER,
@@ -9,9 +9,9 @@ from sextant.application.resolve.values.readers import (
     PRODUCER_CALLED_OBJECT,
     PRODUCER_OBJECT,
     TYPE,
-    VALUE,
+    VALUE_READER,
+    Reader,
 )
-from sextant.application.resolve.values.walking import Reader
 
 
 def test_a_default_reader_is_the_value_walk():
@@ -54,8 +54,8 @@ def test_each_reader_kind_has_the_flags_its_callers_passed():
     flag it sets, and every other at its default."""
     flags = ("parameters_apart", "functions", "which_object", "declared_types", "along_receivers")
     expected = {
-        "VALUE": (VALUE, set()),
-        "CALL": (CALL, {"functions"}),
+        "VALUE_READER": (VALUE_READER, set()),
+        "CALL_READER": (CALL_READER, {"functions"}),
         "OBJECT_WALK": (OBJECT_WALK, {"which_object"}),
         "PRODUCER": (PRODUCER, {"parameters_apart"}),
         "PRODUCER_CALL": (PRODUCER_CALL, {"parameters_apart", "functions"}),

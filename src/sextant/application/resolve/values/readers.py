@@ -32,9 +32,7 @@ from sextant.application.resolve.values.rows import (
 )
 from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
-    CALL as DUNDER_CALL,
-)
-from sextant.application.resolve.values.terms import (
+    CALL,
     CALLER_OF,
     ELEMENT_OF,
     NOT_READABLE,
@@ -42,6 +40,7 @@ from sextant.application.resolve.values.terms import (
     RESULT_RETURNS,
     TEST_OF,
     UNCHANGEABLE,
+    VALUE,
     WHEN,
     WRITTEN_UNDER,
     Binding,
@@ -50,31 +49,10 @@ from sextant.application.resolve.values.terms import (
     Producer,
     Window,
 )
-from sextant.application.resolve.values.terms import (
-    VALUE as VALUE_POSITION,
-)
-from sextant.application.resolve.values.walking import VALUE, Reader
+from sextant.application.resolve.values.walking import CALL_READER, VALUE_READER, Reader
 from sextant.domain.symbols import (
     bare_descriptor,
 )
-
-# One reader per kind, by the flags its callers pass (`Reader` says what each flag does). A set
-# read from a catalog is filled in at the call: `replace(PRODUCER_OBJECT, declared=declared)`.
-# `VALUE`, the value walk (`resolve_site`, `resolve_positions`, the hand-off reader), is
-# `walking.VALUE`, `Walk`'s default.
-# The call reader: what a CALL of the value runs (`Tests`, `recipes.recipe_values_for`).
-CALL = Reader(functions=True)
-# The object walk of `Objects._objects_walked`: which construction a receiver is.
-OBJECT_WALK = Reader(which_object=True)
-# The producer reader (`producers_of`, `producer_paths`), and its kinds below.
-PRODUCER = Reader(parameters_apart=True)
-PRODUCER_CALL = Reader(parameters_apart=True, functions=True)
-PRODUCER_OBJECT = Reader(parameters_apart=True, which_object=True)
-PRODUCER_CALLED_OBJECT = Reader(parameters_apart=True, functions=True, which_object=True)
-# The type reader (`receiver_paths`): a receiver's TYPE, declared returns read.
-TYPE = Reader(parameters_apart=True, functions=True, which_object=True, declared_types=True)
-# The chain reader (`shapes.chains`, `scheduled_chain.schedules`): along receivers.
-CHAIN = Reader(parameters_apart=True, along_receivers=True)
 
 
 def resolve_site(
@@ -122,7 +100,9 @@ def resolve_site(
             ]
         return combined
 
-    combined = _read_together(index, read, replace(VALUE, identities=identities, branches=branches))
+    combined = _read_together(
+        index, read, replace(VALUE_READER, identities=identities, branches=branches)
+    )
     return [Binding(path=path(trail), slots=slots) for trail, slots in combined]
 
 
@@ -228,7 +208,9 @@ def resolve_positions_on_paths(
             ]
         return combined
 
-    combined = _read_together(index, read, replace(VALUE, identities=identities, branches=branches))
+    combined = _read_together(
+        index, read, replace(VALUE_READER, identities=identities, branches=branches)
+    )
     entered = within.entered if within is not None else frozenset()
     return [(Path(trail, entered), answers) for trail, answers in combined]
 
@@ -433,7 +415,7 @@ def undecorated_maker(
     row = index.calls.sites.get((method, min(made))) if made else None
     if row is None:
         return None
-    if row["name"] != DUNDER_CALL or row.get("owner") is not None:
+    if row["name"] != CALL or row.get("owner") is not None:
         return row, row
     receiver = row.get("receiver")
     makers = (
@@ -456,7 +438,7 @@ def _stated_decorators(
     while held is not None and held.get("source") is not None and held.get("kind") != "lambda":
         made = index.edges.producers.get((method, int(str(held["source"]))))
         row = index.calls.sites.get((method, min(made))) if made else None
-        if row is None or row["name"] != DUNDER_CALL or row.get("owner") is not None:
+        if row is None or row["name"] != CALL or row.get("owner") is not None:
             break
         receiver = row.get("receiver")
         makers = (
@@ -479,7 +461,7 @@ class Tests:
     (`registration_conditions`): one walk, kept for every test of one resolve pass."""
 
     def __init__(self, index: ValueIndex, identities: "Identities" = ()) -> None:
-        self._walk = Walk(index, replace(CALL, identities=identities), deps=[])
+        self._walk = Walk(index, replace(CALL_READER, identities=identities), deps=[])
         # Each written name by its bare symbol (`_symbol`), built when first asked.
         self._written: dict[str, str] | None = None
 
@@ -593,10 +575,14 @@ class HandOffReader:
         if self._walk is None:
             self._walk = Walk(
                 self._index,
-                replace(VALUE, configuring=frozenset(self._configuring()), counting=self._counting),
+                replace(
+                    VALUE_READER,
+                    configuring=frozenset(self._configuring()),
+                    counting=self._counting,
+                ),
                 deps=[],
             )
         events = self._walk.windows.handed_events(
-            method, (VALUE_POSITION, value), lambda ordinal: ordinal > after
+            method, (VALUE, value), lambda ordinal: ordinal > after
         )
         return [(ordinal, outcomes) for ordinal, outcomes, _ in sorted(events, key=lambda e: e[0])]

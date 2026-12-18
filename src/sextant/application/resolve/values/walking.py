@@ -32,7 +32,7 @@ class Reader:
     # one reader that can carry a single address and must not lose the one it had (`fluent`'s
     # assembled url, OI-134). Every other reader takes the default.
     branches: bool = True
-    # The chain reader (`readers.CHAIN`): a declared call is followed on through its receiver
+    # The chain reader (`CHAIN`): a declared call is followed on through its receiver
     # rather than ending the path.
     along_receivers: bool = False
     # The producer-identity reader (a `producers_of` reader that sets it): an accessor on the
@@ -59,14 +59,14 @@ class Reader:
     # on the value, or handed the value, does not open `escapes`, since what it does is read
     # where the reader reads it. Empty for every other reader.
     read_sites: frozenset[tuple[str, int]] = frozenset()
-    # The call reader (`readers.CALL`, `readers.PRODUCER_CALL`): a function value ends its path
+    # The call reader (`CALL_READER`, `PRODUCER_CALL`): a function value ends its path
     # naming the function's body. False for every other reader.
     functions: bool = False
     # The producer reader's stop set by site, `(method, ordinal)`: a call that makes an object
     # although its `(owner, name)` names no type (a mount's chain result, design
     # 2026-11-06-reading-decorators §4). Empty for every other reader.
     declared_sites: frozenset[tuple[str, int]] = frozenset()
-    # The type reader (`readers.TYPE`): where a body gives a call's result no type, the callee's
+    # The type reader (`TYPE`): where a body gives a call's result no type, the callee's
     # declared return does. False for every other reader, which never reads a declaration as a
     # value.
     declared_types: bool = False
@@ -83,9 +83,24 @@ class Reader:
         object.__setattr__(self, "identities", tuple(self.identities))
 
 
-# The value walk's reader, every option at its default: `Walk`'s default, here because `Walk`'s
-# module cannot import `readers`, which holds the other kinds and imports it.
-VALUE = Reader()
+# One reader per kind, by the flags its callers pass (`Reader` says what each flag does). A set
+# read from a catalog is filled in at the call: `replace(PRODUCER_OBJECT, declared=declared)`.
+# The value walk, every option at its default: `Walk`'s default (`resolve_site`,
+# `resolve_positions`, the hand-off reader).
+VALUE_READER = Reader()
+# The call reader: what a CALL of the value runs (`readers.Tests`, `recipes._read_recipe`).
+CALL_READER = Reader(functions=True)
+# The object walk of `Objects._objects_walked`: which construction a receiver is.
+OBJECT_WALK = Reader(which_object=True)
+# The producer reader (`producers_of`, `producer_paths`), and its kinds below.
+PRODUCER = Reader(parameters_apart=True)
+PRODUCER_CALL = Reader(parameters_apart=True, functions=True)
+PRODUCER_OBJECT = Reader(parameters_apart=True, which_object=True)
+PRODUCER_CALLED_OBJECT = Reader(parameters_apart=True, functions=True, which_object=True)
+# The type reader (`receiver_paths`): a receiver's TYPE, declared returns read.
+TYPE = Reader(parameters_apart=True, functions=True, which_object=True, declared_types=True)
+# The chain reader (`shapes.chains`, `scheduled_chain.schedules`): along receivers.
+CHAIN = Reader(parameters_apart=True, along_receivers=True)
 
 
 class Walking(Protocol):

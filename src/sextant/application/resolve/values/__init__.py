@@ -145,12 +145,6 @@ from sextant.application.resolve.values.paths import (
     write_path,
 )
 from sextant.application.resolve.values.readers import (
-    CHAIN,
-    PRODUCER,
-    PRODUCER_CALL,
-    PRODUCER_CALLED_OBJECT,
-    PRODUCER_OBJECT,
-    TYPE,
     HandOffReader,
     Tests,
     decorators_passed,
@@ -184,6 +178,15 @@ from sextant.application.resolve.values.terms import (
     Counting,
     Producer,
 )
+from sextant.application.resolve.values.walking import (
+    CHAIN,
+    PRODUCER,
+    PRODUCER_CALL,
+    PRODUCER_CALLED_OBJECT,
+    PRODUCER_OBJECT,
+    TYPE,
+    Reader,
+)
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
@@ -215,6 +218,7 @@ __all__ = [
     "HandOffReader",
     "Path",
     "Producer",
+    "Reader",
     "Tests",
     "Walk",
     "argument_reference",

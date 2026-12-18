@@ -38,6 +38,7 @@ from sextant.application.resolve.values.terms import (
     SetterCall,
     Writes,
 )
+from sextant.application.resolve.values.walking import OBJECT_WALK, PRODUCER_OBJECT
 from sextant.domain.symbols import bare_descriptor, method_descriptor, owner_of, with_descriptor
 
 if TYPE_CHECKING:
@@ -213,7 +214,7 @@ class Objects:
             return False
         site = self._index.calls.sites[read_on]
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.values.readers import PRODUCER_OBJECT, producer_paths
+        from sextant.application.resolve.values.readers import producer_paths
 
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
@@ -463,7 +464,6 @@ class Objects:
         )
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.core import Walk
-        from sextant.application.resolve.values.readers import OBJECT_WALK
 
         walk = Walk(
             self._index,
