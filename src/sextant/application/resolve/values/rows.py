@@ -160,7 +160,7 @@ def overload_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
 
 def called_function(answer: Answer) -> str | None:
     """The body a call of a function value runs (ruling R29): a `symbol` literal naming a
-    METHOD, which only the call reader (`producer_paths(..., functions=True)`) answers a
+    METHOD, which only the call reader (`PRODUCER_CALL`) answers a
     function value with. None for anything else, a type among them."""
     if answer.kind != LITERAL or answer.literal_kind != SYMBOL:
         return None

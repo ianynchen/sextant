@@ -166,7 +166,7 @@ names one and these rows' where it does not, one edge per owner, evidence `synta
 nothing bound is one row with no target, `unresolved`.
 
 **Calling a function value runs that function** (ruling R29, task 9a fix round 2). The walk
-binding a `__call__` asks what a call of the value runs (`producer_paths(..., functions=True)`):
+binding a `__call__` asks what a call of the value runs (`producer_paths(..., PRODUCER_CALL)`):
 a path that ends at a function value (a `lambda` argument: a `def` passed or returned, a
 decorator that hands its function back) ends naming its body, and the call is an edge to
 exactly that body, the rule a JVM call on a lambda's functional interface reaches the lambda's
@@ -242,7 +242,7 @@ unsettled paths leave it unowned. `fluent` and `combinator` read `effective_call
 facts wrote it and do not see this map, so a chain on an untyped field is still not owned (OI-422).
 
 **What the code declares answers where what it runs does not** (OI-324 part 2, the type
-reader `producer_paths(..., declared_types=True)`, which only receiver binding uses). A
+reader `producer_paths(..., TYPE)`, which only receiver binding uses). A
 call's result is what its callee's body returns, path by path, first; a return path the body
 answers with no type, and a method with no body (a `Protocol`'s, an abstract one), answer
 with the method's declared return (`signature.returns`): the one the path's body declares,

@@ -324,7 +324,7 @@ class Producer:
     identity: tuple[str, str] | None = None
     reason: str | None = None
     ended_at: Answer | None = None
-    # Set only by a reader walking ALONG RECEIVERS (`producers_of(..., along_receivers=True)`):
+    # Set only by a reader walking ALONG RECEIVERS (`producers_of(..., CHAIN)`):
     # every declared call of the chain that built the value, `(caller, ordinal)`, ROOT FIRST
     # and ending at `caller`/`ordinal` — across methods, in the path's own calling contexts.
     # `rooted` says the first one is a call on no receiver at all (a static factory), so the

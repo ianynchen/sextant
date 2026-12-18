@@ -12,7 +12,7 @@ the chain walk every builder catalog uses (`shapes/chains.py`): the catalog's `r
 (the trigger's key) and `schedule` (the builder handed to it). Each chain end is one entry
 (ruling 3): two triggers built alike are two rows, and nothing here collapses them. The
 schedule builder is a nested chain, the ARGUMENT of a step (§2b), so it is followed with
-the value walk's chain reader (`values.producer_paths(..., along_receivers=True)`): every
+the value walk's chain reader (`values.producer_paths(..., CHAIN)`): every
 builder call that built it, back along `receiver` links to its root, across returns, helpers
 and parameters, in the path's own calling contexts. A cron handed in
 as a configured field or parameter reads through the field ladder (`shapes/field_ladder.py`),

@@ -20,7 +20,7 @@ A receiver that is a parameter whose written type is a union is each member of t
 row each, `narrowed` (carried item (c)): the written type is the closed list.
 
 **A `__call__` on a function value runs that function** (ruling R29): the walk asks what a
-call of the value runs (`producer_paths(..., functions=True)`), and a path that ends at a
+call of the value runs (`PRODUCER_CALL`), and a path that ends at a
 function value (`lambda`) names its body, as a JVM functional interface's method on a lambda
 reaches the lambda's body. No owner is written for it: the path is an edge to that body
 (`call_edges`), per path, beside the owners other paths bound, and it counts toward the
