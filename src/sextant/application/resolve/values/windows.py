@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     LITERAL,
@@ -21,6 +21,7 @@ from sextant.application.resolve.values.hand_offs import (
     stated_hand_offs,
     stated_hands,
 )
+from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.paths import (
     combine,
     entered_through,
@@ -46,21 +47,21 @@ from sextant.application.resolve.values.terms import (
     Position,
     Window,
 )
+from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import returned_type, slot_of_type
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 class Windows:
     """Follows a value through the bodies it is handed to.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `CallIdentity`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, identity: CallIdentity) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._deps = walk._deps
+        self._identity = identity
+        self._index = walk.index
+        self._deps = walk.deps
         # `_touched_in`'s memo: the bodies read for what they do to a parameter.
         self._touched: Kept[tuple[str, int], str | None] = Kept()
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
@@ -116,8 +117,8 @@ class Windows:
         construction is where the window opens, and `construction` is what finds it.
 
         **For a producer-identity reader, an ACCESSOR is not in the window** (Quartz fix
-        rounds 2-3, 2026-10-29): `producers_of(..., past_accessors=...)` only. `_accessor`
-        has the rule and why it is a reader's switch rather than the default.
+        rounds 2-3, 2026-10-29): a `producers_of` reader that sets `past_accessors` only.
+        `_accessor` has the rule and why it is a reader's switch rather than the default.
 
         **Nor is a call that CONFIGURES the value** (ruling 4, spec 2026-10-30), for a reader
         that declares which calls do (`configuring`): `window` has the rule. A chain
@@ -302,7 +303,7 @@ class Windows:
 
         The object reader (`which_object`) reads no window: no call changes which construction
         an object IS."""
-        if self._walk.which_object or self._type_of(method, held) in UNCHANGEABLE:
+        if self._walk.reader.which_object or self._type_of(method, held) in UNCHANGEABLE:
             return (((), ()),)
         return self._flow.paths(
             method,
@@ -310,7 +311,7 @@ class Windows:
             self._events(method, held, after, used_at, in_body),
             used_at,
             in_body,
-            self._walk.counting,
+            self._walk.reader.counting,
         )
 
     def _events(
@@ -339,10 +340,10 @@ class Windows:
                 continue
             if self._accessor((method, ordinal)):
                 continue
-            if (method, ordinal) in self._walk.read_sites:
+            if (method, ordinal) in self._walk.reader.read_sites:
                 continue
             row = self._index.calls.sites.get((method, ordinal))
-            if row is None or overload_of(row) not in self._walk.configuring:
+            if row is None or overload_of(row) not in self._walk.reader.configuring:
                 events.append((ordinal, (((), ESCAPES),), None))
                 continue
             events.append((ordinal, (((), ((method, ordinal),)),), None))
@@ -386,7 +387,7 @@ class Windows:
                 continue
             events.append((ordinal, (((), ESCAPES),), None))
         for ordinal, slot in handed:
-            if not inside(ordinal) or (method, ordinal) in self._walk.read_sites:
+            if not inside(ordinal) or (method, ordinal) in self._walk.reader.read_sites:
                 continue
             events.append((ordinal, self._handed_to(method, ordinal, slot), None))
         return events
@@ -508,7 +509,7 @@ class Windows:
         matters depends on the QUESTION, and this is a reader's switch like `branches` and
         `along_receivers`, never the default:
 
-        * **which call built the value** (`producers_of(..., past_accessors=...)`: the
+        * **which call built the value** (a `producers_of` reader that sets `past_accessors`: the
           Quartz job and trigger pairing, the `fluent` execute-join) — no write after the
           fact changes it, so the accessor is let past. RuoYi-Vue, NBlog and aurora all
           write `jobDetail.getJobDataMap().put(KEY, job)` between building the job and
@@ -533,7 +534,7 @@ class Windows:
           (`incrementAndGet()`) and an array are left in the window: `returned_type` names
           no type for either.
         """
-        ancestors = self._walk.past_accessors
+        ancestors = self._walk.reader.past_accessors
         site = self._index.calls.sites.get(site_key)
         if ancestors is None or site is None or site.get("result") is None or site["arguments"]:
             return False
@@ -570,8 +571,8 @@ class Windows:
             return None
         site = (method, constructed)
         if (
-            self._walk.identity.identified(site) is None
-            and self._walk.identity.declared_producer(site) is None
+            self._identity.identified(site) is None
+            and self._identity.declared_producer(site) is None
         ):
             return None
         return value

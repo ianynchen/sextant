@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from itertools import product
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SEQUENCE
 from sextant.application.resolve.base.value_index import (
@@ -42,11 +42,10 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Position,
 )
+from sextant.application.resolve.values.walking import Walking
+from sextant.application.resolve.values.windows import Windows
 from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import with_descriptor
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 def _hands_on(code: Code) -> dict[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]]:
@@ -131,13 +130,15 @@ def _hands_on(code: Code) -> dict[str, tuple[tuple[int, int, bool, tuple[int, in
 class Elements:
     """Reads the parts of a compound argument entry.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `Windows`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, windows: Windows) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._types = walk._index.code.fold(TypeReads)
-        self._hands_on = walk._index.code.fold(_hands_on)
+        self._windows = windows
+        self._index = walk.index
+        self._types = walk.index.code.fold(TypeReads)
+        self._hands_on = walk.index.code.fold(_hands_on)
         # The hole spellings of the template `joined` is assembling, one per operand. Held
         # on the walk rather than threaded through `product` because the text is built in a
         # comprehension whose shape the coherence rule owns.
@@ -195,7 +196,7 @@ class Elements:
             if merged is not None:
                 runs.extend(
                     reached
-                    for reached in self._walk.windows.through(body, value, ordinal, merged, frames)
+                    for reached in self._windows.through(body, value, ordinal, merged, frames)
                     if called_function(reached[1]) is not None or reached[1].kind == UNRESOLVED
                 )
         direct = tuple(

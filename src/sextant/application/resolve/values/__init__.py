@@ -115,6 +115,14 @@ before Task 7 — a producer whose value nothing names answers with a reason.
 — and names that call, because a block argument is not a value and the reader that needs one
 reads it off the call itself. The value walk declares nothing, so its answers are unchanged.
 
+**A reader is a `Reader`, a part is a class that takes `Walking`** (spec 2026-12-16 Part 5,
+`walking.py`). The options of one kind of reader are one frozen `Reader` (`VALUE_READER`,
+`PRODUCER`, `TYPE`, `CHAIN`, ...); what belongs to one walk (`index`, `deps`, `shared`,
+`asking`, `together`) stays on `Walk`. Each part holds `Walking` and the parts it names, built
+bottom-up in `Walk.__init__`, so no part imports `core` or `readers`. A walk inside a walk is
+`Walking.inside`, which hands on the asker's read stack; the entries with no asker are in
+`root_walks.py`.
+
 **One engine consumes this, and the migrations add the rest** (§3c). Task 4's measurement
 was the gate before any engine called it and §7a's shadow read is the gate before each
 migration; `resolve/engines/interface_implementation/engine.py` is the first through both (Task 7,
@@ -155,7 +163,7 @@ from sextant.application.resolve.values.readers import (
     resolve_site,
     undecorated_maker,
 )
-from sextant.application.resolve.values.recipes import recipe_bodies
+from sextant.application.resolve.values.root_walks import recipe_bodies
 from sextant.application.resolve.values.rows import argument_reference, called_function, held_at_end
 from sextant.application.resolve.values.splits import Flow, counts_split, inexact, split_sites
 from sextant.application.resolve.values.terms import (
@@ -178,9 +186,19 @@ from sextant.application.resolve.values.terms import (
     Counting,
     Producer,
 )
+from sextant.application.resolve.values.walking import (
+    CHAIN,
+    PRODUCER,
+    PRODUCER_CALL,
+    PRODUCER_CALLED_OBJECT,
+    PRODUCER_OBJECT,
+    TYPE,
+    Reader,
+)
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
+    "CHAIN",
     "CLASS_BODY",
     "CYCLE",
     "ESCAPES",
@@ -190,6 +208,10 @@ __all__ = [
     "NOT_READABLE",
     "NO_WRITER",
     "PATH_CAP",
+    "PRODUCER",
+    "PRODUCER_CALL",
+    "PRODUCER_CALLED_OBJECT",
+    "PRODUCER_OBJECT",
     "READ_CALLED_AT",
     "READ_CALLEES",
     "READ_CALLERS",
@@ -197,12 +219,14 @@ __all__ = [
     "REASONS",
     "RECEIVER",
     "SHADOW_LEAVES_OUT",
+    "TYPE",
     "Binding",
     "Counting",
     "Flow",
     "HandOffReader",
     "Path",
     "Producer",
+    "Reader",
     "Tests",
     "Walk",
     "argument_reference",

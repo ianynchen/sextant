@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.bean_injection import injected_parameters
@@ -19,6 +19,15 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.asker_frames import AskerFrames
+from sextant.application.resolve.values.bindings import Bindings
+from sextant.application.resolve.values.parameter_markers import (
+    MarkersRead,
+    markers_of,
+    markers_read,
+    parameter_values,
+    recipe_sites,
+)
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.recipes import (
     recipe_calls_of,
@@ -48,9 +57,7 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Producer,
 )
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
+from sextant.application.resolve.values.walking import Walking
 
 
 def _injected(code: Code) -> Mapping[tuple[str, int], Injection]:
@@ -82,25 +89,21 @@ def _yielded_values(code: Code) -> dict[str, tuple[tuple[int, Mapping[str, Any]]
 class Parameters:
     """Crosses from a parameter to what its callers pass.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads and
+    starts the marker and recipe walks inside it (`inside`), the walk's `AskerFrames`, and
+    `Bindings`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, asker_frames: AskerFrames, bindings: Bindings) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._deps = walk._deps
-        # Imported here: `parameter_markers` reads every value through this module's walk.
-        from sextant.application.resolve.values.parameter_markers import (
-            MarkersRead,
-            markers_read,
-            parameter_values,
-        )
-
-        self._markers: MarkersRead = walk._index.fold(markers_read)
-        self._parameter_values = parameter_values(walk._index.code)
-        self._recipes = walk._index.fold(recipes_kept)
-        self._yielded = walk._index.code.fold(_yielded_values)
-        self._injected = walk._index.code.fold(_injected)
-        self._recipe_calls = recipe_calls_of(walk._index.code)
+        self._bindings = bindings
+        self._index = walk.index
+        self._asker_frames = asker_frames
+        self._markers: MarkersRead = walk.index.fold(markers_read)
+        self._parameter_values = parameter_values(walk.index.code)
+        self._recipes = walk.index.fold(recipes_kept)
+        self._yielded = walk.index.code.fold(_yielded_values)
+        self._injected = walk.index.code.fold(_injected)
+        self._recipe_calls = recipe_calls_of(walk.index.code)
 
     def parameter(
         self, method: str, index: int, trail: Trail, frames: "Frames"
@@ -124,7 +127,7 @@ class Parameters:
         parameter IS the argument at that call — `log(ctx).next()` — and stopping there would
         name a handler that never received this value.
         """
-        frame = self._walk.objects.frame_in(frames, method)
+        frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
             slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
@@ -133,7 +136,7 @@ class Parameters:
                     return rest
                 return self._default(method, index, frame, trail, frames)
             return self._walk.resolve((SLOT, frame[0], frame[1], slot), trail, frames)
-        if method in self._walk.stop_at_parameters_of:
+        if method in self._walk.reader.stop_at_parameters_of:
             return only(trail, Answer(kind=PRODUCED, value=Producer(parameter=(method, index))))
         # **A parameter the container fills receives what the container's recipe makes** (spec
         # 2026-11-05 di-recipe-hop §2), before any caller: its callers are the container's
@@ -157,7 +160,7 @@ class Parameters:
         self._walk.depends((READ_CALLERS, method))
         callers = self._index.call_edges.callers.get((method, index), ())
         if not callers:
-            return self._walk.bindings.open_filled(
+            return self._bindings.open_filled(
                 method,
                 index,
                 trail,
@@ -169,7 +172,7 @@ class Parameters:
             if len(reached) > terms.PATH_CAP:
                 # The cap bounds the work, not only the answer (R39): past it no more paths
                 # are enumerated, and the parameter is one path, `non_enumerable`.
-                return self._walk.bindings.open_filled(
+                return self._bindings.open_filled(
                     method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
                 )
             captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
@@ -194,10 +197,10 @@ class Parameters:
             reached.extend(self._walk.resolve((SLOT, caller, ordinal, argument), merged, frames))
         reached.extend(recipe)
         if len(reached) > terms.PATH_CAP:
-            return self._walk.bindings.open_filled(
+            return self._bindings.open_filled(
                 method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
             )
-        return self._walk.bindings.open_filled(method, index, trail, tuple(reached))
+        return self._bindings.open_filled(method, index, trail, tuple(reached))
 
     def _rest(
         self, method: str, index: int, call: tuple[str, int], trail: Trail, frames: "Frames"
@@ -277,10 +280,7 @@ class Parameters:
         (`recipe_values`), then run (`_recipe_runs`), one path each. Empty where no marker
         names one, which is every JVM parameter and every Python one no `names_recipe` model
         reads."""
-        # Imported here, as in `__init__`.
-        from sextant.application.resolve.values.parameter_markers import markers_of, recipe_sites
-
-        markers = markers_of(self._index, self._markers, (method, index), self._deps)
+        markers = markers_of(self._walk, self._markers, (method, index))
         sites = recipe_sites(markers, self._recipe_calls.calls)
         # The framework's call of `method` is a calling context of it (`FRAMEWORK_CALL`).
         called = combine(trail, (Step((CALLER_OF, method), FRAMEWORK_CALL),))
@@ -289,13 +289,7 @@ class Parameters:
         reached: list[Reached] = []
         for site in sites:
             for path, answer in recipe_values_for(
-                self._index,
-                self._recipe_calls,
-                self._recipes,
-                site,
-                (method, index),
-                self._deps,
-                self._walk,
+                self._walk, self._recipe_calls, self._recipes, site, (method, index)
             ):
                 merged = combine(called, path)
                 if merged is not None:

@@ -67,6 +67,8 @@ from sextant.application.resolve.values import (
     CYCLE,
     NON_ENUMERABLE,
     NOT_READABLE,
+    PRODUCER,
+    PRODUCER_OBJECT,
     RECEIVER,
     producer_paths,
     producers_of,
@@ -196,12 +198,12 @@ class _Ladder:
                 dict.fromkeys(
                     producer
                     for producer, _ in producer_paths(
-                        self._values, site, slot, self._stops, which_object=True
+                        self._values, site, slot, replace(PRODUCER_OBJECT, declared=self._stops)
                     )
                 )
             )
             if self._by_argument
-            else producers_of(self._values, site, slot, self._stops)
+            else producers_of(self._values, site, slot, replace(PRODUCER, declared=self._stops))
         )
         for producer in producers:
             if producer.caller is None or producer.ordinal is None:

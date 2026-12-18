@@ -20,15 +20,12 @@ _spec.loader.exec_module(import_graph)
 LIMIT = 8
 
 WIDE: dict[str, int] = {
-    "src/sextant/application/resolve/values/core.py::Walk.__init__": 19,
-    "src/sextant/application/resolve/values/readers.py::producer_paths": 17,
     "src/sextant/egress/render/document.py::assemble_module_document": 15,
     "src/sextant/egress/render/document.py::render_module_document": 15,
     "src/sextant/application/stages/analyze.py::analyze": 13,
     "src/sextant/egress/export/index.py::write_index": 13,
     "src/sextant/application/stages/enrich.py::validate_and_finish": 12,
     "src/sextant/egress/render/metadata.py::write_metadata": 12,
-    "src/sextant/application/resolve/values/readers.py::producers_of": 10,
     "src/sextant/egress/export/manifest.py::write_manifest": 10,
     "src/sextant/api/analysis.py::_analyzed": 9,
     "src/sextant/api/analysis.py::_run_analyze": 9,

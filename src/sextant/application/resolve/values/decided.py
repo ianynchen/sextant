@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED
 from sextant.application.resolve.base.value_index import (
@@ -12,7 +12,9 @@ from sextant.application.resolve.base.value_index import (
     Step,
     Trail,
 )
+from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.guards import guards_of, truth_of
+from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
@@ -27,23 +29,20 @@ from sextant.application.resolve.values.terms import (
     WRITTEN_UNDER,
     Frames,
 )
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
+from sextant.application.resolve.values.walking import Walking
 
 
 class Decided:
     """Decides whether a test or a run order holds on a path.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    the walk's `AskerFrames`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, asker_frames: AskerFrames) -> None:
         self._walk = walk
-        self._index = walk._index
-        # Imported here: `parameter_markers` reads every value through the walk.
-        from sextant.application.resolve.values.parameter_markers import parameter_values
-
-        self._parameter_values = parameter_values(walk._index.code)
+        self._index = walk.index
+        self._asker_frames = asker_frames
+        self._parameter_values = parameter_values(walk.index.code)
 
     def tested(
         self, guards: str, method: str, trail: Trail, frames: "Frames"
@@ -217,7 +216,7 @@ class Decided:
         # reader's by the coherence rule.
         if trail:
             return [(trail, every)]
-        if self._walk.objects.frame_in(frames, method) is None:
+        if self._asker_frames.frame_in(frames, method) is None:
             if not self._may_decide(str(guards), method):
                 return [(trail, every)]
             frames = ()

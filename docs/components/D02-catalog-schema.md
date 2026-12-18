@@ -5353,7 +5353,7 @@ one row: two triggers built alike are two rows, and nothing collapses them. A ch
 reaches no terminal derives nothing.
 
 **The schedule is followed with the value walk's chain reader**
-(`values.producers_of(..., along_receivers=True)`) from the `schedule` argument: every call
+(`values.producers_of(..., CHAIN)`) from the `schedule` argument: every call
 on a `kinds` type that built it, back along each call's `receiver`, root first — across
 returns, helpers and parameters, on the path's own calling contexts (a helper's parameter is
 the argument at the call the walk came through). A branch whose every candidate is such a

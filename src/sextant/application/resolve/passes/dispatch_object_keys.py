@@ -1,12 +1,19 @@
 """Resolves the key of the object a registration is made on."""
 
 from collections.abc import Iterator, Mapping
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import constructed, unscanned
-from sextant.application.resolve.values import CYCLE, RECEIVER, producer_paths, shared_index
+from sextant.application.resolve.values import (
+    CYCLE,
+    PRODUCER_OBJECT,
+    RECEIVER,
+    producer_paths,
+    shared_index,
+)
 from sextant.domain.symbols import descriptor_slots, parameter_types
 
 # The constructor name D00 §5 normalises every language's to: a construction makes an object.
@@ -98,7 +105,9 @@ class ObjectKeys:
     def _ends(
         self, site: Mapping[str, Any], slot: int | str, passed: frozenset[tuple[str, int]]
     ) -> Iterator[str | None]:
-        for producer, _ in producer_paths(self._index, site, slot, self._made, which_object=True):
+        for producer, _ in producer_paths(
+            self._index, site, slot, replace(PRODUCER_OBJECT, declared=self._made)
+        ):
             if producer.reason == CYCLE:
                 continue
             if producer.caller is None or producer.ordinal is None:

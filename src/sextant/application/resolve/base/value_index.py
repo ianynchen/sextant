@@ -164,7 +164,7 @@ class Answer:
     # the answer is: a class and an object of it are two values.
     class_object: bool = False
     # **The type a method DECLARES it returns, not one its body was read to give** (OI-324
-    # part 2): set only by the type reader (`producer_paths(..., declared_types=True)`), on a
+    # part 2): set only by the type reader (`producer_paths(..., TYPE)`), on a
     # return path the body answers with no type, or for a method with no body. Its evidence
     # is `declared`, beside the `syntax` of a type the walk reached. A written `type[X]` is the
     # class (`class_object`) and a written `X` an object of it (A11), so a reader of syntax

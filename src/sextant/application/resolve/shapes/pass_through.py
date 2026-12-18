@@ -31,7 +31,7 @@ on a handler object are the catalog's (`pass_through_of`).
 import json
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
@@ -43,6 +43,8 @@ from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
     NOT_READABLE,
+    PRODUCER,
+    PRODUCER_OBJECT,
     RECEIVER,
     producer_paths,
     producers_of,
@@ -224,7 +226,9 @@ class HandlerReader:
             return Handler(outcome=UNREADABLE, unread=self._unread_argument(where))
         handlers = []
         unmade = False
-        for end in producers_of(self._index, at, site[2], self._declared):
+        for end in producers_of(
+            self._index, at, site[2], replace(PRODUCER, declared=self._declared)
+        ):
             made = self._index.calls.sites.get((str(end.caller), int(end.ordinal or 0)))
             if end.identity is None or made is None:
                 unmade = True
@@ -513,7 +517,7 @@ def handler_outcomes(
             # `ctx.put(k, v); ctx.next()` — does not make it another context (spec 2026-11-02
             # fix round 1, C1, which reads a parameter's own window).
             for end, _ in producer_paths(
-                index, site, RECEIVER, frozenset(), stop_at_parameters_of=stop, which_object=True
+                index, site, RECEIVER, replace(PRODUCER_OBJECT, stop_at_parameters_of=stop)
             ):
                 if end.parameter is not None:
                     ended.add(end.parameter)

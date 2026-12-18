@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.value_index import (
@@ -18,6 +18,7 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.base.written_types import TypeReads, bound_owner
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.elements import Elements
 from sextant.application.resolve.values.paths import only, passing, unresolved
 from sextant.application.resolve.values.rows import callable, is_tuple
 from sextant.application.resolve.values.statements import StatedReturns
@@ -38,22 +39,22 @@ from sextant.application.resolve.values.terms import (
     SLOT,
     Frames,
 )
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
+from sextant.application.resolve.values.walking import Walking
 
 
 class StatedValues:
     """Reads the value a catalog states for a call.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `Elements`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, elements: Elements) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._classes = walk._index.code.fold(ClassReads)
-        self._types = walk._index.code.fold(TypeReads)
-        self._statements = walk._index.code.fold(StatedReturns)
+        self._elements = elements
+        self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
+        self._types = walk.index.code.fold(TypeReads)
+        self._statements = walk.index.code.fold(StatedReturns)
 
     def stated_value(
         self,
@@ -103,7 +104,7 @@ class StatedValues:
             return self._walk.resolve(
                 (SLOT, site[0], site[1], RECEIVER), passing(trail, site), frames
             )
-        if own is not None and own[0] == RESULT_CALLS and self._walk.functions:
+        if own is not None and own[0] == RESULT_CALLS and self._walk.reader.functions:
             # A path of the argument that was not read stays beside the functions read: the
             # wrapper runs one of them, or what was not read. A class is called as a function
             # is (`login_required(Items.as_view())`, the class a value model says `as_view`
@@ -380,9 +381,7 @@ class StatedValues:
         written = (row["arguments"] or [])[slot]
         origin = (SLOT, site[0], site[1], slot)
         if element is not None and is_tuple(written):
-            return self._walk.elements.tuple_element(
-                written, element, site[0], origin, trail, frames
-            )
+            return self._elements.tuple_element(written, element, site[0], origin, trail, frames)
         if element is not None and written.get("kind") == "field" and written.get("symbol"):
             symbol = str(written["symbol"])
             writes = self._index.writes.constants.get(symbol, ())
@@ -391,9 +390,7 @@ class StatedValues:
                 for by, entry in writes:
                     held = (BINDING, symbol, by)
                     reached.extend(
-                        self._walk.elements.tuple_element(
-                            entry, element, str(by), held, trail, frames
-                        )
+                        self._elements.tuple_element(entry, element, str(by), held, trail, frames)
                     )
                 return tuple(reached)
         return self._walk.resolve(origin, trail, frames)

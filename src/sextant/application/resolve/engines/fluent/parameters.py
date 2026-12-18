@@ -27,12 +27,9 @@ from sextant.application.resolve.shapes.request_body import (
     path_variables,
 )
 from sextant.application.resolve.values import Path, recipe_bodies
-from sextant.application.resolve.values.parameter_markers import (
-    parameter_markers,
-    producing_calls,
-    recipe_sites,
-)
+from sextant.application.resolve.values.parameter_markers import recipe_sites
 from sextant.application.resolve.values.recipes import recipe_calls_of
+from sextant.application.resolve.values.root_walks import parameter_markers, producing_calls
 from sextant.domain.closed_sets import Evidence, Resolution
 
 

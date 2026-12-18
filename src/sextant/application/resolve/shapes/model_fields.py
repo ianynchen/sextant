@@ -28,7 +28,7 @@ field with a class-body value, and one configuration fold per class, each kept f
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -56,7 +56,12 @@ from sextant.application.resolve.shapes.model_naming import (
     weaker,
 )
 from sextant.application.resolve.shapes.model_output import OutputNames
-from sextant.application.resolve.values import EXTERNAL, held_at_end, producer_paths
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    PRODUCER,
+    held_at_end,
+    producer_paths,
+)
 from sextant.application.resolve.values.parameter_markers import ANNOTATED_FORMS, call_ended_at
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
@@ -266,7 +271,11 @@ class ModelNames:
             return [[]]
         found: list[list[Mapping[str, Any]]] = []
         for producer, _ in producer_paths(
-            self.index, held_at_end(body, annotation), 0, ANNOTATED_FORMS, shared=_FORM_READER
+            self.index,
+            held_at_end(body, annotation),
+            0,
+            replace(PRODUCER, declared=ANNOTATED_FORMS),
+            shared=_FORM_READER,
         ):
             form = call_ended_at(self.index, producer)
             found.extend(
@@ -282,7 +291,11 @@ class ModelNames:
         combined: list[list[Mapping[str, Any]]] = [
             nested
             for producer, _ in producer_paths(
-                self.index, form, 0, ANNOTATED_FORMS, shared=_FORM_READER
+                self.index,
+                form,
+                0,
+                replace(PRODUCER, declared=ANNOTATED_FORMS),
+                shared=_FORM_READER,
             )
             for nested in (
                 self._metadata(call_ended_at(self.index, producer))
@@ -295,7 +308,7 @@ class ModelNames:
             made = [
                 call_ended_at(self.index, producer)
                 for producer, _ in producer_paths(
-                    self.index, form, slot, stops, shared=_VALUE_READER
+                    self.index, form, slot, replace(PRODUCER, declared=stops), shared=_VALUE_READER
                 )
             ]
             kept: list[list[Mapping[str, Any]]] = [
@@ -318,7 +331,11 @@ class ModelNames:
             stops = self.naming.calls
             for writer, value in written:
                 for producer, _ in producer_paths(
-                    self.index, held_at_end(writer, value), 0, stops, shared=_VALUE_READER
+                    self.index,
+                    held_at_end(writer, value),
+                    0,
+                    replace(PRODUCER, declared=stops),
+                    shared=_VALUE_READER,
                 ):
                     site = call_ended_at(self.index, producer)
                     if owner_and_name_of(site) in stops:

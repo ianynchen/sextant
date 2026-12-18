@@ -213,7 +213,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/producers.py",
-                find="        if not self._walk.along_receivers:\n            return None\n",
+                find="        if not self._walk.reader.along_receivers:\n            return None\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n"
                 "            return None\n",
             ),
@@ -649,8 +649,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        ancestors = self._walk.past_accessors\n",
-                replace="        ancestors = self._walk.past_accessors if self._walk.past_accessors is not None "
+                find="        ancestors = self._walk.reader.past_accessors\n",
+                replace="        ancestors = self._walk.reader.past_accessors if self._walk.reader.past_accessors is not None "
                 "else {}\n",
             ),
         ),
@@ -2135,8 +2135,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/producers.py",
-                find="        if walk.which_object and row is not None and overload_of(row) in "
-                "walk.configuring:\n",
+                find="        if reader.which_object and row is not None and overload_of(row) in "
+                "reader.configuring:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -2460,15 +2460,16 @@ GUARDS: dict[str, Guard] = {
         ),
     ),
     "values.an-object-reader-lets-calls-on-the-object-past": Guard(
-        what="`producer_paths(..., which_object=True)` lets every call made on the value past "
-        "the `escapes` window (Vert.x plan, Task 11; spec §3c)",
+        what="`producer_paths` with an object reader (`which_object`) lets every call made on "
+        "the value past the `escapes` window (Vert.x plan, Task 11; spec §3c)",
         why="without it a router given its routes before it is mounted answers `escapes` at "
         "the mount, and no route on it takes the prefix",
         edits=(
             Edit(
                 path="sextant/application/resolve/values/readers.py",
-                find="        which_object=which_object,\n",
-                replace="        which_object=False,  # guard disabled by scripts/guard_check.py\n",
+                find="        reader,\n        deps=[] if reads is None else [reads],",
+                replace="        replace(reader, which_object=False),  # guard disabled by "
+                "scripts/guard_check.py\n        deps=[] if reads is None else [reads],",
             ),
         ),
     ),
@@ -4155,7 +4156,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/producers.py",
-                find="            preserved = walk.identity.preserved_kind(site)",
+                find="            preserved = self._identity.preserved_kind(site)",
                 replace="            preserved = None  # guard disabled by guard_check.py",
             ),
         ),
@@ -4612,9 +4613,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/values/bindings.py",
                 find="        if read_on is not None:\n"
-                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._objects.object_writes(symbol, read_on, trail, frames)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._objects.object_writes(symbol, read_on, trail, frames)\n",
             ),
         ),
     ),
@@ -4688,8 +4689,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find="                self._unscanned,\n                which_object=True,\n",
-                replace="                frozenset(),  # guard disabled\n                which_object=True,\n",
+                find="        walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))\n",
+                replace="        walk = self._walk.inside(PRODUCER_OBJECT)  # guard disabled\n",
             ),
         ),
     ),
@@ -4792,7 +4793,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/identity.py",
-                find="        if identity not in self._walk.declared and site not in self._walk.declared_sites:",
+                find="        if identity not in reader.declared and site not in reader.declared_sites:",
                 replace="        if True:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4822,20 +4823,20 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            self._walk.identity.identified(site) is None\n"
-                "            and self._walk.identity.declared_producer(site) is None\n",
-                replace="            self._walk.identity.identified(site) is None\n"
+                find="            self._identity.identified(site) is None\n"
+                "            and self._identity.declared_producer(site) is None\n",
+                replace="            self._identity.identified(site) is None\n"
                 "            # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path="sextant/application/resolve/values/producers.py",
                 find="""            if constructed is not None:
-                stopped = walk.identity.declared_producer((method, constructed))
-                if stopped is not None and walk.along_receivers:
+                stopped = self._identity.declared_producer((method, constructed))
+                if stopped is not None and reader.along_receivers:
 """,
                 replace="""            if False:  # guard disabled by scripts/guard_check.py
-                stopped = walk.identity.declared_producer((method, constructed))
-                if stopped is not None and walk.along_receivers:
+                stopped = self._identity.declared_producer((method, constructed))
+                if stopped is not None and reader.along_receivers:
 """,
             ),
         ),
@@ -4850,7 +4851,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/values/producers.py",
                 find="""        if producers:
-            stopped = walk.identity.declared_producer((method, min(producers)))
+            stopped = self._identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
         reached: list[Reached] = []
@@ -4866,7 +4867,7 @@ GUARDS: dict[str, Guard] = {
                 replace="""        if reached:
             return tuple(reached)
         if producers:  # guard disabled by scripts/guard_check.py: the stop moved down
-            stopped = self._walk.identity.declared_producer((method, min(producers)))
+            stopped = self._identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return only(trail, stopped)
         if not producers:
@@ -4884,9 +4885,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/identity.py",
-                find="        if identity not in self._walk.declared and site not in self._walk.declared_sites:",
-                replace='        if row["name"] not in {name for _, name in self._walk.declared} and site '
-                "not in self._walk.declared_sites:  # guard disabled by scripts/guard_check.py",
+                find="        if identity not in reader.declared and site not in reader.declared_sites:",
+                replace='        if row["name"] not in {name for _, name in reader.declared} and site '
+                "not in reader.declared_sites:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -4917,7 +4918,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/parameters.py",
-                find="        if method in self._walk.stop_at_parameters_of:",
+                find="        if method in self._walk.reader.stop_at_parameters_of:",
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -4932,11 +4933,11 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/parameters.py",
-                find="        frame = self._walk.objects.frame_in(frames, method)\n"
+                find="        frame = self._asker_frames.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
-                replace="        frame = None if method in self._walk.stop_at_parameters_of else "
-                "self._walk.objects.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
+                replace="        frame = None if method in self._walk.reader.stop_at_parameters_of else "
+                "self._asker_frames.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
                 "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
             ),
@@ -4951,7 +4952,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/identity.py",
-                find="        if not self._walk.parameters_apart:\n",
+                find="        if not self._walk.reader.parameters_apart:\n",
                 replace="        if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -5217,7 +5218,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/producers.py",
-                find="                if stopped is not None and walk.along_receivers:\n",
+                find="                if stopped is not None and reader.along_receivers:\n",
                 replace="                if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -7845,10 +7846,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/dispatch_object_keys.py",
-                find="        for producer, _ in producer_paths(self._index, site, slot, self._made, "
-                "which_object=True):\n",
-                replace="        for producer, _ in producer_paths(self._index, site, slot, self._made, "
-                "which_object=False):\n",
+                find="            self._index, site, slot, replace(PRODUCER_OBJECT, declared=self._made)\n",
+                replace="            self._index, site, slot, replace(PRODUCER_OBJECT, declared=self._made, "
+                "which_object=False)  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -10396,7 +10396,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            if (method, ordinal) in self._walk.read_sites:\n"
+                find="            if (method, ordinal) in self._walk.reader.read_sites:\n"
                 "                continue\n",
                 replace="",
             ),
@@ -10849,7 +10849,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            if row is None or overload_of(row) not in self._walk.configuring:\n",
+                find="            if row is None or overload_of(row) not in self._walk.reader.configuring:\n",
                 replace="            if True:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -11252,8 +11252,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/client_options.py",
-                find="            counting=self._counts,\n",
-                replace="            counting=None,  # guard disabled\n",
+                find="counting=self._counts\n",
+                replace="counting=None  # guard disabled\n",
             ),
         ),
     ),
@@ -12228,8 +12228,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        if self._walk.which_object or self._type_of(method, held) in UNCHANGEABLE:\n",
-                replace="        if self._walk.which_object:  # guard disabled by scripts/guard_check.py\n",
+                find="        if self._walk.reader.which_object or self._type_of(method, held) in UNCHANGEABLE:\n",
+                replace="        if self._walk.reader.which_object:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

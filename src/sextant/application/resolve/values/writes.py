@@ -3,7 +3,7 @@
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
 from sextant.application.resolve.base.value_index import (
@@ -20,6 +20,7 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.guards import (
     covers,
     guards_of,
@@ -27,6 +28,7 @@ from sextant.application.resolve.values.guards import (
     others,
     taken,
 )
+from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.paths import (
     only,
     through_element,
@@ -48,10 +50,8 @@ from sextant.application.resolve.values.terms import (
     WRITTEN_UNDER,
     Frames,
 )
+from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 def _changed_lists(index: ValueIndex) -> frozenset[str]:
@@ -141,13 +141,16 @@ def _lists_compared(before: frozenset[str], after: frozenset[str]) -> frozenset[
 class BindingWrites:
     """Reads the writes of one binding.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `Decided` and `CallIdentity`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, decided: Decided, identity: CallIdentity) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._classes = walk._index.code.fold(ClassReads)
-        self._changed_lists = walk._index.fold(_changed_lists, compared=_lists_compared)
+        self._decided = decided
+        self._identity = identity
+        self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
+        self._changed_lists = walk.index.fold(_changed_lists, compared=_lists_compared)
 
     def binding_writes(
         self,
@@ -166,7 +169,7 @@ class BindingWrites:
         paths whose object can be of one of those classes (`built_as`)."""
         reached: list[Reached] = []
         members = 0
-        guarded = self._index.writes.writers_under
+        guarded, reader = self._index.writes.writers_under, self._walk.reader
 
         def on_own(found: "Sequence[Reached]", writer: str) -> "list[Reached]":
             classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
@@ -258,7 +261,7 @@ class BindingWrites:
             (by, held, ran, undecided)
             for by, held in constants
             # A write under a test decided false on a path gives nothing on it (`ran`).
-            for ran, undecided in self._walk.decided.ran_kept(held, by, trail, frames)
+            for ran, undecided in self._decided.ran_kept(held, by, trail, frames)
         ):
             mark = len(reached)
             # The write under its tests, where it runs under any (`trail_under`).
@@ -334,7 +337,7 @@ class BindingWrites:
                 # other name's alternative writes are alternatives here too (OI-517).
                 members += sum(1 for path, _ in held if through_element(path, here))
                 reached.extend(held)
-            elif entry.get("kind") == "merge" and writer is not None and self._walk.declared_types:
+            elif entry.get("kind") == "merge" and writer is not None and reader.declared_types:
                 # The type reader reads a merge written to the binding as it reads one passed
                 # on (`_typed_candidates`, ruled 2026-12-02).
                 reached.extend(
@@ -368,7 +371,7 @@ class BindingWrites:
                 reached.extend(held)
             elif (
                 entry.get("kind") == "null"
-                and self._walk.declared_types
+                and reader.declared_types
                 and (entry.get(GUARDS) is not None or flipped)
             ):
                 # For the type reader a `None` written is `None` on this path, the value a
@@ -398,7 +401,7 @@ class BindingWrites:
             for ran, undecided in (
                 [(trail, ())]
                 if under is None
-                else self._walk.decided.ran_kept({GUARDS: under}, method, trail, frames)
+                else self._decided.ran_kept({GUARDS: under}, method, trail, frames)
             ):
                 here = ran if under is None else trail_under(ran, symbol, method, {GUARDS: under})
                 # A plain parameter write its method writes again under a test (`self.url =
@@ -430,7 +433,7 @@ class BindingWrites:
             # The origin names the write and has no ordinal, so `through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
             # object anywhere there changes what every later reader of the field sees.
-            for ran, undecided in self._walk.decided.ran_kept(entry, method, trail, frames):
+            for ran, undecided in self._decided.ran_kept(entry, method, trail, frames):
                 kept, flipped = self._replaced(
                     trail_under(ran, symbol, method, entry),
                     symbol,
@@ -459,7 +462,7 @@ class BindingWrites:
         if symbol in self._index.writes.replaceable:
             # A star import can replace the name: the mark the decide step reads (`truth_of`).
             reached = [(path, replace(answer, replaceable=True)) for path, answer in reached]
-        return self._walk.identity.distinct(reached)
+        return self._identity.distinct(reached)
 
     def _list_changed(self, symbol: str) -> bool:
         """Whether a call the facts do not state as a write changes the list `symbol` holds
@@ -526,7 +529,7 @@ class BindingWrites:
             first = tests[0]
             # The tests inside the outer one that this path does not decide: one decided true
             # drops out (the arm always runs), one decided false is a write that does not run.
-            for _, kept in self._walk.decided.ran_kept(held, by, trail, frames):
+            for _, kept in self._decided.ran_kept(held, by, trail, frames):
                 opened = opened or bool(kept)
                 if 0 in kept:
                     undecided.add((str(first.get("test")), bool(first["holds"])))

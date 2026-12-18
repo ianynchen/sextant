@@ -25,7 +25,13 @@ from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths, writes
+from sextant.application.resolve.values import (
+    PRODUCER,
+    READ_CALLERS,
+    RECEIVER,
+    producer_paths,
+    writes,
+)
 from sextant.application.resolve.values.core import suffixes, suffixes_kept
 from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.domain.factfile import write_fact_file
@@ -1344,7 +1350,7 @@ def _walked_parameter(tmp_path: Path):
     workspace = _resolved(tmp_path, {"m.py": _ROUNDS})
     index = value_index(workspace)
     site = index.calls.sites[_site(workspace, "app/m#f(sig_dd69782a).", "go")]
-    producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
+    producer_paths(index, site, RECEIVER, PRODUCER, shared="rounds")
     return index
 
 
@@ -1391,7 +1397,7 @@ def test_a_round_walks_again_a_path_built_on_one_its_new_edges_change(tmp_path: 
     workspace = _resolved(tmp_path, {"m.py": _CHAIN})
     index = value_index(workspace)
     site = index.calls.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
-    producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
+    producer_paths(index, site, RECEIVER, PRODUCER, shared="rounds")
     kept = suffixes_kept(
         suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held

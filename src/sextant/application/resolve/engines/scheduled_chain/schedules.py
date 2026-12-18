@@ -31,7 +31,13 @@ from sextant.application.resolve.shapes.call_facts import (
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.chain_text import chain_text
 from sextant.application.resolve.shapes.field_ladder import field_expression
-from sextant.application.resolve.values import RECEIVER, producer_paths, producers_of
+from sextant.application.resolve.values import (
+    CHAIN,
+    PRODUCER,
+    RECEIVER,
+    producer_paths,
+    producers_of,
+)
 from sextant.domain.symbols import method_descriptor, parameter_types, returned_type
 
 
@@ -58,9 +64,7 @@ def schedules(captures: Mapping[str, Any], context: Context) -> list[Schedule]:
         context.index,
         site,
         slot,
-        context.builder_calls,
-        along_receivers=True,
-        configuring=context.configuring,
+        replace(CHAIN, declared=context.builder_calls, configuring=context.configuring),
     )
     chains = [(producer, path) for producer, path in ends if producer.chain]
     # A path the walk answers `escapes` is a schedule it cannot read: its own row, the kind
@@ -216,7 +220,9 @@ def _reading_calls(
     (`getCron().trim()`) does not say where the value came from, so the call that produced
     its receiver is named instead."""
     found: list[Mapping[str, Any]] = []
-    for producer in producers_of(context.index, site, slot, context.every_call):
+    for producer in producers_of(
+        context.index, site, slot, replace(PRODUCER, declared=context.every_call)
+    ):
         if producer.caller is None or producer.ordinal is None:
             continue
         key = (producer.caller, producer.ordinal)

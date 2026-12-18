@@ -6,6 +6,7 @@ closed.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,11 @@ from fixture_build import FIXTURES, compile_fixture
 from reason_guard import unread_outside_the_list
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.values import producers_of, value_index
+from sextant.application.resolve.values import (
+    CHAIN,
+    producers_of,
+    value_index,
+)
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import ANY_METHOD, PATH_KIND_PATTERN
 from sextant.domain.symbols import bare_descriptor
@@ -2740,9 +2745,14 @@ def _branched_options(workspace: DuckDbWorkspace) -> list[dict]:
             value_index(Resolve(workspace)),
             sites[0],
             1,
-            {(_WEB_CLIENT_OPTIONS, "<init>"), *((owner, name) for owner, name, _ in setters)},
-            along_receivers=True,
-            configuring=setters,
+            replace(
+                CHAIN,
+                declared={
+                    (_WEB_CLIENT_OPTIONS, "<init>"),
+                    *((owner, name) for owner, name, _ in setters),
+                },
+                configuring=setters,
+            ),
         )
     ]
 

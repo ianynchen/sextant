@@ -1,6 +1,7 @@
 """Reads the fields a model writes on output only."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.value_index import ValueIndex
@@ -21,7 +22,12 @@ from sextant.application.resolve.shapes.model_naming import (
     FieldName,
     Naming,
 )
-from sextant.application.resolve.values import RECEIVER, held_at_end, producer_paths
+from sextant.application.resolve.values import (
+    PRODUCER,
+    RECEIVER,
+    held_at_end,
+    producer_paths,
+)
 from sextant.application.resolve.values.parameter_markers import call_ended_at
 
 # The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
@@ -145,7 +151,11 @@ class OutputNames:
         value with no owner to walk through (`__call__`, D00 §5), the call that made that
         value, read from the call the value comes from."""
         for producer, _ in producer_paths(
-            self.index, held_at_end(writer, value), 0, stops, shared=reader
+            self.index,
+            held_at_end(writer, value),
+            0,
+            replace(PRODUCER, declared=stops),
+            shared=reader,
         ):
             site = call_ended_at(self.index, producer)
             if site is not None and owner_and_name_of(site) in stops:
@@ -159,7 +169,9 @@ class OutputNames:
             or applied.get("receiver") is None
         ):
             return None
-        for producer, _ in producer_paths(self.index, applied, RECEIVER, stops, shared=reader):
+        for producer, _ in producer_paths(
+            self.index, applied, RECEIVER, replace(PRODUCER, declared=stops), shared=reader
+        ):
             made = call_ended_at(self.index, producer)
             if made is not None and owner_and_name_of(made) in stops:
                 return made

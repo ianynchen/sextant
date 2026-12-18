@@ -17,12 +17,15 @@ from fixture_python import FIXTURES
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
-from sextant.application.resolve.values import parameter_markers as markers
 from sextant.application.resolve.values import (
+    Walk,
+    parameters,
     resolve_site,
+    root_walks,
     shared_index,
     value_index,
 )
+from sextant.application.resolve.values import parameter_markers as markers
 from sextant.application.resolve.values.hand_offs import _read_hand_offs
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
@@ -224,23 +227,23 @@ def test_the_markers_are_asked_while_they_are_built(tmp_path: Path, libraries):
     held = index.fold(markers.markers_read)
     asked, read = [], []
 
-    def asking(index, held, key, deps):
-        asked.append((key, held.building, found := markers_of(index, held, key, deps)))
+    def asking(walk, held, key):
+        asked.append((key, held.building, found := markers_of(walk, held, key)))
         return found
 
-    def reading(index, body, values, *rest):
+    def reading(walk, body, values, *rest):
         read.append(values)
-        return read_one(index, body, values, *rest)
+        return read_one(walk, body, values, *rest)
 
     markers_of, read_one = markers.markers_of, markers._read
-    with patch.object(markers, "markers_of", asking), patch.object(markers, "_read", reading):
-        found = markers.parameter_markers(index)
+    with patch.object(parameters, "markers_of", asking), patch.object(markers, "_read", reading):
+        found = root_walks.parameter_markers(index)
 
     named = {key[0].split("#", 1)[1].split("(")[0]: key for key in found}
     assert asked == [(named["outer"], True, ())]
     assert len(read) == len(markers.parameter_values(index.code)) == 2
     assert [len(found[key]) for key in named.values()] == [1, 1]
-    assert markers.markers_of(index, held, named["outer"], []) == found[named["outer"]]
+    assert markers.markers_of(Walk(index, deps=[]), held, named["outer"]) == found[named["outer"]]
 
 
 def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):

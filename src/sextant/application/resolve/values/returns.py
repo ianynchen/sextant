@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     ABSENT,
@@ -23,6 +23,7 @@ from sextant.application.resolve.base.written_types import (
     same_type,
     substituted,
 )
+from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.rows import called_function, owner_and_name
 from sextant.application.resolve.values.statements import StatedReturns
@@ -39,6 +40,7 @@ from sextant.application.resolve.values.terms import (
     SLOT,
     Frames,
 )
+from sextant.application.resolve.values.walking import Walking
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import bare_descriptor, method_descriptor, method_name, owner_of
 from sextant.domain.type_solving import (
@@ -49,20 +51,19 @@ from sextant.domain.type_solving import (
     solve_type_variables,
 )
 
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
-
 
 class Returns:
     """Reads what a called body returns.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `Decided`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, decided: Decided) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._types = walk._index.code.fold(TypeReads)
-        self._statements = walk._index.code.fold(StatedReturns)
+        self._decided = decided
+        self._index = walk.index
+        self._types = walk.index.code.fold(TypeReads)
+        self._statements = walk.index.code.fold(StatedReturns)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
@@ -132,9 +133,7 @@ class Returns:
                             continue
                         entered = True
                         inner = frames + ((callee, (method, ordinal)),)
-                        for ran in self._walk.decided.ran(
-                            entry, callee, merged, inner, returned=True
-                        ):
+                        for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
                             read = self._walk.entry(
                                 entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
                             )
@@ -187,7 +186,7 @@ class Returns:
                     if merged is None:
                         continue
                     inner = frames + ((callee, (method, ordinal)),)
-                    for ran in self._walk.decided.ran(entry, callee, merged, inner, returned=True):
+                    for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
                         reached.extend(
                             self.typed_returns(
                                 self._walk.entry(
@@ -217,7 +216,7 @@ class Returns:
         receiver in the facts), that class or any subclass, one answer each (ruling R37's
         list). The body is not read for it: what it builds (`cls()`) is that same class.
         Empty where the method does not declare `Self`, or nothing named the class."""
-        if not self._walk.declared_types or owner is None:
+        if not self._walk.reader.declared_types or owner is None:
             return ()
         written = self._index.declared.declared_returns.get(bare_descriptor(callee))
         if written is None or written.get("symbol") != SELF:
@@ -261,7 +260,7 @@ class Returns:
         value called is that `def`'s function, ruling R29): a wrapper a decorator made is the
         wrapper's `def`, whose own written return applies. `arguments` are the receiver's type
         arguments (A12, `mapped`)."""
-        if not self._walk.declared_types:
+        if not self._walk.reader.declared_types:
             return reached
         row = self._index.calls.sites.get(site)
         if row is None or (
@@ -338,7 +337,7 @@ class Returns:
         library method written as overloads that return different types takes the one the
         call's arguments choose (`overload`)."""
         dispatch = self._index.dispatch
-        if not self._walk.declared_types or dispatch is None:
+        if not self._walk.reader.declared_types or dispatch is None:
             return ()
         name = str(row["name"])
         written = None if body is None else self._index.declared.declared_returns.get(body)

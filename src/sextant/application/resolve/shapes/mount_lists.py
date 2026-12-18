@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
@@ -16,10 +17,16 @@ from sextant.application.resolve.shapes.mount_places import (
     hole_at,
 )
 from sextant.application.resolve.shapes.mount_prefixes import MountPrefixes
-from sextant.application.resolve.shapes.mount_rules import MountRules
+from sextant.application.resolve.shapes.mount_rules import MountRule, MountRules
 from sextant.application.resolve.shapes.rooting import names_router_object
 from sextant.application.resolve.shapes.router_identity import named_module
-from sextant.application.resolve.values import Path, producer_paths, write_path
+from sextant.application.resolve.values import (
+    PRODUCER_OBJECT,
+    Path,
+    Reader,
+    producer_paths,
+    write_path,
+)
 from sextant.domain.symbols import type_descriptor
 
 
@@ -45,6 +52,16 @@ class ListTree:
         # Where each registration made on nothing is served (`list_tree`).
         self._tree: dict[tuple[str, int], list[tuple[Prefix, Path]]] | None = None
 
+    def _object_reader(self, rules: list[MountRule]) -> Reader:
+        """The object reader `list_tree` follows a list's values with. It stops at the
+        registrations, and at the constructions of a router object (a list may hold one,
+        `urlpatterns = router.urls`, or a mount may take one, `include(router.urls)`): the
+        object is placed as a registration is, at its construction."""
+        stops = frozenset((owner, rule.method) for rule in rules for owner in rule.owners) | {
+            call for call in self._declared if call[1] == "<init>"
+        }
+        return replace(PRODUCER_OBJECT, declared=stops)
+
     def list_tree(self) -> dict[tuple[str, int], list[tuple[Prefix, Path]]] | None:
         """Where each registration made on nothing is served (design 2026-11-23 §4a):
         `(registration site) -> [(prefix, path)]`, read top-down once per reader (module
@@ -62,12 +79,7 @@ class ListTree:
         index, sites = self._index, self._index.calls.sites
         tree: dict[tuple[str, int], list[tuple[Prefix, Path]]] = {}
         self._tree = tree
-        # The registrations, and the constructions of a router object (a list may hold one,
-        # `urlpatterns = router.urls`, or a mount may take one, `include(router.urls)`): the
-        # object is placed as a registration is, at its construction.
-        stops = frozenset((owner, rule.method) for rule in rules for owner in rule.owners) | {
-            call for call in self._declared if call[1] == "<init>"
-        }
+        objects = self._object_reader(rules)
         mounts = {mount.key: mount for mount in self._mounts}
         variables = frozenset(rule.router_named for rule in rules if rule.router_named is not None)
         seen: set[tuple[Any, ...]] = set()
@@ -95,7 +107,7 @@ class ListTree:
             ):
                 tree.setdefault(OBJECT_KEY, []).append((parent, within or Path()))
                 return
-            for producer, path in producer_paths(index, source, slot, stops, which_object=True):
+            for producer, path in producer_paths(index, source, slot, objects):
                 joined = path if within is None else within.joined(path)
                 if joined is None:
                     continue

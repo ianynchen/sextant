@@ -153,7 +153,7 @@ the detail (`method_resolution`); where it read every type and none declares the
 
 **Receiver binding** (`resolve/passes/receiver_binding.py`, spec 2026-11-06 §3b). A `virtual` call
 whose facts name no owner (D00 §5) is bound from what produced its receiver, on the value
-walk (`values.producer_paths`, `which_object`): a construction to its class, a call to what
+walk (`values.producer_paths`; the `TYPE` reader makes the `bound_receivers` rows, and a second read with `PRODUCER_CALLED_OBJECT` finds the function bodies a call of a library-typed value runs): a construction to its class, a call to what
 its callee returns, a parameter to the arguments at its callers, a field to its writes. Each
 path the walk reaches the receiver by is one row of the derived table `bound_receivers`
 (`caller`, `ordinal`, `path_id`, `owner`, `evidence` `syntax`, `resolution`, and `reason`/
@@ -166,7 +166,7 @@ names one and these rows' where it does not, one edge per owner, evidence `synta
 nothing bound is one row with no target, `unresolved`.
 
 **Calling a function value runs that function** (ruling R29, task 9a fix round 2). The walk
-binding a `__call__` asks what a call of the value runs (`producer_paths(..., functions=True)`):
+binding a `__call__` asks what a call of the value runs (`producer_paths(..., PRODUCER_CALL)`):
 a path that ends at a function value (a `lambda` argument: a `def` passed or returned, a
 decorator that hands its function back) ends naming its body, and the call is an edge to
 exactly that body, the rule a JVM call on a lambda's functional interface reaches the lambda's
@@ -242,7 +242,7 @@ unsettled paths leave it unowned. `fluent` and `combinator` read `effective_call
 facts wrote it and do not see this map, so a chain on an untyped field is still not owned (OI-422).
 
 **What the code declares answers where what it runs does not** (OI-324 part 2, the type
-reader `producer_paths(..., declared_types=True)`, which only receiver binding uses). A
+reader `producer_paths(..., TYPE)`, which only receiver binding uses). A
 call's result is what its callee's body returns, path by path, first; a return path the body
 answers with no type, and a method with no body (a `Protocol`'s, an abstract one), answer
 with the method's declared return (`signature.returns`): the one the path's body declares,
@@ -453,10 +453,22 @@ it for what the round changed (the shared upward paths, `values.core.suffixes_ke
 different to what the round changed, so a walk that read it is walked again (the lists a call
 changes, `values.writes`, read as `READ_LISTS`). A fold is carried or compared, never both. A
 fold holds the records it reads, never its `Code` or its index, and a walk gives its parts a
-weak reference to itself, so an index that a round drops is free at once, not when the garbage
+weak reference to itself (`Walking`, `values/walking.py`), so an index that a round drops is free at once, not when the garbage
 collector runs. A run has three indexes (`values.index_build`): the shared one, which every
 reader of a value asks for; the receiver binding's, which each round replaces; and the shadow
 run's, without the words `SHADOW_LEAVES_OUT` names.
+
+**The parts of a walk, and the walks inside a walk** (`resolve/values/walking.py`; spec 2026-12-16
+Part 5). `Reader` holds the options of one kind of reader (`VALUE_READER`, `CALL_READER`,
+`OBJECT_WALK`, `PRODUCER`, `PRODUCER_CALL`, `PRODUCER_OBJECT`, `PRODUCER_CALLED_OBJECT`, `TYPE`,
+`CHAIN`); `index`, `deps`, `shared`, `asking` and `together` belong to one walk and stay outside it.
+`Walking` is what a part may ask of its walk. Each part takes `Walking` and, by name, the parts it
+uses, and `Walk.__init__` builds them bottom-up, so no part imports `core` or `readers` and the
+value walk has no import circle. A part that needs a walk inside its walk asks
+`walk.inside(reader, ...)`, which hands on the asker's read stack: a read the nested walk makes is
+a read of the walk that asked, so a binding round that changes it walks the asker again. The
+entries that start a walk with no asker (`producing_calls`, `parameter_markers`, `recipe_values`,
+`recipe_bodies`) are in `values/root_walks.py`.
 
 **None of the above is built.** The pass as designed — `dispatch`, `dispatch_site`, RTA
 narrowing, the indexed-boundary tier — does not exist in `src/`, and neither does the

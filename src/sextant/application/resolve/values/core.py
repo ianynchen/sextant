@@ -1,7 +1,6 @@
 """Works out each position of one walk once, inside the walk's limits."""
 
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 from typing import Any
 from weakref import proxy
 
@@ -18,12 +17,14 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
 )
+from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.elements import Elements
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.merges import Merges
 from sextant.application.resolve.values.objects import Objects
+from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.parameters import Parameters
 from sextant.application.resolve.values.paths import (
     combine,
@@ -49,13 +50,11 @@ from sextant.application.resolve.values.terms import (
     SLOT,
     UNSEEN,
     VALUE,
-    Ancestors,
-    Counting,
     Frames,
-    Identities,
     Position,
     Window,
 )
+from sextant.application.resolve.values.walking import VALUE_READER, Reader
 from sextant.application.resolve.values.windows import Windows
 from sextant.application.resolve.values.writes import BindingWrites
 from sextant.domain.symbols import (
@@ -158,25 +157,12 @@ class Walk:
     def __init__(
         self,
         index: ValueIndex,
-        identities: Identities = (),
-        declared: AbstractSet[tuple[str, str]] = frozenset(),
-        branches: bool = True,
-        along_receivers: bool = False,
-        past_accessors: Ancestors | None = None,
-        which_object: bool = False,
-        configuring: AbstractSet[tuple[str, str, str]] = frozenset(),
-        asking: frozenset[tuple[str, tuple[str, int]]] = frozenset(),
-        stop_at_parameters_of: AbstractSet[str] = frozenset(),
-        parameters_apart: bool = False,
-        counting: Counting = None,
-        read_sites: AbstractSet[tuple[str, int]] = frozenset(),
-        functions: bool = False,
-        declared_sites: AbstractSet[tuple[str, int]] = frozenset(),
-        declared_types: bool = False,
-        shared: Any = None,
-        together: Mapping[tuple[str, Any], frozenset[str]] | None = None,
+        reader: Reader = VALUE_READER,
         *,
         deps: list[set[Any]],
+        shared: Any = None,
+        asking: frozenset[tuple[str, tuple[str, int]]] = frozenset(),
+        together: Mapping[tuple[str, Any], frozenset[str]] | None = None,
     ) -> None:
         self._index = index
         # What a read of a settings field is (`_settings_fields`), and the objects whose
@@ -195,53 +181,9 @@ class Walk:
         # is read by the position that started it: required, so no walk can lose its reads. An
         # answer kept for another asker is kept with its reads, and hands them on (`Kept`).
         self._deps: list[set[Any]] = deps
-        # The type reader (`producer_paths(..., declared_types=True)`): where a body gives a
-        # call's result no type, the callee's declared return does. False for every other
-        # reader, which never reads a declaration as a value.
-        self.declared_types = declared_types
-        # The producer reader's stop set by site, `(method, ordinal)`: a call that makes an
-        # object although its `(owner, name)` names no type (a mount's chain result, design
-        # 2026-11-06-reading-decorators §4). Empty for every other reader.
-        self.declared_sites = frozenset(declared_sites)
-        # The call reader (`producer_paths(..., functions=True)`): a function value ends its
-        # path naming the function's body. False for every other reader.
-        self.functions = functions
-        # The calls the reader itself reads, by `(method, ordinal)` (the forward chain walk's
-        # declared steps, for the execute-join `chain_joins.joined_through_values` reads): one made
-        # on the value, or handed the value, does not open `escapes`, since what it does is
-        # read where the reader reads it. Empty for every other reader.
-        self.read_sites = frozenset(read_sites)
-        # False answers a branch between literals `non_enumerable`, as before ruling 7 — for
-        # the one reader that can carry a single address and must not lose the one it had
-        # (`fluent`'s assembled url, OI-134). Every other reader takes the default.
-        self.branches = branches
-        self.identities = tuple(identities)
-        # The producer reader's stop set (`producers_of`). Empty for the value walk, which is
-        # what keeps its answers exactly what they were: `declared_producer` matches nothing.
-        self.declared = frozenset(declared)
-        # The chain reader (`producers_of(..., along_receivers=True)`): a declared call is
-        # followed on through its receiver rather than ending the path.
-        self.along_receivers = along_receivers
-        # The producer-identity reader (`producers_of(..., past_accessors=...)`): an accessor
-        # on the value does not open `escapes`. None for every other reader.
-        self.past_accessors = past_accessors
-        # The calls that return the object they were called on (ruling 4, spec 2026-10-30),
-        # as `(owner, name, descriptor)`: one made on the value does not open `escapes`, and
-        # the chain reader gathers it into the chain (`_configured_on`). Empty for every other
-        # reader.
-        self.configuring = frozenset(configuring)
-        # The methods whose parameters END a path (`producers_of(..., stop_at_parameters_of=)`)
-        # rather than cross to their callers. Empty for every other reader.
-        self.stop_at_parameters_of = frozenset(stop_at_parameters_of)
-        # The producer reader (`producers_of`, `producer_paths`): two ends that differ only in
-        # the parameter an `external` answer ended at are two ends (`distinct`). False for
-        # every other reader, whose answers stay exactly what they were.
-        self.parameters_apart = parameters_apart
-        # Which splits count for the reader's row (`counts_split`); None, every one.
-        self.counting = counting
-        # The object reader (`Objects._objects`): which construction a receiver IS. No call made
-        # on an object changes which `new` built it, so the `escapes` window does not apply.
-        self.which_object = which_object
+        # The options of the kind of reader this walk serves (`Reader`), the same for every walk
+        # of the reader. The default is the value walk's (`VALUE_READER`).
+        self.reader = reader
         self._memo: Kept[tuple[Position, Trail], tuple[Reached, ...]] = Kept()
         # The position and window computes this root resolve has made (`WALK_BUDGET`, R26), and
         # the computes cut short (`DEPTH_CAP`, and every one past the budget). A cut answers
@@ -273,18 +215,53 @@ class Walk:
         # longer. A strong one is a circle, which keeps the walk, and the index it reads, in
         # memory until the garbage collector runs (`analyze` raises the collector's thresholds).
         walk: Walk = proxy(self)
+        # Built from the bottom up: each part is handed the parts it uses, built before it.
         self.identity = CallIdentity(walk)
-        self.decided = Decided(walk)
-        self.windows = Windows(walk)
-        self.elements = Elements(walk)
-        self.merges = Merges(walk)
-        self.stated = StatedValues(walk)
-        self.returns = Returns(walk)
-        self.producers = Producers(walk)
-        self.parameters = Parameters(walk)
-        self.writes = BindingWrites(walk)
-        self.bindings = Bindings(walk)
-        self.objects = Objects(walk, asking, together)
+        # What an object walk read of its asker's frames (`AskerFrames`): this walk's own,
+        # never its asker's or a sibling's.
+        self.asker_frames = AskerFrames()
+        self.decided = Decided(walk, self.asker_frames)
+        self.windows = Windows(walk, self.identity)
+        self.elements = Elements(walk, self.windows)
+        self.returns = Returns(walk, self.decided)
+        self.stated = StatedValues(walk, self.elements)
+        self.producers = Producers(
+            walk, self.windows, self.returns, self.identity, self.stated, self.decided
+        )
+        self.merges = Merges(walk, self.producers, self.decided)
+        self.writes = BindingWrites(walk, self.decided, self.identity)
+        outside = OutsideReads(walk, self.writes)
+        self.objects = Objects(
+            walk, self.asker_frames, outside, self.writes, self.identity, asking, together
+        )
+        self.bindings = Bindings(walk, outside, self.writes, self.objects, self.identity)
+        self.parameters = Parameters(walk, self.asker_frames, self.bindings)
+
+    @property
+    def index(self) -> ValueIndex:
+        """The index this walk reads."""
+        return self._index
+
+    @property
+    def deps(self) -> list[set[Any]]:
+        """The read stack this walk records its reads on (`depends`)."""
+        return self._deps
+
+    def inside(
+        self,
+        reader: Reader,
+        *,
+        shared: Any = None,
+        asking: frozenset[tuple[str, tuple[str, int]]] = frozenset(),
+        base: int | None = None,
+    ) -> "Walk":
+        """A walk started inside this one, over the same index and handed this walk's read
+        stack: whatever it reads is read by the position that started it. `base` is the depth
+        of the frames an object walk is started in (`AskerFrames.base`); None for every other
+        walk."""
+        walk = Walk(self._index, reader, deps=self._deps, shared=shared, asking=asking)
+        walk.asker_frames.base = base
+        return walk
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
@@ -386,7 +363,7 @@ class Walk:
         it (R39): a parameter, read through its callers, and a binding read plainly (not on an
         object, not unseen), outside an object walk, whose answers depend on the asker's
         frames through reads it records."""
-        if self.objects.base is not None:
+        if self.asker_frames.base is not None:
             return False
         return position[0] in (PARAMETER, RECIPE_RUN, RECIPE_PATHS) or (
             position[0] == BINDING and (len(position) == 2 or isinstance(position[2], frozenset))
@@ -622,7 +599,7 @@ class Walk:
                 method, int(str(index)), _used_at(origin), trail, frames
             )
         if kind == "array":
-            if self.declared_types and self.which_object and argument.get("elements"):
+            if self.reader.declared_types and self.reader.which_object and argument.get("elements"):
                 return self.elements.aggregate(argument, method, trail)
             return self.elements.elements(argument, method, origin, trail, frames)
         if kind == "merge":
@@ -633,7 +610,7 @@ class Walk:
             # `names_declaration` arm, ruled 2026-09-22): it names a body, not a value.
             # The one reader asking what a CALL of the value runs is answered that body
             # (ruling R29): calling a function runs it, as a lambda on the JVM.
-            if self.functions and argument.get("symbol") is not None:
+            if self.reader.functions and argument.get("symbol") is not None:
                 stood = self.elements.runs_captured(argument, method, origin, trail, frames)
                 if stood is not None:
                     return stood

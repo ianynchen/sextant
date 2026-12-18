@@ -23,7 +23,11 @@ from sextant.application.resolve.shapes.chain_words import HANDLER_THROUGH, NARR
 from sextant.application.resolve.shapes.chains import method_symbols_of
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.pass_through import ANSWERS
-from sextant.application.resolve.values import CLASS_BODY, producer_paths
+from sextant.application.resolve.values import (
+    CLASS_BODY,
+    PRODUCER_CALL,
+    producer_paths,
+)
 from sextant.domain.symbols import (
     PY_SIGNATURE,
     bare_descriptor,
@@ -88,9 +92,7 @@ def class_view(
     # `as_view(http_method_names=...)` changes the table as one in the registration does).
     passed: dict[str, list[tuple[str, int]]] = {}
     other = False
-    paths = (
-        [] if unwritten else producer_paths(index, site, int(at[2]), frozenset(), functions=True)
-    )
+    paths = [] if unwritten else producer_paths(index, site, int(at[2]), PRODUCER_CALL)
     for producer, path in paths:
         if context.path is not None and path.joined(context.path) is None:
             continue
@@ -125,7 +127,7 @@ def class_view(
             or slot == UNPACKED_SLOT
             or not any(
                 _view_class(producer.ended_at, supertype, dispatch, members)
-                for producer, _ in producer_paths(index, row, slot, frozenset(), functions=True)
+                for producer, _ in producer_paths(index, row, slot, PRODUCER_CALL)
             )
         ):
             return None

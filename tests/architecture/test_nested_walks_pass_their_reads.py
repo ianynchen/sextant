@@ -33,11 +33,12 @@ import sextant.application.resolve
 from sextant.application.resolve.base import declared_types, value_index, written_types
 
 _RESOLVE = Path(sextant.application.resolve.__file__).parent
-_WALK_CLASSES = frozenset({"_Walk", "Walk"})
+_WALK_CLASSES = frozenset({"_Walk", "Walk", "Walking"})
 
 
-def _names_the_walk(argument: ast.arg) -> bool:
-    """Whether a parameter is typed as the walk (`walk: _Walk`, `walk: "_Walk"`)."""
+def _names_the_walk(argument: ast.arg, classes: frozenset[str] = _WALK_CLASSES) -> bool:
+    """Whether a parameter is typed as the walk (`walk: _Walk`, `walk: "_Walk"`), or as one of
+    `classes`."""
     annotation = argument.annotation
     named = (
         annotation.id
@@ -48,7 +49,7 @@ def _names_the_walk(argument: ast.arg) -> bool:
         if isinstance(annotation, ast.Constant)
         else None
     )
-    return named in _WALK_CLASSES
+    return named in classes
 
 
 def _takes_the_walk(tree: ast.Module) -> bool:
@@ -65,20 +66,31 @@ def _takes_the_walk(tree: ast.Module) -> bool:
 
 
 def _walk_classes(trees: dict[str, ast.Module]) -> frozenset[str]:
-    """`_Walk`, and each class built with the walk it serves (`__init__(self, walk: _Walk)`):
-    a collaborator of the walk, whose methods are walk code as `_Walk`'s are."""
+    """`_Walk`, and each class built with the walk it serves (`__init__(self, walk: _Walk)`) or
+    with another such class (a part built only from other parts), until nothing is added: a
+    collaborator of the walk, whose methods are walk code as `_Walk`'s are."""
     found = set(_WALK_CLASSES)
-    for tree in trees.values():
-        for node in tree.body:
-            if not isinstance(node, ast.ClassDef):
+    classes = [
+        node for tree in trees.values() for node in tree.body if isinstance(node, ast.ClassDef)
+    ]
+    grew = True
+    while grew:
+        grew = False
+        for node in classes:
+            if node.name in found:
                 continue
             for member in node.body:
                 if (
                     isinstance(member, ast.FunctionDef)
                     and member.name == "__init__"
-                    and any(_names_the_walk(argument) for argument in member.args.args[1:])
+                    and any(
+                        _names_the_walk(argument, frozenset(found))
+                        for argument in member.args.args[1:]
+                    )
                 ):
                     found.add(node.name)
+                    grew = True
+                    break
     return frozenset(found)
 
 
@@ -349,6 +361,43 @@ def test_a_collaborator_built_with_the_walk_is_checked_as_walk_code(monkeypatch)
     assert ("values.part", "Part.read") in _reached_from_the_walk(trees, _functions(trees))
 
 
+def test_a_part_built_with_walking_is_checked_as_walk_code(monkeypatch):
+    """A part built with `walk: "Walking"` is walk code, as one built with `"_Walk"` is."""
+    tree = ast.parse(
+        "class Part:\n"
+        '    def __init__(self, walk: "Walking") -> None:\n'
+        "        self._walk = walk\n\n"
+        "    def read(self):\n"
+        "        return self._index.call_edges.callers\n"
+    )
+    monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
+    trees = {"values.part": tree}
+
+    assert ("values.part", "Part.read") in _reached_from_the_walk(trees, _functions(trees))
+
+
+def test_a_part_built_only_from_another_part_is_checked_as_walk_code(monkeypatch):
+    """A class whose `__init__` takes a part of the walk (`returns: Returns`) and no walk is walk
+    code too: it could read `index.call_edges` without passing its reads."""
+    trees = {
+        "values.returns": ast.parse(
+            "class Returns:\n"
+            '    def __init__(self, walk: "Walking") -> None:\n'
+            "        self._walk = walk\n"
+        ),
+        "values.part": ast.parse(
+            "class Late:\n"
+            "    def __init__(self, returns: Returns) -> None:\n"
+            "        self._returns = returns\n\n"
+            "    def read(self):\n"
+            "        return self._index.call_edges.callers\n"
+        ),
+    }
+    monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
+
+    assert ("values.part", "Late.read") in _reached_from_the_walk(trees, _functions(trees))
+
+
 def _deps_slot(function: ast.FunctionDef) -> int | None:
     """The position `deps` is passed at, None where it is keyword-only or absent."""
     positional = [argument.arg for argument in function.args.args]
@@ -387,10 +436,9 @@ def _is_own_stack(value: ast.expr | None, function: ast.FunctionDef, in_walk: bo
     return isinstance(value, ast.Name) and value.id == "deps" and _takes_deps(function)
 
 
-def test_every_walk_started_inside_a_walk_is_handed_its_stack():
-    """Inside `_Walk`, and in every function it reaches, each call of a walk start or of a
-    function taking a read stack passes the asker's stack on."""
-    trees = _trees()
+def _starts_without_the_stack(trees: dict[str, ast.Module]) -> list[str]:
+    """Each call of a walk start, or of a function taking a read stack, in walk code that does
+    not pass the asker's stack on."""
     functions = _functions(trees)
     walk_init = functions[("values.core", "Walk.__init__")]
     walk_classes = _walk_classes(trees)
@@ -417,7 +465,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
                 called = node.func.attr
             else:
                 continue
-            if called == "_Walk":
+            if called in ("_Walk", "Walk"):
                 target = walk_init
             else:
                 held = functions.get((imported.get(called, module), called))
@@ -426,6 +474,41 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
                 target = held
             if not _is_own_stack(_handed(node, _deps_slot(target)), function, in_walk):
                 missing.append(f"{module}.{name}: {called} at line {node.lineno}")
+    return missing
+
+
+def test_every_walk_started_inside_a_walk_is_handed_its_stack():
+    """Inside `_Walk`, and in every function it reaches, each call of a walk start or of a
+    function taking a read stack passes the asker's stack on."""
+    assert _starts_without_the_stack(_trees()) == []
+
+
+def _missing_in(source: str, monkeypatch) -> list[str]:
+    """What `_starts_without_the_stack` finds in `source`, a module of walk code that sits
+    beside the real `values.core` and `values.readers`."""
+    held = _trees()
+    trees = {"values.core": held["values.core"], "values.readers": held["values.readers"]}
+    trees["values.part"] = ast.parse(source)
+    monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
+    return [one for one in _starts_without_the_stack(trees) if one.startswith("values.part.")]
+
+
+def test_a_walk_made_in_walk_code_without_the_stack_is_missing(monkeypatch):
+    """`Walk(...)` is a walk start as `_Walk(...)` was: walk code that makes one with a stack
+    of its own (`deps=[]`) loses the reads of the position that asked."""
+    missing = _missing_in(
+        "class Walk:\n    def nested(self, index):\n        return Walk(index, deps=[])\n",
+        monkeypatch,
+    )
+
+    assert [one.split(" at ")[0] for one in missing] == ["values.part.Walk.nested: Walk"]
+
+
+def test_a_walk_made_in_walk_code_with_the_stack_is_not_missing(monkeypatch):
+    missing = _missing_in(
+        "class Walk:\n    def nested(self, index):\n        return Walk(index, deps=self._deps)\n",
+        monkeypatch,
+    )
 
     assert missing == []
 
@@ -687,17 +770,22 @@ def test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes():
 
 def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
     """Each read of a part of the call index a round changes, on the `call_edges` of the index
-    (`self._index`, `index`, or a local naming either) or on a local naming that record, as
-    `(field, line)`."""
-    names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set()))
-    edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names))
+    (`self._index`, `index`, the index of a walk it was handed, or a local naming one) or on a
+    local naming that record, as `(field, line)`."""
+    walks = {
+        argument.arg
+        for argument in (*function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs)
+        if _names_the_walk(argument)
+    }
+    names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set(), walks))
+    edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names, walks))
     for node in ast.walk(function):
         if (
             isinstance(node, ast.Attribute)
             and node.attr in _RECORDED_AS
             and isinstance(node.ctx, ast.Load)
             and (
-                _is_the_call_edges(node.value, names)
+                _is_the_call_edges(node.value, names, walks)
                 or (isinstance(node.value, ast.Name) and node.value.id in edges)
             )
         ):
@@ -714,22 +802,27 @@ def _locals_naming(function: ast.FunctionDef, held: Callable[[ast.expr], bool]) 
     }
 
 
-def _is_the_call_edges(node: ast.expr, names: set[str]) -> bool:
+def _is_the_call_edges(node: ast.expr, names: set[str], walks: set[str]) -> bool:
     return (
         isinstance(node, ast.Attribute)
         and node.attr == "call_edges"
-        and _is_the_index(node.value, names)
+        and _is_the_index(node.value, names, walks)
     )
 
 
-def _is_the_index(node: ast.expr, names: set[str]) -> bool:
+def _is_the_index(node: ast.expr, names: set[str], walks: set[str]) -> bool:
+    """`node` is the index: a name in `names`, `self._index`, or the index of a walk the
+    function was handed (`walks`, its parameters typed as the walk: `asker.index`), as a
+    function handed the index itself names it `index`."""
     if isinstance(node, ast.Name):
         return node.id in names
     return (
         isinstance(node, ast.Attribute)
-        and node.attr == "_index"
         and isinstance(node.value, ast.Name)
-        and node.value.id == "self"
+        and (
+            (node.attr == "_index" and node.value.id == "self")
+            or (node.attr == "index" and node.value.id in walks)
+        )
     )
 
 
@@ -765,6 +858,19 @@ def test_a_read_of_the_call_index_is_found_however_it_is_written(body: str):
 
     assert [field for field, _ in _index_reads(function)] == ["callers"]
     assert not _recorded(function)
+
+
+@pytest.mark.parametrize("handed", ["walk: Walking", 'asker: "Walking"', "walk: Walk"])
+def test_a_read_on_the_index_of_a_walk_a_function_is_handed_is_found(handed: str):
+    """A function handed the walk in place of the index reads the index through it, whatever
+    the parameter is named."""
+    name = handed.split(":")[0]
+    tree = ast.parse(
+        f"def planted({handed}, key):\n    return {name}.index.call_edges.callers.get(key)\n"
+    )
+    function = _functions({"values.part": tree})[("values.part", "planted")]
+
+    assert [field for field, _ in _index_reads(function)] == ["callers"]
 
 
 def test_every_read_of_the_call_index_in_a_walk_is_recorded():

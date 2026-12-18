@@ -1,8 +1,7 @@
 """Reads a name or attribute binding."""
 
 from collections.abc import Mapping
-from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     INIT,
@@ -16,8 +15,11 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.base.written_types import SELF, TypeReads
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.objects import Objects
+from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.paths import only, unresolved
-from sextant.application.resolve.values.rows import constructs, owner_and_name
+from sextant.application.resolve.values.rows import owner_and_name
 from sextant.application.resolve.values.terms import (
     ESCAPES,
     EXTERNAL,
@@ -26,22 +28,33 @@ from sextant.application.resolve.values.terms import (
     WRAPPING_DEPTH,
     Frames,
 )
+from sextant.application.resolve.values.walking import Walking
+from sextant.application.resolve.values.writes import BindingWrites
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 class Bindings:
     """Reads a name or attribute binding.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `OutsideReads`, `BindingWrites`, `Objects` and `CallIdentity`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(
+        self,
+        walk: Walking,
+        outside: OutsideReads,
+        writes: BindingWrites,
+        objects: Objects,
+        identity: CallIdentity,
+    ) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._classes = walk._index.code.fold(ClassReads)
-        self._types = walk._index.code.fold(TypeReads)
+        self._writes = writes
+        self._objects = objects
+        self._identity = identity
+        self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
+        self._types = walk.index.code.fold(TypeReads)
+        self._outside = outside
 
     def binding(
         self,
@@ -121,7 +134,9 @@ class Bindings:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = self._classes.bound_functions(symbol) if self._walk.functions else ()
+            named_functions = (
+                self._classes.bound_functions(symbol) if self._walk.reader.functions else ()
+            )
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
@@ -168,7 +183,7 @@ class Bindings:
                     or [(path, answer)]
                 )
             ]
-        return self._walk.identity.distinct(reached)
+        return self._identity.distinct(reached)
 
     def open_filled(
         self, method: str, index: int, trail: Trail, reached: tuple[Reached, ...]
@@ -184,7 +199,7 @@ class Bindings:
         type naming no class the workspace knows adds nothing. The written type holds on every
         path into the parameter, so it is one row per class on the parameter's own path, not one
         per open path: the caller paths are not multiplied (the path cap counts them)."""
-        if not self._walk.declared_types:
+        if not self._walk.reader.declared_types:
             return reached
         written = self._index.declared.declared_parameters.get((method, index))
         if written is None:
@@ -224,7 +239,7 @@ class Bindings:
         as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
         (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
         else every class is held to `plain_attribute`."""
-        if not self._walk.declared_types or not self._index.declared.declared_fields:
+        if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
@@ -268,14 +283,14 @@ class Bindings:
     ) -> tuple[Reached, ...]:
         """The answers one written binding of `binding`'s read gives."""
         if unseen:
-            return self.from_outside(symbol, trail, frames)
+            return self._outside.from_outside(symbol, trail, frames)
         if read_on is not None:
-            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)
+            scoped = self._objects.object_writes(symbol, read_on, trail, frames)
             if scoped is not None:
                 return scoped
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
-        return self._walk.writes.binding_writes(
+        return self._writes.binding_writes(
             self._index.edges.writers.get(symbol, ()),
             self._index.writes.constants.get(symbol, ()),
             self._index.writes.produced.get(symbol, ()),
@@ -301,7 +316,7 @@ class Bindings:
             self._index.writes.produced.get(symbol, ()),
         )
         kept_written, kept_constants, kept_produced = self._classes.own_kept(symbol, own)
-        return self._walk.writes.binding_writes(
+        return self._writes.binding_writes(
             tuple(written[at] for at in kept_written),
             tuple(constants[at] for at in kept_constants),
             tuple(produced[at] for at in kept_produced),
@@ -309,72 +324,6 @@ class Bindings:
             trail,
             frames,
             own,
-        )
-
-    def from_outside(self, symbol: str, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
-        """**A field read on an object from outside what was scanned borrows no other
-        object's writes** (OI-222, ruled 2026-10-29). A write a setter or a constructor's
-        PARAMETER makes is a value for the object that call was made on, and nothing ties
-        that object to this one: DolphinScheduler's `CronUtils` sets a default cron on a
-        `Schedule` it builds itself, and a trigger reading `schedule.getCrontab()` off a row
-        from the database published that default as its schedule. What a constructor writes
-        WITHOUT a parameter (an initialiser) every instance gets, so it stays; where anything
-        was dropped, `external` stands beside it and the kept value is INEXACT, because the
-        dropped writes are proof the value can be something else: an entity's field default
-        read off a database row is a default, never the row's value.
-
-        Read for an object every path to which is from outside (`binding`'s `unseen`), and
-        for each such path to an object that other paths place (`object_writes`).
-
-        For the type reader, a dropped parameter write answers the classes its parameter is
-        written to hold, `declared` (A8; the written type is the type, ruled 2026-12-02): a
-        type written on the parameter holds for every object the call builds or sets, so
-        "nothing ties that object to this one" does not apply to it. `external` stands beside
-        only where some dropped write gives no written class."""
-        written = self._index.edges.writers.get(symbol, ())
-        constants = self._index.writes.constants.get(symbol, ())
-        produced = self._index.writes.produced.get(symbol, ())
-        kept_constants = tuple(
-            (writer, entry) for writer, entry in constants if constructs(writer, symbol)
-        )
-        kept_produced = tuple(
-            (writer, entry) for writer, entry in produced if constructs(writer, symbol)
-        )
-        open_drop = len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
-        declared: dict[Answer, None] = {}
-        for method, index in written:
-            given = self._index.declared.declared_parameters.get((method, index))
-            classes = (
-                self._types.declared_classes_of(given)
-                if self._walk.declared_types and given is not None
-                else ()
-            )
-            open_drop = open_drop or not classes
-            declared.update(
-                (
-                    Answer(
-                        kind=LITERAL,
-                        value=one,
-                        literal_kind=SYMBOL,
-                        declared=True,
-                        class_object=of_class,
-                        arguments=given,
-                    ),
-                    None,
-                )
-                for one, of_class, given in classes
-            )
-        kept = self._walk.writes.binding_writes(
-            (), kept_constants, kept_produced, symbol, trail, frames
-        )
-        if not open_drop and not declared:
-            return kept
-        return tuple(
-            dict.fromkeys(
-                [(path, replace(answer, inexact=open_drop)) for path, answer in kept]
-                + [(trail, answer) for answer in declared]
-                + ([(trail, unresolved(EXTERNAL))] if open_drop else [])
-            )
         )
 
 

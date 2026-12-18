@@ -14,6 +14,7 @@ from sextant.application.resolve.shapes.pass_through import ANSWERS, UNREADABLE
 from sextant.application.resolve.values import (
     EXTERNAL,
     NOT_READABLE,
+    PRODUCER_CALL,
     Path,
     Producer,
     called_function,
@@ -32,7 +33,7 @@ from sextant.domain.symbols import (
 
 def handler_paths_of(handler: Any, context: "DeriveContext") -> tuple[tuple[Producer, Path], ...]:
     """Every path of a handler argument, read as a call of it is (`producer_paths(...,
-    functions=True)`); none where the argument names no site the walk can be asked about."""
+    PRODUCER_CALL)`); none where the argument names no site the walk can be asked about."""
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
     at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
@@ -43,7 +44,7 @@ def handler_paths_of(handler: Any, context: "DeriveContext") -> tuple[tuple[Prod
     )
     if site is None or at is None or index is None:
         return ()
-    return producer_paths(index, site, int(at[2]), frozenset(), functions=True)
+    return producer_paths(index, site, int(at[2]), PRODUCER_CALL)
 
 
 def entry_handlers(
@@ -56,13 +57,13 @@ def entry_handlers(
     through: list[str] | None = None,
 ) -> tuple[str, ...]:
     """The function each path of the handler argument at `site`'s `slot` reaches, as a call of
-    it would (`producer_paths(..., functions=True)`), joined to its full method symbol; in
+    it would (`producer_paths(..., PRODUCER_CALL)`), joined to its full method symbol; in
     path order, each once. Only the paths agreeing with `within`, where one is given: the
     handler one call hands a factory, read on that call (M-1). The reason of each path that
     reached no function is added to `unread`, and the module wrappers it ran through
     (`Path.ran_through`) to `through`, where one is given."""
     found: list[str] = []
-    for producer, path in producer_paths(index, site, slot, frozenset(), functions=True):
+    for producer, path in producer_paths(index, site, slot, PRODUCER_CALL):
         if within is not None and path.joined(within) is None:
             continue
         body = (
@@ -208,8 +209,7 @@ def walked_handler(argument: Any, context: "DeriveContext") -> "Judged | None":
     ):
         return blocked_handler(stack, context)
     ended = {
-        producer.reason
-        for producer, _ in producer_paths(context.values, site, slot, frozenset(), functions=True)
+        producer.reason for producer, _ in producer_paths(context.values, site, slot, PRODUCER_CALL)
     }
     if ended != {EXTERNAL}:
         return None

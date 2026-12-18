@@ -105,7 +105,13 @@ from sextant.application.resolve.shapes.mount_rules import (
     MountRules,
 )
 from sextant.application.resolve.shapes.router_identity import identity, router_of
-from sextant.application.resolve.values import RECEIVER, Path, Producer, producer_paths
+from sextant.application.resolve.values import (
+    PRODUCER_OBJECT,
+    RECEIVER,
+    Path,
+    Producer,
+    producer_paths,
+)
 from sextant.domain.closed_sets import Resolution
 
 
@@ -473,10 +479,12 @@ class MountReader:
                 self._index,
                 site,
                 slot,
-                self._declared,
-                configuring=self._configuring,
-                which_object=True,
-                declared_sites=self._made,
+                replace(
+                    PRODUCER_OBJECT,
+                    declared=self._declared,
+                    configuring=self._configuring,
+                    declared_sites=self._made,
+                ),
             )
         return self._producers[key]
 

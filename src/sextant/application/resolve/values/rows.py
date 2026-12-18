@@ -40,9 +40,10 @@ def unpacked_may_fill(arguments: Sequence[Mapping[str, Any]], kind: str | None) 
 def held_at_end(body: str, entry: Mapping[str, Any]) -> Mapping[str, Any]:
     """A call row holding one argument, `entry`, a value of `body`'s frame, at the end of
     `body`, where no call of it sits: for a reader of a value no call is handed, such as a
-    parameter's default (`parameter_markers`), to read it through `producer_paths`. A `def`
-    runs after its defaults are made, so the `escapes` window is the rest of the body, as
-    `Parameters._default` reads the same value."""
+    parameter's default (`parameter_markers`), to read it by a producer walk started inside
+    the asking walk (`Walk.inside`, `ends_with_paths`). A `def` runs after its defaults are
+    made, so the `escapes` window is the rest of the body, as `Parameters._default` reads the
+    same value."""
     return {"caller": body, "ordinal": END_OF_BODY, "arguments": [entry]}
 
 
@@ -160,7 +161,7 @@ def overload_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
 
 def called_function(answer: Answer) -> str | None:
     """The body a call of a function value runs (ruling R29): a `symbol` literal naming a
-    METHOD, which only the call reader (`producer_paths(..., functions=True)`) answers a
+    METHOD, which only the call reader (`PRODUCER_CALL`) answers a
     function value with. None for anything else, a type among them."""
     if answer.kind != LITERAL or answer.literal_kind != SYMBOL:
         return None

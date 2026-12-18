@@ -24,7 +24,11 @@ from sextant.application.resolve.shapes.mount_places import Mount, MountPath
 from sextant.application.resolve.shapes.mount_rules import CHAIN_RESULT, MountRule, MountRules
 from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.router_identity import mounts_a_router, router_producers
-from sextant.application.resolve.values import EXTERNAL, producer_paths
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    PRODUCER_CALL,
+    producer_paths,
+)
 from sextant.domain.closed_sets import PATH_KIND_PATTERN
 from sextant.domain.symbols import bare_descriptor, method_name
 
@@ -223,7 +227,7 @@ def unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
     slot = argument_slot(terminal["arguments"] or [], rule.router_arg)
     if slot is None or slot == UNPACKED_SLOT:
         return False
-    for producer, _ in producer_paths(index, terminal, slot, frozenset(), functions=True):
+    for producer, _ in producer_paths(index, terminal, slot, PRODUCER_CALL):
         if producer.ended_at is not None:
             return False
         if producer.reason != EXTERNAL:

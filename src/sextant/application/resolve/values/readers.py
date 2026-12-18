@@ -23,7 +23,7 @@ from sextant.application.resolve.values.hand_offs import HandOffs, hand_offs
 from sextant.application.resolve.values.paths import (
     Path,
     combine,
-    entered_trail,
+    ends_with_paths,
     path,
     unresolved,
 )
@@ -43,13 +43,13 @@ from sextant.application.resolve.values.terms import (
     VALUE,
     WHEN,
     WRITTEN_UNDER,
-    Ancestors,
     Binding,
     Counting,
     Identities,
     Producer,
     Window,
 )
+from sextant.application.resolve.values.walking import CALL_READER, VALUE_READER, Reader
 from sextant.domain.symbols import (
     bare_descriptor,
 )
@@ -78,7 +78,7 @@ def resolve_site(
     walk as it was before Task 7: a producer nothing names answers with a reason.
 
     `branches` False answers a branch between literals `non_enumerable` rather than
-    `narrowed` (`Walk.__init__` says which reader needs that).
+    `narrowed` (`Reader.branches` says which reader needs that).
 
     Returns one `Binding` per coherent path, in a deterministic order (NFR-1): the first
     slot's paths drive the outer order, and each slot's answers arrive in the edge query's
@@ -100,22 +100,22 @@ def resolve_site(
             ]
         return combined
 
-    combined = _read_together(index, read, identities, branches)
+    combined = _read_together(
+        index, read, replace(VALUE_READER, identities=identities, branches=branches)
+    )
     return [Binding(path=path(trail), slots=slots) for trail, slots in combined]
 
 
-def _read_together[T](
-    fold: ValueIndex, read: "Callable[[Walk], T]", identities: "Identities", branches: bool
-) -> T:
+def _read_together[T](fold: ValueIndex, read: "Callable[[Walk], T]", reader: Reader) -> T:
     """`read` on a walk, and again on a walk that reads per class of the object the fields
     one execution of a method read two or more of on its own object, where the first walk
     found such (`Objects.own_read`)."""
-    walk = Walk(fold, identities, branches=branches, deps=[])
+    walk = Walk(fold, reader, deps=[])
     found = read(walk)
     together = walk.objects.read_together()
     if not together:
         return found
-    return read(Walk(fold, identities, branches=branches, together=together, deps=[]))
+    return read(Walk(fold, reader, deps=[], together=together))
 
 
 def resolve_positions(
@@ -208,7 +208,9 @@ def resolve_positions_on_paths(
             ]
         return combined
 
-    combined = _read_together(index, read, identities, branches)
+    combined = _read_together(
+        index, read, replace(VALUE_READER, identities=identities, branches=branches)
+    )
     entered = within.entered if within is not None else frozenset()
     return [(Path(trail, entered), answers) for trail, answers in combined]
 
@@ -222,13 +224,7 @@ def producers_of(
     index: ValueIndex,
     site: Mapping[str, Any],
     slot: int | str,
-    declared: AbstractSet[tuple[str, str]],
-    along_receivers: bool = False,
-    past_accessors: Ancestors | None = None,
-    configuring: AbstractSet[tuple[str, str, str]] = frozenset(),
-    stop_at_parameters_of: AbstractSet[str] = frozenset(),
-    counting: Counting = None,
-    read_sites: AbstractSet[tuple[str, int]] = frozenset(),
+    reader: Reader,
 ) -> tuple[Producer, ...]:
     """The calls that produced one slot of one site: one `Producer` per distinct end.
 
@@ -237,7 +233,7 @@ def producers_of(
     is not a value (ruled 2026-09-22): this reader names the call, and the caller reads its
     block. So this is the same walk, with the same crossings and the same single distance
     rule (§0a) — locals, parameters, returns and bindings — and one more stop: a producing
-    call whose `(owner, method)` is in `declared`. Owners are spelled as the site's own
+    call whose `(owner, method)` is in `reader.declared`. Owners are spelled as the site's own
     `owner` column, as the identity table's are (`io/acme/Factory#`).
 
     **The stop comes before the call's body is read.** A declared call whose body is in this
@@ -248,7 +244,7 @@ def producers_of(
     No identity table is applied: an `identified_by` entry says what a value MEANS, and a
     rendering of a client is not the client.
 
-    **`along_receivers` reads the whole CHAIN of declared calls instead** (Quartz spec
+    **`reader.along_receivers` reads the whole CHAIN of declared calls instead** (Quartz spec
     2026-10-28 §3b). A builder is a chain — `cronSchedule(x).withMisfireHandling…()` — and
     its first call can be in another method than its last: a helper takes the builder as a
     parameter and calls one more step on it. So at a declared call the walk does not stop;
@@ -259,7 +255,7 @@ def producers_of(
     candidate is a declared call on one shared receiver passes through to that receiver
     (`Producers.passed_through`), marked `inexact`.
 
-    **`past_accessors` lets an ACCESSOR on the value past the `escapes` window** (Quartz fix
+    **`reader.past_accessors` lets an ACCESSOR on the value past the `escapes` window** (Quartz fix
     rounds 2-3, 2026-10-29), for a reader whose whole question is WHICH CALL built the
     value: `jobDetail.getJobDataMap().put(k, v)` between `build()` and `scheduleJob` writes
     into the detail through the map it handed back, and that does not change which `build()`
@@ -268,7 +264,7 @@ def producers_of(
     answer for a reader that reads the producer's ARGUMENTS as what the value holds, which a
     write through a returned view can change.
 
-    **`configuring` names the calls that return the object they were called on** (ruling 4,
+    **`reader.configuring` names the calls that return the object they were called on** (ruling 4,
     spec 2026-10-30), as `(owner, name, descriptor)` in the site's own spelling — the exact
     overload, since another overload of one name need not return its receiver. `tb = newTrigger();
     tb.withIdentity("x"); tb.build()` configures `tb` over three statements, and each such
@@ -280,32 +276,25 @@ def producers_of(
 
     **A path that ends at a parameter names it** (Vert.x spec 2026-10-30 §3b):
     `Producer.parameter` is the `(method, index)` an `external` end reached where nothing in
-    the module binds it. **`stop_at_parameters_of` ends the walk at a parameter of a named
+    the module binds it. **`reader.stop_at_parameters_of` ends the walk at a parameter of a named
     method** instead of crossing to its callers, for a reader asking whether a value came
     from that parameter — a handler's context — rather than from where its callers got it.
     The stop is one set lookup per parameter crossing; empty, the default, stops nothing.
 
-    **`read_sites` names the calls the reader reads itself**, by `(method, ordinal)`: a call
+    **`reader.read_sites` names the calls the reader reads itself**, by `(method, ordinal)`: a call
     made on the value, or handed it, that the reader folds by its own words (the forward
     chain walk's declared steps) opens no `escapes` window. Empty, the default, keeps every
     call in the window.
+
+    `reader` is a producer reader (`PRODUCER` and its kinds): `parameters_apart` is set, so two
+    ends that differ only in the parameter an `external` answer ended at are two ends.
 
     `site` is projected first, for the reason `resolve_site` states. Identical ends are one
     record — two paths that reach the same call name the same call — and the record carries
     no path. The order is the walk's own (NFR-1).
     """
-    walk = Walk(
-        index,
-        declared=declared,
-        along_receivers=along_receivers,
-        past_accessors=past_accessors,
-        configuring=configuring,
-        stop_at_parameters_of=stop_at_parameters_of,
-        parameters_apart=True,
-        counting=counting,
-        read_sites=read_sites,
-        deps=[],
-    )
+    assert reader.parameters_apart
+    walk = Walk(index, reader, deps=[])
     site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[Producer] = []
     for _, answer in walk.at(site, slot):
@@ -322,20 +311,10 @@ def producer_paths(
     index: ValueIndex,
     site: Mapping[str, Any],
     slot: int | str,
-    declared: AbstractSet[tuple[str, str]],
-    along_receivers: bool = False,
-    past_accessors: Ancestors | None = None,
-    configuring: AbstractSet[tuple[str, str, str]] = frozenset(),
-    stop_at_parameters_of: AbstractSet[str] = frozenset(),
-    which_object: bool = False,
-    counting: Counting = None,
-    read_sites: AbstractSet[tuple[str, int]] = frozenset(),
-    functions: bool = False,
-    declared_sites: AbstractSet[tuple[str, int]] = frozenset(),
-    declared_types: bool = False,
+    reader: Reader,
+    *,
     shared: Any = None,
     reads: set[Any] | None = None,
-    deps: list[set[Any]] | None = None,
 ) -> tuple[tuple[Producer, Path], ...]:
     """`producers_of`, with the PATH each producer was reached by, one pair per distinct
     path — for a reader that goes on to read other positions on that same path.
@@ -354,7 +333,7 @@ def producer_paths(
     tell two paths that differ only by the call of one helper from two paths through
     different callers (`Path.two_calls_of_one_helper`).
 
-    **`which_object` is for a reader asking "which object is this"** (Vert.x spec 2026-10-30
+    **`reader.which_object` is for a reader asking "which object is this"** (Vert.x spec 2026-10-30
     §3c), the object reader's own switch (`Objects._objects`): a call made ON the value does not
     make it another object, so the `escapes` window does not apply — a router given its
     routes and then mounted is the router its producer made, routes and all. It ignores no
@@ -362,58 +341,33 @@ def producer_paths(
     from it ends at that call, so the identity ends there. Off, the default, every reader
     keeps the window it had.
 
-    `functions` is for the reader asking what a CALL of the value runs (ruling R29, task 9a
+    `reader.functions` is for the reader asking what a CALL of the value runs (ruling R29, task 9a
     fix round 2): a function value (`lambda`) ends its path as a `symbol` literal naming the
     function's body, the way a JVM functional interface's method on a lambda reaches the
     lambda's body. Off, the default, a function value is a body and not a value (ruled
     2026-09-22), as every other reader has it.
 
-    `declared_sites` are stops by site, `(method, ordinal)`, beside `declared`'s by call: a
+    `reader.declared_sites` are stops by site, `(method, ordinal)`, beside `declared`'s by call: a
     call that makes an object its `(owner, name)` cannot name, as a `__call__` applying a
     group decorator makes a router (design 2026-11-06-reading-decorators §4).
 
-    `declared_types` is for the reader asking a receiver's TYPE (OI-324 part 2): a call's
+    `reader.declared_types` is for the reader asking a receiver's TYPE (OI-324 part 2): a call's
     result is what its callee's body returns, path by path, and on a return path the body
     answers with no type, or for a callee with no body, the type the method declares it
     returns (`Answer.declared`). Off, the default, a declaration is never read as a value.
 
     `reads`, where handed a set, receives every part of the index the walk read that a binding
-    round can change (`Walk.depends`), for a reader that keeps what it built on the answer.
-    `deps` is the stack of a walk this one is started inside (`Walk._deps`): what this walk
-    reads, that walk's position read."""
+    round can change (`Walk.depends`), for a reader that keeps what it built on the answer. A
+    walk started inside a walk is started by that walk (`Walk.inside`, `ends_with_paths`)."""
+    assert reader.parameters_apart
     walk = Walk(
         index,
-        declared=declared,
-        along_receivers=along_receivers,
-        past_accessors=past_accessors,
-        which_object=which_object,
-        configuring=configuring,
-        stop_at_parameters_of=stop_at_parameters_of,
-        parameters_apart=True,
-        counting=counting,
-        read_sites=read_sites,
-        functions=functions,
-        declared_sites=declared_sites,
-        declared_types=declared_types,
+        reader,
+        deps=[] if reads is None else [reads],
         shared=shared,
-        deps=deps if deps is not None else ([] if reads is None else [reads]),
     )
     site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
-    found: list[tuple[Producer, Path]] = []
-    for trail, answer in walk.at(site, slot):
-        if answer.kind == PRODUCED:
-            producer = replace(answer.value, inexact=True) if answer.inexact else answer.value
-        elif answer.kind == UNRESOLVED:
-            producer = Producer(
-                reason=answer.reason, parameter=answer.parameter, made_by=answer.made_by
-            )
-        else:
-            producer = Producer(ended_at=answer)
-        entered = entered_trail(trail, index)
-        found.append((producer, Path(entered, frozenset(entered) - frozenset(trail))))
-    # Keyed with `made_by`, which is outside `Producer`'s equality: two paths ending at two
-    # library calls are two ends to this reader (`CallIdentity.distinct`).
-    return tuple({(pair, pair[0].made_by): pair for pair in found}.values())
+    return ends_with_paths(walk.at(site, slot), index)
 
 
 def decorators_passed(
@@ -491,7 +445,7 @@ class Tests:
     (`registration_conditions`): one walk, kept for every test of one resolve pass."""
 
     def __init__(self, index: ValueIndex, identities: "Identities" = ()) -> None:
-        self._walk = Walk(index, identities, functions=True, deps=[])
+        self._walk = Walk(index, replace(CALL_READER, identities=identities), deps=[])
         # Each written name by its bare symbol (`_symbol`), built when first asked.
         self._written: dict[str, str] | None = None
 
@@ -537,7 +491,7 @@ class Tests:
     def _symbol(self, name: str) -> str | None:
         """The written name whose bare symbol is `name`, built when first asked."""
         if self._written is None:
-            index = self._walk._index
+            index = self._walk.index
             self._written = {
                 bare_descriptor(symbol): symbol
                 for symbol in (*index.writes.constants, *index.writes.produced)
@@ -604,7 +558,13 @@ class HandOffReader:
             return []
         if self._walk is None:
             self._walk = Walk(
-                self._index, configuring=self._configuring(), counting=self._counting, deps=[]
+                self._index,
+                replace(
+                    VALUE_READER,
+                    configuring=frozenset(self._configuring()),
+                    counting=self._counting,
+                ),
+                deps=[],
             )
         events = self._walk.windows.handed_events(
             method, (VALUE, value), lambda ordinal: ordinal > after
