@@ -56,13 +56,14 @@ class CallIdentity:
         declared, with no arity or descriptor, because the question is which call built the
         value and not which overload. The value walk declares nothing, so this answers None
         there before reading anything."""
-        if not self._walk.declared and not self._walk.declared_sites:
+        reader = self._walk.reader
+        if not reader.declared and not reader.declared_sites:
             return None
         row = self._index.calls.sites.get(site)
         if row is None:
             return None
         identity = (row.get("owner"), row["name"])
-        if identity not in self._walk.declared and site not in self._walk.declared_sites:
+        if identity not in reader.declared and site not in reader.declared_sites:
             return None
         return Answer(
             kind=PRODUCED,
@@ -102,7 +103,7 @@ class CallIdentity:
             return ()
         arguments = row["arguments"] or []
         matched: list[Mapping[str, Any]] = []
-        for entry in self._walk.identities:
+        for entry in self._walk.reader.identities:
             owner, arity = entry.get("owner"), entry.get("arity")
             descriptor = entry.get("descriptor")
             if entry.get(ROLE) is not None:
@@ -256,7 +257,7 @@ class CallIdentity:
         and `b()` on the other, both library calls, has two ends (plan 2026-11-08 Task 4). Every other
         reader dedupes on the answer alone, as before, since `resolve_site` does not dedupe
         again and two equal `external` answers would be two bindings saying one thing."""
-        if not self._walk.parameters_apart:
+        if not self._walk.reader.parameters_apart:
             return tuple(dict.fromkeys(reached))
         return tuple(
             {

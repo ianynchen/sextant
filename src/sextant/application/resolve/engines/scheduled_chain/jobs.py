@@ -1,6 +1,7 @@
 """Follows the walk from one argument to job identities."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.beans import Unresolved, injected_bean
@@ -15,7 +16,12 @@ from sextant.application.resolve.shapes.arguments import CAPTURED_AT
 from sextant.application.resolve.shapes.call_facts import declared_parameters_of
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import site_key
-from sextant.application.resolve.values import Path, producer_paths, resolve_positions
+from sextant.application.resolve.values import (
+    PRODUCER,
+    Path,
+    producer_paths,
+    resolve_positions,
+)
 from sextant.domain.symbols import method_descriptor
 
 
@@ -34,8 +40,7 @@ def trigger_paths(
             context.index,
             consumer,
             slot,
-            context.built,
-            past_accessors=context.dispatch.ancestors,
+            replace(PRODUCER, declared=context.built, past_accessors=context.dispatch.ancestors),
         )
         if (producer.caller, producer.ordinal) == terminal
     ]
@@ -57,7 +62,10 @@ def built_jobs(
     ends = {site_key(job.terminal): job for job in context.job_ends if job.terminal}
     found: list[tuple[ChainEnd | None, Path]] = []
     for producer, path in producer_paths(
-        context.index, site, slot, context.built, past_accessors=context.dispatch.ancestors
+        context.index,
+        site,
+        slot,
+        replace(PRODUCER, declared=context.built, past_accessors=context.dispatch.ancestors),
     ):
         if producer.reason in UNREAD_ENDS:
             found.append((None, path))
@@ -118,13 +126,15 @@ def built_keys(
     key per caller, and the path keeps each with its own caller's other arguments. A path the
     walk answers `escapes` is a key it cannot read, `None`: its row stays, naming no job
     (the user's ruling of 2026-11-02)."""
-    declared = {
+    declared = frozenset(
         (owner, builder.method)
         for builder in context.rules.key_builders
         for owner in builder.owners
-    }
+    )
     keys: list[tuple[str | None, Path]] = []
-    for producer, path in producer_paths(context.index, site, slot, declared):
+    for producer, path in producer_paths(
+        context.index, site, slot, replace(PRODUCER, declared=declared)
+    ):
         if producer.reason in UNREAD_ENDS:
             keys.append((None, path))
             continue

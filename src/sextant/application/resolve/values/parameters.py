@@ -133,7 +133,7 @@ class Parameters:
                     return rest
                 return self._default(method, index, frame, trail, frames)
             return self._walk.resolve((SLOT, frame[0], frame[1], slot), trail, frames)
-        if method in self._walk.stop_at_parameters_of:
+        if method in self._walk.reader.stop_at_parameters_of:
             return only(trail, Answer(kind=PRODUCED, value=Producer(parameter=(method, index))))
         # **A parameter the container fills receives what the container's recipe makes** (spec
         # 2026-11-05 di-recipe-hop §2), before any caller: its callers are the container's

@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -16,7 +17,13 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.shapes.mount_places import Router
 from sextant.application.resolve.shapes.mount_rules import MountRule
 from sextant.application.resolve.shapes.rooting import RouterObject, names_router_object
-from sextant.application.resolve.values import EXTERNAL, Path, Producer, producer_paths
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    PRODUCER_OBJECT,
+    Path,
+    Producer,
+    producer_paths,
+)
 from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import returned_type, type_descriptor
 
@@ -38,7 +45,7 @@ def mounts_a_router(
     if names_router_object(router_object, (site["arguments"] or [])[slot]):
         return True
     variables = frozenset({rule.router_named} if rule.router_named is not None else ())
-    for producer, _ in producer_paths(index, site, slot, stops, which_object=True):
+    for producer, _ in producer_paths(index, site, slot, replace(PRODUCER_OBJECT, declared=stops)):
         if producer.caller is not None and producer.identity in stops:
             return True
         if named_module(index, producer.ended_at, variables) is not None:

@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
@@ -19,7 +20,12 @@ from sextant.application.resolve.shapes.mount_prefixes import MountPrefixes
 from sextant.application.resolve.shapes.mount_rules import MountRules
 from sextant.application.resolve.shapes.rooting import names_router_object
 from sextant.application.resolve.shapes.router_identity import named_module
-from sextant.application.resolve.values import Path, producer_paths, write_path
+from sextant.application.resolve.values import (
+    PRODUCER_OBJECT,
+    Path,
+    producer_paths,
+    write_path,
+)
 from sextant.domain.symbols import type_descriptor
 
 
@@ -68,6 +74,7 @@ class ListTree:
         stops = frozenset((owner, rule.method) for rule in rules for owner in rule.owners) | {
             call for call in self._declared if call[1] == "<init>"
         }
+        objects = replace(PRODUCER_OBJECT, declared=stops)
         mounts = {mount.key: mount for mount in self._mounts}
         variables = frozenset(rule.router_named for rule in rules if rule.router_named is not None)
         seen: set[tuple[Any, ...]] = set()
@@ -95,7 +102,7 @@ class ListTree:
             ):
                 tree.setdefault(OBJECT_KEY, []).append((parent, within or Path()))
                 return
-            for producer, path in producer_paths(index, source, slot, stops, which_object=True):
+            for producer, path in producer_paths(index, source, slot, objects):
                 joined = path if within is None else within.joined(path)
                 if joined is None:
                     continue

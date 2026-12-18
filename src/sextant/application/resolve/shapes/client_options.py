@@ -1,7 +1,7 @@
 """Reads the parts an options object sets on each path."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
 
@@ -22,6 +22,8 @@ from sextant.application.resolve.shapes.client_base_key import (
     matches_call,
 )
 from sextant.application.resolve.values import (
+    CHAIN,
+    PRODUCER_OBJECT,
     Path,
     inexact,
     producer_paths,
@@ -217,7 +219,7 @@ class _Options:
         # (`which_object`, the object reader's switch): a client used twice in one method is
         # still the one its factory built.
         for producer, path in producer_paths(
-            self._values, site, slot, self._stops, which_object=True
+            self._values, site, slot, replace(PRODUCER_OBJECT, declared=self._stops)
         ):
             if within is not None and path.joined(within) is None:
                 continue
@@ -278,10 +280,9 @@ class _Options:
             self._values,
             site,
             slot,
-            self._chain,
-            along_receivers=True,
-            configuring=self._configuring,
-            counting=self._counts,
+            replace(
+                CHAIN, declared=self._chain, configuring=self._configuring, counting=self._counts
+            ),
         ):
             exact = not producer.inexact and not inexact(path)
             # An object stored in a field (rule 2; item 2 review, C1): once there anything can

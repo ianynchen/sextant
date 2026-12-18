@@ -37,7 +37,12 @@ from sextant.application.resolve.engines.scheduled_chain.schedules import (
     source_of,
 )
 from sextant.application.resolve.shapes.chain_context import ChainEnd
-from sextant.application.resolve.values import Path, producer_paths, resolve_positions
+from sextant.application.resolve.values import (
+    PRODUCER,
+    Path,
+    producer_paths,
+    resolve_positions,
+)
 from sextant.domain.symbols import bare_descriptor
 
 
@@ -220,8 +225,9 @@ def unread_triggers(context: Context) -> list[TriggerEntry]:
                     context.index,
                     consumer,
                     pairing.trigger,
-                    context.built,
-                    past_accessors=context.dispatch.ancestors,
+                    replace(
+                        PRODUCER, declared=context.built, past_accessors=context.dispatch.ancestors
+                    ),
                 )
                 if producer.reason in UNREAD_ENDS
             ]

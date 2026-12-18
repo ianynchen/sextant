@@ -121,7 +121,9 @@ class Bindings:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = self._classes.bound_functions(symbol) if self._walk.functions else ()
+            named_functions = (
+                self._classes.bound_functions(symbol) if self._walk.reader.functions else ()
+            )
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
@@ -184,7 +186,7 @@ class Bindings:
         type naming no class the workspace knows adds nothing. The written type holds on every
         path into the parameter, so it is one row per class on the parameter's own path, not one
         per open path: the caller paths are not multiplied (the path cap counts them)."""
-        if not self._walk.declared_types:
+        if not self._walk.reader.declared_types:
             return reached
         written = self._index.declared.declared_parameters.get((method, index))
         if written is None:
@@ -224,7 +226,7 @@ class Bindings:
         as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
         (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
         else every class is held to `plain_attribute`."""
-        if not self._walk.declared_types or not self._index.declared.declared_fields:
+        if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
@@ -346,7 +348,7 @@ class Bindings:
             given = self._index.declared.declared_parameters.get((method, index))
             classes = (
                 self._types.declared_classes_of(given)
-                if self._walk.declared_types and given is not None
+                if self._walk.reader.declared_types and given is not None
                 else ()
             )
             open_drop = open_drop or not classes

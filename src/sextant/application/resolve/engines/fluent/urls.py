@@ -31,6 +31,7 @@ from sextant.application.resolve.shapes.class_paths import class_path
 from sextant.application.resolve.values import (
     CLASS_BODY,
     NO_WRITER,
+    PRODUCER_CALL,
     producer_paths,
     resolve_positions_on_paths,
 )
@@ -419,7 +420,7 @@ def class_paths(
     }
     types: dict[str, bool] = {}
     other, unwritten = False, True
-    for producer, path in producer_paths(index, site, int(at[2]), frozenset(), functions=True):
+    for producer, path in producer_paths(index, site, int(at[2]), PRODUCER_CALL):
         if context.path is not None and path.joined(context.path) is None:
             continue
         held = producer.ended_at

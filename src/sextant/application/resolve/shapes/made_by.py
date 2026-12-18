@@ -57,6 +57,7 @@ from sextant.application.resolve.shapes.chains import chain_ends
 from sextant.application.resolve.shapes.mount_places import weaker
 from sextant.application.resolve.values import (
     CYCLE,
+    PRODUCER_OBJECT,
     RECEIVER,
     Path,
     producer_paths,
@@ -263,7 +264,9 @@ def _bases_by_interface(
             continue
         interface = bare_descriptor(str(argument.get("symbol")))
         found = makers.setdefault(interface, [])
-        for producer, path in producer_paths(index, site, RECEIVER, made, which_object=True):
+        for producer, path in producer_paths(
+            index, site, RECEIVER, replace(PRODUCER_OBJECT, declared=made)
+        ):
             # A path that comes back to where it started adds no object (`ObjectKeys`).
             if producer.reason == CYCLE:
                 continue

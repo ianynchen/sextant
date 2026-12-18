@@ -166,7 +166,7 @@ class BindingWrites:
         paths whose object can be of one of those classes (`built_as`)."""
         reached: list[Reached] = []
         members = 0
-        guarded = self._index.writes.writers_under
+        guarded, reader = self._index.writes.writers_under, self._walk.reader
 
         def on_own(found: "Sequence[Reached]", writer: str) -> "list[Reached]":
             classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
@@ -334,7 +334,7 @@ class BindingWrites:
                 # other name's alternative writes are alternatives here too (OI-517).
                 members += sum(1 for path, _ in held if through_element(path, here))
                 reached.extend(held)
-            elif entry.get("kind") == "merge" and writer is not None and self._walk.declared_types:
+            elif entry.get("kind") == "merge" and writer is not None and reader.declared_types:
                 # The type reader reads a merge written to the binding as it reads one passed
                 # on (`_typed_candidates`, ruled 2026-12-02).
                 reached.extend(
@@ -368,7 +368,7 @@ class BindingWrites:
                 reached.extend(held)
             elif (
                 entry.get("kind") == "null"
-                and self._walk.declared_types
+                and reader.declared_types
                 and (entry.get(GUARDS) is not None or flipped)
             ):
                 # For the type reader a `None` written is `None` on this path, the value a

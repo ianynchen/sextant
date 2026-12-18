@@ -217,7 +217,7 @@ class Returns:
         receiver in the facts), that class or any subclass, one answer each (ruling R37's
         list). The body is not read for it: what it builds (`cls()`) is that same class.
         Empty where the method does not declare `Self`, or nothing named the class."""
-        if not self._walk.declared_types or owner is None:
+        if not self._walk.reader.declared_types or owner is None:
             return ()
         written = self._index.declared.declared_returns.get(bare_descriptor(callee))
         if written is None or written.get("symbol") != SELF:
@@ -261,7 +261,7 @@ class Returns:
         value called is that `def`'s function, ruling R29): a wrapper a decorator made is the
         wrapper's `def`, whose own written return applies. `arguments` are the receiver's type
         arguments (A12, `mapped`)."""
-        if not self._walk.declared_types:
+        if not self._walk.reader.declared_types:
             return reached
         row = self._index.calls.sites.get(site)
         if row is None or (
@@ -338,7 +338,7 @@ class Returns:
         library method written as overloads that return different types takes the one the
         call's arguments choose (`overload`)."""
         dispatch = self._index.dispatch
-        if not self._walk.declared_types or dispatch is None:
+        if not self._walk.reader.declared_types or dispatch is None:
             return ()
         name = str(row["name"])
         written = None if body is None else self._index.declared.declared_returns.get(body)

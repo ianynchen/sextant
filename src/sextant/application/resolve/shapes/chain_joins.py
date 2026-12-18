@@ -1,6 +1,7 @@
 """Finds the calls that execute or continue a chain's built value."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
@@ -18,6 +19,8 @@ from sextant.application.resolve.shapes.chain_words import CONTINUE, EXECUTED_BY
 from sextant.application.resolve.values import (
     CYCLE,
     ESCAPES,
+    PRODUCER,
+    PRODUCER_OBJECT,
     Path,
     Producer,
     producer_paths,
@@ -293,11 +296,16 @@ def joined_through_values(
             read_by_method.setdefault(key[0], set()).add(key)
     for consumer in executing:
         for slot in range(len(consumer["arguments"] or [])):
-            producers = producers_of(values, consumer, slot, terminals, past_accessors=ancestors)
+            producers = producers_of(
+                values,
+                consumer,
+                slot,
+                replace(PRODUCER, declared=frozenset(terminals), past_accessors=ancestors),
+            )
             identity_paths: tuple[tuple[Producer, Path], ...] = ()
             if any(producer.reason in (ESCAPES, CYCLE) for producer in producers):
                 identity_paths = producer_paths(
-                    values, consumer, slot, terminals, which_object=True
+                    values, consumer, slot, replace(PRODUCER_OBJECT, declared=frozenset(terminals))
                 )
             by_identity = tuple(dict.fromkeys(producer for producer, _ in identity_paths))
             read = tuple(
@@ -325,7 +333,12 @@ def joined_through_values(
                 producer.caller is not None and producer.caller != consumer["caller"]
                 for producer in producers
             ):
-                paths += producer_paths(values, consumer, slot, terminals, past_accessors=ancestors)
+                paths += producer_paths(
+                    values,
+                    consumer,
+                    slot,
+                    replace(PRODUCER, declared=frozenset(terminals), past_accessors=ancestors),
+                )
             for producer, path in paths:
                 if producer.caller is None or producer.ordinal is None:
                     continue
@@ -366,9 +379,12 @@ def _read_in(
         values,
         consumer,
         slot,
-        terminals,
-        past_accessors=ancestors,
-        read_sites=frozenset(read_by_method[producer.caller]),
+        replace(
+            PRODUCER,
+            declared=frozenset(terminals),
+            past_accessors=ancestors,
+            read_sites=frozenset(read_by_method[producer.caller]),
+        ),
     )
     return any(
         found.caller == producer.caller and found.ordinal == producer.ordinal for found in again

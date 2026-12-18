@@ -27,7 +27,11 @@ from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.passes.roots import record_roots
 from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.chains import configuring_calls
-from sextant.application.resolve.values import producers_of, terms
+from sextant.application.resolve.values import (
+    CHAIN,
+    producers_of,
+    terms,
+)
 from sextant.cli.app import cli
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -197,7 +201,7 @@ def test_a_passed_through_branch_stays_in_its_calling_context(analyzed: Path):
             for site in index.calls.sites.values()
             if site["owner"] == CRON_BUILDER
         }
-        producers = producers_of(index, with_schedule, 0, builders, along_receivers=True)
+        producers = producers_of(index, with_schedule, 0, replace(CHAIN, declared=builders))
     finally:
         workspace.close()
     assert [

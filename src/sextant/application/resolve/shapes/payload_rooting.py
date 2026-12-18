@@ -15,7 +15,12 @@ from sextant.application.resolve.shapes.call_facts import (
 )
 from sextant.application.resolve.shapes.payload_descriptors import payload_descriptor_under
 from sextant.application.resolve.shapes.shape_rules import Rules
-from sextant.application.resolve.values import RECEIVER, Path, producer_paths
+from sextant.application.resolve.values import (
+    PRODUCER,
+    RECEIVER,
+    Path,
+    producer_paths,
+)
 from sextant.application.resolve.values.parameter_markers import call_ended_at
 from sextant.domain.symbols import names_a_type
 
@@ -258,7 +263,7 @@ def _type_ends(
         if made and all(one is not None and one.get("name") == _GETITEM for one in made):
             return [(one, None) for one in made]
     ends: list[tuple[Mapping[str, Any] | None, Answer | None]] = []
-    for producer, path in producer_paths(index, site, slot, frozenset()):
+    for producer, path in producer_paths(index, site, slot, PRODUCER):
         if within is not None and path.joined(within) is None:
             continue
         ends.append((call_ended_at(index, producer), producer.ended_at))
@@ -275,7 +280,7 @@ def _form_reference(
     if owner is None:
         held = {
             str(producer.ended_at.value)
-            for producer, _ in producer_paths(index, form, RECEIVER, frozenset())
+            for producer, _ in producer_paths(index, form, RECEIVER, PRODUCER)
             if producer.ended_at is not None
             and producer.ended_at.kind == LITERAL
             and producer.ended_at.class_object

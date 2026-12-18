@@ -1,6 +1,6 @@
 """Merges a model's configuration over its bases (R2)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.resolve.base.value_index import ValueIndex
@@ -13,7 +13,11 @@ from sextant.application.resolve.shapes.model_class_facts import (
     written_closure_of,
 )
 from sextant.application.resolve.shapes.model_naming import Naming
-from sextant.application.resolve.values import held_at_end, producer_paths
+from sextant.application.resolve.values import (
+    PRODUCER,
+    held_at_end,
+    producer_paths,
+)
 from sextant.application.resolve.values.parameter_markers import call_ended_at
 
 # The reader's key in the index's shared upward paths (`producer_paths(..., shared=)`): one per
@@ -115,7 +119,7 @@ class ModelConfig:
                 self.index,
                 held_at_end(writer, value),
                 0,
-                self.naming.config_calls,
+                replace(PRODUCER, declared=self.naming.config_calls),
                 shared=_CONFIG_READER,
             ):
                 site = call_ended_at(self.index, producer)

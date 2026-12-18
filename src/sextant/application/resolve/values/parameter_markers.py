@@ -31,11 +31,18 @@ so nothing can reach this before it exists. The alias walks are shared across pa
 through the index's upward paths (R39), so each alias is read once."""
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from sextant.application.resolve.base.value_index import Code, Kept, ValueIndex, constructed
-from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
+from sextant.application.resolve.values import (
+    EXTERNAL,
+    PRODUCER,
+    Path,
+    Producer,
+    held_at_end,
+    producer_paths,
+)
 from sextant.application.resolve.values.recipes import recipe_calls_of
 from sextant.application.resolve.values.rows import defining_body
 
@@ -220,7 +227,9 @@ def producing_calls(
     Each call once."""
     found: dict[tuple[str, int], Mapping[str, Any]] = {}
     stops = _constructions(index) | frozenset(recipe_calls_of(index.code).calls)
-    for producer, path in producer_paths(index, site, slot, stops, shared=_LIST_READER):
+    for producer, path in producer_paths(
+        index, site, slot, replace(PRODUCER, declared=stops), shared=_LIST_READER
+    ):
         if within is not None and path.joined(within) is None:
             continue
         made = call_ended_at(index, producer)
@@ -247,7 +256,9 @@ def _ends(
     holder = held_at_end(body, entry)
     return [
         producer
-        for producer, _ in producer_paths(index, holder, 0, declared, shared=reader, deps=deps)
+        for producer, _ in producer_paths(
+            index, holder, 0, replace(PRODUCER, declared=declared), shared=reader, deps=deps
+        )
     ]
 
 
@@ -272,7 +283,12 @@ def _metadata(
     combined: list[list[Mapping[str, Any] | None]] = [
         nested
         for producer, _ in producer_paths(
-            index, site, 0, ANNOTATED_FORMS, shared=_FORM_READER, deps=deps
+            index,
+            site,
+            0,
+            replace(PRODUCER, declared=ANNOTATED_FORMS),
+            shared=_FORM_READER,
+            deps=deps,
         )
         for nested in (_metadata(index, producer, stops, deps) or [[]])
     ]
@@ -280,7 +296,12 @@ def _metadata(
         made = [
             call_ended_at(index, producer)
             for producer, _ in producer_paths(
-                index, site, slot, stops, shared=_DEFAULT_READER, deps=deps
+                index,
+                site,
+                slot,
+                replace(PRODUCER, declared=stops),
+                shared=_DEFAULT_READER,
+                deps=deps,
             )
         ]
         combined = [chosen + [one] for chosen in combined for one in made]

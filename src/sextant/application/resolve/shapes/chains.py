@@ -92,6 +92,7 @@ from sextant.application.resolve.shapes.chain_words import (
     CONTINUE,
 )
 from sextant.application.resolve.values import (
+    CHAIN,
     CYCLE,
     ESCAPES,
     EXTERNAL,
@@ -482,10 +483,12 @@ def _walk_back(
         context.values,
         terminal,
         RECEIVER,
-        rootless.declared,
-        along_receivers=True,
-        configuring=rootless.configuring,
-        counting=context.counting,
+        replace(
+            CHAIN,
+            declared=rootless.declared,
+            configuring=rootless.configuring,
+            counting=context.counting,
+        ),
     ):
         if not producer.chain and producer.reason in _UNREAD_WALKS:
             # Where the walk ended at `escapes`, `cycle` or `external` (code we do not have,

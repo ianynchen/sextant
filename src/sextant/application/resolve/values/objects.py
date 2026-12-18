@@ -213,7 +213,7 @@ class Objects:
             return False
         site = self._index.calls.sites[read_on]
         # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.values.readers import producer_paths
+        from sextant.application.resolve.values.readers import PRODUCER_OBJECT, producer_paths
 
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
@@ -223,8 +223,7 @@ class Objects:
                 self._index,
                 site,
                 RECEIVER,
-                self._unscanned,
-                which_object=True,
+                replace(PRODUCER_OBJECT, declared=self._unscanned),
                 deps=self._deps,
             )
         ]
@@ -464,13 +463,13 @@ class Objects:
         )
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.core import Walk
+        from sextant.application.resolve.values.readers import OBJECT_WALK
 
         walk = Walk(
             self._index,
-            declared=frozenset({declared}) | subtypes,
-            which_object=True,
-            asking=asking,
+            replace(OBJECT_WALK, declared=frozenset({declared}) | subtypes),
             deps=self._deps,
+            asking=asking,
         )
         walk.objects.base = len(frames)
         ends: list[End] = []

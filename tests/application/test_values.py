@@ -41,6 +41,10 @@ from sextant.application.resolve.passes.shadow import record_value_resolutions
 from sextant.application.resolve.shapes.arguments import channel_of_answer
 from sextant.application.resolve.shapes.call_urls import url_of_answer
 from sextant.application.resolve.values import (
+    CHAIN,
+    PRODUCER,
+    PRODUCER_CALL,
+    PRODUCER_OBJECT,
     REASONS,
     RECEIVER,
     Binding,
@@ -51,6 +55,7 @@ from sextant.application.resolve.values import (
     producers_of,
     terms,
 )
+from sextant.application.resolve.values.walking import Reader
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -2141,7 +2146,12 @@ def _identity_reader(
     producer-identity reader: `past_accessors` on, with `Buffer`'s hierarchy."""
     site = _at(workspace, _symbol(_MUTATOR, name, "()V"), 3)
     declared = {(_NAMES, "one")}
-    return producers_of(value_index(workspace), site, 0, declared, past_accessors=ancestors)
+    return producers_of(
+        value_index(workspace),
+        site,
+        0,
+        replace(PRODUCER, declared=declared, past_accessors=ancestors),
+    )
 
 
 @pytest.mark.pins("values.an-ACCESSOR-is-not-a-write")
@@ -2162,9 +2172,9 @@ def test_a_write_through_a_returned_view_still_escapes_for_a_content_reader(walk
     keep refusing."""
     assert _reasons(_bindings(walked, _symbol(_MUTATOR, "viewed", "()V"), 3)) == ["escapes"]
     site = _at(walked, _symbol(_MUTATOR, "viewed", "()V"), 3)
-    assert producers_of(value_index(walked), site, 0, {(_NAMES, "one")}) == (
-        Producer(reason="escapes"),
-    )
+    assert producers_of(
+        value_index(walked), site, 0, replace(PRODUCER, declared={(_NAMES, "one")})
+    ) == (Producer(reason="escapes"),)
 
 
 @pytest.mark.pins("values.an-accessor-of-a-SUPERTYPE-is-not-one")
@@ -2210,9 +2220,7 @@ def _chain_reader(
         value_index(workspace),
         site,
         0,
-        {(_NAMES, "one")},
-        along_receivers=True,
-        configuring=configuring,
+        replace(CHAIN, declared={(_NAMES, "one")}, configuring=configuring),
     )
 
 
@@ -2382,7 +2390,7 @@ def _registered(
     found = []
     for row in rows:
         runs = []
-        for producer, _ in producer_paths(index, dict(row), 0, frozenset(), functions=True):
+        for producer, _ in producer_paths(index, dict(row), 0, PRODUCER_CALL):
             body = None if producer.ended_at is None else called_function(producer.ended_at)
             runs.append(
                 str(producer.reason) if body is None else body.split("#", 1)[1].split("(")[0]
@@ -2635,7 +2643,12 @@ def _producers(
     slot: int | str,
     declared: set[tuple[str, str]],
 ) -> tuple[Producer, ...]:
-    return producers_of(value_index(workspace), _at(workspace, method, ordinal), slot, declared)
+    return producers_of(
+        value_index(workspace),
+        _at(workspace, method, ordinal),
+        slot,
+        replace(PRODUCER, declared=declared),
+    )
 
 
 @pytest.mark.pins("values.the-PRODUCER-reader-stops-at-a-declared-call")
@@ -5110,9 +5123,7 @@ def _ends(
                 value_index(workspace),
                 _at(workspace, method, ordinal),
                 RECEIVER,
-                frozenset(),
-                stop_at_parameters_of=stop,
-                which_object=True,
+                replace(PRODUCER_OBJECT, stop_at_parameters_of=stop),
             )
         )
     )
@@ -5173,8 +5184,16 @@ def test_a_stop_set_no_path_reaches_ends_every_path_as_no_stop_does(walked):
     nowhere = frozenset({_symbol(_CHAIN, "nowhere", "()V")})
     for site in walked.query("call_sites"):
         for slot in [*range(len(site["arguments"] or [])), RECEIVER]:
-            plain = producers_of(index, site, slot, declared)
-            assert producers_of(index, site, slot, declared, stop_at_parameters_of=nowhere) == plain
+            plain = producers_of(index, site, slot, replace(PRODUCER, declared=declared))
+            assert (
+                producers_of(
+                    index,
+                    site,
+                    slot,
+                    replace(PRODUCER, declared=declared, stop_at_parameters_of=nowhere),
+                )
+                == plain
+            )
             for end in plain:
                 if end.parameter is not None:
                     assert end.reason == "external" and end.caller is None
@@ -5203,7 +5222,7 @@ def test_two_callerless_writers_of_one_field_name_both_parameters(chained):
     module calls either: two `external` ends at two parameters, each named. They compare
     equal as answers, so the value walk still answers one `external`."""
     held = _symbol(_CHAIN, "held", "()V")
-    ends = producers_of(value_index(chained), _at(chained, held, 0), 0, frozenset())
+    ends = producers_of(value_index(chained), _at(chained, held, 0), 0, PRODUCER)
     assert ends == (
         Producer(reason="external", parameter=(_symbol(_CHAIN, "first", _TAKES_CONTEXT), 0)),
         Producer(reason="external", parameter=(_symbol(_CHAIN, "second", _TAKES_CONTEXT), 0)),
@@ -5740,9 +5759,7 @@ def _use_of(workspace: DuckDbWorkspace, name: str, configuring: frozenset = froz
         value_index(workspace),
         _at(workspace, caller, last),
         0,
-        {(_CREATE[0], _CREATE[1])},
-        along_receivers=True,
-        configuring=configuring,
+        replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=configuring),
     )
 
 
@@ -5886,9 +5903,7 @@ def test_a_methods_own_parameter_is_windowed_from_entry_to_the_use(handoffs):
         value_index(handoffs),
         site,
         0,
-        {(_CREATE[0], _CREATE[1])},
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
+        replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=_OPTIONS_SETTERS),
     )
     assert (producer.chain, producer.rooted) == (((via, 0), (configure, 0)), True)
     tuned = _symbol(_SETUP, "tunedSend", _TAKES_OPTIONS)
@@ -5896,9 +5911,7 @@ def test_a_methods_own_parameter_is_windowed_from_entry_to_the_use(handoffs):
         value_index(handoffs),
         _at(handoffs, tuned, 1),
         0,
-        {(_CREATE[0], _CREATE[1])},
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
+        replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=_OPTIONS_SETTERS),
     )
     assert producer.chain == ((_symbol(_USES, "viaTunedSend", "()V"), 0), (tuned, 0))
 
@@ -6750,9 +6763,7 @@ def test_two_branched_calls_in_two_frames_make_every_row_partial(branches):
         value_index(branches),
         _at(branches, send, 1),
         0,
-        {(_CREATE[0], _CREATE[1])},
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
+        replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=_OPTIONS_SETTERS),
     )
     assert len(found) == 4
     assert all(producer.inexact for producer in found), found
@@ -6794,7 +6805,7 @@ def test_a_window_stops_enumerating_at_the_cap(branches):
     `_windowed` gives the same row, but only after the window has built every path — 2^N of
     them. So the window itself, nine guarded setters on one object, is one path ending
     `non_enumerable`, never 512 built first."""
-    walk = core.Walk(value_index(branches), configuring=_OPTIONS_SETTERS, deps=[])
+    walk = core.Walk(value_index(branches), Reader(configuring=_OPTIONS_SETTERS), deps=[])
     assert walk.windows.window(_symbol(_USES, "many9", "()V"), ("value", 1), 0, 10) == (
         ((), "non_enumerable"),
     )
@@ -6815,9 +6826,7 @@ def _loop_chains(workspace: DuckDbWorkspace, name: str, use: int = 1, method: st
             value_index(workspace),
             at,
             0,
-            {(_CREATE[0], _CREATE[1])},
-            along_receivers=True,
-            configuring=_OPTIONS_SETTERS,
+            replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=_OPTIONS_SETTERS),
         )
     )
 
@@ -6925,9 +6934,7 @@ def test_paths_past_the_cap_across_two_frames_are_one_row(branches):
         value_index(branches),
         _at(branches, _symbol(_SETUP, "crossTwoHop1", _TAKES_OPTIONS), 8),
         0,
-        {(_CREATE[0], _CREATE[1])},
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
+        replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=_OPTIONS_SETTERS),
     )
     assert found == (Producer(reason="non_enumerable"),)
 
@@ -6939,9 +6946,7 @@ def test_paths_past_the_cap_across_three_frames_are_one_row(branches):
         value_index(branches),
         _at(branches, _symbol(_SETUP, "crossThreeHop2", _TAKES_OPTIONS), 4),
         0,
-        {(_CREATE[0], _CREATE[1])},
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
+        replace(CHAIN, declared={(_CREATE[0], _CREATE[1])}, configuring=_OPTIONS_SETTERS),
     )
     assert found == (Producer(reason="non_enumerable"),)
 
@@ -6960,18 +6965,18 @@ def test_a_split_setting_no_published_part_does_not_count(branches):
         value_index(branches),
         site,
         0,
-        *walk_args,
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
-        counting=lambda method, ordinal: ordinal == 1,
+        replace(
+            CHAIN,
+            declared=walk_args[0],
+            configuring=_OPTIONS_SETTERS,
+            counting=lambda method, ordinal: ordinal == 1,
+        ),
     )
     unstated = producers_of(
         value_index(branches),
         site,
         0,
-        *walk_args,
-        along_receivers=True,
-        configuring=_OPTIONS_SETTERS,
+        replace(CHAIN, declared=walk_args[0], configuring=_OPTIONS_SETTERS),
     )
     assert {producer.inexact for producer in stated} == {False}
     assert {producer.inexact for producer in unstated} == {True}
@@ -7426,7 +7431,7 @@ def test_a_stated_wrapper_of_a_class_runs_the_class(tmp_path: Path):
     found = [
         [
             (producer.reason, None if producer.ended_at is None else producer.ended_at.value)
-            for producer, _ in producer_paths(index, dict(row), 0, frozenset(), functions=True)
+            for producer, _ in producer_paths(index, dict(row), 0, PRODUCER_CALL)
         ]
         for row in rows
     ]
@@ -7544,7 +7549,7 @@ def test_a_value_read_through_a_helper_the_path_entered_on_two_calls_is_not_read
     sites = {row["name"]: dict(row) for row in workspace.query("call_sites")}
     found = [
         (answers["v"].kind, answers["v"].reason or answers["v"].value)
-        for _, path in producer_paths(index, sites["register"], 0, frozenset(), functions=True)
+        for _, path in producer_paths(index, sites["register"], 0, PRODUCER_CALL)
         for answers in values.resolve_positions(index, {"v": (sites["note"], 0)}, within=path)
     ]
     workspace.close()

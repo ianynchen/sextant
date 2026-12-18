@@ -22,7 +22,9 @@ from sextant.application.resolve.values import (
     ESCAPES,
     EXTERNAL,
     NOT_READABLE,
+    PRODUCER_CALLED_OBJECT,
     RECEIVER,
+    TYPE,
     called_function,
     never_return,
     producer_paths,
@@ -112,7 +114,7 @@ def wrapped(index: ValueIndex, site: Mapping[str, Any]) -> Walked:
     functions: list[str] = []
     depends_on: set[Any] = set()
     for producer, _ in producer_paths(
-        index, site, RECEIVER, frozenset(), which_object=True, functions=True, reads=depends_on
+        index, site, RECEIVER, PRODUCER_CALLED_OBJECT, reads=depends_on
     ):
         body = None if producer.ended_at is None else called_function(producer.ended_at)
         if body is not None and body not in functions:
@@ -149,15 +151,7 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
     handed_on = context.handed_on
     functions: list[str] = []
     for producer, path in producer_paths(
-        index,
-        site,
-        RECEIVER,
-        frozenset(),
-        which_object=True,
-        functions=True,
-        declared_types=True,
-        shared=_RECEIVER_READER,
-        reads=depends_on,
+        index, site, RECEIVER, TYPE, shared=_RECEIVER_READER, reads=depends_on
     ):
         path_id = _JOIN.join(path.labels())
         crossed = path.crossed_out_of()

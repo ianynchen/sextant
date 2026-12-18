@@ -103,7 +103,7 @@ class StatedValues:
             return self._walk.resolve(
                 (SLOT, site[0], site[1], RECEIVER), passing(trail, site), frames
             )
-        if own is not None and own[0] == RESULT_CALLS and self._walk.functions:
+        if own is not None and own[0] == RESULT_CALLS and self._walk.reader.functions:
             # A path of the argument that was not read stays beside the functions read: the
             # wrapper runs one of them, or what was not read. A class is called as a function
             # is (`login_required(Items.as_view())`, the class a value model says `as_view`

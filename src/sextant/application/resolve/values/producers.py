@@ -57,7 +57,12 @@ class Producers:
         producers = self._index.edges.producers.get((method, value), ())
         site = (method, min(producers)) if producers else None
         row = None if site is None else self._index.calls.sites.get(site)
-        if not self._walk.declared_types or site is None or row is None or not row.get("awaited"):
+        if (
+            not self._walk.reader.declared_types
+            or site is None
+            or row is None
+            or not row.get("awaited")
+        ):
             return reached
         if str(row["name"]) == AWAIT:
             # `await <name>`: the protocol call stands for the await of its receiver's value,
@@ -96,7 +101,7 @@ class Producers:
         asks for the call and not for what its body hands back. The value walk declares
         nothing, so for it both checks below answer None and nothing else changes.
         """
-        walk = self._walk
+        walk, reader = self._walk, self._walk.reader
         producers = self._index.edges.producers.get((method, value), ())
         if producers:
             stopped = walk.identity.declared_producer((method, min(producers)))
@@ -155,7 +160,7 @@ class Producers:
             constructed = construction(self._index, method, value)
             if constructed is not None:
                 stopped = walk.identity.declared_producer((method, constructed))
-                if stopped is not None and walk.along_receivers:
+                if stopped is not None and reader.along_receivers:
                     # A construction is a chain's first call (ruling 5, spec 2026-10-30):
                     # nothing is called before the object exists, so the chain is whole.
                     # Its `receiver` is the object it builds, which `_along` would read
@@ -183,7 +188,7 @@ class Producers:
         # `router.errorHandler(500, h)` IS `router`, so the walk goes on through its receiver.
         # The value walk declares no such call and never reaches this.
         row = self._index.calls.sites.get(site)
-        if walk.which_object and row is not None and overload_of(row) in walk.configuring:
+        if reader.which_object and row is not None and overload_of(row) in reader.configuring:
             return walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames)
         # **A stated library call hands back one of its arguments** (design
         # 2026-11-06-reading-decorators §3d, §3e): the value is that argument, read on.
@@ -420,7 +425,11 @@ class Producers:
         call as the first one found, not rooted.
         """
         producer = stopped.value
-        if not self._walk.along_receivers or producer.caller is None or producer.ordinal is None:
+        if (
+            not self._walk.reader.along_receivers
+            or producer.caller is None
+            or producer.ordinal is None
+        ):
             return only(trail, stopped)
         here = (producer.caller, producer.ordinal)
         row = self._index.calls.sites.get(here)
@@ -465,7 +474,7 @@ class Producers:
         reader asking for the call that BUILT a value cannot be given the receiver's producer
         in its place, so the rule stays with the reader that asked for the chain.
         """
-        if not self._walk.along_receivers:
+        if not self._walk.reader.along_receivers:
             return None
         sites: list[tuple[str, int]] = []
         for candidate in candidates:

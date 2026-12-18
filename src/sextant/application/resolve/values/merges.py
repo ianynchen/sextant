@@ -86,7 +86,7 @@ class Merges:
         if any(candidate.get(GUARDS) is not None for candidate in candidates):
             return self._chosen_under_tests(candidates, method, origin, trail, frames)
         root = _root_of(self._index, candidates, method)
-        if root is None and self._walk.declared_types:
+        if root is None and self._walk.reader.declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
         if root is None:
             passed = self._walk.producers.passed_through(candidates, method, trail, frames)
@@ -135,7 +135,7 @@ class Merges:
             # never invent one (the direction `_branched` errs in).
             start = (
                 trail
-                if self._walk.declared_types
+                if self._walk.reader.declared_types
                 else combine(
                     trail,
                     (
@@ -177,7 +177,7 @@ class Merges:
         # the test as a condition (an inbound row, `fluent`), it clears the mark there. The
         # type reader's owners are told apart by their paths (ruling R16), and candidates
         # answering ONE value on one caller's path are that value, exactly (`_branched`).
-        if self._walk.declared_types:
+        if self._walk.reader.declared_types:
             return tuple(dict.fromkeys((crossed, answer) for crossed, answer, _ in found))
         known = set(trail)
 
@@ -257,7 +257,7 @@ class Merges:
         **Candidates answering ONE value are that value, exactly** — `c ? 1 : 1L` is `1` on
         every branch, so there is no choice to record and nothing to narrow.
         """
-        if not self._walk.branches:
+        if not self._walk.reader.branches:
             return only(trail, unresolved(NON_ENUMERABLE))
         if not all(
             str(candidate.get("kind")) in ANSWER_KIND_OF

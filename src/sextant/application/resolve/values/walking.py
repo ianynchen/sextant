@@ -32,10 +32,10 @@ class Reader:
     # one reader that can carry a single address and must not lose the one it had (`fluent`'s
     # assembled url, OI-134). Every other reader takes the default.
     branches: bool = True
-    # The chain reader (`producers_of(..., along_receivers=True)`): a declared call is followed
-    # on through its receiver rather than ending the path.
+    # The chain reader (`readers.CHAIN`): a declared call is followed on through its receiver
+    # rather than ending the path.
     along_receivers: bool = False
-    # The producer-identity reader (`producers_of(..., past_accessors=...)`): an accessor on the
+    # The producer-identity reader (a `producers_of` reader that sets it): an accessor on the
     # value does not open `escapes`. None for every other reader.
     past_accessors: Ancestors | None = None
     # The object reader (`Objects._objects`): which construction a receiver IS. No call made on
@@ -45,8 +45,8 @@ class Reader:
     # `(owner, name, descriptor)`: one made on the value does not open `escapes`, and the chain
     # reader gathers it into the chain (`_configured_on`). Empty for every other reader.
     configuring: frozenset[tuple[str, str, str]] = frozenset()
-    # The methods whose parameters END a path (`producers_of(..., stop_at_parameters_of=)`)
-    # rather than cross to their callers. Empty for every other reader.
+    # The methods whose parameters END a path (a `producers_of` reader that sets it) rather
+    # than cross to their callers. Empty for every other reader.
     stop_at_parameters_of: frozenset[str] = frozenset()
     # The producer reader (`producers_of`, `producer_paths`): two ends that differ only in the
     # parameter an `external` answer ended at are two ends (`distinct`). False for every other
@@ -59,16 +59,16 @@ class Reader:
     # on the value, or handed the value, does not open `escapes`, since what it does is read
     # where the reader reads it. Empty for every other reader.
     read_sites: frozenset[tuple[str, int]] = frozenset()
-    # The call reader (`producer_paths(..., functions=True)`): a function value ends its path
+    # The call reader (`readers.CALL`, `readers.PRODUCER_CALL`): a function value ends its path
     # naming the function's body. False for every other reader.
     functions: bool = False
     # The producer reader's stop set by site, `(method, ordinal)`: a call that makes an object
     # although its `(owner, name)` names no type (a mount's chain result, design
     # 2026-11-06-reading-decorators §4). Empty for every other reader.
     declared_sites: frozenset[tuple[str, int]] = frozenset()
-    # The type reader (`producer_paths(..., declared_types=True)`): where a body gives a call's
-    # result no type, the callee's declared return does. False for every other reader, which
-    # never reads a declaration as a value.
+    # The type reader (`readers.TYPE`): where a body gives a call's result no type, the callee's
+    # declared return does. False for every other reader, which never reads a declaration as a
+    # value.
     declared_types: bool = False
 
     def __post_init__(self) -> None:
@@ -81,6 +81,11 @@ class Reader:
         ):
             object.__setattr__(self, name, frozenset(getattr(self, name)))
         object.__setattr__(self, "identities", tuple(self.identities))
+
+
+# The value walk's reader, every option at its default: `Walk`'s default, here because `Walk`'s
+# module cannot import `readers`, which holds the other kinds and imports it.
+VALUE = Reader()
 
 
 class Walking(Protocol):
