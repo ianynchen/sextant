@@ -1,6 +1,7 @@
 """`Reader`: the options of one kind of reader; `AskerFrames`: an object walk's own frames."""
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,13 +18,15 @@ from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import core
 from sextant.application.resolve.values.asker_frames import AskerFrames
+from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.parameter_markers import (
     markers_of,
     markers_read,
     parameter_values,
 )
-from sextant.application.resolve.values.terms import PARAMETER, READ_CALLERS
+from sextant.application.resolve.values.returns import Returns
+from sextant.application.resolve.values.terms import PARAMETER, READ_CALLEES, READ_CALLERS
 from sextant.application.resolve.values.walking import (
     CALL_READER,
     CHAIN,
@@ -209,3 +212,32 @@ def test_the_first_ask_for_markers_records_only_that_parameters_reads(tmp_path: 
 
     assert (READ_CALLERS, named["outer"][0]) in record
     assert (READ_CALLERS, named["other_outer"][0]) not in record
+
+
+def test_a_new_part_is_one_class():
+    """The design's "An addition is one place", for the walk: a part is built from a `Walking`
+    and the one part it uses, and asked, with no `Walk`, no index build and nothing of `src`
+    edited. `Returns` takes `Decided`; the stub walk records what the part reads (`depends`)."""
+    read: list[Any] = []
+    coroutines = {"async_a", "async_b"}
+    walk = SimpleNamespace(
+        index=SimpleNamespace(
+            code=SimpleNamespace(fold=lambda build: {}),
+            call_edges=SimpleNamespace(
+                callees={
+                    ("m", 1): ("async_a", "async_b"),
+                    ("m", 2): ("async_a", "plain"),
+                    ("m", 3): (),
+                }
+            ),
+            declared=SimpleNamespace(coroutines=coroutines),
+        ),
+        reader=VALUE_READER,
+        depends=read.append,
+    )
+    returns = Returns(walk, Decided(walk, AskerFrames()))
+
+    assert returns.runs_coroutines(("m", 1)) is True
+    assert returns.runs_coroutines(("m", 2)) is False
+    assert returns.runs_coroutines(("m", 3)) is False
+    assert read == [(READ_CALLEES, ("m", 1)), (READ_CALLEES, ("m", 2)), (READ_CALLEES, ("m", 3))]
