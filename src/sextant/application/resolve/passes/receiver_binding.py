@@ -70,7 +70,6 @@ from sextant.application.resolve.passes.receiver_paths import (
     wrapped,
 )
 from sextant.application.resolve.values import (
-    BINDING_LEAVES_OUT,
     NOT_READABLE,
     READ_CALLED_AT,
     READ_CALLEES,
@@ -98,7 +97,7 @@ def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[i
     if not incremental:
         return _every_round_whole(resolve)
     started = time.perf_counter()
-    index = value_index(resolve, BINDING_LEAVES_OUT)
+    index = value_index(resolve)
     context = context_of(resolve, index)
     walked: dict[tuple[str, int], Walked] = {}
     changed: frozenset[Any] | None = None
@@ -138,7 +137,7 @@ def _every_round_whole(resolve: Resolve) -> tuple[int, ...]:
     for round_number in range(1, ROUNDS + 1):
         started = time.perf_counter()
         before = {key: one.reached for key, one in walked.items()}
-        index = value_index(resolve, BINDING_LEAVES_OUT)
+        index = value_index(resolve)
         walked = _walk(index, context_of(resolve, index), None, {})
         newly = sum(1 for key, one in walked.items() if one.reached - before.get(key, frozenset()))
         counts.append(newly)

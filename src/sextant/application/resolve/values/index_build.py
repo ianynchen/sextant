@@ -17,11 +17,6 @@ from sextant.application.resolve.values.index_reads import (
     read_value_edges,
 )
 
-# What the receiver binding's index is built without: these two came for the readers of a
-# value, after the binding, and the binding was not given them. So in its walk every call that
-# takes a value is a hand-off, and no hand-off has a stated effect. OI-621 asks whether it
-# should be given them.
-BINDING_LEAVES_OUT = frozenset({"not_hand_offs", "hand_off_effects"})
 # What the shadow run's index is built without: `returns_arguments` came after the shadow
 # run, which was not given it. It records the walk's answers for a developer to compare, so no
 # row of a document is read from this index.

@@ -12,7 +12,6 @@ from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import (
-    BINDING_LEAVES_OUT,
     SHADOW_LEAVES_OUT,
     shared_index,
     value_index,
@@ -107,19 +106,17 @@ def test_the_index_is_built_from_the_run_s_catalogs(tmp_path: Path):
     run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
 
     assert shared_index(run).code.stated.not_hand_offs == {"kotlin/jvm/internal/Intrinsics#"}
-    assert value_index(run, BINDING_LEAVES_OUT).code.stated.not_hand_offs == frozenset()
 
 
 def test_an_index_states_what_its_catalogs_state_less_what_it_leaves_out(tmp_path: Path):
-    """What the catalogs state is read by the folds of each index's code: the receiver
-    binding's states no hand-off, the shadow run's no call that hands back an argument."""
+    """What the catalogs state is read by the folds of each index's code: the shadow run's
+    states no call that hands back an argument."""
     effect = {"owner": "a/B#", "method": "keep", "descriptor": "(Ljava/lang/Object;)V", "arg": 0}
     returned = {"owner": "a/B#", "method": "same", "form": "returns", "arg": 0}
     stated = stating(hand_off_effects=(effect,), returns_arguments=(returned,))
     run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
     indexes = {
         "shared": shared_index(run),
-        "binding": value_index(run, BINDING_LEAVES_OUT),
         "shadow": value_index(run, SHADOW_LEAVES_OUT),
     }
 
@@ -130,7 +127,6 @@ def test_an_index_states_what_its_catalogs_state_less_what_it_leaves_out(tmp_pat
         for name, index in indexes.items()
     } == {
         "shared": (handed, returns),
-        "binding": (frozenset(), returns),
         "shadow": (handed, {}),
     }
 

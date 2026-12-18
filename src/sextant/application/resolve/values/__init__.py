@@ -130,7 +130,6 @@ build their own, each without the words its constant names (`index_build.value_i
 from sextant.application.resolve.values.control_flow import never_return
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.index_build import (
-    BINDING_LEAVES_OUT,
     SHADOW_LEAVES_OUT,
     shared_index,
     value_index,
@@ -180,7 +179,6 @@ from sextant.application.resolve.values.writes import lists_changed
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
-    "BINDING_LEAVES_OUT",
     "CLASS_BODY",
     "CYCLE",
     "ESCAPES",
