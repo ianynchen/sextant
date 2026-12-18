@@ -36,8 +36,9 @@ _RESOLVE = Path(sextant.application.resolve.__file__).parent
 _WALK_CLASSES = frozenset({"_Walk", "Walk", "Walking"})
 
 
-def _names_the_walk(argument: ast.arg) -> bool:
-    """Whether a parameter is typed as the walk (`walk: _Walk`, `walk: "_Walk"`)."""
+def _names_the_walk(argument: ast.arg, classes: frozenset[str] = _WALK_CLASSES) -> bool:
+    """Whether a parameter is typed as the walk (`walk: _Walk`, `walk: "_Walk"`), or as one of
+    `classes`."""
     annotation = argument.annotation
     named = (
         annotation.id
@@ -48,7 +49,7 @@ def _names_the_walk(argument: ast.arg) -> bool:
         if isinstance(annotation, ast.Constant)
         else None
     )
-    return named in _WALK_CLASSES
+    return named in classes
 
 
 def _takes_the_walk(tree: ast.Module) -> bool:
@@ -65,20 +66,31 @@ def _takes_the_walk(tree: ast.Module) -> bool:
 
 
 def _walk_classes(trees: dict[str, ast.Module]) -> frozenset[str]:
-    """`_Walk`, and each class built with the walk it serves (`__init__(self, walk: _Walk)`):
-    a collaborator of the walk, whose methods are walk code as `_Walk`'s are."""
+    """`_Walk`, and each class built with the walk it serves (`__init__(self, walk: _Walk)`) or
+    with another such class (a part built only from other parts), until nothing is added: a
+    collaborator of the walk, whose methods are walk code as `_Walk`'s are."""
     found = set(_WALK_CLASSES)
-    for tree in trees.values():
-        for node in tree.body:
-            if not isinstance(node, ast.ClassDef):
+    classes = [
+        node for tree in trees.values() for node in tree.body if isinstance(node, ast.ClassDef)
+    ]
+    grew = True
+    while grew:
+        grew = False
+        for node in classes:
+            if node.name in found:
                 continue
             for member in node.body:
                 if (
                     isinstance(member, ast.FunctionDef)
                     and member.name == "__init__"
-                    and any(_names_the_walk(argument) for argument in member.args.args[1:])
+                    and any(
+                        _names_the_walk(argument, frozenset(found))
+                        for argument in member.args.args[1:]
+                    )
                 ):
                     found.add(node.name)
+                    grew = True
+                    break
     return frozenset(found)
 
 
@@ -362,6 +374,28 @@ def test_a_part_built_with_walking_is_checked_as_walk_code(monkeypatch):
     trees = {"values.part": tree}
 
     assert ("values.part", "Part.read") in _reached_from_the_walk(trees, _functions(trees))
+
+
+def test_a_part_built_only_from_another_part_is_checked_as_walk_code(monkeypatch):
+    """A class whose `__init__` takes a part of the walk (`returns: Returns`) and no walk is walk
+    code too: it could read `index.call_edges` without passing its reads."""
+    trees = {
+        "values.returns": ast.parse(
+            "class Returns:\n"
+            '    def __init__(self, walk: "Walking") -> None:\n'
+            "        self._walk = walk\n"
+        ),
+        "values.part": ast.parse(
+            "class Late:\n"
+            "    def __init__(self, returns: Returns) -> None:\n"
+            "        self._returns = returns\n\n"
+            "    def read(self):\n"
+            "        return self._index.call_edges.callers\n"
+        ),
+    }
+    monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
+
+    assert ("values.part", "Late.read") in _reached_from_the_walk(trees, _functions(trees))
 
 
 def _deps_slot(function: ast.FunctionDef) -> int | None:

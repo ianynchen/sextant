@@ -1,7 +1,8 @@
 """What a part of the value walk asks of its walk, and the options of one kind of reader.
 
-A leaf: it names no part and not `Walk`, so a part that takes `Walking` closes no import
-circle through the walk.
+A leaf of the walk: it names no part and not `Walk`. It imports `AskerFrames`, which itself
+imports only `terms`, so a part that takes `Walking` closes no import circle through
+the walk.
 """
 
 from collections.abc import Mapping

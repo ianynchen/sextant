@@ -153,7 +153,7 @@ the detail (`method_resolution`); where it read every type and none declares the
 
 **Receiver binding** (`resolve/passes/receiver_binding.py`, spec 2026-11-06 §3b). A `virtual` call
 whose facts name no owner (D00 §5) is bound from what produced its receiver, on the value
-walk (`values.producer_paths`, `PRODUCER_CALLED_OBJECT`): a construction to its class, a call to what
+walk (`values.producer_paths`; the `TYPE` reader makes the `bound_receivers` rows, and a second read with `PRODUCER_CALLED_OBJECT` finds the function bodies a call of a library-typed value runs): a construction to its class, a call to what
 its callee returns, a parameter to the arguments at its callers, a field to its writes. Each
 path the walk reaches the receiver by is one row of the derived table `bound_receivers`
 (`caller`, `ordinal`, `path_id`, `owner`, `evidence` `syntax`, `resolution`, and `reason`/
