@@ -76,7 +76,6 @@ from sextant.application.resolve.values import (
     READ_CALLERS,
     READ_REACHED,
     call_edges_with,
-    lists_changed,
     value_index,
 )
 
@@ -232,8 +231,9 @@ def _with_new_callers(
         {key: list(value) for key, value in known.callees.items()},
         {key: list(value) for key, value in known.called_at.items()},
     )
-    # What the round changed, as a walk records reading it (`values.core.suffixes_kept`): an upward
-    # path that read none of it is what it was, and is kept rather than walked again.
+    # What the round changed in the call edges, as a walk records reading it
+    # (`values.core.suffixes_kept`): an upward path that read none of it is what it was, and is
+    # kept rather than walked again. `after_round` adds what it changed in the folds it compares.
     changed = frozenset(
         {
             (READ_CALLERS, key[0])
@@ -251,8 +251,8 @@ def _with_new_callers(
             if known.called_at.get(writer) != value
         }
         | {(READ_REACHED, site) for site in new.reached - known.reached}
-    ) | lists_changed(index, new)
-    return index.after_round(new, changed), changed
+    )
+    return index.after_round(new, changed)
 
 
 def _write(

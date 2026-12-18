@@ -6,7 +6,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
-from sextant.application.resolve.base.index_records import CallEdges
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
@@ -69,7 +68,7 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
     module's lists do not change in place (`CallRules.lists_change_in_place`). A fold of the
     index: a binding round changes the bodies a call enters, so a walk records its read of a
     field's answer (`READ_LISTS`), and the round puts each field whose answer it changed into
-    what it changed (`lists_changed`)."""
+    what it changed (`_lists_compared`)."""
     if not index.rules.lists_change_in_place:
         return frozenset()
     sites, constants = index.calls.sites, index.writes.constants
@@ -133,11 +132,10 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
     return frozenset(changed)
 
 
-def lists_changed(index: ValueIndex, call_edges: CallEdges) -> frozenset[Any]:
-    """The fields whose list a binding round that gives `index` the edges `call_edges` changes
-    or no longer changes (`_changed_lists`), as a walk records reading them (`READ_LISTS`)."""
-    after = _changed_lists(ValueIndex(index.code, call_edges))
-    return frozenset((READ_LISTS, field) for field in index.fold(_changed_lists) ^ after)
+def _lists_compared(before: frozenset[str], after: frozenset[str]) -> frozenset[Any]:
+    """The fields a binding round made changed or not changed (`_changed_lists`), as a walk
+    records reading them (`READ_LISTS`)."""
+    return frozenset((READ_LISTS, field) for field in before ^ after)
 
 
 class BindingWrites:
@@ -149,7 +147,7 @@ class BindingWrites:
         self._walk = walk
         self._index = walk._index
         self._classes = walk._index.code.fold(ClassReads)
-        self._changed_lists = walk._index.fold(_changed_lists)
+        self._changed_lists = walk._index.fold(_changed_lists, compared=_lists_compared)
 
     def binding_writes(
         self,

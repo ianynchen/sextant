@@ -170,7 +170,7 @@ _READ_UNRECORDED: dict[tuple[str, str], dict[str, int]] = {
 }
 
 # Folds of the index whose answer a binding round compares, old with new, putting each key whose
-# answer changed into what it changed (`values.writes.lists_changed`): each with the attribute
+# answer changed into what it changed (`ValueIndex.fold`'s `compared`): each with the attribute
 # the walk's reader holds the answer in and the read kind recorded for it. A walk records its
 # read of the answer, once for each read of that attribute in the same function, so the fold's
 # own reads of the call index need no record.

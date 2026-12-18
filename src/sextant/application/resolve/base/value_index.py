@@ -435,35 +435,51 @@ class ValueIndex:
         self.returned = code.returned
         self.dispatch = code.dispatch
         self.rules = code.rules
-        # `fold`'s tables, by what builds them, each with its `carried`.
-        self._folds: dict[Callable[[ValueIndex], Any], tuple[Any, Callable[..., Any] | None]] = {}
+        # `fold`'s tables, by what builds them, each with its `carried` and its `compared`.
+        self._folds: dict[
+            Callable[[ValueIndex], Any],
+            tuple[Any, Callable[..., Any] | None, Callable[..., frozenset[Any]] | None],
+        ] = {}
 
     def fold[T](
         self,
         build: Callable[["ValueIndex"], T],
         carried: Callable[[T, frozenset[Any]], T] | None = None,
+        compared: Callable[[T, T], frozenset[Any]] | None = None,
     ) -> T:
         """`Code.fold` for a table that reads the call edges. A binding round drops it, or, with
-        `carried`, gives the next index `carried(value, changed)` (`after_round`). The first ask
-        sets `carried`, so a carried table has one function that asks for it
-        (`values.core.suffixes`). It holds the records it reads, never this index, whose memory
-        is free when the round drops it."""
+        `carried`, gives the next index `carried(value, changed)`, or, with `compared`, builds
+        it once on the next index and adds `compared(old, new)` to what the round changed
+        (`after_round`). The first ask sets `carried` and `compared`, so such a table has one
+        function that asks for it (`values.core.suffixes`, `values.writes.BindingWrites`). It
+        holds the records it reads, never this index, whose memory is free when the round drops
+        it."""
         if build not in self._folds:
-            self._folds[build] = (build(self), carried)
+            self._folds[build] = (build(self), carried, compared)
         found: T = self._folds[build][0]
         return found
 
-    def after_round(self, call_edges: CallEdges, changed: frozenset[Any]) -> "ValueIndex":
-        """The index of the next binding round: the same `code`, the round's `call_edges`, and
-        the folds that say how they are carried. `changed` is what the round changed, as a walk
-        records reading it (`Kept`)."""
+    def after_round(
+        self, call_edges: CallEdges, changed: frozenset[Any]
+    ) -> tuple["ValueIndex", frozenset[Any]]:
+        """The index of the next binding round, and what the round changed, as a walk records
+        reading it (`Kept`): `changed`, the round's call edges, with what each compared fold
+        built on the next index answers differently. The next index has the same `code`, the
+        round's `call_edges`, the compared folds as they were built for it, and the carried folds
+        carried with all the round changed. A compared fold no walk asked this round is not
+        compared: no walk read it, and the next ask builds it."""
         after = ValueIndex(self.code, call_edges)
+        for build, (value, _, compared) in self._folds.items():
+            if compared is not None:
+                built = build(after)
+                after._folds[build] = (built, None, compared)
+                changed |= compared(value, built)
         after._folds.update(
-            (build, (carried(value, changed), carried))
-            for build, (value, carried) in self._folds.items()
+            (build, (carried(value, changed), carried, None))
+            for build, (value, carried, _) in self._folds.items()
             if carried is not None
         )
-        return after
+        return after, changed
 
 
 def unscanned(index: ValueIndex) -> frozenset[tuple[str, str]]:

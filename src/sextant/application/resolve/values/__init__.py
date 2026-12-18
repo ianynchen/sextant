@@ -123,8 +123,9 @@ into `value_resolutions`, and publishes nothing.
 
 **A run has one index, and every reader of a value asks for it** (`shared_index`): the fold
 costs 0.16 s on `mall-admin`, more than walking every position in that corpus put together
-(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding and the shadow run
-build their own, each without the words its constant names (`index_build.value_index`).
+(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding builds its own, which
+a round then changes, and the shadow run its own without the words `SHADOW_LEAVES_OUT` names
+(`index_build.value_index`).
 """
 
 from sextant.application.resolve.values.control_flow import never_return
@@ -175,7 +176,6 @@ from sextant.application.resolve.values.terms import (
     Counting,
     Producer,
 )
-from sextant.application.resolve.values.writes import lists_changed
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
@@ -211,7 +211,6 @@ __all__ = [
     "entered_position",
     "held_at_end",
     "inexact",
-    "lists_changed",
     "never_return",
     "producer_paths",
     "producers_of",

@@ -19,12 +19,13 @@ from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve import base
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths
+from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths, writes
 from sextant.application.resolve.values.core import suffixes, suffixes_kept
 from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.domain.factfile import write_fact_file
@@ -1668,41 +1669,66 @@ def test_a_value_from_a_cached_function_is_read_once_a_round_reaches_its_body(tm
     workspace.close()
 
 
+# `KINDS` is handed to `keep`, which changes it, only once round 1 binds `r`; `main` reads it
+# through `pick`, which changes nothing.
+_LIST_CHANGED_LATER = (
+    "class Cfg:\n"
+    "    def go(self) -> None:\n"
+    "        pass\n"
+    "class Other:\n"
+    "    def go(self) -> None:\n"
+    "        pass\n"
+    "KINDS = [Cfg()]\n"
+    "class Keeper:\n"
+    "    def keep(self, v):\n"
+    "        v.append(Other())\n"
+    "def make():\n"
+    "    return Keeper()\n"
+    "def pick(v):\n"
+    "    return v\n"
+    "def setup() -> None:\n"
+    "    r = make()\n"
+    "    r.keep(KINDS)\n"
+    "def main() -> None:\n"
+    "    x = pick(KINDS)\n"
+    "    x.go()\n"
+)
+
+
 def test_a_list_changed_by_a_call_bound_later_is_not_known(tmp_path: Path):
     """`r.keep(KINDS)` has no owner until round 1 binds `r`, and only then does the call reach
     `keep`, which changes the list it is handed (`v.append(Other())`, OI-510). Round 1 read
     `KINDS` as a list nothing changes; the walk records that read (`READ_LISTS`), and round 2
     finds the list changed, so it walks `x.go()` again: `escapes`, as walking every site whole
     gives (`_resolved`), not round 1's answer."""
-    workspace = _resolved(
-        tmp_path,
-        {
-            "m.py": "class Cfg:\n"
-            "    def go(self) -> None:\n"
-            "        pass\n"
-            "class Other:\n"
-            "    def go(self) -> None:\n"
-            "        pass\n"
-            "KINDS = [Cfg()]\n"
-            "class Keeper:\n"
-            "    def keep(self, v):\n"
-            "        v.append(Other())\n"
-            "def make():\n"
-            "    return Keeper()\n"
-            "def pick(v):\n"
-            "    return v\n"
-            "def setup() -> None:\n"
-            "    r = make()\n"
-            "    r.keep(KINDS)\n"
-            "def main() -> None:\n"
-            "    x = pick(KINDS)\n"
-            "    x.go()\n"
-        },
-    )
+    workspace = _resolved(tmp_path, {"m.py": _LIST_CHANGED_LATER})
     site = _site(workspace, "app/m#main(sig_dd69782a).", "go")
 
     assert [(row["owner"], row["reason"]) for row in _bound(workspace, site)] == [(None, "escapes")]
     workspace.close()
+
+
+def test_a_round_builds_the_changed_lists_once(tmp_path: Path):
+    """The round compares the lists a call changes, old with new, on the next round's index,
+    and that round reads the same table: one build for each round's index."""
+    built: list[int] = []
+    changed_lists = writes._changed_lists
+
+    def counted(index: ValueIndex) -> frozenset[str]:
+        built.append(1)
+        return changed_lists(index)
+
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb")
+    workspace.load_facts(_facts(tmp_path, {"m.py": _LIST_CHANGED_LATER}))
+    workspace.derive("bound_receivers_reset")
+    record_return_flows(workspace)
+    record_call_edges(workspace)
+    with patch.object(writes, "_changed_lists", counted):
+        counts = bind_until_settled(Resolve(workspace))
+    workspace.close()
+
+    assert len(counts) == 2
+    assert len(built) == len(counts)
 
 
 def _fold_names() -> set[str]:

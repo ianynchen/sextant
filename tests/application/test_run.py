@@ -101,7 +101,7 @@ def test_one_index_for_every_asker_of_a_run(tmp_path: Path):
 
 
 def test_the_index_is_built_from_the_run_s_catalogs(tmp_path: Path):
-    """What the first catalog states is the index's, less the words a reader leaves out."""
+    """What the first catalog states is the shared index's."""
     stated = stating(not_hand_offs=("kotlin/jvm/internal/Intrinsics#",))
     run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
 
@@ -109,14 +109,16 @@ def test_the_index_is_built_from_the_run_s_catalogs(tmp_path: Path):
 
 
 def test_an_index_states_what_its_catalogs_state_less_what_it_leaves_out(tmp_path: Path):
-    """What the catalogs state is read by the folds of each index's code: the shadow run's
-    states no call that hands back an argument."""
+    """What the catalogs state is read by the folds of each index's code: the receiver
+    binding's states every hand-off the shared one does (OI-621), the shadow run's no call that
+    hands back an argument."""
     effect = {"owner": "a/B#", "method": "keep", "descriptor": "(Ljava/lang/Object;)V", "arg": 0}
     returned = {"owner": "a/B#", "method": "same", "form": "returns", "arg": 0}
     stated = stating(hand_off_effects=(effect,), returns_arguments=(returned,))
     run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
     indexes = {
         "shared": shared_index(run),
+        "binding": value_index(run),
         "shadow": value_index(run, SHADOW_LEAVES_OUT),
     }
 
@@ -127,6 +129,7 @@ def test_an_index_states_what_its_catalogs_state_less_what_it_leaves_out(tmp_pat
         for name, index in indexes.items()
     } == {
         "shared": (handed, returns),
+        "binding": (handed, returns),
         "shadow": (handed, {}),
     }
 

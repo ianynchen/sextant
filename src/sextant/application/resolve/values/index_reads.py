@@ -409,9 +409,9 @@ def call_edges_with(
     in their order: each a callee of its site, a call of its callee where that writes a field,
     and, where arguments are bound by name, the callers of the callee's parameters it binds
     (R2). Where they are bound slot for slot, `read_value_edges` gives every caller, and a round
-    of the receiver binding adds no edge, because every call there names its owner. The one rule
-    for an edge, for the edges of the facts (`read_call_edges`) and for those a round of the
-    receiver binding draws."""
+    of the receiver binding adds no edge, because every virtual call there names its owner. The
+    one rule for an edge, for the edges of the facts (`read_call_edges`) and for those a round
+    of the receiver binding draws."""
     if code.rules.arguments_by_name:
         bind_by_name(callers, rows, code)
     writing = writing_methods(code)

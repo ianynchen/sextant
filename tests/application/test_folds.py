@@ -101,7 +101,7 @@ def test_a_round_keeps_the_folds_of_the_code_and_drops_those_of_the_index():
     index = index_of()
     of_the_code, of_the_index = index.code.fold(lambda code: []), index.fold(_table)
 
-    after = index.after_round(index.call_edges, frozenset({"read"}))
+    after, _ = index.after_round(index.call_edges, frozenset({"read"}))
 
     assert after.code is index.code
     assert list(after.code._folds.values()) == [of_the_code]
@@ -121,12 +121,31 @@ def test_a_round_carries_a_fold_that_says_how():
         return [*table, changed]
 
     index.fold(_table, carried=carried)
-    second = index.after_round(index.call_edges, frozenset({1}))
-    third = second.after_round(index.call_edges, frozenset({2}))
+    second, _ = index.after_round(index.call_edges, frozenset({1}))
+    third, _ = second.after_round(index.call_edges, frozenset({2}))
 
     assert index.fold(_table) == []
     assert second.fold(_table) == [frozenset({1})]
     assert third.fold(_table) == [frozenset({1}), frozenset({2})]
+
+
+def test_a_round_compares_a_fold_that_says_how():
+    """`compared` gets this index's table and the one the round builds for the next index, and
+    what it answers is part of what the round changed. The next index reads that table: one
+    build for each index."""
+    index = index_of()
+    built: list[int] = []
+
+    def table(of: ValueIndex) -> int:
+        built.append(1)
+        return len(built)
+
+    index.fold(table, compared=lambda old, new: frozenset({(old, new)}))
+    after, changed = index.after_round(index.call_edges, frozenset({"edge"}))
+
+    assert changed == {"edge", (1, 2)}
+    assert after.fold(table) == 2
+    assert len(built) == 2
 
 
 def test_an_index_is_free_when_it_is_dropped(tmp_path: Path, libraries):
