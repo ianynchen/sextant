@@ -88,7 +88,6 @@ class Parameters:
     def __init__(self, walk: "Walk", asker_frames: AskerFrames) -> None:
         self._walk = walk
         self._index = walk._index
-        self._deps = walk._deps
         self._asker_frames = asker_frames
         # Imported here: `parameter_markers` reads every value through this module's walk.
         from sextant.application.resolve.values.parameter_markers import (
@@ -282,7 +281,7 @@ class Parameters:
         # Imported here, as in `__init__`.
         from sextant.application.resolve.values.parameter_markers import markers_of, recipe_sites
 
-        markers = markers_of(self._index, self._markers, (method, index), self._deps)
+        markers = markers_of(self._walk, self._markers, (method, index))
         sites = recipe_sites(markers, self._recipe_calls.calls)
         # The framework's call of `method` is a calling context of it (`FRAMEWORK_CALL`).
         called = combine(trail, (Step((CALLER_OF, method), FRAMEWORK_CALL),))
@@ -291,13 +290,7 @@ class Parameters:
         reached: list[Reached] = []
         for site in sites:
             for path, answer in recipe_values_for(
-                self._index,
-                self._recipe_calls,
-                self._recipes,
-                site,
-                (method, index),
-                self._deps,
-                self._walk,
+                self._walk, self._recipe_calls, self._recipes, site, (method, index)
             ):
                 merged = combine(called, path)
                 if merged is not None:

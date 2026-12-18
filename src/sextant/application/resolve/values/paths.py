@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Any
 
@@ -26,12 +26,14 @@ from sextant.application.resolve.values.terms import (
     GATHERED,
     NOT_AGAIN,
     PASSED,
+    PRODUCED,
     RETURN_OF,
     RUNS_THROUGH,
     SPLIT,
     STATED,
     STATED_KINDS,
     WRITTEN_UNDER,
+    Producer,
 )
 
 
@@ -334,6 +336,29 @@ def entered_trail(trail: "Trail", index: ValueIndex) -> "Trail":
                 continue
             entered = merged
     return entered
+
+
+def ends_with_paths(
+    walked: tuple[Reached, ...], index: ValueIndex
+) -> tuple[tuple[Producer, Path], ...]:
+    """What the producer reader's walk of one slot reached (`walked`), as `producer_paths`
+    answers it: each end with the PATH it was reached by, one pair per distinct path, a descent
+    into a callee written as the call that entered it too (`entered_trail`)."""
+    found: list[tuple[Producer, Path]] = []
+    for trail, answer in walked:
+        if answer.kind == PRODUCED:
+            producer = replace(answer.value, inexact=True) if answer.inexact else answer.value
+        elif answer.kind == UNRESOLVED:
+            producer = Producer(
+                reason=answer.reason, parameter=answer.parameter, made_by=answer.made_by
+            )
+        else:
+            producer = Producer(ended_at=answer)
+        entered = entered_trail(trail, index)
+        found.append((producer, Path(entered, frozenset(entered) - frozenset(trail))))
+    # Keyed with `made_by`, which is outside `Producer`'s equality: two paths ending at two
+    # library calls are two ends to this reader (`CallIdentity.distinct`).
+    return tuple({(pair, pair[0].made_by): pair for pair in found}.values())
 
 
 def entered_through(steps: Trail, method: str, ordinal: int) -> Trail:

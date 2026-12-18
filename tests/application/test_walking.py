@@ -4,16 +4,22 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import test_fastapi_routes
 from fixture_module import write_fixture_module_fact
 from resolving import resolve_site, value_index
+from test_fastapi_routes import _resolved
 from test_values import _HELPER_A, _HELPER_B, _at, _document, _object_facts
 
 from flow_facts import straight_line
+from sextant.application.resolve import values
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import core
 from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.objects import Objects
+from sextant.application.resolve.values.parameter_markers import parameter_values
+from sextant.application.resolve.values.terms import PARAMETER, READ_CALLERS
 from sextant.application.resolve.values.walking import (
     CALL_READER,
     CHAIN,
@@ -27,7 +33,11 @@ from sextant.application.resolve.values.walking import (
     Reader,
 )
 from sextant.domain.factfile import write_fact_file
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
+from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+
+libraries = test_fastapi_routes.libraries
 
 
 def test_a_default_reader_is_the_value_walk():
@@ -141,3 +151,29 @@ def test_an_object_walk_reads_its_own_frames(objects, monkeypatch):
         assert walks[at].asker_frames.reads == []
     held = [walks[at].asker_frames for at, _ in started] + [walks[at].asker_frames for at in roots]
     assert len({id(frames) for frames in held}) == len(held)
+
+
+def test_a_walk_started_inside_hands_its_reads_to_the_asker(tmp_path: Path, libraries):
+    """Review Focus 1, on the program of `test_folds.py`'s
+    `test_the_markers_are_asked_while_they_are_built`. `marked`, a parameter of `inner`, names
+    its recipe through its default, `given`: the walk that reads its marker is started inside
+    the walk reading `marked`, reaches `given`, a parameter of `outer`, and reads the callers of
+    `outer`. That read is the asker's too: a binding round that changes the callers of `outer`
+    drops what `marked` answered."""
+    program = {
+        "main.py": "from fastapi import Depends\n"
+        "def own():\n    return 1\n"
+        "def handed():\n    return 2\n"
+        "def outer(given=Depends(own)):\n"
+        "    def inner(marked=given):\n        return marked\n"
+        "    return inner\n"
+        "made = outer(Depends(handed))\n"
+    }
+    run = Resolve(_resolved(tmp_path, libraries, program), YamlCatalogSource(catalogs_dir()).load())
+    index = values.value_index(run)
+    named = {key[0].split("#", 1)[1].split("(")[0]: key for key in parameter_values(index.code)}
+    record: set[Any] = set()
+
+    core.Walk(index, deps=[record]).resolve((PARAMETER, *named["outer$inner"]), (), ())
+
+    assert (READ_CALLERS, named["outer"][0]) in record

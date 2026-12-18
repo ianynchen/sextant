@@ -20,7 +20,13 @@ from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.outside import OutsideReads
-from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved
+from sextant.application.resolve.values.paths import (
+    combine,
+    ends_with_paths,
+    entered_trail,
+    only,
+    unresolved,
+)
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import (
     BINDING,
@@ -211,21 +217,10 @@ class Objects:
         if read_on is None:
             return False
         site = self._index.calls.sites[read_on]
-        # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.values.readers import producer_paths
-
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
-        ends = [
-            end
-            for end, _ in producer_paths(
-                self._index,
-                site,
-                RECEIVER,
-                replace(PRODUCER_OBJECT, declared=self._unscanned),
-                deps=self._deps,
-            )
-        ]
+        walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))
+        ends = [end for end, _ in ends_with_paths(walk.at(site, RECEIVER), self._index)]
         return bool(ends) and all(end.caller is None and end.reason == EXTERNAL for end in ends)
 
     def object_writes(
@@ -460,16 +455,11 @@ class Objects:
         subtypes = frozenset(
             (below, "<init>") for below in self._constructed_below.get(str(owner), ())
         )
-        # Imported here: the walk's module imports this one.
-        from sextant.application.resolve.values.core import Walk
-
-        walk = Walk(
-            self._index,
+        walk = self._walk.inside(
             replace(OBJECT_WALK, declared=frozenset({declared}) | subtypes),
-            deps=self._deps,
             asking=asking,
+            base=len(frames),
         )
-        walk.asker_frames.base = len(frames)
         ends: list[End] = []
         walked = walk.of_site(self._index.calls.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:

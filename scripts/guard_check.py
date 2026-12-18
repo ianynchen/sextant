@@ -4689,8 +4689,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find="                replace(PRODUCER_OBJECT, declared=self._unscanned),\n",
-                replace="                PRODUCER_OBJECT,  # guard disabled\n",
+                find="        walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))\n",
+                replace="        walk = self._walk.inside(PRODUCER_OBJECT)  # guard disabled\n",
             ),
         ),
     ),

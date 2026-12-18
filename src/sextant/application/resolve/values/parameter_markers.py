@@ -7,9 +7,11 @@ the call that produced the default, and the call that produced each `Annotated` 
 element. This pass names those calls, one `Marker` per path, and nothing about what they
 mean: which calls a framework reads is catalog data (Tasks 7 and 8).
 
-**Every value is read through `values.producer_paths`**, the walk every reader takes, so an
-alias is followed wherever it is (a module field, another file's field, an alias of an alias),
-as is a helper that returns the call and each branch of a conditional. No other walk exists.
+**Every value is read by the producer reader** (`PRODUCER`, the walk of `values.producer_paths`,
+started inside the walk that asked: `Walk.inside`, `ends_with_paths`), the walk every reader
+takes, so an alias is followed wherever it is (a module field, another file's field, an alias
+of an alias), as is a helper that returns the call and each branch of a conditional. No other
+walk exists.
 
 - The default's producing call: the path's end, where the walk ends at a call (a library call
   whose body was not read, or a construction: `fastapi.params.Depends(f)` makes its value as
@@ -24,7 +26,7 @@ as is a helper that returns the call and each branch of a conditional. No other 
 A path that ends anywhere else — a literal, a value the walk cannot read — gives no marker, and
 its reason stays the walk's (`terms.REASONS`).
 
-**Built once per `ValueIndex` (R14)**, as a fold of it (`markers_read`): `producer_paths`
+**Built once per `ValueIndex` (R14)**, as a fold of it (`markers_read`): the producer reader
 reads `call_edges` and `value_edges`, which are derived, so `Workspace.once` cannot hold it,
 and the index is the one built with the catalogs' arguments. The signature takes that index,
 so nothing can reach this before it exists. The alias walks are shared across parameters
@@ -43,8 +45,10 @@ from sextant.application.resolve.values import (
     held_at_end,
     producer_paths,
 )
+from sextant.application.resolve.values.paths import ends_with_paths
 from sextant.application.resolve.values.recipes import recipe_calls_of
 from sextant.application.resolve.values.rows import defining_body
+from sextant.application.resolve.values.walking import Walking
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
 ANNOTATED_FORMS = frozenset(
@@ -122,22 +126,23 @@ def markers_read(index: ValueIndex) -> MarkersRead:
 def parameter_markers(index: ValueIndex) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
     """Each parameter's markers, `(method, index)` -> defaults' then annotations', each by
     path and in written order, for every parameter that has one. Built once per `index`
-    (module docstring)."""
-    return _built(index, index.fold(markers_read))
+    (module docstring), by walks started inside one root walk: no position asked for them."""
+    # Imported here: the walk's module imports this one.
+    from sextant.application.resolve.values.core import Walk
+
+    return built_markers(Walk(index, deps=[]), index.fold(markers_read))
 
 
-def markers_of(
-    index: ValueIndex, held: MarkersRead, key: tuple[str, int], deps: list[set[Any]]
-) -> tuple[Marker, ...]:
-    """The markers of the parameter `key`, for a walk over `index` whose read stack is `deps`:
-    it depends on what they were read through. `held` is the index's `markers_read`.
+def markers_of(walk: Walking, held: MarkersRead, key: tuple[str, int]) -> tuple[Marker, ...]:
+    """The markers of the parameter `key`, for the walk `walk`: it depends on what they were
+    read through. `held` is the index's `markers_read`.
 
     None while they are being built. The walks that build them stop at a call, so what a
     recipe hands a parameter is no part of where they end; they read none."""
     if held.building:
         return ()
-    _built(index, held)
-    return held.kept.get(key, deps, _none_kept)
+    built_markers(walk, held)
+    return held.kept.get(key, walk.deps, _none_kept)
 
 
 def _none_kept() -> tuple[tuple[Marker, ...], bool]:
@@ -146,10 +151,11 @@ def _none_kept() -> tuple[tuple[Marker, ...], bool]:
     return (), False
 
 
-def _built(index: ValueIndex, held: MarkersRead) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
-    """`held.found`, built at the first ask."""
+def built_markers(walk: Walking, held: MarkersRead) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
+    """`held.found`, built at the first ask, by walks started inside `walk`."""
     if held.found is not None:
         return held.found
+    index = walk.index
     found: dict[tuple[str, int], tuple[Marker, ...]] = {}
     held.building = True
     stops = _constructions(index)
@@ -158,8 +164,7 @@ def _built(index: ValueIndex, held: MarkersRead) -> Mapping[tuple[str, int], tup
             continue
         # Kept with what they were read through that a binding round can change
         # (`MarkersRead.kept`): a walk that names its recipe depends on them too.
-        stack: list[set[Any]] = []
-        markers = held.kept.get(key, stack, _read, index, values.body, values, stops, stack)
+        markers = held.kept.get(key, walk.deps, _read, walk, values.body, values, stops)
         if markers:
             found[key] = markers
     held.found, held.building = found, False
@@ -167,25 +172,21 @@ def _built(index: ValueIndex, held: MarkersRead) -> Mapping[tuple[str, int], tup
 
 
 def _read(
-    index: ValueIndex,
-    body: str,
-    values: ParameterValues,
-    stops: frozenset[tuple[str, str]],
-    deps: list[set[Any]],
+    walk: Walking, body: str, values: ParameterValues, stops: frozenset[tuple[str, str]]
 ) -> tuple[tuple[Marker, ...], bool]:
-    """One parameter's markers, `values` of `body`'s frame, read by walks on the read stack
-    `deps`."""
+    """One parameter's markers, `values` of `body`'s frame, read by walks started inside
+    `walk`."""
     markers: list[Marker] = []
     if values.default is not None:
-        ends = _ends(index, body, values.default, stops, _DEFAULT_READER, deps)
+        ends = _ends(walk, body, values.default, stops, _DEFAULT_READER)
         for path, producer in enumerate(ends):
-            site = call_ended_at(index, producer)
+            site = call_ended_at(walk.index, producer)
             if site is not None:
                 markers.append(Marker(site=site, where="default", order=0, path=path))
     if values.annotation is not None:
-        forms = _ends(index, body, values.annotation, ANNOTATED_FORMS, _FORM_READER, deps)
+        forms = _ends(walk, body, values.annotation, ANNOTATED_FORMS, _FORM_READER)
         for path, elements in enumerate(
-            one for form in forms for one in _metadata(index, form, stops, deps)
+            one for form in forms for one in _metadata(walk, form, stops)
         ):
             markers.extend(
                 Marker(site=site, where="annotation", order=order, path=path)
@@ -244,29 +245,21 @@ def _call_of(marker: Marker) -> tuple[str, str]:
 
 
 def _ends(
-    index: ValueIndex,
+    walk: Walking,
     body: str,
     entry: Mapping[str, Any],
     declared: frozenset[tuple[str, str]],
     reader: str,
-    deps: list[set[Any]],
 ) -> list[Producer]:
-    """Where each path of `entry`, a value of `body`'s frame, ends: `producer_paths` over the
-    one-argument row that holds it (`held_at_end`)."""
+    """Where each path of `entry`, a value of `body`'s frame, ends: the producer reader's walk,
+    started inside `walk`, over the one-argument row that holds it (`held_at_end`)."""
     holder = held_at_end(body, entry)
-    return [
-        producer
-        for producer, _ in producer_paths(
-            index, holder, 0, replace(PRODUCER, declared=declared), shared=reader, deps=deps
-        )
-    ]
+    walked = walk.inside(replace(PRODUCER, declared=declared), shared=reader).at(holder, 0)
+    return [producer for producer, _ in ends_with_paths(walked, walk.index)]
 
 
 def _metadata(
-    index: ValueIndex,
-    form: Producer,
-    stops: frozenset[tuple[str, str]],
-    deps: list[set[Any]],
+    walk: Walking, form: Producer, stops: frozenset[tuple[str, str]]
 ) -> list[list[Mapping[str, Any] | None]]:
     """For one path to an `Annotated` form, each path through its metadata: one entry per
     written element, in written order, the element's producing call or None where that path
@@ -274,6 +267,7 @@ def _metadata(
     lists, never one merged list. A path that ends at no form gives none."""
     if form.caller is None or form.ordinal is None or form.identity not in ANNOTATED_FORMS:
         return []
+    index = walk.index
     site = index.calls.sites.get((form.caller, form.ordinal))
     if site is None:
         return []
@@ -282,26 +276,22 @@ def _metadata(
     # it, and its metadata come first. A path to anything else adds no element.
     combined: list[list[Mapping[str, Any] | None]] = [
         nested
-        for producer, _ in producer_paths(
+        for producer, _ in ends_with_paths(
+            walk.inside(replace(PRODUCER, declared=ANNOTATED_FORMS), shared=_FORM_READER).at(
+                site, 0
+            ),
             index,
-            site,
-            0,
-            replace(PRODUCER, declared=ANNOTATED_FORMS),
-            shared=_FORM_READER,
-            deps=deps,
         )
-        for nested in (_metadata(index, producer, stops, deps) or [[]])
+        for nested in (_metadata(walk, producer, stops) or [[]])
     ]
     for slot in range(1, len(arguments)):
         made = [
             call_ended_at(index, producer)
-            for producer, _ in producer_paths(
+            for producer, _ in ends_with_paths(
+                walk.inside(replace(PRODUCER, declared=stops), shared=_DEFAULT_READER).at(
+                    site, slot
+                ),
                 index,
-                site,
-                slot,
-                replace(PRODUCER, declared=stops),
-                shared=_DEFAULT_READER,
-                deps=deps,
             )
         ]
         combined = [chosen + [one] for chosen in combined for one in made]

@@ -232,6 +232,32 @@ class Walk:
         self.bindings = Bindings(walk, outside)
         self.objects = Objects(walk, self.asker_frames, outside, asking, together)
 
+    @property
+    def index(self) -> ValueIndex:
+        """The index this walk reads."""
+        return self._index
+
+    @property
+    def deps(self) -> list[set[Any]]:
+        """The read stack this walk records its reads on (`depends`)."""
+        return self._deps
+
+    def inside(
+        self,
+        reader: Reader,
+        *,
+        shared: Any = None,
+        asking: frozenset[tuple[str, tuple[str, int]]] = frozenset(),
+        base: int | None = None,
+    ) -> "Walk":
+        """A walk started inside this one, over the same index and handed this walk's read
+        stack: whatever it reads is read by the position that started it. `base` is the depth
+        of the frames an object walk is started in (`AskerFrames.base`); None for every other
+        walk."""
+        walk = Walk(self._index, reader, deps=self._deps, shared=shared, asking=asking)
+        walk.asker_frames.base = base
+        return walk
+
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
         self.computes = 0

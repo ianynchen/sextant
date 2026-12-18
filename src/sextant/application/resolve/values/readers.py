@@ -23,7 +23,7 @@ from sextant.application.resolve.values.hand_offs import HandOffs, hand_offs
 from sextant.application.resolve.values.paths import (
     Path,
     combine,
-    entered_trail,
+    ends_with_paths,
     path,
     unresolved,
 )
@@ -369,21 +369,7 @@ def producer_paths(
         shared=shared,
     )
     site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
-    found: list[tuple[Producer, Path]] = []
-    for trail, answer in walk.at(site, slot):
-        if answer.kind == PRODUCED:
-            producer = replace(answer.value, inexact=True) if answer.inexact else answer.value
-        elif answer.kind == UNRESOLVED:
-            producer = Producer(
-                reason=answer.reason, parameter=answer.parameter, made_by=answer.made_by
-            )
-        else:
-            producer = Producer(ended_at=answer)
-        entered = entered_trail(trail, index)
-        found.append((producer, Path(entered, frozenset(entered) - frozenset(trail))))
-    # Keyed with `made_by`, which is outside `Producer`'s equality: two paths ending at two
-    # library calls are two ends to this reader (`CallIdentity.distinct`).
-    return tuple({(pair, pair[0].made_by): pair for pair in found}.values())
+    return ends_with_paths(walk.at(site, slot), index)
 
 
 def decorators_passed(
