@@ -14,6 +14,7 @@ from test_values import _HELPER_A, _HELPER_B, _at, _document, _object_facts
 from flow_facts import straight_line
 from sextant.application.resolve import values
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.value_index import LITERAL, Answer, Reached, Trail
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import core
@@ -26,7 +27,14 @@ from sextant.application.resolve.values.parameter_markers import (
     parameter_values,
 )
 from sextant.application.resolve.values.returns import Returns
-from sextant.application.resolve.values.terms import PARAMETER, READ_CALLEES, READ_CALLERS
+from sextant.application.resolve.values.terms import (
+    PARAMETER,
+    READ_CALLEES,
+    READ_CALLERS,
+    Frames,
+    Position,
+    Window,
+)
 from sextant.application.resolve.values.walking import (
     CALL_READER,
     CHAIN,
@@ -38,6 +46,7 @@ from sextant.application.resolve.values.walking import (
     TYPE,
     VALUE_READER,
     Reader,
+    Walking,
 )
 from sextant.domain.factfile import write_fact_file
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -214,30 +223,88 @@ def test_the_first_ask_for_markers_records_only_that_parameters_reads(tmp_path: 
     assert (READ_CALLERS, named["other_outer"][0]) not in record
 
 
-def test_a_new_part_is_one_class():
-    """The design's "An addition is one place", for the walk: a part is built from a `Walking`
-    and the one part it uses, and asked, with no `Walk`, no index build and nothing of `src`
-    edited. `Returns` takes `Decided`; the stub walk records what the part reads (`depends`)."""
-    read: list[Any] = []
-    coroutines = {"async_a", "async_b"}
-    walk = SimpleNamespace(
-        index=SimpleNamespace(
-            code=SimpleNamespace(fold=lambda build: {}),
-            call_edges=SimpleNamespace(
-                callees={
-                    ("m", 1): ("async_a", "async_b"),
-                    ("m", 2): ("async_a", "plain"),
-                    ("m", 3): (),
-                }
-            ),
-            declared=SimpleNamespace(coroutines=coroutines),
-        ),
-        reader=VALUE_READER,
-        depends=read.append,
-    )
-    returns = Returns(walk, Decided(walk, AskerFrames()))
+class _StubWalk:
+    """A `Walking` with no `Walk`: `resolve` answers `fixed`, `depends` records what it is
+    handed. Every member of the Protocol is here, so a change of `Walking` shows in this class.
+    The parts read three members of `index` when they are built or asked: `code.fold` (the
+    tables a part folds in its constructor; the parts built here use none of them, so `{}`),
+    `call_edges.callees` and `declared.coroutines` (what `Returns.runs_coroutines` reads)."""
 
-    assert returns.runs_coroutines(("m", 1)) is True
-    assert returns.runs_coroutines(("m", 2)) is False
-    assert returns.runs_coroutines(("m", 3)) is False
-    assert read == [(READ_CALLEES, ("m", 1)), (READ_CALLEES, ("m", 2)), (READ_CALLEES, ("m", 3))]
+    def __init__(self, index: Any, fixed: tuple[Reached, ...]) -> None:
+        self._index, self._fixed = index, fixed
+        self.read: list[Any] = []
+        self.reader = VALUE_READER
+        self.cuts = 0
+        self.asker_frames = AskerFrames()
+
+    @property
+    def index(self) -> Any:
+        return self._index
+
+    @property
+    def deps(self) -> list[set[Any]]:
+        return [set()]
+
+    def resolve(self, position: Position, trail: Trail, frames: Frames) -> tuple[Reached, ...]:
+        return self._fixed
+
+    def entry(self, *args: Any) -> tuple[Reached, ...]:
+        raise NotImplementedError
+
+    def entered_window(self, callee: str, parameter: int) -> tuple[Window, ...]:
+        raise NotImplementedError
+
+    def depends(self, read: Any) -> None:
+        self.read.append(read)
+
+    def depended(self, site: tuple[str, int]) -> tuple[str, ...]:
+        raise NotImplementedError
+
+    def at(self, site: Any, slot: int | str) -> tuple[Reached, ...]:
+        raise NotImplementedError
+
+    def of_site(self, *args: Any) -> tuple[Reached, ...]:
+        raise NotImplementedError
+
+    def inside(self, reader: Reader, **named: Any) -> Walking:
+        raise NotImplementedError
+
+
+class _AsyncSource:
+    """A part written in the test file alone: it takes a `Walking` and, by name, one part
+    (`Returns`); it asks the walk what a position holds and the part whether a call runs
+    coroutines."""
+
+    def __init__(self, walk: Walking, returns: Returns) -> None:
+        self._walk = walk
+        self._returns = returns
+
+    def of(self, position: Position, site: tuple[str, int]) -> tuple[Any, bool]:
+        reached = self._walk.resolve(position, (), ())
+        self._walk.depends(("async_source", site))
+        return reached[0][1].value, self._returns.runs_coroutines(site)
+
+
+def test_a_new_part_is_one_class():
+    """The design's "An addition is one place", for the walk: a part defined in this file
+    alone is built from a `Walking` and one existing part, and asked, with no `Walk`, no index
+    build and nothing of `src` edited."""
+    index = SimpleNamespace(
+        code=SimpleNamespace(fold=lambda build: {}),
+        call_edges=SimpleNamespace(
+            callees={("m", 1): ("async_a", "async_b"), ("m", 2): ("async_a", "plain")}
+        ),
+        declared=SimpleNamespace(coroutines={"async_a", "async_b"}),
+    )
+    stub = _StubWalk(index, (((), Answer(kind=LITERAL, value="fixed")),))
+    walk: Walking = stub
+    part = _AsyncSource(walk, Returns(walk, Decided(walk, AskerFrames())))
+
+    assert part.of((PARAMETER, "m", 0), ("m", 1)) == ("fixed", True)
+    assert part.of((PARAMETER, "m", 0), ("m", 2)) == ("fixed", False)
+    assert stub.read == [
+        ("async_source", ("m", 1)),
+        (READ_CALLEES, ("m", 1)),
+        ("async_source", ("m", 2)),
+        (READ_CALLEES, ("m", 2)),
+    ]
