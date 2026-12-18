@@ -135,7 +135,7 @@ from sextant.application.resolve.values.index_build import (
     shared_index,
     value_index,
 )
-from sextant.application.resolve.values.index_reads import bind_by_name, writing_methods
+from sextant.application.resolve.values.index_reads import call_edges_with
 from sextant.application.resolve.values.paths import (
     Path,
     entered_position,
@@ -176,6 +176,7 @@ from sextant.application.resolve.values.terms import (
     Counting,
     Producer,
 )
+from sextant.application.resolve.values.writes import lists_changed
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
@@ -205,13 +206,14 @@ __all__ = [
     "Tests",
     "Walk",
     "argument_reference",
-    "bind_by_name",
+    "call_edges_with",
     "called_function",
     "counts_split",
     "decorators_passed",
     "entered_position",
     "held_at_end",
     "inexact",
+    "lists_changed",
     "never_return",
     "producer_paths",
     "producers_of",
@@ -225,5 +227,4 @@ __all__ = [
     "undecorated_maker",
     "value_index",
     "write_path",
-    "writing_methods",
 ]

@@ -105,7 +105,7 @@ def suffixes(index: ValueIndex) -> Kept[Any, tuple[Reached, ...]]:
     the position (`Walk.resolve`). Shared by every site a reader walks over the index. A
     binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
     with what it read that a round can change (`Kept`), the callers of a method, the callees
-    of a site, whether a site reached a body, the calls of a writer."""
+    of a site, whether a site reached a body, the calls of a writer, whether a list changes."""
     return index.fold(_no_suffixes, carried=suffixes_kept)
 
 
@@ -118,9 +118,10 @@ def suffixes_kept(
     upward: Kept[Any, tuple[Reached, ...]], changed: frozenset[Any]
 ) -> Kept[Any, tuple[Reached, ...]]:
     """The shared upward paths (`suffixes`) a binding round keeps, with their reads:
-    every entry that read none of `changed`, the round's new edges as reads (`(callers,
-    method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`). An entry built on
-    another records that one's reads too, so a changed caller anywhere beneath drops it."""
+    every entry that read none of `changed`, what the round changed as reads (`(callers,
+    method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`, `(lists, field)`). An
+    entry built on another records that one's reads too, so a changed caller anywhere beneath
+    drops it."""
     return Kept(
         {
             key: held

@@ -18,7 +18,8 @@ it was worked out. Two things can lose one, and each rule below guards one of th
   held by a module-level or enclosing-function name is no exception (re-review round 4).
 - **A read never recorded** (task 8 re-review M4-1): a walk that reads a part of the call
   index a round changes (`callers`, `callees`, `called_at`, `reached`) records that read
-  (`_Walk._depends`) in the same function, so a round walks again what read it.
+  (`_Walk._depends`) in the same function, so a round walks again what read it. A fold whose
+  answer a round compares, old with new, is recorded where the walk reads its answer instead.
 """
 
 import ast
@@ -166,10 +167,15 @@ _READ_UNRECORDED: dict[tuple[str, str], dict[str, int]] = {
     # The calls whose body is not read, a walk's stops as a whole; a binding round that reaches
     # a body changes no row (OI-624).
     ("base.value_index", "_unscanned"): {"reached": 1},
-    # The fields a call that may change a list is made on, read whole by the walk's reader of a
-    # binding's writes; the record of the read is the binding round's correction (part 4,
-    # Task 6).
-    ("values.writes", "_changed_lists"): {"callees": 1},
+}
+
+# Folds of the index whose answer a binding round compares, old with new, putting each key whose
+# answer changed into what it changed (`values.writes.lists_changed`): each with the attribute
+# the walk's reader holds the answer in and the read kind recorded for it. A walk records its
+# read of the answer, once for each read of that attribute in the same function, so the fold's
+# own reads of the call index need no record.
+_ANSWER_RECORDED: dict[tuple[str, str], tuple[str, str]] = {
+    ("values.writes", "_changed_lists"): ("_changed_lists", "READ_LISTS"),
 }
 
 
@@ -777,16 +783,33 @@ def test_each_read_left_unrecorded_is_still_an_unrecorded_read_from_the_walk():
     assert _excuses_not_needed(_trees(), _READ_UNRECORDED) == []
 
 
+def test_each_fold_whose_answer_is_recorded_is_a_fold_the_walk_reaches_that_reads_the_index():
+    """An entry of `_ANSWER_RECORDED` names a fold the walk reaches that reads the call index:
+    one that no longer does needs no entry, and kept it would excuse a read added later."""
+    trees = _trees()
+    functions = _functions(trees)
+    reached = _reached_from_the_walk(trees, functions)
+
+    assert [
+        key
+        for key in sorted(_ANSWER_RECORDED)
+        if key not in reached or not any(_index_reads(functions[key]))
+    ] == []
+
+
 def _unrecorded_reads(
-    trees: dict[str, ast.Module], excused: Mapping[tuple[str, str], Mapping[str, int]]
+    trees: dict[str, ast.Module],
+    excused: Mapping[tuple[str, str], Mapping[str, int]],
+    answers: Mapping[tuple[str, str], tuple[str, str]] = _ANSWER_RECORDED,
 ) -> list[str]:
-    """Each function the walk reaches that reads a part of the call index more often than it
-    records it, less the reads `excused` names."""
+    """Each function the walk reaches that reads a part of the call index, or the answer of a
+    fold of `answers`, more often than it records it, less the reads `excused` names and those
+    of the folds of `answers`."""
     functions = _functions(trees)
     missing = []
     for key in sorted(_reached_from_the_walk(trees, functions)):
         function = functions[key]
-        reads = Counter(field for field, _ in _index_reads(function))
+        reads = Counter(field for field, _ in _index_reads(function) if key not in answers)
         reads.subtract(excused.get(key, {}))
         recorded = _recorded(function)
         for field, count in sorted(reads.items()):
@@ -794,6 +817,18 @@ def _unrecorded_reads(
                 missing.append(
                     f"{key[0]}.{key[1]} reads {field} {count} times, records "
                     f"{recorded[_RECORDED_AS[field]]}"
+                )
+        for held, kind in answers.values():
+            count = sum(
+                1
+                for node in ast.walk(function)
+                if isinstance(node, ast.Attribute)
+                and node.attr == held
+                and isinstance(node.ctx, ast.Load)
+            )
+            if recorded[kind] < count:
+                missing.append(
+                    f"{key[0]}.{key[1]} reads {held} {count} times, records {recorded[kind]}"
                 )
     return missing
 
@@ -862,6 +897,27 @@ def test_an_excused_read_that_is_now_recorded_is_found(monkeypatch):
 
     assert _excuses_not_needed(trees, {("values.planted", "_fold"): {"callees": 1}}) == [
         "values.planted._fold reads callees 1 times, records 1, excused 1"
+    ]
+
+
+def test_a_read_of_an_answer_a_round_compares_with_no_record_is_found(monkeypatch):
+    """The answer of a fold a round compares is recorded where the walk reads it: a read of the
+    attribute that holds it with no record beside it is found, and the fold's own read of the
+    call index is not."""
+    tree = ast.parse(
+        "class _Walk:\n"
+        "    def __init__(self):\n"
+        "        self._lists = self._index.fold(_fold)\n"
+        "    def read(self, s):\n"
+        "        return s in self._lists\n\n"
+        "def _fold(index):\n"
+        "    return index.call_edges.callees\n"
+    )
+    monkeypatch.setitem(_MODULES, "values.planted", "values/planted.py")
+    answers = {("values.planted", "_fold"): ("_lists", "READ_LISTS")}
+
+    assert _unrecorded_reads({"values.planted": tree}, {}, answers) == [
+        "values.planted._Walk.read reads _lists 1 times, records 0"
     ]
 
 

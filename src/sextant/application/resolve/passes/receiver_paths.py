@@ -8,9 +8,15 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.declared_types import written_parameter_types
 from sextant.application.resolve.base.dispatch import VIRTUAL
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ABSENT, ValueIndex
 from sextant.application.resolve.base.written_types import bound_owner
-from sextant.application.resolve.passes.handed_on_values import function_of
+from sextant.application.resolve.passes.handed_on_values import (
+    function_of,
+    handed_on_as_values,
+    stated_calls_of,
+    unread_sites,
+)
 from sextant.application.resolve.passes.receiver_ends import NONE_ON_A_BRANCH, Found, Walked
 from sextant.application.resolve.values import (
     ESCAPES,
@@ -18,14 +24,17 @@ from sextant.application.resolve.values import (
     NOT_READABLE,
     RECEIVER,
     called_function,
+    never_return,
     producer_paths,
 )
 from sextant.domain.closed_sets import Evidence
 from sextant.domain.symbols import (
+    ANY_TYPE,
     TYPE_OF_TYPE,
     UNION_TYPE,
     bare_descriptor,
     is_type_descriptor,
+    method_descriptor,
     read_class_object,
 )
 
@@ -58,6 +67,25 @@ class Context:
     # reach it.
     named: frozenset[str] = frozenset()
     never_return: frozenset[str] = frozenset()
+
+
+def context_of(resolve: Resolve, index: ValueIndex) -> Context:
+    """What every round of `resolve`'s binding reads and no round changes (`Context`), read
+    off `index`."""
+    workspace = resolve.workspace
+    open_types = {ANY_TYPE} | ({index.dispatch.root} if index.dispatch is not None else set())
+    return Context(
+        frozenset(
+            handed_on_as_values(index, unread_sites(workspace), stated_calls_of(resolve.catalogs))
+        ),
+        declared_unions(workspace, frozenset(open_types)),
+        frozenset(
+            method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
+            for site in index.calls.sites.values()
+            if site.get("owner") is not None and site.get("name") is not None
+        ),
+        never_return(index.code),
+    )
 
 
 def calls_a_library_wrapper(

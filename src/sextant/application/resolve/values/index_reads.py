@@ -395,19 +395,31 @@ def read_call_edges(
     (`read_value_edges`), and after them, where arguments are bound by name, those each edge
     binds (R2): these are added to the `callers` handed in."""
     rows = [row for row in code.workspace.query("call_edges") if row["callee"] is not None]
+    return call_edges_with(code, rows, callers, {}, {})
+
+
+def call_edges_with(
+    code: Code,
+    rows: Sequence[Mapping[str, Any]],
+    callers: dict[tuple[str, int], list[tuple[str, int, int]]],
+    callees: dict[tuple[str, int], list[str]],
+    called_at: dict[str, list[tuple[str, int]]],
+) -> CallEdges:
+    """The call edges `callers`, `callees` and `called_at` hold, with the edges `rows` added,
+    in their order: each a callee of its site, a call of its callee where that writes a field,
+    and, where arguments are bound by name, the callers of the callee's parameters it binds
+    (R2). Where they are bound slot for slot, `read_value_edges` gives every caller, and a round
+    of the receiver binding adds no edge, because every call there names its owner. The one rule
+    for an edge, for the edges of the facts (`read_call_edges`) and for those a round of the
+    receiver binding draws."""
     if code.rules.arguments_by_name:
         bind_by_name(callers, rows, code)
     writing = writing_methods(code)
-    called_at: dict[str, list[tuple[str, int]]] = {}
-    callees: dict[tuple[str, int], list[str]] = {}
     for row in rows:
-        callees.setdefault((str(row["caller"]), int(str(row["ordinal"]))), []).append(
-            str(row["callee"])
-        )
+        site = (str(row["caller"]), int(str(row["ordinal"])))
+        callees.setdefault(site, []).append(str(row["callee"]))
         if str(row["callee"]) in writing:
-            called_at.setdefault(str(row["callee"]), []).append(
-                (str(row["caller"]), int(str(row["ordinal"])))
-            )
+            called_at.setdefault(str(row["callee"]), []).append(site)
     return CallEdges(
         callers=_final(callers),
         callees=_final(callees),

@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
+from sextant.application.resolve.base.index_records import CallEdges
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
@@ -44,6 +45,7 @@ from sextant.application.resolve.values.terms import (
     NOT_AGAIN,
     NOT_READABLE,
     PARAMETER,
+    READ_LISTS,
     WRITTEN_UNDER,
     Frames,
 )
@@ -65,7 +67,9 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
     list (`VERBS = BASE`) is that list, so a call that changes it through the second name
     changes the first too (`VERBS.remove(v)`: `BASE` is changed, OI-516). Empty where the
     module's lists do not change in place (`CallRules.lists_change_in_place`). A fold of the
-    index: a binding round changes the bodies a call enters."""
+    index: a binding round changes the bodies a call enters, so a walk records its read of a
+    field's answer (`READ_LISTS`), and the round puts each field whose answer it changed into
+    what it changed (`lists_changed`)."""
     if not index.rules.lists_change_in_place:
         return frozenset()
     sites, constants = index.calls.sites, index.writes.constants
@@ -127,6 +131,13 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
                 changed.add(str(other))
                 pending.append(str(other))
     return frozenset(changed)
+
+
+def lists_changed(index: ValueIndex, call_edges: CallEdges) -> frozenset[Any]:
+    """The fields whose list a binding round that gives `index` the edges `call_edges` changes
+    or no longer changes (`_changed_lists`), as a walk records reading them (`READ_LISTS`)."""
+    after = _changed_lists(ValueIndex(index.code, call_edges))
+    return frozenset((READ_LISTS, field) for field in index.fold(_changed_lists) ^ after)
 
 
 class BindingWrites:
@@ -307,7 +318,7 @@ class BindingWrites:
             ):
                 # `urlpatterns = real_patterns`: a name for another name's list. A call made
                 # on THIS name changes that list too (`VERBS = BASE`, `VERBS.remove(v)`).
-                if symbol in self._changed_lists and _names_a_list(
+                if self._list_changed(symbol) and _names_a_list(
                     self._index, str(entry["symbol"]), {symbol}
                 ):
                     reached.append((here, unresolved(ESCAPES)))
@@ -335,7 +346,7 @@ class BindingWrites:
                     )
                 )
             elif entry.get("kind") == "array" and writer is not None:
-                if symbol in self._changed_lists:
+                if self._list_changed(symbol):
                     reached.append((here, unresolved(ESCAPES)))
                     continue
                 own = {
@@ -451,6 +462,12 @@ class BindingWrites:
             # A star import can replace the name: the mark the decide step reads (`truth_of`).
             reached = [(path, replace(answer, replaceable=True)) for path, answer in reached]
         return self._walk.identity.distinct(reached)
+
+    def _list_changed(self, symbol: str) -> bool:
+        """Whether a call the facts do not state as a write changes the list `symbol` holds
+        (`_changed_lists`), the read recorded: a binding round can change the answer."""
+        self._walk.depends((READ_LISTS, symbol))
+        return symbol in self._changed_lists
 
     def _replaced(
         self,
