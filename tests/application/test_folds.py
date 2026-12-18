@@ -112,6 +112,31 @@ def _table(index: ValueIndex) -> list[object]:
     return []
 
 
+def test_a_new_table_is_one_function():
+    """An addition is one place: a table over the call sites and a table over the call edges are
+    each one function in this file, asked through `fold`. A round builds the second again, and
+    the first stays the same object."""
+    index = index_of(sites={("a", 0): {"name": "f"}}, reached=frozenset({("a", 0)}))
+
+    def by_name(code: Code) -> dict[str, tuple[str, int]]:
+        return {str(row["name"]): key for key, row in code.calls.sites.items()}
+
+    built: list[ValueIndex] = []
+
+    def reached_count(of: ValueIndex) -> int:
+        built.append(of)
+        return len(of.call_edges.reached)
+
+    sites, edges = index.code.fold(by_name), index.fold(reached_count)
+    after, _ = index.after_round(index.call_edges, frozenset())
+
+    assert (sites, edges) == ({"f": ("a", 0)}, 1)
+    assert after.code.fold(by_name) is sites
+    assert after.fold(reached_count) == 1
+    assert after.call_edges is index.call_edges
+    assert built == [index, after]
+
+
 def test_a_round_carries_a_fold_that_says_how():
     """`carried` gets the table and what the round changed, and gives the next index's: in the
     round after that one too."""

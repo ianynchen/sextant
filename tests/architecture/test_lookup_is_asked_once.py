@@ -37,3 +37,30 @@ def test_lookup_is_asked_once() -> None:
         for place in _comparisons(path)
     }
     assert not comparing, sorted(comparing)
+
+
+def test_a_new_language_is_one_constant():
+    """A third `CallRules` with `arguments_by_name` alone binds a keyword argument by name, and
+    each other question answers as the JVM's does."""
+    import sys
+    from dataclasses import fields, replace
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "application"))
+    from indexes import index_of
+
+    from sextant.application.resolve.base.call_rules import JVM, CallRules
+
+    named = CallRules(
+        **{**{one.name: False for one in fields(CallRules)}, "arguments_by_name": True}
+    )
+    site = {"name": "f", "arguments": [{"keyword": "b"}, {"keyword": None}]}
+    index = index_of(
+        sites={("a", 0): site}, call_parameters={"f": [("a", "positional"), ("b", "positional")]}
+    )
+    code = replace(index.code, rules=named)
+
+    assert code.argument_slots("a", 0, "f") == (1, 0)
+    assert index.code.argument_slots("a", 0, "f") == (0, 1)
+    assert {
+        one.name for one in fields(CallRules) if getattr(named, one.name) != getattr(JVM, one.name)
+    } == {"arguments_by_name"}
