@@ -163,7 +163,9 @@ here would restate those documents rather than add anything.
   another, so an index that a round of the receiver binding dropped stayed in memory until the
   garbage collector ran, and `analyze` raises the thresholds of the collector.
 - **Each round of the receiver binding reads the tables of its own call edges.** Later rounds read
-  two tables of the first round (`changed_lists`, `unscanned`). On Home Assistant, 9 calls on a list
+  two tables of the first round (`changed_lists`, `unscanned`). Both are now built again each round,
+  and a read of `changed_lists` is recorded, so a path that rested on it is walked again (a read of
+  `unscanned` is not recorded yet: OI-624). On Home Assistant, 9 calls on a list
   or tuple field (`energy/sensor.py` `_source_sensors`, `group/entity.py` `trackable`) were `partial`
   or `unresolved` with "an empty collection". They are now resolved to `builtins/list#` or
   `builtins/tuple#`, by the written type of the field.

@@ -224,6 +224,10 @@ def _with_new_callers(
                     "invoke_kind": site["invoke_kind"],
                 }
             )
+    # Where arguments are bound slot for slot (the JVM), `read_value_edges` gives every caller
+    # and every virtual call names its owner, so a round draws no edge: a language that binds
+    # by slot and leaves owners to the binding needs that rule in `call_edges_with` first.
+    assert not edges or index.code.rules.arguments_by_name, "a round drew edges bound by slot"
     new = call_edges_with(
         index.code,
         edges,
