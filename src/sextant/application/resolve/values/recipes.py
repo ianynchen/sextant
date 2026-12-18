@@ -4,13 +4,14 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
-from sextant.application.resolve.base.beans import PARAMETER_TYPE
+from sextant.application.resolve.base.beans import PARAMETER_TYPE, RecipeCalls, recipe_calls
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     INIT,
     LITERAL,
     SYMBOL,
     Answer,
+    Code,
     Kept,
     Reached,
     ValueIndex,
@@ -30,6 +31,17 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def recipe_calls_of(code: Code) -> RecipeCalls:
+    """The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
+    ruling R14), from every bean model the catalogs state, read at walk time beside the
+    parameter's callers (`Parameters.parameter`)."""
+    return code.fold(_recipe_calls)
+
+
+def _recipe_calls(code: Code) -> RecipeCalls:
+    return recipe_calls(code.stated.bean_models)
+
+
 def recipes_kept(index: ValueIndex) -> Kept[Any, tuple["Reached", ...]]:
     """`recipe_values`' answer per recipe call, for as long as the index lives: a binding round
     drops it."""
@@ -47,25 +59,28 @@ def recipe_values(
     parameter writes none, or the call's argument may be in an unpacked one. Read once per
     call and parameter for as long as `index` lives; a recipe whose value is read through
     itself is a `cycle`."""
-    return recipe_values_for(index, index.fold(recipes_kept), site, parameter, [], None)
+    recipes = recipe_calls_of(index.code)
+    return recipe_values_for(index, recipes, index.fold(recipes_kept), site, parameter, [], None)
 
 
 def recipe_values_for(
     index: ValueIndex,
+    recipes: RecipeCalls,
     kept: Kept[Any, tuple["Reached", ...]],
     site: Mapping[str, Any],
     parameter: tuple[str, int] | None,
     deps: list[set[Any]],
     asker: "Walk | None",
 ) -> tuple["Reached", ...]:
-    """`recipe_values`, read by the walk `asker` whose read stack is `deps` (`Kept`). `kept` is
-    the index's `recipes_kept`."""
+    """`recipe_values`, read by the walk `asker` whose read stack is `deps` (`Kept`). `recipes`
+    is the code's `recipe_calls_of`, `kept` the index's `recipes_kept`."""
     key = (str(site["caller"]), int(str(site["ordinal"])), parameter)
     return kept.get(
         key,
         deps,
         _read_recipe,
         index,
+        recipes,
         site,
         parameter,
         deps,
@@ -76,6 +91,7 @@ def recipe_values_for(
 
 def _read_recipe(
     index: ValueIndex,
+    recipes: RecipeCalls,
     site: Mapping[str, Any],
     parameter: tuple[str, int] | None,
     deps: list[set[Any]],
@@ -83,14 +99,14 @@ def _read_recipe(
 ) -> tuple[tuple["Reached", ...], bool]:
     """`recipe_values_for`' reading, worked out once per call and parameter. A reading the work
     budget or the depth cap cut is kept by no one, and the asker is told of the cut (`cuts`)."""
-    reference = index.recipes.calls.get((str(site.get("owner")), str(site["name"])))
+    reference = recipes.calls.get((str(site.get("owner")), str(site["name"])))
     slot = argument_slot(site["arguments"] or [], reference)
     found: list[Reached] = []
     cuts = 0
     if slot == UNPACKED_SLOT:
         found.append(((), unresolved(NOT_READABLE)))
     elif slot is None:
-        found.extend(_parameter_type(index, parameter))
+        found.extend(_parameter_type(index, recipes, parameter))
     if slot is not None and slot != UNPACKED_SLOT:
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.core import Walk
@@ -98,7 +114,7 @@ def _read_recipe(
         walk = Walk(index, functions=True, shared=RECIPE_READER, deps=deps)
         for path, answer in walk.at(site, slot):
             if answer.kind == ABSENT and answer.null:
-                found.extend((path, one) for _, one in _parameter_type(index, parameter))
+                found.extend((path, one) for _, one in _parameter_type(index, recipes, parameter))
             else:
                 found.append((path, answer))
         cuts = walk.cuts
@@ -107,13 +123,15 @@ def _read_recipe(
     return tuple(found), cuts == 0
 
 
-def _parameter_type(index: ValueIndex, parameter: tuple[str, int] | None) -> tuple["Reached", ...]:
+def _parameter_type(
+    index: ValueIndex, recipes: RecipeCalls, parameter: tuple[str, int] | None
+) -> tuple["Reached", ...]:
     """`empty_recipe: parameter_type`'s recipe: each class `parameter` is written to hold, as
     the class object; `not_readable` where the rule is not declared or no class is written."""
     written = None if parameter is None else index.declared.declared_parameters.get(parameter)
     classes = (
         declared_classes(written, index.dispatch)
-        if written is not None and index.recipes.empty == PARAMETER_TYPE
+        if written is not None and recipes.empty == PARAMETER_TYPE
         else ()
     )
     if not classes:

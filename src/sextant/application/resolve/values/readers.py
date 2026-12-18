@@ -30,6 +30,7 @@ from sextant.application.resolve.values.paths import (
 from sextant.application.resolve.values.rows import (
     slots_of,
 )
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     CALL,
     CALLER_OF,
@@ -460,6 +461,7 @@ def _stated_decorators(
     """`decorators_passed`'s walk: the stated decorators, nearest first, and the argument it
     stopped at (None where there is none)."""
     method = str(site["caller"])
+    statements = index.code.fold(StatedReturns)
     found: list[tuple[str, int]] = []
     arguments = site["arguments"] or []
     held = arguments[slot] if 0 <= slot < len(arguments) else None
@@ -475,7 +477,7 @@ def _stated_decorators(
             else None
         )
         maker = index.calls.sites.get((method, min(makers))) if makers else None
-        applied = None if maker is None else index.stated_of(maker)
+        applied = None if maker is None else statements.of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             break
         found.append((method, int(str(maker["ordinal"]))))

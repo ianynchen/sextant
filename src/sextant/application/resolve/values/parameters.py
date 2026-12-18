@@ -5,7 +5,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
-from sextant.application.resolve.base.beans import Ambiguous, ProvidedBy
+from sextant.application.resolve.base.bean_injection import injected_parameters
+from sextant.application.resolve.base.beans import Ambiguous, Injection, ProvidedBy
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
@@ -19,7 +20,12 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.paths import combine, only, unresolved
-from sextant.application.resolve.values.recipes import recipe_runs, recipe_values_for, recipes_kept
+from sextant.application.resolve.values.recipes import (
+    recipe_calls_of,
+    recipe_runs,
+    recipe_values_for,
+    recipes_kept,
+)
 from sextant.application.resolve.values.rows import called_function, unpacked_may_fill
 from sextant.application.resolve.values.terms import (
     ANY_ARGUMENTS,
@@ -45,6 +51,16 @@ from sextant.application.resolve.values.terms import (
 
 if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
+
+
+def _injected(code: Code) -> Mapping[tuple[str, int], Injection]:
+    """The recipe the container gives each parameter it fills, `(method, index)` -> the
+    `Injection` (`bean_injection.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read
+    from every bean model. `Parameters.parameter` reads it before `callers`."""
+    stated = code.stated
+    if not stated.bean_models:
+        return {}
+    return injected_parameters(code.workspace, stated.bean_models, stated.value_annotations)
 
 
 def _yielded_values(code: Code) -> dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]:
@@ -83,6 +99,8 @@ class Parameters:
         self._parameter_values = parameter_values(walk._index.code)
         self._recipes = walk._index.fold(recipes_kept)
         self._yielded = walk._index.code.fold(_yielded_values)
+        self._injected = walk._index.code.fold(_injected)
+        self._recipe_calls = recipe_calls_of(walk._index.code)
 
     def parameter(
         self, method: str, index: int, trail: Trail, frames: "Frames"
@@ -122,7 +140,7 @@ class Parameters:
         # generated code, which the hop mirrors and does not follow. Several recipes of its key
         # in the module is `non_enumerable` (which one the container uses is not in the module).
         # A parameter with no recipe in the module reads as before.
-        injected = self._index.injected.get((method, index))
+        injected = self._injected.get((method, index))
         if isinstance(injected, ProvidedBy):
             return self._filled_by(method, index, injected.provider, trail, frames)
         if isinstance(injected, Ambiguous):
@@ -133,7 +151,7 @@ class Parameters:
         # no caller, it is the only path: the framework's fill is no longer outside the code.
         recipe = (
             self._walk.resolve((RECIPE_PATHS, method, index), trail, ())
-            if self._index.recipes.calls and (method, index) in self._parameter_values
+            if self._recipe_calls.calls and (method, index) in self._parameter_values
             else ()
         )
         self._walk.depends((READ_CALLERS, method))
@@ -263,7 +281,7 @@ class Parameters:
         from sextant.application.resolve.values.parameter_markers import markers_of, recipe_sites
 
         markers = markers_of(self._index, self._markers, (method, index), self._deps)
-        sites = recipe_sites(markers, self._index.recipes.calls)
+        sites = recipe_sites(markers, self._recipe_calls.calls)
         # The framework's call of `method` is a calling context of it (`FRAMEWORK_CALL`).
         called = combine(trail, (Step((CALLER_OF, method), FRAMEWORK_CALL),))
         if not sites or called is None:
@@ -271,7 +289,13 @@ class Parameters:
         reached: list[Reached] = []
         for site in sites:
             for path, answer in recipe_values_for(
-                self._index, self._recipes, site, (method, index), self._deps, self._walk
+                self._index,
+                self._recipe_calls,
+                self._recipes,
+                site,
+                (method, index),
+                self._deps,
+                self._walk,
             ):
                 merged = combine(called, path)
                 if merged is not None:

@@ -15,7 +15,12 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
-from sextant.application.resolve.values.hand_offs import HandOffs, hand_offs
+from sextant.application.resolve.values.hand_offs import (
+    HandOffs,
+    hand_offs,
+    stated_hand_offs,
+    stated_hands,
+)
 from sextant.application.resolve.values.paths import (
     combine,
     entered_through,
@@ -60,11 +65,19 @@ class Windows:
         self._touched: Kept[tuple[str, int], str | None] = Kept()
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
         self._flow = Flow(self._index)
+        self._stated = stated_hand_offs(self._index.code)
 
     @cached_property
     def _hand_offs(self) -> HandOffs:
         """Asked at the first value whose window is read: most walks end at a literal before."""
         return hand_offs(self._index.code)
+
+    @cached_property
+    def _stated_hands(
+        self,
+    ) -> Mapping[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None]:
+        """Asked at the first stated hand-off a value meets: it reads the hand-offs."""
+        return stated_hands(self._index.code)
 
     def through(
         self, method: str, value: int, used_at: int | None, trail: Trail, frames: "Frames"
@@ -395,14 +408,14 @@ class Windows:
         # code we do not have, whatever its body. The statement says the parts it does not
         # bind stay as they were, so the path goes on, with the call written on it for the
         # reader of the part it binds (`Path.stated`).
-        if row is not None and (*overload_of(row), slot) in self._index.stated:
+        if row is not None and (*overload_of(row), slot) in self._stated:
             # Where the statement says the call hands the value on to a method the module
             # may implement (a listener), each such body is read as a lambda's capture is
             # (`_captured`): one that does anything to its parameter, or bodies that cannot
             # be listed, make the hand-off `escapes` (rule 2).
             stated = (*overload_of(row), slot)
-            if stated in self._index.stated_hands:
-                bodies = self._index.stated_hands[stated]
+            if stated in self._stated_hands:
+                bodies = self._stated_hands[stated]
                 if bodies is None:
                     return (((), ESCAPES),)
                 for body, parameter in bodies:

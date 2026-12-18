@@ -17,12 +17,12 @@ from fixture_python import FIXTURES
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
+from sextant.application.resolve.values import parameter_markers as markers
 from sextant.application.resolve.values import (
-    BINDING_LEAVES_OUT,
     resolve_site,
+    shared_index,
     value_index,
 )
-from sextant.application.resolve.values import parameter_markers as markers
 from sextant.application.resolve.values.hand_offs import _read_hand_offs
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
@@ -75,16 +75,19 @@ def test_a_fold_is_built_once_for_each_index():
 def test_an_index_builds_no_table_that_nobody_asked_for(tmp_path: Path, libraries):
     """A table is built at the first ask. The index alone has none, and the walk of a written
     text does not read the hand-offs, one pass over every call site: the walk of a value does,
-    because a call the value is handed to may change it. `BINDING_LEAVES_OUT`: with a catalog
-    that states `hands_to`, the builder itself still asks for the hand-offs."""
+    because a call the value is handed to may change it. The shipped catalogs state a hand-off
+    that `hands_to` a listener, whose bodies are read off the hand-offs too: at the first stated
+    hand-off a walk meets, not when the index is built."""
     program = {
         "main.py": "def keep(v):\n    return v\n"
         "def run():\n    keep('/a')\n    made = open('b')\n    keep(made)\n"
     }
-    run = Resolve(_resolved(tmp_path, libraries, program), YamlCatalogSource(catalogs_dir()).load())
-    index = value_index(run, BINDING_LEAVES_OUT)
+    catalogs = YamlCatalogSource(catalogs_dir()).load()
+    run = Resolve(_resolved(tmp_path, libraries, program), catalogs)
+    index = shared_index(run)
     text, value = (site for site in index.calls.rows if site["name"] == "keep")
 
+    assert any(effect.get("hands_to") for effect in catalogs[0].hand_off_effects)
     assert (index._folds, index.code._folds) == ({}, {})
 
     assert resolve_site(index, text)[0].slots[0].value == "/a"
@@ -203,14 +206,19 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
 
     assert {build.__name__ for _, build in asked} == {
         "ClassReads",
+        "StatedReturns",
         "TypeReads",
         "_constructed",
         "_constructed_below",
         "_hands_on",
         "_heirs",
+        "_injected",
         "_never_return",
         "_parameter_values",
         "_read_hand_offs",
+        "_recipe_calls",
+        "_settings_fields",
+        "_stated_hand_offs",
         "_yielded_values",
     }
     for code, build in asked:

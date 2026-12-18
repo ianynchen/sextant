@@ -3,19 +3,10 @@
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.base.bean_injection import injected_parameters
-from sextant.application.resolve.base.beans import recipe_calls
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.index_records import Stated
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.settings_fields import CONFIG_MODEL_FORM, settings_keys
-from sextant.application.resolve.base.value_index import (
-    EXPRESSION,
-    Answer,
-    Code,
-    ValueIndex,
-)
-from sextant.application.resolve.values.hand_offs import stated_hands
+from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.values.index_reads import (
     class_receivers_of,
     read_call_edges,
@@ -24,14 +15,6 @@ from sextant.application.resolve.values.index_reads import (
     read_field_writes,
     read_method_returns,
     read_value_edges,
-)
-from sextant.application.resolve.values.paths import unresolved
-from sextant.application.resolve.values.terms import (
-    ENVIRONMENT_READ,
-    INHERITED_FORMS,
-    KEY_READ,
-    NOT_READABLE,
-    RETURNS_NEW,
 )
 
 # What the receiver binding's index is built without: these two came for the readers of a
@@ -58,13 +41,7 @@ def value_index(resolve: Resolve, leaves_out: frozenset[str] = frozenset()) -> V
     `leaves_out` names. A reader that wants all of them asks for `shared_index`."""
     stated = _stated(resolve, leaves_out)
     code, callers = _read_code(resolve, stated)
-    call_edges = read_call_edges(code, callers)
-    return ValueIndex(
-        code,
-        call_edges,
-        **_catalog_tables(code),
-        recipes=recipe_calls(stated.bean_models),
-    )
+    return ValueIndex(code, read_call_edges(code, callers))
 
 
 def _stated(resolve: Resolve, leaves_out: frozenset[str]) -> Stated:
@@ -116,69 +93,3 @@ def _read_code(
         workspace=workspace,
     )
     return code, callers
-
-
-def _catalog_tables(code: Code) -> dict[str, Any]:
-    """The index's tables the catalogs state, and the module's config model."""
-    workspace, rules, dispatch, stated = code.workspace, code.rules, code.dispatch, code.stated
-    assert dispatch is not None
-    returns_arguments = stated.returns_arguments
-    # The module's config model, as `config.with_config_model` hands it over (plan 3 Task 5).
-    model = next((entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None)
-    return {
-        "stated": frozenset(
-            (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
-            for e in stated.hand_off_effects
-        ),
-        "stated_hands": stated_hands(code),
-        "injected": (
-            injected_parameters(workspace, stated.bean_models, stated.value_annotations)
-            if stated.bean_models
-            else {}
-        ),
-        "stated_returns": {
-            (str(entry["owner"]), str(entry["method"])): (str(entry["form"]), int(entry["arg"]))
-            for entry in returns_arguments
-            if entry["form"] not in (ENVIRONMENT_READ, KEY_READ, CONFIG_MODEL_FORM)
-        },
-        "stated_names": frozenset(
-            str(entry["method"]) for entry in returns_arguments if entry["form"] in INHERITED_FORMS
-        ),
-        "stated_new": {
-            (str(entry["owner"]), str(entry["method"])): str(entry["new"])
-            for entry in returns_arguments
-            if entry["form"] == RETURNS_NEW
-        },
-        "stated_unwritten": {
-            (str(entry["owner"]), str(entry["method"])): str(entry["unwritten"])
-            for entry in returns_arguments
-            if entry.get("unwritten") is not None
-        },
-        "stated_elements": {
-            (str(entry["owner"]), str(entry["method"])): int(entry["element"])
-            for entry in returns_arguments
-            if entry.get("element") is not None
-        },
-        "environment_reads": {
-            (str(entry["owner"]), str(entry["method"])): (entry["arg"], entry.get("default"))
-            for entry in returns_arguments
-            if entry["form"] == ENVIRONMENT_READ
-        },
-        "key_reads": frozenset(
-            str(entry["owner"]) for entry in returns_arguments if entry["form"] == KEY_READ
-        ),
-        "placeholders": None if model is None else dict(model["placeholders"]),
-        "settings_fields": (
-            {}
-            if model is None or not rules.settings_objects
-            else {
-                field: (
-                    unresolved(NOT_READABLE)
-                    if expression is None
-                    else Answer(kind=EXPRESSION, value=expression)
-                )
-                for field, found in settings_keys(workspace, model, dispatch).items()
-                for expression in (found.expression(model["placeholders"]),)
-            }
-        ),
-    }

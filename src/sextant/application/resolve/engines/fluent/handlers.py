@@ -20,6 +20,7 @@ from sextant.application.resolve.values import (
     producer_paths,
     undecorated_maker,
 )
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import (
     PY_SIGNATURE,
     member_name,
@@ -292,12 +293,13 @@ def handed_back(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> int
     call made, or a call stated `returns` or `result_calls` itself. None for any other call,
     a stated one written in the other spelling among them (`lru_cache(maxsize=8)`, stated for
     `lru_cache(f)`, makes a decorator nothing states). An entry of two uses is read by the
-    spelling the call is written in (`ValueIndex.stated_of`)."""
+    spelling the call is written in (`StatedReturns.of`)."""
+    statements = index.code.fold(StatedReturns)
     if row["name"] == "__call__":
         maker = making_call(index, method, row)
-        stated = None if maker is None else index.stated_of(maker)
+        stated = None if maker is None else statements.of(maker)
         return stated[1] if stated is not None and stated[0] == "result_returns" else None
-    stated = index.stated_of(row)
+    stated = statements.of(row)
     return stated[1] if stated is not None and stated[0] in ("returns", "result_calls") else None
 
 

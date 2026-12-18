@@ -25,6 +25,7 @@ from sextant.application.resolve.base.written_types import (
 )
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.rows import called_function, owner_and_name
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ANEXT,
     CALL,
@@ -61,6 +62,7 @@ class Returns:
         self._walk = walk
         self._index = walk._index
         self._types = walk._index.code.fold(TypeReads)
+        self._statements = walk._index.code.fold(StatedReturns)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
@@ -141,7 +143,7 @@ class Returns:
                             # for it (`result_calls`: `contextmanager`'s call is the manager).
                             reached.extend(
                                 read
-                                if _wrapped(self._index, path)
+                                if _wrapped(self._index, self._statements, path)
                                 else self.typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
@@ -485,14 +487,14 @@ def constructed_through(index: ValueIndex, owner: str, trail: Trail) -> tuple[Re
     return tuple(reached)
 
 
-def _wrapped(index: ValueIndex, path: Trail) -> bool:
+def _wrapped(index: ValueIndex, statements: StatedReturns, path: Trail) -> bool:
     """Whether `path` read its function value through a call a value model states runs
     its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
     for step in path:
         if step.context[0] != PASSED:
             continue
         row = index.calls.sites.get((str(step.context[1]), int(str(step.context[2]))))
-        stated = None if row is None else index.stated_of(row)
+        stated = None if row is None else statements.of(row)
         if stated is not None and stated[0] == RESULT_CALLS:
             return True
     return False

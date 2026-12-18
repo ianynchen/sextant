@@ -5,12 +5,14 @@ from collections.abc import Set as AbstractSet
 from typing import Any
 from weakref import proxy
 
+from sextant.application.resolve.base.settings_fields import settings_keys
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     LITERAL,
     SYMBOL,
     Answer,
+    Code,
     Kept,
     Reached,
     Trail,
@@ -31,6 +33,7 @@ from sextant.application.resolve.values.paths import (
 from sextant.application.resolve.values.producers import Producers
 from sextant.application.resolve.values.returns import Returns
 from sextant.application.resolve.values.stated import StatedValues
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
     BINDING,
@@ -127,6 +130,26 @@ def suffixes_kept(
     )
 
 
+def _settings_fields(code: Code) -> Mapping[str, Answer]:
+    """Each settings field's answer by bare field symbol (`settings_fields.settings_keys`): its
+    key expression, or `not_readable` where a name rule is no literal. Read by `Walk.entry`
+    before any write of the field (plan 3 Task 5, R24). Empty where the module has no config
+    model, or its language has no settings objects."""
+    model = code.fold(StatedReturns).model
+    if model is None or not code.rules.settings_objects:
+        return {}
+    assert code.dispatch is not None
+    return {
+        field: (
+            unresolved(NOT_READABLE)
+            if expression is None
+            else Answer(kind=EXPRESSION, value=expression)
+        )
+        for field, found in settings_keys(code.workspace, model, code.dispatch).items()
+        for expression in (found.expression(model["placeholders"]),)
+    }
+
+
 class Walk:
     """One resolve's walk. Not reused across sites: the memo is keyed on (position, path)
     and both are meaningful only within the resolve that built them."""
@@ -155,6 +178,10 @@ class Walk:
         deps: list[set[Any]],
     ) -> None:
         self._index = index
+        # What a read of a settings field is (`_settings_fields`), and the objects whose
+        # attribute read is a configuration key (`StatedReturns.key_reads`).
+        self._settings_fields = index.code.fold(_settings_fields)
+        self._key_reads = index.code.fold(StatedReturns).key_reads
         # The reader's key in the index's shared upward paths (`suffixes`, R39):
         # every walk of one reader over one index shares them. None, they are this walk's own.
         self._shared = shared
@@ -565,13 +592,13 @@ class Walk:
                 return only(trail, unresolved(NOT_READABLE))
             # A settings field is its configuration key, whatever its class body writes
             # (plan 3 Task 5, R24): the deployment decides the value.
-            setting = self._index.settings_fields.get(bare_descriptor(str(symbol)))
+            setting = self._settings_fields.get(bare_descriptor(str(symbol)))
             if setting is not None:
                 return only(trail, setting)
             # A read on an object a value model states is read by key (`key_reads`, ruling
             # R3 of 2026-11-25) is that key, as an environment read is: `${NAME}`.
             read = bare_descriptor(str(symbol))
-            if owner_of(read) in self._index.key_reads:
+            if owner_of(read) in self._key_reads:
                 return only(trail, Answer(kind=EXPRESSION, value="${" + member_name(read) + "}"))
             # The unseen-object rule (`binding`, OI-222) is decided HERE, where the reading
             # method is known, and marks the position only when it applies: every other read

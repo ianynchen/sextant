@@ -17,6 +17,7 @@ from sextant.application.resolve.shapes.mount_places import Router
 from sextant.application.resolve.shapes.mount_rules import MountRule
 from sextant.application.resolve.shapes.rooting import RouterObject, names_router_object
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, producer_paths
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import returned_type, type_descriptor
 
 
@@ -84,12 +85,13 @@ def router_producers(
     (coordinator ruling 2026-10-31: identity wins over the return type)."""
     found: set[tuple[str, str]] = set()
     library = unscanned(index)
+    stated_new = index.code.fold(StatedReturns).new
     for site in index.calls.sites.values():
         call = (str(site.get("owner")), str(site["name"]))
         descriptor = site.get("descriptor")
         if call in found or not descriptor or (*call, str(descriptor)) in configuring:
             continue
-        stated = index.stated_new.get(call)
+        stated = stated_new.get(call)
         if stated is not None:
             # A call a value model states returns a new object (`returns_new`).
             if is_a(stated, router_types, ancestors):

@@ -406,7 +406,7 @@ class Catalog:
     # `{owner, method, form, arg, by}`, the owner a type symbol, `form` one of `returns` (the
     # call returns argument `arg`), `result_returns` (calling its result returns that call's
     # argument `arg`) or `result_calls` (calling its result runs the call's argument `arg`),
-    # `arg` a position. The value walk reads them (`ValueIndex.stated_returns`). The source
+    # `arg` a position. The value walk reads them (`StatedReturns.by_call`). The source
     # reads them once and hands every catalog the same tuple, as `hand_off_effects`.
     returns_arguments: tuple[dict[str, Any], ...] = ()
 

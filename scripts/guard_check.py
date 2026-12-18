@@ -4982,11 +4982,11 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/values/stated.py",
                 find="        if own is not None and own[0] == RETURNS:\n"
-                "            element = self._index.stated_elements.get(",
+                "            element = self._statements.elements.get(",
                 replace="        if own is None or own[0] == RETURNS:  # guard disabled by "
                 "scripts/guard_check.py\n"
                 "            own = own or (RETURNS, 0)\n"
-                "            element = self._index.stated_elements.get(",
+                "            element = self._statements.elements.get(",
             ),
         ),
     ),
@@ -11900,7 +11900,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        if row is not None and (*overload_of(row), slot) in self._index.stated:\n",
+                find="        if row is not None and (*overload_of(row), slot) in self._stated:\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
@@ -12027,7 +12027,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            if stated in self._index.stated_hands:\n",
+                find="            if stated in self._stated_hands:\n",
                 replace="            if False:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

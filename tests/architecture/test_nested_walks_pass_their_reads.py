@@ -539,14 +539,20 @@ def test_a_fold_of_the_code_never_takes_the_index():
 
     assert {
         "ClassReads",
+        "StatedReturns",
         "TypeReads",
         "_constructed",
         "_constructed_below",
         "_hands_on",
         "_heirs",
+        "_injected",
         "_never_return",
         "_parameter_values",
         "_read_hand_offs",
+        "_recipe_calls",
+        "_settings_fields",
+        "_stated_hand_offs",
+        "_stated_hands",
         "_yielded_values",
     } <= set(folds)
     assert [one for fold in folds.values() for one in _reaches_past_the_code(fold)] == []

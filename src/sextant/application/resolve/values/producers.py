@@ -21,6 +21,7 @@ from sextant.application.resolve.values.elements import enumerated
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.returns import constructed_through
 from sextant.application.resolve.values.rows import overload_of
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ALL_STRINGS,
     EXTERNAL,
@@ -46,6 +47,7 @@ class Producers:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._statements = walk._index.code.fold(StatedReturns)
 
     def value(self, method: str, value: int, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         """Where a value in `method` came from (`_produced`); for the type reader, a value the
@@ -108,7 +110,7 @@ class Producers:
             # (`BaseRouter.urls`, a property whose body builds a list no fact names).
             made = (method, min(producers))
             stated_row = self._index.calls.sites.get(made)
-            if stated_row is not None and self._index.stated_of(stated_row) is not None:
+            if stated_row is not None and self._statements.of(stated_row) is not None:
                 stated_first = walk.stated.stated_value(made, stated_row, trail, frames)
                 if stated_first is not None:
                     return stated_first

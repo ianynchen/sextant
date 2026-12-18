@@ -152,16 +152,43 @@ def _record_hand_offs(row: Mapping[str, Any], method: str, ordinal: int, shapes:
             )
 
 
+def stated_hand_offs(code: Code) -> frozenset[tuple[str, str, str, int]]:
+    """The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
+    2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
+    value handed to one is not `escapes`: the statement says which part of it the call binds,
+    and that it changes nothing else, so the path goes on with the call recorded."""
+    return code.fold(_stated_hand_offs)
+
+
+def _stated_hand_offs(code: Code) -> frozenset[tuple[str, str, str, int]]:
+    return frozenset(
+        (str(e["owner"]), str(e["method"]), str(e["descriptor"]), int(e["arg"]))
+        for e in code.stated.hand_off_effects
+    )
+
+
 def stated_hands(
     code: Code,
+) -> Mapping[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None]:
+    """Where a stated call hands the value on to an interface method a module may implement
+    (`hand_off_effects`' `hands_to`, spec 2026-11-02 rule 7 as ruled for a listener): per
+    stated hand-off, the module's bodies of that method with the parameter the value lands
+    on, or None where they cannot be listed. Read as a lambda's capture is
+    (`Windows._captured`). Built at the first ask: it reads every call site
+    (`hand_offs`)."""
+    return code.fold(_stated_hands)
+
+
+def _stated_hands(
+    code: Code,
 ) -> dict[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None]:
-    """`ValueIndex.stated_hands`: for each stated hand-off whose entry says the call hands the
-    value on (`hands_to`), every body this module has of each named interface method, with
-    the parameter the value lands on — found as the JVM would dispatch it, per in-module
-    subtype of the interface (`Dispatch.resolve`). None where one cannot be listed: a subtype
-    whose method resolves to no body read here, or a type a lambda in the module implements
-    (whose body `dispatch` does not list, fix round 1 M5). Built only where an entry names a
-    `hands_to`, so a source stating none reads no dispatch here (§8.7)."""
+    """For each stated hand-off whose entry says the call hands the value on (`hands_to`),
+    every body this module has of each named interface method, with the parameter the value
+    lands on — found as the JVM would dispatch it, per in-module subtype of the interface
+    (`Dispatch.resolve`). None where one cannot be listed: a subtype whose method resolves to
+    no body read here, or a type a lambda in the module implements (whose body `dispatch`
+    does not list, fix round 1 M5). Built only where an entry names a `hands_to`, so a source
+    stating none reads no dispatch here (§8.7)."""
     found: dict[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None] = {}
     named = [e for e in code.stated.hand_off_effects if e.get("hands_to")]
     if not named:

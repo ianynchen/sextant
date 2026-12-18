@@ -62,6 +62,7 @@ from sextant.application.resolve.values import (
     resolve_positions_on_paths,
     shared_index,
 )
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import bare_descriptor, dotted_type, member_name, owner_of
 
 
@@ -203,8 +204,9 @@ def _environments(
         giver for module, givers in builds_on.items() if module not in tests for giver in givers
     }
     started: set[str] = set()
+    reads = index.code.fold(StatedReturns).environment_reads
     for row in index.calls.sites.values() if blocks else ():
-        stated = index.environment_reads.get((str(row.get("owner")), str(row["name"])))
+        stated = reads.get((str(row.get("owner")), str(row["name"])))
         if stated is None or stated[1] is None:
             continue
         arguments = row["arguments"] or []
@@ -332,7 +334,8 @@ def _with_default(
     said as written; any other default is read by the walk (another read nests,
     `${A:-${B:-5}}`); one not read is the hole `<default>` on a `partial` row."""
     at = reached[0][1].default_at
-    marks = index.placeholders
+    model = index.code.fold(StatedReturns).model
+    marks = None if model is None else model["placeholders"]
     value = str(stated[0])
     if at is None or marks is None or not value.endswith(marks["close"]):
         return stated

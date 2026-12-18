@@ -50,7 +50,7 @@ RETURNS = "returns"
 RESULT_RETURNS = "result_returns"
 RESULT_CALLS = "result_calls"
 RETURNS_RECEIVER = "returns_receiver"
-# The call returns a new object of the type the entry writes (`ValueIndex.stated_new`).
+# The call returns a new object of the type the entry writes (`StatedReturns.new`).
 RETURNS_NEW = "returns_new"
 # The forms a call on a subclass of the entry's owner is read by (`_stated_on_ancestor`).
 INHERITED_FORMS = (RETURNS, RETURNS_RECEIVER, RETURNS_NEW)

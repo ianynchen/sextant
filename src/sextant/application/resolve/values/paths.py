@@ -139,8 +139,8 @@ class Path:
         self,
     ) -> tuple[tuple[tuple[str, int, int, tuple[tuple[str, int], ...]], ...], ...]:
         """The hand-offs this path passed whose effect a catalog states (spec 2026-11-02
-        rule 7, `ValueIndex.stated`), as `(caller, ordinal, slot, entered)`, grouped by the
-        FRAME whose window met them, frames in the order the walk met them (review 2, N1).
+        rule 7, `hand_offs.stated_hand_offs`), as `(caller, ordinal, slot, entered)`, grouped
+        by the FRAME whose window met them, frames in the order the walk met them (review 2, N1).
 
         The walk runs backward: from the use it reads the use's own frame first, then the
         frame it crosses out to (a caller, through a parameter) or descends into (a call that

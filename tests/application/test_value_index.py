@@ -60,9 +60,30 @@ def _index(tmp_path: Path):
 
 def _records_of(index) -> list[object]:
     held = (
-        getattr(one, field.name) for one in (index, index.code) for field in dataclasses.fields(one)
+        index.call_edges,
+        *(getattr(index.code, field.name) for field in dataclasses.fields(index.code)),
     )
     return [one for one in held if type(one) in _RECORDS]
+
+
+def test_the_index_has_no_other_field(tmp_path: Path):
+    """The index holds its `code`, the round's `call_edges` and the tables its readers built
+    (`fold`). Every other name it has is a record of its `code`, by the same name: a table of
+    the walk is a fold, in the module that reads it, and never a field here."""
+    index = _index(tmp_path)
+    names = {
+        name
+        for name in dir(index)
+        if not name.startswith("__") and not callable(getattr(type(index), name, None))
+    }
+
+    assert {
+        name for name in names if getattr(index, name) is not getattr(index.code, name, None)
+    } == {
+        "code",
+        "call_edges",
+        "_folds",
+    }
 
 
 def test_no_record_can_be_changed(tmp_path: Path):

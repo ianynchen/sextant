@@ -36,6 +36,7 @@ from typing import Any, Literal
 
 from sextant.application.resolve.base.value_index import Code, Kept, ValueIndex, constructed
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, held_at_end, producer_paths
+from sextant.application.resolve.values.recipes import recipe_calls_of
 from sextant.application.resolve.values.rows import defining_body
 
 # The type form whose subscript carries metadata (D00 §5a, ruling R8: both spellings).
@@ -213,12 +214,12 @@ def producing_calls(
     index: ValueIndex, site: Mapping[str, Any], slot: int, within: Path | None = None
 ) -> tuple[Mapping[str, Any], ...]:
     """The call each path of `site`'s argument at `slot` ends at (`call_ended_at`), the walk stopping
-    at every construction and every recipe call (`ValueIndex.recipes`): each element of a list
+    at every construction and every recipe call (`recipe_calls_of`): each element of a list
     written there is a path of its own, so `dependencies=[Depends(a), Depends(b)]` gives both
     calls. `within`, a path the reader already took, keeps only the paths agreeing with it.
     Each call once."""
     found: dict[tuple[str, int], Mapping[str, Any]] = {}
-    stops = _constructions(index) | frozenset(index.recipes.calls)
+    stops = _constructions(index) | frozenset(recipe_calls_of(index.code).calls)
     for producer, path in producer_paths(index, site, slot, stops, shared=_LIST_READER):
         if within is not None and path.joined(within) is None:
             continue

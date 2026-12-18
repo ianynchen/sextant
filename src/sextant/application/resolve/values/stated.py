@@ -20,6 +20,7 @@ from sextant.application.resolve.base.written_types import TypeReads, bound_owne
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import only, passing, unresolved
 from sextant.application.resolve.values.rows import callable, is_tuple
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
     BINDING,
@@ -52,6 +53,7 @@ class StatedValues:
         self._index = walk._index
         self._classes = walk._index.code.fold(ClassReads)
         self._types = walk._index.code.fold(TypeReads)
+        self._statements = walk._index.code.fold(StatedReturns)
 
     def stated_value(
         self,
@@ -60,7 +62,7 @@ class StatedValues:
         trail: Trail,
         frames: "Frames",
     ) -> tuple[Reached, ...] | None:
-        """The value a call a value model states makes (`ValueIndex.stated_returns`, design
+        """The value a call a value model states makes (`StatedReturns.by_call`, design
         2026-11-06-reading-decorators §3d and §3e), or None where no statement applies:
 
         - `returns: N` on the call: the value is its argument N (`Objects.requireNonNull`);
@@ -78,21 +80,21 @@ class StatedValues:
         not write, or one an unpacked value may be, is `not_readable`. The decorator's receiver
         is matched in the same method because that is where a decorator stack is written: the
         decorator expression is evaluated beside the `def`."""
-        stated = self._index.stated_returns
+        stated = self._statements.by_call
         if not stated:
             return None
         method = site[0]
-        own = self._index.stated_of(row)
-        if own is None and row["name"] in self._index.stated_names:
+        own = self._statements.of(row)
+        if own is None and row["name"] in self._statements.names:
             inherited = self._stated_on_ancestor(site, row, trail, frames)
             if inherited is not None:
                 return inherited
         if own is not None and own[0] == RETURNS_NEW:
             # The call returns a new object of the stated type, as a construction of it does.
-            new = self._index.stated_new[(str(row.get("owner")), str(row["name"]))]
+            new = self._statements.new[(str(row.get("owner")), str(row["name"]))]
             return only(trail, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
         if own is not None and own[0] == RETURNS:
-            element = self._index.stated_elements.get((str(row.get("owner")), str(row["name"])))
+            element = self._statements.elements.get((str(row.get("owner")), str(row["name"])))
             return self._stated_slot(site, row, own[1], passing(trail, site), frames, element)
         if own is not None and own[0] == RETURNS_RECEIVER:
             # The call returns the object it is called on (`with httpx.Client() as c`: `c` is
@@ -119,7 +121,7 @@ class StatedValues:
             return None
         made = self._index.edges.producers.get((method, int(str(receiver))))
         maker = self._index.calls.sites.get((method, min(made))) if made else None
-        applied = None if maker is None else self._index.stated_of(maker)
+        applied = None if maker is None else self._statements.of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             return self._applied_elsewhere(site, row, trail, frames)
         passed = passing(trail, (method, int(str(maker["ordinal"]))))
@@ -142,7 +144,7 @@ class StatedValues:
         for path, answer in self._walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames):
             made = answer.made_by if answer.kind == UNRESOLVED else None
             maker = None if made is None else self._index.calls.sites.get(made)
-            applied = None if maker is None else self._index.stated_of(maker)
+            applied = None if maker is None else self._statements.of(maker)
             if made is None or applied is None or applied[0] != RESULT_RETURNS:
                 return None
             reached.extend(self._stated_slot(site, row, applied[1], passing(path, made), frames))
@@ -155,12 +157,12 @@ class StatedValues:
         trail: Trail,
         frames: "Frames",
     ) -> tuple[Reached, ...] | None:
-        """`${KEY}` for a call `ValueIndex.environment_reads` states, KEY being the string its
+        """`${KEY}` for a call `StatedReturns.environment_reads` states, KEY being the string its
         key argument stands for; `non_enumerable` where that argument is anything else (an open
         set of keys). The call's default argument is never read: a default the code carries is
         not what a deployment has, so it cannot reach the answer (D00's `getenv ?: default`
         war story). None where the call is no stated read."""
-        reads = self._index.environment_reads
+        reads = self._statements.environment_reads
         if not reads:
             return None
         owner = row.get("owner")
@@ -204,7 +206,8 @@ class StatedValues:
         )
         # R25: where the module's config model is known, a literal default renders after its
         # separator, as a settings field's does; the key alone otherwise.
-        marks = self._index.placeholders
+        model = self._statements.model
+        marks = None if model is None else model["placeholders"]
         rendered = (
             "" if marks is None or default is None else marks["default_separator"] + str(default)
         )
@@ -248,7 +251,7 @@ class StatedValues:
             return None
         if row.get("receiver") is None and row.get("owner") is None:
             return None
-        stated, name = self._index.stated_returns, str(row["name"])
+        stated, name = self._statements.by_call, str(row["name"])
         named, listed = self._classes.named_functions, self._types.header_methods
 
         def defined(key: tuple[str, str]) -> bool:
@@ -289,7 +292,7 @@ class StatedValues:
         def stated_slot(
             found: tuple[str, tuple[str, int], bool], path: Trail
         ) -> tuple[Reached, ...]:
-            element = self._index.stated_elements.get((found[0], name))
+            element = self._statements.elements.get((found[0], name))
             return self._stated_slot(site, row, found[1][1], path, frames, element)
 
         def marked(
@@ -302,7 +305,7 @@ class StatedValues:
 
         def made(found: tuple[str, tuple[str, int], bool], path: Trail) -> tuple[Reached, ...]:
             """`returns_new`: a new object of the stated type, on the path the call is on."""
-            new = self._index.stated_new[(found[0], name)]
+            new = self._statements.new[(found[0], name)]
             return only(path, Answer(kind=LITERAL, value=new, literal_kind=SYMBOL))
 
         if row.get("owner") is not None:

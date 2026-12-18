@@ -7,13 +7,12 @@ callee's parameters, and `written_types.py` reads written types over the `Code`.
 
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.argument_slots import UNFILLED, argument_slot, call_slots
-from sextant.application.resolve.base.beans import Injection, RecipeCalls
+from sextant.application.resolve.base.argument_slots import UNFILLED, call_slots
 from sextant.application.resolve.base.call_rules import CallRules
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.index_records import (
@@ -395,7 +394,6 @@ class Code:
         return slots.index(slot) if slot in slots else None
 
 
-@dataclass(frozen=True)
 class ValueIndex:
     """The six reads the walk needs, folded once (GUIDELINES §8.7: cost is a design
     input, decided before the code exists — and this walk is asked about one position at
@@ -406,78 +404,39 @@ class ValueIndex:
     `return_flows` and `call_edges`, and `call_edges` itself) are derived — a derivation
     run after the fold would leave it stale. So the lifetime is the CALLER's, stated here
     as a parameter rather than hidden in a cache with no invalidation.
+
+    Every other table of the walk is a fold, in the module that reads it: of `code` where it
+    reads nothing a binding round changes, of this index where it does.
     """
 
-    # What no round of the receiver binding changes, and the one record that a round does.
-    code: Code
-    call_edges: CallEdges
-    # What `code` holds, by the same names.
-    calls: CallSites = dataclass_field(init=False, compare=False, repr=False)
-    edges: ValueEdges = dataclass_field(init=False, compare=False, repr=False)
-    declared: Declarations = dataclass_field(init=False, compare=False, repr=False)
-    writes: FieldWrites = dataclass_field(init=False, compare=False, repr=False)
-    returned: MethodReturns = dataclass_field(init=False, compare=False, repr=False)
-    dispatch: Dispatch | None = dataclass_field(init=False, compare=False, repr=False)
-    rules: CallRules = dataclass_field(init=False, compare=False, repr=False)
-    # The hand-offs a catalog states the effect of (`Catalog.hand_off_effects`, spec
-    # 2026-11-02 rule 7), as `(owner, name, descriptor, slot)` in the site's own spelling. A
-    # value handed to one is not `escapes`: the statement says which part of it the call
-    # binds, and that it changes nothing else, so the path goes on with the call recorded.
-    stated: frozenset[tuple[str, str, str, int]] = frozenset()
-    # Where a stated call hands the value on to an interface method a module may implement
-    # (`hand_off_effects`' `hands_to`, spec 2026-11-02 rule 7 as ruled for a listener): per
-    # stated hand-off, the module's bodies of that method with the parameter the value lands
-    # on, or None where they cannot be listed (a subtype whose method resolves to no body
-    # read here). Read as a lambda's capture is (`Windows._captured`).
-    stated_hands: Mapping[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None] = (
-        dataclass_field(default_factory=dict)
+    __slots__ = (
+        "__weakref__",
+        "_folds",
+        "call_edges",
+        "calls",
+        "code",
+        "declared",
+        "dispatch",
+        "edges",
+        "returned",
+        "rules",
+        "writes",
     )
-    # The recipe the container gives each parameter it fills, `(method, index)` -> the
-    # `Injection` (`bean_injection.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read
-    # from every bean model. `parameter` reads it before `callers`.
-    injected: Mapping[tuple[str, int], Injection] = dataclass_field(default_factory=dict)
-    # What a stated library call does with one of its arguments (`Catalog.returns_arguments`,
-    # design 2026-11-06-reading-decorators §3d/§3e), `(owner, name)` -> `(form, position)`:
-    # `returns`, `result_returns` or `result_calls` of its argument at that position. Read by
-    # `StatedValues.stated_value`; empty, nothing is stated and the walk reads as before.
-    # The method names `stated_returns` has an entry for.
-    stated_names: frozenset[str] = frozenset()
-    # `returns: { arg, element }`: the element of a written tuple argument the call returns.
-    stated_elements: Mapping[tuple[str, str], int] = dataclass_field(default_factory=dict)
-    stated_returns: Mapping[tuple[str, str], tuple[str, int]] = dataclass_field(
-        default_factory=dict
-    )
-    # The two-use entries (`returns_argument` stating `result_calls` and `result_returns` of
-    # one argument, ruling R5/A1 of 2026-11-25): the form of a call that does not write the
-    # argument `stated_returns` names (`stated_of`).
-    stated_unwritten: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
-    # `returns_new`: the type of the new object the call returns (ruled 2026-11-30).
-    stated_new: Mapping[tuple[str, str], str] = dataclass_field(default_factory=dict)
-    # The calls that read a deployment-set key (`environment_reads` in `value-models/`),
-    # `(owner, name)` -> `(key reference, default reference or None)`. Read by
-    # `StatedValues.environment_read`; a literal default renders into the expression.
-    environment_reads: Mapping[tuple[str, str], tuple[Any, Any]] = dataclass_field(
-        default_factory=dict
-    )
-    # The objects whose attribute read is the configuration key of that name (`key_reads` in
-    # `value-models/`), by the descriptor the facts give the object. Read by `Producers.value`
-    # before any write of the field: the deployment selects what gives the value.
-    key_reads: frozenset[str] = frozenset()
-    # The delimiters of the module's config model (`config.with_config_model`), None where it
-    # has none: an environment read's literal default renders after its `default_separator`
-    # (plan 3 ruling R25), so `resolved_peers` reads it back with the same rule.
-    placeholders: Mapping[str, str] | None = None
-    # Each settings field's answer by bare field symbol (`settings_fields.settings_keys`): its
-    # key expression, or `not_readable` where a name rule is no literal. Read by `Producers.value`
-    # before any write of the field (plan 3 Task 5, R24).
-    settings_fields: Mapping[str, "Answer"] = dataclass_field(default_factory=dict)
-    # The calls that name the recipe a parameter is filled with (`beans.recipe_calls`, N5,
-    # ruling R14), read at walk time beside the parameter's callers (`Parameters.parameter`).
-    recipes: RecipeCalls = dataclass_field(default_factory=RecipeCalls)
-    # `fold`'s tables, by what builds them, each with its `carried`.
-    _folds: dict[Callable[["ValueIndex"], Any], tuple[Any, Callable[..., Any] | None]] = (
-        dataclass_field(default_factory=dict, init=False, compare=False, repr=False)
-    )
+
+    def __init__(self, code: Code, call_edges: CallEdges) -> None:
+        # What no round of the receiver binding changes, and the one record that a round does.
+        self.code = code
+        self.call_edges = call_edges
+        # What `code` holds, by the same names.
+        self.calls = code.calls
+        self.edges = code.edges
+        self.declared = code.declared
+        self.writes = code.writes
+        self.returned = code.returned
+        self.dispatch = code.dispatch
+        self.rules = code.rules
+        # `fold`'s tables, by what builds them, each with its `carried`.
+        self._folds: dict[Callable[[ValueIndex], Any], tuple[Any, Callable[..., Any] | None]] = {}
 
     def fold[T](
         self,
@@ -498,29 +457,13 @@ class ValueIndex:
         """The index of the next binding round: the same `code`, the round's `call_edges`, and
         the folds that say how they are carried. `changed` is what the round changed, as a walk
         records reading it (`Kept`)."""
-        after = replace(self, call_edges=call_edges)
+        after = ValueIndex(self.code, call_edges)
         after._folds.update(
             (build, (carried(value, changed), carried))
             for build, (value, carried) in self._folds.items()
             if carried is not None
         )
         return after
-
-    def stated_of(self, row: Mapping[str, Any]) -> tuple[str, int] | None:
-        """What a value model states the call `row` does with one of its arguments
-        (`stated_returns`), `(form, position)`. An entry of two uses is read by the call: the
-        form of a call that does not write that argument where this one does not."""
-        key = (str(row.get("owner")), str(row["name"]))
-        own = self.stated_returns.get(key)
-        unwritten = self.stated_unwritten.get(key)
-        if own is None or unwritten is None:
-            return own
-        written = argument_slot(row["arguments"] or [], own[1])
-        return (unwritten, own[1]) if written is None else own
-
-    def __post_init__(self) -> None:
-        for name in ("calls", "edges", "declared", "writes", "returned", "dispatch", "rules"):
-            object.__setattr__(self, name, getattr(self.code, name))
 
 
 def unscanned(index: ValueIndex) -> frozenset[tuple[str, str]]:
