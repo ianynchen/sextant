@@ -5,6 +5,7 @@ import gc
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from weakref import ref
 
@@ -19,6 +20,7 @@ from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.values import (
     Walk,
+    index_build,
     parameters,
     resolve_site,
     root_walks,
@@ -83,6 +85,30 @@ def test_an_index_refuses_a_write_after_it_is_built():
         index.calls = index.calls
     with pytest.raises(AttributeError):
         index._folds = {}
+
+
+def test_the_stated_words_are_a_frozen_copy_of_the_catalog():
+    """A write into a stated word fails at once, and never reaches the catalog (OI-629)."""
+    catalog = SimpleNamespace(
+        not_hand_offs=("n",),
+        hand_off_effects=({"owner": "a", "hands_to": [{"owner": "b"}]},),
+        returns_arguments=({"form": "f", "owner": "o", "method": "m", "arg": 0},),
+        bean_models={"m": {"recipe_calls": [{"owner": "x"}]}},
+        value_annotations=("v",),
+    )
+
+    stated = index_build._stated(SimpleNamespace(catalogs=[catalog]), frozenset())
+
+    assert stated.bean_models["m"]["recipe_calls"] == ({"owner": "x"},)
+    with pytest.raises(TypeError):
+        stated.bean_models["m"]["k"] = 1  # type: ignore[index]
+    with pytest.raises(TypeError):
+        stated.hand_off_effects[0]["hands_to"][0]["owner"] = "c"
+    with pytest.raises(TypeError):
+        stated.returns_arguments[0]["form"] = "g"  # type: ignore[index]
+    assert catalog.bean_models == {"m": {"recipe_calls": [{"owner": "x"}]}}
+    assert stated.bean_models["m"] is not catalog.bean_models["m"]
+    assert stated.hand_off_effects[0] is not catalog.hand_off_effects[0]
 
 
 def test_an_index_builds_no_table_that_nobody_asked_for(tmp_path: Path, libraries):
