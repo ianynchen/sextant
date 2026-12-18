@@ -75,6 +75,16 @@ def test_a_fold_is_built_once_for_each_index():
     assert asked == [index, index.code, other]
 
 
+def test_an_index_refuses_a_write_after_it_is_built():
+    """A round makes a new index (`after_round`); one built is never changed in place."""
+    index = index_of()
+
+    with pytest.raises(AttributeError):
+        index.calls = index.calls
+    with pytest.raises(AttributeError):
+        index._folds = {}
+
+
 def test_an_index_builds_no_table_that_nobody_asked_for(tmp_path: Path, libraries):
     """A table is built at the first ask. The index alone has none, and the walk of a written
     text does not read the hand-offs, one pass over every call site: the walk of a value does,

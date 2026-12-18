@@ -38,6 +38,19 @@ mechanisms just built are fixed, not only logged.
   found. `facts_diff` is the gate.
 - (b) plain deep copy: the catalog is safe, the index can still change its own copy.
 
+## Principles check
+
+- **Instance of:** GUIDELINES §8: "architecture rules are enforceable" (OI-628), immutable records
+  (OI-629, OI-630), and the user's rule that low findings on new mechanisms are fixed.
+- **Existing mechanisms reused:** `__slots__` on `ValueIndex`; the frozen dataclass `Stated`; the
+  guard's `_written` and `_NOT_A_CACHE`; `fold`.
+- **Looked up:** an internal record of the tool → docs/value-reading-scenarios.md "Find it by
+  role", searched "frozen", "immutable", "cache": no row. No code shape is read differently.
+- **New concepts (GUIDELINES §8.9):** none. No catalog word, fact, kind or truth rule.
+- **Measured first:** nothing in `src`, `tests` or `scripts` assigns to a `ValueIndex`, copies or
+  pickles it; the readers of the stated words are `statements`, `recipes`/`beans`,
+  `parameters`/`bean_injection`, `hand_offs`, and the one that serializes is `bean_injection`.
+
 ## Non-goals
 
 - Freezing the catalog itself (`application/ports/catalogs.py` holds plain dicts everywhere).

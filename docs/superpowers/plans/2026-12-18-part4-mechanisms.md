@@ -17,6 +17,10 @@
 - Paths below without a root are under `src/sextant/application/resolve/`.
 - Tests: `.venv/bin/python -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=none --basetemp=<SCRATCH>/<own> -n 8 --dist loadfile <paths> </dev/null`, with `PYTHONPATH=src` and `JAVA_HOME=/opt/homebrew/opt/openjdk@21`.
 
+## Principles check
+
+The design's section holds it (`docs/superpowers/specs/2026-12-18-part4-mechanisms-design.md`). In short: no new concept; the reference docs/value-reading-scenarios.md "Find it by role" has no row for these internal records, and no code shape is read differently.
+
 ## Review Focus
 
 1. A stated word a reader serializes or type-checks (`json.dumps`, `isinstance(x, dict)`, `isinstance(x, list)`): it must behave as before; `facts_diff` on every fixture with bean models (Dagger, Spring) and the Python pins is the gate.

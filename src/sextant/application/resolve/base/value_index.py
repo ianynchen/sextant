@@ -435,11 +435,19 @@ class ValueIndex:
         self.returned = code.returned
         self.dispatch = code.dispatch
         self.rules = code.rules
-        # `fold`'s tables, by what builds them, each with its `carried` and its `compared`.
+        # `fold`'s tables, by what builds them, each with its `carried` and its `compared`. Set
+        # last: once it is set, `__setattr__` refuses every write.
         self._folds: dict[
             Callable[[ValueIndex], Any],
             tuple[Any, Callable[..., Any] | None, Callable[..., frozenset[Any]] | None],
         ] = {}
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        # A round makes a new index (`after_round`) and keeps folds by their builder, so an index
+        # changed in place would answer from tables of its old records (OI-630).
+        if hasattr(self, "_folds"):
+            raise AttributeError(f"a ValueIndex is not changed once built: {name}")
+        object.__setattr__(self, name, value)
 
     def fold[T](
         self,
