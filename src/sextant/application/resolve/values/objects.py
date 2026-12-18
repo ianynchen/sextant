@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
 from sextant.application.resolve.base.dispatch import superclasses
 from sextant.application.resolve.base.value_index import (
@@ -19,6 +19,7 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.paths import (
     combine,
@@ -45,11 +46,9 @@ from sextant.application.resolve.values.terms import (
     SetterCall,
     Writes,
 )
-from sextant.application.resolve.values.walking import OBJECT_WALK, PRODUCER_OBJECT
+from sextant.application.resolve.values.walking import OBJECT_WALK, PRODUCER_OBJECT, Walking
+from sextant.application.resolve.values.writes import BindingWrites
 from sextant.domain.symbols import bare_descriptor, method_descriptor, owner_of, with_descriptor
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
@@ -80,26 +79,32 @@ def _constructed_below(code: Code) -> dict[str, frozenset[str]]:
 class Objects:
     """Reads a field through the object it is read on.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads and
+    starts the object walks inside it (`inside`), the walk's `AskerFrames`, and `OutsideReads`,
+    `BindingWrites` and `CallIdentity`."""
 
     def __init__(
         self,
-        walk: "Walk",
+        walk: Walking,
         asker_frames: AskerFrames,
         outside: OutsideReads,
+        writes: BindingWrites,
+        identity: CallIdentity,
         asking: frozenset[tuple[str, tuple[str, int]]],
         together: Mapping[tuple[str, Any], frozenset[str]] | None,
     ) -> None:
         self._walk = walk
+        self._writes = writes
+        self._identity = identity
         self._asker_frames = asker_frames
         self._outside = outside
-        self._index = walk._index
-        self._deps = walk._deps
-        self._classes = walk._index.code.fold(ClassReads)
-        self._built = walk._index.fold(_built_kept)
-        self._constructed = constructed(walk._index.code)
-        self._unscanned = unscanned(walk._index)
-        self._constructed_below = walk._index.code.fold(_constructed_below)
+        self._index = walk.index
+        self._deps = walk.deps
+        self._classes = walk.index.code.fold(ClassReads)
+        self._built = walk.index.fold(_built_kept)
+        self._constructed = constructed(walk.index.code)
+        self._unscanned = unscanned(walk.index)
+        self._constructed_below = walk.index.code.fold(_constructed_below)
         # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
         # one reads per class of the object.
@@ -311,7 +316,7 @@ class Objects:
                     self._index.writes.produced.get(symbol, ()),
                 )
                 reached.extend(
-                    self._walk.writes.binding_writes(
+                    self._writes.binding_writes(
                         written, constants, produced, symbol, on_object, frames
                     )
                 )
@@ -379,7 +384,7 @@ class Objects:
                             if target is not None
                             else [(path, replace(answer, inexact=True)) for path, answer in answers]
                         )
-        return self._walk.identity.distinct(reached)
+        return self._identity.distinct(reached)
 
     def _written(
         self,
@@ -401,9 +406,7 @@ class Objects:
             return ()
         written, constants, produced = writes
         entered = frames if entered_by is None else frames + (entered_by,)
-        return self._walk.writes.binding_writes(
-            written, constants, produced, symbol, merged, entered
-        )
+        return self._writes.binding_writes(written, constants, produced, symbol, merged, entered)
 
     def _objects(
         self,

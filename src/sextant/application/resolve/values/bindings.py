@@ -1,7 +1,7 @@
 """Reads a name or attribute binding."""
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     INIT,
@@ -15,6 +15,8 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.base.written_types import SELF, TypeReads
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.paths import only, unresolved
 from sextant.application.resolve.values.rows import owner_and_name
@@ -26,22 +28,32 @@ from sextant.application.resolve.values.terms import (
     WRAPPING_DEPTH,
     Frames,
 )
+from sextant.application.resolve.values.walking import Walking
+from sextant.application.resolve.values.writes import BindingWrites
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 class Bindings:
     """Reads a name or attribute binding.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `OutsideReads`, `BindingWrites`, `Objects` and `CallIdentity`."""
 
-    def __init__(self, walk: "Walk", outside: OutsideReads) -> None:
+    def __init__(
+        self,
+        walk: Walking,
+        outside: OutsideReads,
+        writes: BindingWrites,
+        objects: Objects,
+        identity: CallIdentity,
+    ) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._classes = walk._index.code.fold(ClassReads)
-        self._types = walk._index.code.fold(TypeReads)
+        self._writes = writes
+        self._objects = objects
+        self._identity = identity
+        self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
+        self._types = walk.index.code.fold(TypeReads)
         self._outside = outside
 
     def binding(
@@ -171,7 +183,7 @@ class Bindings:
                     or [(path, answer)]
                 )
             ]
-        return self._walk.identity.distinct(reached)
+        return self._identity.distinct(reached)
 
     def open_filled(
         self, method: str, index: int, trail: Trail, reached: tuple[Reached, ...]
@@ -273,12 +285,12 @@ class Bindings:
         if unseen:
             return self._outside.from_outside(symbol, trail, frames)
         if read_on is not None:
-            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)
+            scoped = self._objects.object_writes(symbol, read_on, trail, frames)
             if scoped is not None:
                 return scoped
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
-        return self._walk.writes.binding_writes(
+        return self._writes.binding_writes(
             self._index.edges.writers.get(symbol, ()),
             self._index.writes.constants.get(symbol, ()),
             self._index.writes.produced.get(symbol, ()),
@@ -304,7 +316,7 @@ class Bindings:
             self._index.writes.produced.get(symbol, ()),
         )
         kept_written, kept_constants, kept_produced = self._classes.own_kept(symbol, own)
-        return self._walk.writes.binding_writes(
+        return self._writes.binding_writes(
             tuple(written[at] for at in kept_written),
             tuple(constants[at] for at in kept_constants),
             tuple(produced[at] for at in kept_produced),

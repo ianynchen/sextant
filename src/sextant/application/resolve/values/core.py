@@ -215,22 +215,27 @@ class Walk:
         # longer. A strong one is a circle, which keeps the walk, and the index it reads, in
         # memory until the garbage collector runs (`analyze` raises the collector's thresholds).
         walk: Walk = proxy(self)
+        # Built from the bottom up: each part is handed the parts it uses, built before it.
+        self.identity = CallIdentity(walk)
         # What an object walk read of its asker's frames (`AskerFrames`): this walk's own,
         # never its asker's or a sibling's.
         self.asker_frames = AskerFrames()
-        self.identity = CallIdentity(walk)
         self.decided = Decided(walk, self.asker_frames)
-        self.windows = Windows(walk)
-        self.elements = Elements(walk)
-        self.merges = Merges(walk)
-        self.stated = StatedValues(walk)
-        self.returns = Returns(walk)
-        self.producers = Producers(walk)
-        self.parameters = Parameters(walk, self.asker_frames)
-        self.writes = BindingWrites(walk)
+        self.windows = Windows(walk, self.identity)
+        self.elements = Elements(walk, self.windows)
+        self.returns = Returns(walk, self.decided)
+        self.stated = StatedValues(walk, self.elements)
+        self.producers = Producers(
+            walk, self.windows, self.returns, self.identity, self.stated, self.decided
+        )
+        self.merges = Merges(walk, self.producers, self.decided)
+        self.writes = BindingWrites(walk, self.decided, self.identity)
         outside = OutsideReads(walk, self.writes)
-        self.bindings = Bindings(walk, outside)
-        self.objects = Objects(walk, self.asker_frames, outside, asking, together)
+        self.objects = Objects(
+            walk, self.asker_frames, outside, self.writes, self.identity, asking, together
+        )
+        self.bindings = Bindings(walk, outside, self.writes, self.objects, self.identity)
+        self.parameters = Parameters(walk, self.asker_frames, self.bindings)
 
     @property
     def index(self) -> ValueIndex:

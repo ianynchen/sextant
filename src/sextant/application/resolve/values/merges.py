@@ -3,7 +3,7 @@
 import json
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     ABSENT,
@@ -16,8 +16,10 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
 )
+from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.guards import decided_on_itself, tests_on_itself
 from sextant.application.resolve.values.paths import combine, only, unresolved
+from sextant.application.resolve.values.producers import Producers
 from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
     BRANCH_OF,
@@ -29,19 +31,20 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Position,
 )
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
+from sextant.application.resolve.values.walking import Walking
 
 
 class Merges:
     """Picks the candidates of a merge or a branch that hold on a path.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `Producers` and `Decided`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, producers: Producers, decided: Decided) -> None:
         self._walk = walk
-        self._index = walk._index
+        self._producers = producers
+        self._decided = decided
+        self._index = walk.index
 
     def merged(
         self,
@@ -89,7 +92,7 @@ class Merges:
         if root is None and self._walk.reader.declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
         if root is None:
-            passed = self._walk.producers.passed_through(candidates, method, trail, frames)
+            passed = self._producers.passed_through(candidates, method, trail, frames)
             if passed is not None:
                 return passed
             return self._branched(candidates, method, origin, trail, frames)
@@ -153,7 +156,7 @@ class Merges:
             if start is None:
                 continue
             for path, kept in (
-                self._walk.decided.tested(json.dumps(others, sort_keys=True), method, start, frames)
+                self._decided.tested(json.dumps(others, sort_keys=True), method, start, frames)
                 if others
                 else [(start, ())]
             ):

@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     LITERAL,
@@ -21,6 +21,7 @@ from sextant.application.resolve.values.hand_offs import (
     stated_hand_offs,
     stated_hands,
 )
+from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.paths import (
     combine,
     entered_through,
@@ -46,21 +47,21 @@ from sextant.application.resolve.values.terms import (
     Position,
     Window,
 )
+from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import returned_type, slot_of_type
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
 
 
 class Windows:
     """Follows a value through the bodies it is handed to.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `CallIdentity`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, identity: CallIdentity) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._deps = walk._deps
+        self._identity = identity
+        self._index = walk.index
+        self._deps = walk.deps
         # `_touched_in`'s memo: the bodies read for what they do to a parameter.
         self._touched: Kept[tuple[str, int], str | None] = Kept()
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
@@ -570,8 +571,8 @@ class Windows:
             return None
         site = (method, constructed)
         if (
-            self._walk.identity.identified(site) is None
-            and self._walk.identity.declared_producer(site) is None
+            self._identity.identified(site) is None
+            and self._identity.declared_producer(site) is None
         ):
             return None
         return value

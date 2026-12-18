@@ -19,6 +19,7 @@ from sextant.application.resolve.base.value_index import Code, ValueIndex
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.values import (
     Walk,
+    parameters,
     resolve_site,
     root_walks,
     shared_index,
@@ -235,7 +236,7 @@ def test_the_markers_are_asked_while_they_are_built(tmp_path: Path, libraries):
         return read_one(walk, body, values, *rest)
 
     markers_of, read_one = markers.markers_of, markers._read
-    with patch.object(markers, "markers_of", asking), patch.object(markers, "_read", reading):
+    with patch.object(parameters, "markers_of", asking), patch.object(markers, "_read", reading):
         found = root_walks.parameter_markers(index)
 
     named = {key[0].split("#", 1)[1].split("(")[0]: key for key in found}

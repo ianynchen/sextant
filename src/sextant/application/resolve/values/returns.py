@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     ABSENT,
@@ -23,6 +23,7 @@ from sextant.application.resolve.base.written_types import (
     same_type,
     substituted,
 )
+from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.rows import called_function, owner_and_name
 from sextant.application.resolve.values.statements import StatedReturns
@@ -39,6 +40,7 @@ from sextant.application.resolve.values.terms import (
     SLOT,
     Frames,
 )
+from sextant.application.resolve.values.walking import Walking
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import bare_descriptor, method_descriptor, method_name, owner_of
 from sextant.domain.type_solving import (
@@ -49,20 +51,19 @@ from sextant.domain.type_solving import (
     solve_type_variables,
 )
 
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
-
 
 class Returns:
     """Reads what a called body returns.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
+    `Decided`."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking, decided: Decided) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._types = walk._index.code.fold(TypeReads)
-        self._statements = walk._index.code.fold(StatedReturns)
+        self._decided = decided
+        self._index = walk.index
+        self._types = walk.index.code.fold(TypeReads)
+        self._statements = walk.index.code.fold(StatedReturns)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
@@ -132,9 +133,7 @@ class Returns:
                             continue
                         entered = True
                         inner = frames + ((callee, (method, ordinal)),)
-                        for ran in self._walk.decided.ran(
-                            entry, callee, merged, inner, returned=True
-                        ):
+                        for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
                             read = self._walk.entry(
                                 entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
                             )
@@ -187,7 +186,7 @@ class Returns:
                     if merged is None:
                         continue
                     inner = frames + ((callee, (method, ordinal)),)
-                    for ran in self._walk.decided.ran(entry, callee, merged, inner, returned=True):
+                    for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
                         reached.extend(
                             self.typed_returns(
                                 self._walk.entry(

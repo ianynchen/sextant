@@ -1,17 +1,14 @@
 """Reads a field on an object from outside what was scanned."""
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, Answer, Reached, Trail
 from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import EXTERNAL, Frames
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
-    from sextant.application.resolve.values.writes import BindingWrites
+from sextant.application.resolve.values.walking import Walking
+from sextant.application.resolve.values.writes import BindingWrites
 
 
 class OutsideReads:
@@ -20,10 +17,10 @@ class OutsideReads:
 
     One per walk: it reads the walk's reader and index, and the writes through `BindingWrites`."""
 
-    def __init__(self, walk: "Walk", writes: "BindingWrites") -> None:
+    def __init__(self, walk: Walking, writes: BindingWrites) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._types = walk._index.code.fold(TypeReads)
+        self._index = walk.index
+        self._types = walk.index.code.fold(TypeReads)
         self._writes = writes
 
     def from_outside(self, symbol: str, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:

@@ -42,27 +42,6 @@ CIRCLES: list[frozenset[str]] = [
             "sextant.ingress.extract.python.written_returns",
         }
     ),
-    # The value walk (part 5).
-    frozenset(
-        {
-            "sextant.application.resolve.values.bindings",
-            "sextant.application.resolve.values.core",
-            "sextant.application.resolve.values.decided",
-            "sextant.application.resolve.values.elements",
-            "sextant.application.resolve.values.identity",
-            "sextant.application.resolve.values.merges",
-            "sextant.application.resolve.values.objects",
-            # In the circle until part 5 Task 4: it imports `BindingWrites` (`writes`) and
-            # `Walk` (`core`) for their types, and `writes` still imports `core`.
-            "sextant.application.resolve.values.outside",
-            "sextant.application.resolve.values.parameters",
-            "sextant.application.resolve.values.producers",
-            "sextant.application.resolve.values.returns",
-            "sextant.application.resolve.values.stated",
-            "sextant.application.resolve.values.windows",
-            "sextant.application.resolve.values.writes",
-        }
-    ),
 ]
 
 

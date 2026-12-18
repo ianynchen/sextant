@@ -4156,7 +4156,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/producers.py",
-                find="            preserved = walk.identity.preserved_kind(site)",
+                find="            preserved = self._identity.preserved_kind(site)",
                 replace="            preserved = None  # guard disabled by guard_check.py",
             ),
         ),
@@ -4613,9 +4613,9 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/values/bindings.py",
                 find="        if read_on is not None:\n"
-                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._objects.object_writes(symbol, read_on, trail, frames)\n",
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n"
-                "            scoped = self._walk.objects.object_writes(symbol, read_on, trail, frames)\n",
+                "            scoped = self._objects.object_writes(symbol, read_on, trail, frames)\n",
             ),
         ),
     ),
@@ -4823,19 +4823,19 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            self._walk.identity.identified(site) is None\n"
-                "            and self._walk.identity.declared_producer(site) is None\n",
-                replace="            self._walk.identity.identified(site) is None\n"
+                find="            self._identity.identified(site) is None\n"
+                "            and self._identity.declared_producer(site) is None\n",
+                replace="            self._identity.identified(site) is None\n"
                 "            # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
                 path="sextant/application/resolve/values/producers.py",
                 find="""            if constructed is not None:
-                stopped = walk.identity.declared_producer((method, constructed))
+                stopped = self._identity.declared_producer((method, constructed))
                 if stopped is not None and reader.along_receivers:
 """,
                 replace="""            if False:  # guard disabled by scripts/guard_check.py
-                stopped = walk.identity.declared_producer((method, constructed))
+                stopped = self._identity.declared_producer((method, constructed))
                 if stopped is not None and reader.along_receivers:
 """,
             ),
@@ -4851,7 +4851,7 @@ GUARDS: dict[str, Guard] = {
             Edit(
                 path="sextant/application/resolve/values/producers.py",
                 find="""        if producers:
-            stopped = walk.identity.declared_producer((method, min(producers)))
+            stopped = self._identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return self._along(stopped, trail, frames)
         reached: list[Reached] = []
@@ -4867,7 +4867,7 @@ GUARDS: dict[str, Guard] = {
                 replace="""        if reached:
             return tuple(reached)
         if producers:  # guard disabled by scripts/guard_check.py: the stop moved down
-            stopped = self._walk.identity.declared_producer((method, min(producers)))
+            stopped = self._identity.declared_producer((method, min(producers)))
             if stopped is not None:
                 return only(trail, stopped)
         if not producers:

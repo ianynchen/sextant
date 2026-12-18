@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from sextant.application.resolve.base.value_index import Reached, Trail, ValueIndex
+from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.terms import (
     Ancestors,
     Counting,
@@ -114,6 +115,9 @@ class Walking(Protocol):
 
     reader: Reader
     cuts: int
+    # What the walk read of its asker's frames: an object walk's answer is kept with them
+    # (`Objects._objects_walked`).
+    asker_frames: AskerFrames
 
     def resolve(self, position: Position, trail: Trail, frames: Frames) -> tuple[Reached, ...]: ...
 

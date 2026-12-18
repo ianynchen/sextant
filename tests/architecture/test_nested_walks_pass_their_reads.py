@@ -736,8 +736,8 @@ def test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes():
 
 def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
     """Each read of a part of the call index a round changes, on the `call_edges` of the index
-    (`self._index`, `index`, or a local naming either) or on a local naming that record, as
-    `(field, line)`."""
+    (`self._index`, `index`, `walk.index`, or a local naming one) or on a local naming that
+    record, as `(field, line)`."""
     names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set()))
     edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names))
     for node in ast.walk(function):
@@ -774,11 +774,12 @@ def _is_the_call_edges(node: ast.expr, names: set[str]) -> bool:
 def _is_the_index(node: ast.expr, names: set[str]) -> bool:
     if isinstance(node, ast.Name):
         return node.id in names
+    # `self._index`, or the index of the walk a function was handed (`walk.index`), as a
+    # function handed the index itself names it `index`.
     return (
         isinstance(node, ast.Attribute)
-        and node.attr == "_index"
         and isinstance(node.value, ast.Name)
-        and node.value.id == "self"
+        and (node.attr, node.value.id) in (("_index", "self"), ("index", "walk"))
     )
 
 
@@ -805,6 +806,7 @@ def _recorded(function: ast.FunctionDef) -> Counter[str]:
         "return self._index.call_edges.callers.get(key)",
         "index = self._index\n        return index.call_edges.callers.get(key)",
         "edges = self._index.call_edges\n        return edges.callers.get(key)",
+        "return walk.index.call_edges.callers.get(key)",
     ],
 )
 def test_a_read_of_the_call_index_is_found_however_it_is_written(body: str):

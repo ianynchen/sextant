@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from sextant.application.resolve.base.value_index import (
     ADDRESS,
@@ -24,9 +24,7 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Producer,
 )
-
-if TYPE_CHECKING:
-    from sextant.application.resolve.values.core import Walk
+from sextant.application.resolve.values.walking import Walking
 
 
 def _heirs(code: Code) -> Callable[[str, str], Sequence[str]]:
@@ -42,12 +40,12 @@ def _heirs(code: Code) -> Callable[[str, str], Sequence[str]]:
 class CallIdentity:
     """Matches a call against the identities the reader stops at.
 
-    One per walk: it reaches every other position through the `Walk` it holds."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads."""
 
-    def __init__(self, walk: "Walk") -> None:
+    def __init__(self, walk: Walking) -> None:
         self._walk = walk
-        self._index = walk._index
-        self._heirs = walk._index.code.fold(_heirs)
+        self._index = walk.index
+        self._heirs = walk.index.code.fold(_heirs)
 
     def declared_producer(self, site: tuple[str, int]) -> Answer | None:
         """The path's end where `site` is a call the producer reader declared, else None.
