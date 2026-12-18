@@ -404,7 +404,7 @@ def _is_own_stack(value: ast.expr | None, function: ast.FunctionDef, in_walk: bo
 
 def _starts_without_the_stack(trees: dict[str, ast.Module]) -> list[str]:
     """Each call of a walk start, or of a function taking a read stack, in walk code that does
-    not pass the asker's stack on. `walk.inside(...)` passes it by itself."""
+    not pass the asker's stack on."""
     functions = _functions(trees)
     walk_init = functions[("values.core", "Walk.__init__")]
     walk_classes = _walk_classes(trees)
@@ -425,15 +425,13 @@ def _starts_without_the_stack(trees: dict[str, ast.Module]) -> list[str]:
         for node in ast.walk(function):
             if not isinstance(node, ast.Call):
                 continue
-            if isinstance(node.func, ast.Attribute) and node.func.attr == "inside":
-                continue
             if isinstance(node.func, ast.Name):
                 called = aliases.get(node.func.id, node.func.id)
             elif isinstance(node.func, ast.Attribute) and node.func.attr in _STARTS_A_WALK:
                 called = node.func.attr
             else:
                 continue
-            if called == "_Walk":
+            if called in ("_Walk", "Walk"):
                 target = walk_init
             else:
                 held = functions.get((imported.get(called, module), called))
@@ -451,29 +449,34 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
     assert _starts_without_the_stack(_trees()) == []
 
 
-def test_a_walk_started_with_inside_is_handed_its_stack(monkeypatch):
-    """`walk.inside(...)` hands on the asker's stack by itself, so a part that starts a walk
-    with it is not missing a stack; a start of any other kind without `deps` still is."""
-    tree = ast.parse(
-        "from sextant.application.resolve.values.readers import producer_paths\n"
-        "class Part:\n"
-        '    def __init__(self, walk: "Walking") -> None:\n'
-        "        self._walk = walk\n\n"
-        "    def nested(self):\n"
-        "        return self._walk.inside(None)\n\n"
-        "    def bare(self):\n"
-        "        return producer_paths(self._walk)\n"
-    )
+def _missing_in(source: str, monkeypatch) -> list[str]:
+    """What `_starts_without_the_stack` finds in `source`, a module of walk code that sits
+    beside the real `values.core` and `values.readers`."""
     held = _trees()
     trees = {"values.core": held["values.core"], "values.readers": held["values.readers"]}
-    trees["values.part"] = tree
+    trees["values.part"] = ast.parse(source)
     monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
+    return [one for one in _starts_without_the_stack(trees) if one.startswith("values.part.")]
 
-    missing = _starts_without_the_stack(trees)
 
-    assert [one for one in missing if "values.part" in one] == [
-        "values.part.Part.bare: producer_paths at line 10"
-    ]
+def test_a_walk_made_in_walk_code_without_the_stack_is_missing(monkeypatch):
+    """`Walk(...)` is a walk start as `_Walk(...)` was: walk code that makes one with a stack
+    of its own (`deps=[]`) loses the reads of the position that asked."""
+    missing = _missing_in(
+        "class Walk:\n    def nested(self, index):\n        return Walk(index, deps=[])\n",
+        monkeypatch,
+    )
+
+    assert [one.split(" at ")[0] for one in missing] == ["values.part.Walk.nested: Walk"]
+
+
+def test_a_walk_made_in_walk_code_with_the_stack_is_not_missing(monkeypatch):
+    missing = _missing_in(
+        "class Walk:\n    def nested(self, index):\n        return Walk(index, deps=self._deps)\n",
+        monkeypatch,
+    )
+
+    assert missing == []
 
 
 def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]]:

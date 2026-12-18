@@ -24,35 +24,51 @@ class Reader:
     """The options of one kind of reader of the walk (`producers_of`, `producer_paths`, ...).
     The defaults are the value walk's own. Each option is true of every walk of the reader."""
 
-    # The producer reader's declared-producer stop set (`producers_of`). Empty for the value
-    # walk, which is what keeps its answers exactly what they were.
     identities: Identities = ()
+    # The producer reader's stop set (`producers_of`). Empty for the value walk, which is what
+    # keeps its answers exactly what they were: `declared_producer` matches nothing.
     declared: frozenset[tuple[str, str]] = frozenset()
-    # False answers a branch between literals `non_enumerable`, for the one reader that can
-    # carry a single address and must not lose the one it had (`fluent`'s assembled url).
+    # False answers a branch between literals `non_enumerable`, as before ruling 7 -- for the
+    # one reader that can carry a single address and must not lose the one it had (`fluent`'s
+    # assembled url, OI-134). Every other reader takes the default.
     branches: bool = True
-    # The chain reader: a declared call is followed on through its receiver.
+    # The chain reader (`producers_of(..., along_receivers=True)`): a declared call is followed
+    # on through its receiver rather than ending the path.
     along_receivers: bool = False
-    # The producer-identity reader: an accessor on the value does not open `escapes`.
+    # The producer-identity reader (`producers_of(..., past_accessors=...)`): an accessor on the
+    # value does not open `escapes`. None for every other reader.
     past_accessors: Ancestors | None = None
-    # The object reader: which construction a receiver IS; the `escapes` window does not apply.
+    # The object reader (`Objects._objects`): which construction a receiver IS. No call made on
+    # an object changes which `new` built it, so the `escapes` window does not apply.
     which_object: bool = False
-    # The calls that return the object they were called on, as `(owner, name, descriptor)`.
+    # The calls that return the object they were called on (ruling 4, spec 2026-10-30), as
+    # `(owner, name, descriptor)`: one made on the value does not open `escapes`, and the chain
+    # reader gathers it into the chain (`_configured_on`). Empty for every other reader.
     configuring: frozenset[tuple[str, str, str]] = frozenset()
-    # The methods whose parameters END a path rather than cross to their callers.
+    # The methods whose parameters END a path (`producers_of(..., stop_at_parameters_of=)`)
+    # rather than cross to their callers. Empty for every other reader.
     stop_at_parameters_of: frozenset[str] = frozenset()
-    # Two ends that differ only in the parameter an `external` answer ended at are two ends.
+    # The producer reader (`producers_of`, `producer_paths`): two ends that differ only in the
+    # parameter an `external` answer ended at are two ends (`distinct`). False for every other
+    # reader, whose answers stay exactly what they were.
     parameters_apart: bool = False
     # Which splits count for the reader's row (`counts_split`); None, every one.
     counting: Counting = None
-    # The calls the reader itself reads, by `(method, ordinal)`.
+    # The calls the reader itself reads, by `(method, ordinal)` (the forward chain walk's
+    # declared steps, for the execute-join `chain_joins.joined_through_values` reads): one made
+    # on the value, or handed the value, does not open `escapes`, since what it does is read
+    # where the reader reads it. Empty for every other reader.
     read_sites: frozenset[tuple[str, int]] = frozenset()
-    # The call reader: a function value ends its path naming the function's body.
+    # The call reader (`producer_paths(..., functions=True)`): a function value ends its path
+    # naming the function's body. False for every other reader.
     functions: bool = False
-    # The producer reader's stop set by site, `(method, ordinal)`.
+    # The producer reader's stop set by site, `(method, ordinal)`: a call that makes an object
+    # although its `(owner, name)` names no type (a mount's chain result, design
+    # 2026-11-06-reading-decorators §4). Empty for every other reader.
     declared_sites: frozenset[tuple[str, int]] = frozenset()
-    # The type reader: where a body gives a call's result no type, the callee's declared
-    # return does.
+    # The type reader (`producer_paths(..., declared_types=True)`): where a body gives a call's
+    # result no type, the callee's declared return does. False for every other reader, which
+    # never reads a declaration as a value.
     declared_types: bool = False
 
     def __post_init__(self) -> None:
