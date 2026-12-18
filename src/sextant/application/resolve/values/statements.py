@@ -77,6 +77,11 @@ class StatedReturns:
             (entry for entry in returns_arguments if entry["form"] == CONFIG_MODEL_FORM), None
         )
 
+    @property
+    def placeholders(self) -> Mapping[str, Any] | None:
+        """The delimiters of `model` (D02 §2i), None where the module has no config model."""
+        return None if self.model is None else self.model["placeholders"]
+
     def of(self, row: Mapping[str, Any]) -> tuple[str, int] | None:
         """What a value model states the call `row` does with one of its arguments
         (`by_call`), `(form, position)`. An entry of two uses is read by the call: the form of

@@ -128,6 +128,8 @@ class Fields:
         """The library classes whose header read their body, and whether every written parent
         is a base (`CallRules.type_headers`, the module fact's lookup as `dispatch_of` reads it)."""
         rules = rules_of(lookup_of(self.workspace))
+        # No rule asks "is every parent a base": the one language with type headers is the
+        # `c3` one, where every written parent is, so its header rule answers for it.
         return set(self.workspace.once(library_bodies)), rules.type_headers
 
     def _declared(

@@ -173,6 +173,15 @@ def test_a_round_compares_a_fold_that_says_how():
     assert len(built) == 2
 
 
+def test_a_fold_is_carried_or_compared_not_both():
+    """A round compares a fold on the next index's own build and carries one from this index's
+    table: one table cannot be both, so a fold that says both is refused at the first ask."""
+    index = index_of()
+
+    with pytest.raises(AssertionError, match="carried or compared"):
+        index.fold(_table, carried=lambda table, changed: table, compared=lambda old, new: set())
+
+
 def test_an_index_is_free_when_it_is_dropped(tmp_path: Path, libraries):
     """`analyze` raises the thresholds of the garbage collector, so an index in a reference
     circle stays in memory for as long as the collector does not run. With it off, the index

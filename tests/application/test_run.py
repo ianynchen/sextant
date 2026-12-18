@@ -134,6 +134,21 @@ def test_an_index_states_what_its_catalogs_state_less_what_it_leaves_out(tmp_pat
     }
 
 
+def test_an_index_of_a_run_with_no_catalog_states_nothing(tmp_path: Path):
+    """A run with no catalog: each of the three indexes states no hand-off and no call."""
+    run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [])
+    indexes = {
+        "shared": shared_index(run),
+        "binding": value_index(run),
+        "shadow": value_index(run, SHADOW_LEAVES_OUT),
+    }
+
+    assert {
+        name: (stated_hand_offs(index.code), index.code.fold(StatedReturns).by_call)
+        for name, index in indexes.items()
+    } == {"shared": (set(), {}), "binding": (set(), {}), "shadow": (set(), {})}
+
+
 def test_the_index_asked_for_before_the_binding_does_not_survive_it(tmp_path: Path):
     """`h` is what `make` returns, which the scanner does not type: the binding gives the
     call its owner, and an index built before it holds none."""

@@ -334,8 +334,7 @@ def _with_default(
     said as written; any other default is read by the walk (another read nests,
     `${A:-${B:-5}}`); one not read is the hole `<default>` on a `partial` row."""
     at = reached[0][1].default_at
-    model = index.code.fold(StatedReturns).model
-    marks = None if model is None else model["placeholders"]
+    marks = index.code.fold(StatedReturns).placeholders
     value = str(stated[0])
     if at is None or marks is None or not value.endswith(marks["close"]):
         return stated

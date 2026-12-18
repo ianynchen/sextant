@@ -454,6 +454,9 @@ class ValueIndex:
         function that asks for it (`values.core.suffixes`, `values.writes.BindingWrites`). It
         holds the records it reads, never this index, whose memory is free when the round drops
         it."""
+        # `after_round` gives a compared fold the next index's own build, a carried one this
+        # index's table carried: a fold that says both would lose `compared`.
+        assert carried is None or compared is None, "a fold is carried or compared, not both"
         if build not in self._folds:
             self._folds[build] = (build(self), carried, compared)
         found: T = self._folds[build][0]

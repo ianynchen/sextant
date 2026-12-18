@@ -206,8 +206,7 @@ class StatedValues:
         )
         # R25: where the module's config model is known, a literal default renders after its
         # separator, as a settings field's does; the key alone otherwise.
-        model = self._statements.model
-        marks = None if model is None else model["placeholders"]
+        marks = self._statements.placeholders
         rendered = (
             "" if marks is None or default is None else marks["default_separator"] + str(default)
         )
