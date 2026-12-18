@@ -298,6 +298,11 @@ def test_a_new_part_is_one_class():
     )
     stub = _StubWalk(index, (((), Answer(kind=LITERAL, value="fixed")),))
     walk: Walking = stub
+    # The annotation checks nothing at run time and mypy does not read tests: this does. The
+    # Protocol's members are its public names (`typing.get_protocol_members` is 3.13+).
+    wanted = {name for name in (*vars(Walking), *Walking.__annotations__) if name[0] != "_"}
+    # `read` is the stub's own record, not a member of `Walking`.
+    assert {name for name in dir(stub) if name[0] != "_"} - {"read"} == wanted
     part = _AsyncSource(walk, Returns(walk, Decided(walk, AskerFrames())))
 
     assert part.of((PARAMETER, "m", 0), ("m", 1)) == ("fixed", True)
