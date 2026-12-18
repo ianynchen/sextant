@@ -390,6 +390,11 @@ here would restate those documents rather than add anything.
 - **The index of the value walk holds records** (SEXTANT-603, part 4 of 8): the `Code` that no
   binding round changes, and the call edges; every other table is built by the module that reads
   it. No row changes, apart from the two fixes above.
+- **The value walk without a circle** (SEXTANT-603, part 5 of 8): each part of the walk takes
+  `Walking` (what a part may ask of its walk) and, by name, the parts it uses; a kind of reader is
+  one `Reader`; a part starts a walk inside its walk with `walk.inside(...)`, which hands on the
+  asker's reads. The 16 modules of the walk no longer import one another in a circle. No row
+  changes.
 - **A wrong word that an engine reads is refused before a table of the last run is emptied, also
   where the run would skip the catalog.** Every word of `matches` has one owner now, which reads it
   into a typed record when the catalogs are read. Before, most words were checked when the engine
