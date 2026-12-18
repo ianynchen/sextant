@@ -1,5 +1,6 @@
 """`Reader`: the options of one kind of reader; `AskerFrames`: an object walk's own frames."""
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -131,12 +132,13 @@ def objects(tmp_path: Path) -> DuckDbWorkspace:
 
 
 def test_an_object_walk_reads_its_own_frames(objects, monkeypatch):
-    """Review Focus 2. `cronOf(r)` reads `r.getCron()`, and `helperA` and `helperB` call it on
+    """`cronOf(r)` reads `r.getCron()`, and `helperA` and `helperB` call it on
     two rows (`test_one_getter_in_a_helper_reads_each_callers_own_object_on_one_index`). Each
     object walk keeps its own `AskerFrames`, `base` the depth of the frames it was started in,
     and the root walk's records no read of an asker's frames: it has none."""
     walks: list[core.Walk] = []
-    # Per object walk: its place in `walks`, and how many frames it was started in.
+    # Per object walk: the count of walks built when it was asked for, and how many frames it was
+    # started in.
     started: list[tuple[int, int]] = []
     built, walked = core.Walk.__init__, Objects._objects_walked
 
@@ -159,13 +161,19 @@ def test_an_object_walk_reads_its_own_frames(objects, monkeypatch):
     assert [binding.slots[0].value for binding in first] == ["A"]
     assert [binding.slots[0].value for binding in second] == ["B"]
     assert len(started) >= 2
-    for at, depth in started:
-        assert isinstance(walks[at].asker_frames, AskerFrames)
-        assert walks[at].asker_frames.base == depth
+    # The object walk of an ask is the first walk built after it whose reader is `OBJECT_WALK`
+    # (it carries the stop set `declared` of its call).
+    object_walks = [
+        next(w for w in walks[at:] if replace(w.reader, declared=frozenset()) == OBJECT_WALK)
+        for at, _ in started
+    ]
+    for walk, (_, depth) in zip(object_walks, started, strict=True):
+        assert isinstance(walk.asker_frames, AskerFrames)
+        assert walk.asker_frames.base == depth
     for at in roots:
         assert walks[at].asker_frames.base is None
         assert walks[at].asker_frames.reads == []
-    held = [walks[at].asker_frames for at, _ in started] + [walks[at].asker_frames for at in roots]
+    held = [walk.asker_frames for walk in object_walks] + [walks[at].asker_frames for at in roots]
     assert len({id(frames) for frames in held}) == len(held)
 
 

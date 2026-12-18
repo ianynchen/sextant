@@ -2,8 +2,8 @@
 
 For each parameter, the producing call of its `default` and of each `Annotated` metadata
 element, in written order, read by the producer reader's walk (`Walk.inside`, `ends_with_paths`;
-aliases in module fields and in other files are followed), one marker per path. Built once per `ValueIndex`. It names no
-framework: the calls below are whatever the code wrote."""
+aliases in module fields and in other files are followed), one marker per path. Built once per
+`ValueIndex`. It names no framework: the calls below are whatever the code wrote."""
 
 from pathlib import Path
 

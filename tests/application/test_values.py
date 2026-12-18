@@ -6960,14 +6960,14 @@ def test_a_split_setting_no_published_part_does_not_count(branches):
     no parts (`counting` None) counts both: every path `partial`."""
     either = _symbol(_USES, "either", "()V")
     site = _at(branches, either, 3)
-    walk_args = ({(_CREATE[0], _CREATE[1])},)
+    declared = {(_CREATE[0], _CREATE[1])}
     stated = producers_of(
         value_index(branches),
         site,
         0,
         replace(
             CHAIN,
-            declared=walk_args[0],
+            declared=declared,
             configuring=_OPTIONS_SETTERS,
             counting=lambda method, ordinal: ordinal == 1,
         ),
@@ -6976,7 +6976,7 @@ def test_a_split_setting_no_published_part_does_not_count(branches):
         value_index(branches),
         site,
         0,
-        replace(CHAIN, declared=walk_args[0], configuring=_OPTIONS_SETTERS),
+        replace(CHAIN, declared=declared, configuring=_OPTIONS_SETTERS),
     )
     assert {producer.inexact for producer in stated} == {False}
     assert {producer.inexact for producer in unstated} == {True}
