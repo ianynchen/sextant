@@ -5,9 +5,19 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
-from sextant.application.resolve.base.value_index import Kept, Reached, Step, Trail, ValueIndex
+from sextant.application.resolve.base.dispatch import superclasses
+from sextant.application.resolve.base.value_index import (
+    Code,
+    Kept,
+    Reached,
+    Step,
+    Trail,
+    ValueIndex,
+    constructed,
+    unscanned,
+)
 from sextant.application.resolve.values import terms
-from sextant.application.resolve.values.class_reads import namespace_of, own_kept, own_object
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import combine, entered_trail, only, unresolved
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import (
@@ -34,6 +44,31 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
+    """Which constructions a getter's receiver can be (`Objects._objects`), per (type, site,
+    reads in progress) and the calling context as far as the walk read it, for as long as
+    the index lives. The answer reads nothing but the index, and every site resolved asks
+    it again: on `apollo-portal` one run asked 1,243 times for 463 distinct walks, each a
+    full walk (GUIDELINES §8.7). Each answer is kept with the asker's frames and what the
+    walk read of them (`Kept`'s `alike`)."""
+    return Kept()
+
+
+def _constructed_below(code: Code) -> dict[str, frozenset[str]]:
+    """Every type -> the types in `constructed` that extend it, at any depth: a receiver of
+    the type can be a construction of one of them (`Objects._objects`)."""
+    above = code.workspace.once(superclasses)
+    below: dict[str, set[str]] = {}
+    for built in constructed(code):
+        seen = {built}
+        ancestor = above.get(built)
+        while ancestor is not None and ancestor not in seen:
+            seen.add(ancestor)
+            below.setdefault(ancestor, set()).add(built)
+            ancestor = above.get(ancestor)
+    return {key: frozenset(value) for key, value in below.items()}
+
+
 class Objects:
     """Reads a field through the object it is read on.
 
@@ -48,6 +83,11 @@ class Objects:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
+        self._classes = walk._index.code.fold(ClassReads)
+        self._built = walk._index.fold(_built_kept)
+        self._constructed = constructed(walk._index.code)
+        self._unscanned = unscanned(walk._index)
+        self._constructed_below = walk._index.code.fold(_constructed_below)
         # The own-object reads by execution of their method (`own_read`): those this walk
         # made, and those an earlier walk of the same resolve found read together, which this
         # one reads per class of the object.
@@ -87,12 +127,12 @@ class Objects:
         is never placed."""
         if self.base is not None and len(frames) <= self.base:
             self.reads.append((LAST, frames[-1] if frames else None))
-        if not frames or reader is None or symbol in self._index.static_fields:
+        if not frames or reader is None or symbol in self._index.declared.static_fields:
             return None
         callee, (caller, ordinal) = frames[-1]
         if callee != reader or owner_of(bare_descriptor(callee)) != owner_of(symbol):
             return None
-        site = self._index.sites.get((caller, ordinal))
+        site = self._index.calls.sites.get((caller, ordinal))
         if site is None or site.get("invoke_kind") == "static":
             return None
         return (caller, ordinal)
@@ -111,7 +151,7 @@ class Objects:
         those reads taken per class of the object (`_object_groups`): one path each, on a step
         naming the class, so one class's value never pairs with another's. One read alone
         needs no such step. More classes than the path cap is `non_enumerable`."""
-        position = _plain_read(self._index, symbol, reader)
+        position = _plain_read(self._classes, symbol, reader)
         if len(position) == 2:
             return self._walk.resolve(position, trail, frames)
         key = (reader, _frame_of(frames, reader))
@@ -141,10 +181,10 @@ class Objects:
         found = self._groups.get(key)
         if found is not None:
             return found
-        names = [one for symbol in sorted(symbols) for one in namespace_of(self._index, symbol)[0]]
+        names = [one for symbol in sorted(symbols) for one in self._classes.namespace_of(symbol)[0]]
         by_kept: dict[tuple[Any, ...], set[str]] = {}
         for type_ in own:
-            kept = tuple(own_kept(self._index, one, frozenset((type_,))) for one in names)
+            kept = tuple(self._classes.own_kept(one, frozenset((type_,))) for one in names)
             by_kept.setdefault(kept, set()).add(type_)
         found = self._groups[key] = tuple(
             sorted((min(classes), frozenset(classes)) for classes in by_kept.values())
@@ -164,14 +204,14 @@ class Objects:
         Asked only where the read can be placed on an object (`object_site`).
 
         The object is followed by the producer reader with every library call declared
-        (`ValueIndex.unscanned`), so one a library call hands back — `List.get`, a mapper —
+        (`unscanned`), so one a library call hands back — `List.get`, a mapper —
         ends at that call and is NOT unseen: it may be an object this module built and put
         there. Only every path ending `external` with no call at all is. Telling two objects
         the module builds apart is `object_writes`, not this rule."""
         read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
-        site = self._index.sites[read_on]
+        site = self._index.calls.sites[read_on]
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.readers import producer_paths
 
@@ -183,7 +223,7 @@ class Objects:
                 self._index,
                 site,
                 RECEIVER,
-                self._index.unscanned,
+                self._unscanned,
                 which_object=True,
                 deps=self._deps,
             )
@@ -233,7 +273,7 @@ class Objects:
         owner = owner_of(symbol)
         if owner is None or (symbol, site) in self._asking:
             return None
-        if str(owner) not in self._index.constructed:
+        if str(owner) not in self._constructed:
             # Nothing here builds the type, so no end of the object walk could be a
             # construction: answered as before without walking (GUIDELINES §8.7).
             return None
@@ -255,7 +295,7 @@ class Objects:
             # (final review, Important 1): the cut path may have led to one construction, so
             # every writer's value would be a guess published `resolved`.
             return only(trail, unresolved(NON_ENUMERABLE)) if cut else None
-        receiver = _receiver_of(self._index.sites[site], outer)
+        receiver = _receiver_of(self._index.calls.sites[site], outer)
         groups = _writes_by(self._index, symbol)
         calls = self._setter_calls_of(symbol, asking)
         reached: list[Reached] = []
@@ -273,9 +313,9 @@ class Objects:
                 # not told apart from the other objects' yet, so that end answers what the read
                 # answered before ruling 1, every write of the field — never `external`.
                 written, constants, produced = (
-                    self._index.writers.get(symbol, ()),
-                    self._index.constants.get(symbol, ()),
-                    self._index.produced.get(symbol, ()),
+                    self._index.edges.writers.get(symbol, ()),
+                    self._index.writes.constants.get(symbol, ()),
+                    self._index.writes.produced.get(symbol, ()),
                 )
                 reached.extend(
                     self._walk.writes.binding_writes(
@@ -291,7 +331,7 @@ class Objects:
                 # construction's `/app-api`.
                 reached.extend(self._walk.bindings.from_outside(symbol, on_object, frames))
                 continue
-            constructed = self._index.sites[built]
+            constructed = self._index.calls.sites[built]
             constructor = with_descriptor(
                 frames[-1][0],
                 method_descriptor(
@@ -310,7 +350,7 @@ class Objects:
                     )
                     continue
                 self._walk.depends((READ_CALLED_AT, writer))
-                if writer not in self._index.called_at:
+                if writer not in self._index.call_edges.called_at:
                     # Called by nothing here, so by something outside what was scanned, on
                     # an object nothing says: what a call on an unplaced object writes.
                     reached.extend(
@@ -391,12 +431,12 @@ class Objects:
 
         `asking` is every object read in progress, the one this serves included.
 
-        Kept on the index (`ValueIndex.objects`): the walk below starts from nothing but
+        Kept for the index (`_built_kept`): the walk below starts from nothing but
         these four, and reads `frames` only where it records doing so (`Objects.reads`). An
         answer is reused for any frames that read the same, which is most of them: a receiver
         that never reaches a parameter of a framed method reads none."""
         owner = owner_of(symbol)
-        held = self._index.objects.get(
+        held = self._built.get(
             (owner, site, asking),
             self._deps,
             self._objects_walked,
@@ -420,7 +460,7 @@ class Objects:
         # A construction of a subtype built here ends the walk too, so that end is told from
         # one the walk cannot read (final review, Minor 5).
         subtypes = frozenset(
-            (below, "<init>") for below in self._index.constructed_below.get(str(owner), ())
+            (below, "<init>") for below in self._constructed_below.get(str(owner), ())
         )
         # Imported here: the walk's module imports this one.
         from sextant.application.resolve.values.core import Walk
@@ -434,7 +474,7 @@ class Objects:
         )
         walk.objects.base = len(frames)
         ends: list[End] = []
-        walked = walk.of_site(self._index.sites[site], RECEIVER, (), frames)
+        walked = walk.of_site(self._index.calls.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:
             entered = entered_trail(crossed, self._index)
             built: tuple[str, int] | None = None
@@ -494,17 +534,17 @@ class Objects:
         calls: list[SetterCall] = []
         for writer in writing:
             self._walk.depends((READ_CALLED_AT, writer))
-            for call in self._index.called_at.get(writer, ()):
-                if call in self._index.sites:
+            for call in self._index.call_edges.called_at.get(writer, ()):
+                if call in self._index.calls.sites:
                     calls.append((writer, call, self._objects(symbol, call, (), asking)[0]))
         return tuple(calls), True
 
 
-def _plain_read(index: ValueIndex, symbol: str, reader: str) -> Position:
+def _plain_read(classes: ClassReads, symbol: str, reader: str) -> Position:
     """The position of a read of `symbol` in `reader` that is not placed on an object:
     on the reading method's own object, its writes narrowed to that object's classes
     (`own_object`), where it is one."""
-    own = own_object(index, symbol, reader)
+    own = classes.own_object(symbol, reader)
     return (BINDING, symbol) if own is None else (BINDING, symbol, own)
 
 
@@ -526,11 +566,11 @@ def _writes_by(index: ValueIndex, symbol: str) -> "dict[str | None, Writes]":
     """Every write of `symbol`, by the method that made it (None for a write naming no
     method), in the three shapes `binding_writes` answers."""
     groups: dict[str | None, tuple[list[Any], list[Any], list[Any]]] = {}
-    for method, ordinal in index.writers.get(symbol, ()):
+    for method, ordinal in index.edges.writers.get(symbol, ()):
         groups.setdefault(method, ([], [], []))[0].append((method, ordinal))
-    for writer, entry in index.constants.get(symbol, ()):
+    for writer, entry in index.writes.constants.get(symbol, ()):
         groups.setdefault(writer, ([], [], []))[1].append((writer, entry))
-    for method, entry in index.produced.get(symbol, ()):
+    for method, entry in index.writes.produced.get(symbol, ()):
         groups.setdefault(method, ([], [], []))[2].append((method, entry))
     return {
         writer: (tuple(written), tuple(constants), tuple(produced))

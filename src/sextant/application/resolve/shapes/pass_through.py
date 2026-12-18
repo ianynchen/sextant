@@ -20,7 +20,7 @@ statement about one handler:
 where it came from (`values.producers_of`), stopping at a handler's parameters
 (`stop_at_parameters_of`), so a `next()` on a context some other request handed in never
 counts. The hand-off test reads the same calling edges the walk crosses
-(`ValueIndex.callers`), turned round once: from the handler's own call sites to the module
+(`CallEdges.callers`), turned round once: from the handler's own call sites to the module
 methods it passes the context to, and on through theirs. No walk runs forward through
 everything a handler calls.
 
@@ -36,8 +36,8 @@ from typing import Any, Literal
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch
-from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.dispatch import JAVA_OBJECT, Dispatch, superclasses
+from sextant.application.resolve.base.value_index import ValueIndex, constructed, unscanned
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import (
     ESCAPES,
@@ -197,7 +197,8 @@ class HandlerReader:
                 self._by_type.setdefault(owner, []).append(symbol)
         # A call whose body is not read, or a construction, ends the producer walk at the
         # call that made the object, whose type then says what it is.
-        self._declared = index.unscanned | {(built, "<init>") for built in index.constructed}
+        self._superclasses = index.code.workspace.once(superclasses)
+        self._declared = unscanned(index) | {(built, "<init>") for built in constructed(index.code)}
 
     def of(self, argument: Any, site: tuple[str, int, int] | None) -> Handler:
         """The handler `argument` is, captured at `site`, `(caller, ordinal, slot)`."""
@@ -217,14 +218,14 @@ class HandlerReader:
             )
         if isinstance(argument, dict) and argument.get("kind") == "instance":
             return self._object(str(argument.get("symbol")), None, constructed=True)
-        at = self._index.sites.get((site[0], site[1])) if site is not None else None
+        at = self._index.calls.sites.get((site[0], site[1])) if site is not None else None
         if at is None or site is None:
             where = site[0] if site is not None else "a registering method"
             return Handler(outcome=UNREADABLE, unread=self._unread_argument(where))
         handlers = []
         unmade = False
         for end in producers_of(self._index, at, site[2], self._declared):
-            made = self._index.sites.get((str(end.caller), int(end.ordinal or 0)))
+            made = self._index.calls.sites.get((str(end.caller), int(end.ordinal or 0)))
             if end.identity is None or made is None:
                 unmade = True
                 continue
@@ -292,7 +293,7 @@ class HandlerReader:
             found = self._dispatch.bodies.get(with_owner(bare, current))
             if found:
                 return list(found)
-            current = self._index.superclasses.get(current)
+            current = self._superclasses.get(current)
         return []
 
     def _declared_type(
@@ -319,8 +320,9 @@ class HandlerReader:
             if found is not None:
                 return [found]
             handed: list[Handler] = []
-            for caller, ordinal, slot in self._index.callers.get((method, position), ()):
-                bound = (self._index.sites.get((caller, ordinal)) or {}).get("arguments") or ()
+            for caller, ordinal, slot in self._index.call_edges.callers.get((method, position), ()):
+                site = self._index.calls.sites.get((caller, ordinal)) or {}
+                bound = site.get("arguments") or ()
                 if 0 <= slot < len(bound):
                     handed.extend(self._declared_type(caller, bound[slot], seen))
             return handed or [
@@ -340,8 +342,8 @@ class HandlerReader:
             return [found or Handler(outcome=UNREADABLE, unread=self._from_field(field, typed))]
         if argument.get("source") is not None:
             handlers = []
-            for ordinal in self._index.producers.get((method, int(argument["source"])), ()):
-                made = self._index.sites.get((method, ordinal))
+            for ordinal in self._index.edges.producers.get((method, int(argument["source"])), ()):
+                made = self._index.calls.sites.get((method, ordinal))
                 if made is None:
                     continue
                 descriptor = str(made["descriptor"])
@@ -445,7 +447,7 @@ class HandlerReader:
                     for m in methods
                     if any(
                         c in methods
-                        for c, _, slot in self._index.callers.get((m, 0), ())
+                        for c, _, slot in self._index.call_edges.callers.get((m, 0), ())
                         if slot >= 0
                     )
                 ]
@@ -455,7 +457,7 @@ class HandlerReader:
                     named=named,
                     dispatched=not constructed,
                 )
-            built = self._index.superclasses.get(built)
+            built = self._superclasses.get(built)
         return None
 
 
@@ -504,7 +506,7 @@ def handler_outcomes(
     stop = frozenset(handlers)
     ended: set[tuple[str, int]] = set()
     by_method: dict[str, list[Mapping[str, Any]]] = {}
-    for (method, _), site in sorted(index.sites.items(), key=lambda item: item[0][1]):
+    for (method, _), site in sorted(index.calls.sites.items(), key=lambda item: item[0][1]):
         by_method.setdefault(method, []).append(site)
         if (str(site.get("owner")), str(site["name"])) in calls:
             # WHICH OBJECT the context is (`which_object`): a call made on it before `next()` —
@@ -516,7 +518,7 @@ def handler_outcomes(
                 if end.parameter is not None:
                     ended.add(end.parameter)
     handed: dict[tuple[str, int], list[tuple[tuple[str, int], int]]] = {}
-    for parameter, binders in index.callers.items():
+    for parameter, binders in index.call_edges.callers.items():
         for caller, ordinal, slot in binders:
             # A negative slot is a parameter the call fills with nothing nameable (R2).
             if slot >= 0:
@@ -524,7 +526,7 @@ def handler_outcomes(
     # A parameter written into a field (`written_by`): a context stored there is read back by
     # a `getfield` no fact names, so the walk cannot follow it to a `next()`.
     stored: dict[tuple[str, int], list[str]] = {}
-    for field, writers in index.writers.items():
+    for field, writers in index.edges.writers.items():
         for writer in writers:
             stored.setdefault(writer, []).append(field)
     outcomes: dict[str, Outcome] = {}
@@ -573,7 +575,9 @@ def _handed_on(
                     if target not in reached:
                         reached.add(target)
                         stack.append(target)
-                if site["name"] == "<init>" or (not targets and key not in index.reached):
+                if site["name"] == "<init>" or (
+                    not targets and key not in index.call_edges.reached
+                ):
                     outside.append(
                         _escapes(
                             _HANDED_TO,

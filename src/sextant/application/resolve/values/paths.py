@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNFILLED
 from sextant.application.resolve.base.value_index import (
     GUARDS,
-    UNFILLED,
     UNRESOLVED,
     Answer,
     Reached,
@@ -139,8 +139,8 @@ class Path:
         self,
     ) -> tuple[tuple[tuple[str, int, int, tuple[tuple[str, int], ...]], ...], ...]:
         """The hand-offs this path passed whose effect a catalog states (spec 2026-11-02
-        rule 7, `ValueIndex.stated`), as `(caller, ordinal, slot, entered)`, grouped by the
-        FRAME whose window met them, frames in the order the walk met them (review 2, N1).
+        rule 7, `hand_offs.stated_hand_offs`), as `(caller, ordinal, slot, entered)`, grouped
+        by the FRAME whose window met them, frames in the order the walk met them (review 2, N1).
 
         The walk runs backward: from the use it reads the use's own frame first, then the
         frame it crosses out to (a caller, through a parameter) or descends into (a call that
@@ -221,7 +221,7 @@ class Path:
                 callee = step.label.rsplit(" returns ", 1)[0]
                 returned.setdefault(callee, []).extend(
                     (method, at)
-                    for at, by in index.returns.get((method, value), ())
+                    for at, by in index.edges.returns.get((method, value), ())
                     if by == callee
                 )
         return _ran_before_use(index, point, use, entering, returned, set())
@@ -324,7 +324,7 @@ def entered_trail(trail: "Trail", index: ValueIndex) -> "Trail":
             continue
         method, value = step.context[1], step.context[2]
         callee = step.label.rsplit(" returns ", 1)[0]
-        for ordinal, returned_by in index.returns.get((method, value), ()):
+        for ordinal, returned_by in index.edges.returns.get((method, value), ()):
             if returned_by != callee:
                 continue
             merged = combine(entered, (Step((CALLER_OF, callee), f"{method}@{ordinal}"),))
@@ -377,11 +377,11 @@ def entered_position(
         argument = arguments[slot] if slot < len(arguments) else None
         if not isinstance(argument, Mapping) or argument.get("kind") != "parameter":
             break
-        entering = index.sites.get(outer)
+        entering = index.calls.sites.get(outer)
         if entering is None:
             break
         # The body's parameter, as the slot of the entering call that fills it (R2).
-        filled = index.argument_slot(
+        filled = index.code.argument_slot(
             outer[0], outer[1], str(site["caller"]), int(argument["value"])
         )
         if filled == UNFILLED:
@@ -469,7 +469,7 @@ def write_path(
     symbol: str, writer: str | None, entry: Mapping[str, Any], stated: str | None = None
 ) -> "Path | None":
     """The path of a reader that takes the write `entry` of `symbol` straight off
-    `ValueIndex.constants`: the write under its tests (`Path.written_under`), None where it
+    `FieldWrites.constants`: the write under its tests (`Path.written_under`), None where it
     runs under none. `stated` is one more record of tests, in the facts' own spelling, that
     the reader states the value is taken under (a root setting's value is the root where the
     setting has that value); it is named first, as the outermost."""

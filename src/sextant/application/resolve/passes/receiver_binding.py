@@ -36,28 +36,26 @@ crossed out of such a function: its other callers are not in the module.
 only once `r` is bound, and `Runner.run`'s parameter has a caller only then. So binding runs
 in rounds until one binds no new owner (`bind_until_settled`), at most `ROUNDS`. After the
 first round only a site whose walk read something a new edge changes is walked again (R25):
-the callers of a method a newly bound call reaches, or the callees of a newly bound call, as
-the walk records reading them, its nested walks' reads included (`value_index.Kept`). The new
-callers are added to the walk's index directly, from the same dispatch answer `call_edges`
-draws, so the edges are drawn once, after the last round. Where the last round still bound
-something, every receiver it left unbound says so: it may be bound by a round not run.
+the callers of a method a newly bound call reaches, the callees of a newly bound call, or
+whether a list the call's new body changes is changed, as the walk records reading them, its
+nested walks' reads included (`value_index.Kept`). The new edges are added to the walk's index
+directly, by the rule the index reads the edges of the facts with
+(`values.index_reads.call_edges_with`), from the same dispatch answer `call_edges` draws, so
+the edges are drawn once, after the last round. The index decides what each of its tables
+does across a round (`ValueIndex.after_round`), so this module names none. Where the last
+round still bound something, every receiver it left unbound says so: it may be bound by a
+round not run.
 """
 
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.base.value_index import Kept, ValueIndex, suffixes_kept
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
-from sextant.application.resolve.passes.handed_on_values import (
-    handed_on_as_values,
-    stated_calls_of,
-    unread_sites,
-)
 from sextant.application.resolve.passes.receiver_ends import (
     FUNCTION_MARK,
     Walked,
@@ -67,21 +65,19 @@ from sextant.application.resolve.passes.receiver_ends import (
 from sextant.application.resolve.passes.receiver_paths import (
     Context,
     calls_a_library_wrapper,
-    declared_unions,
+    context_of,
     paths,
     wrapped,
 )
 from sextant.application.resolve.values import (
-    BINDING_LEAVES_OUT,
     NOT_READABLE,
     READ_CALLED_AT,
     READ_CALLEES,
     READ_CALLERS,
     READ_REACHED,
-    bind_by_name,
+    call_edges_with,
     value_index,
 )
-from sextant.domain.symbols import ANY_TYPE, method_descriptor
 
 _log = logging.getLogger(__name__)
 
@@ -100,8 +96,8 @@ def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[i
     if not incremental:
         return _every_round_whole(resolve)
     started = time.perf_counter()
-    index = value_index(resolve, BINDING_LEAVES_OUT)
-    context = _context(resolve, index)
+    index = value_index(resolve)
+    context = context_of(resolve, index)
     walked: dict[tuple[str, int], Walked] = {}
     changed: frozenset[Any] | None = None
     counts: list[int] = []
@@ -140,8 +136,8 @@ def _every_round_whole(resolve: Resolve) -> tuple[int, ...]:
     for round_number in range(1, ROUNDS + 1):
         started = time.perf_counter()
         before = {key: one.reached for key, one in walked.items()}
-        index = value_index(resolve, BINDING_LEAVES_OUT)
-        walked = _walk(index, _context(resolve, index), None, {})
+        index = value_index(resolve)
+        walked = _walk(index, context_of(resolve, index), None, {})
         newly = sum(1 for key, one in walked.items() if one.reached - before.get(key, frozenset()))
         counts.append(newly)
         _write(resolve, index, walked, capped=round_number == ROUNDS and newly > 0)
@@ -165,23 +161,6 @@ def _functions(walked: Mapping[tuple[str, int], Walked]) -> dict[tuple[str, int]
     }
 
 
-def _context(resolve: Resolve, index: ValueIndex) -> Context:
-    workspace = resolve.workspace
-    open_types = {ANY_TYPE} | ({index.dispatch.root} if index.dispatch is not None else set())
-    return Context(
-        frozenset(
-            handed_on_as_values(index, unread_sites(workspace), stated_calls_of(resolve.catalogs))
-        ),
-        declared_unions(workspace, frozenset(open_types)),
-        frozenset(
-            method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
-            for site in index.sites.values()
-            if site.get("owner") is not None and site.get("name") is not None
-        ),
-        index.never_return,
-    )
-
-
 def _walk(
     index: ValueIndex,
     context: Context,
@@ -192,7 +171,7 @@ def _walk(
     round's new edges, as reads), only those whose previous walk read one of them, or is not
     known not to."""
     walked: dict[tuple[str, int], Walked] = {}
-    for key, site in index.sites.items():
+    for key, site in index.calls.sites.items():
         wrapper = calls_a_library_wrapper(index, key, site)
         if not wrapper and (site.get("owner") is not None or site.get("invoke_kind") != VIRTUAL):
             continue
@@ -216,10 +195,10 @@ def _with_new_callers(
     bodies the site reaches. With it, what the round changed, as a walk records reading it."""
     dispatch = index.dispatch
     assert dispatch is not None
+    known = index.call_edges
     edges: list[dict[str, object]] = []
-    callees = {key: list(value) for key, value in index.callees.items()}
     for key in newly:
-        site = index.sites[key]
+        site = index.calls.sites[key]
         gained_here = walked[key].reached - before.get(key, frozenset())
         bodies = [
             callee
@@ -227,95 +206,57 @@ def _with_new_callers(
             if mark.startswith(FUNCTION_MARK)
             for callee in dispatch.bodies.get(mark[len(FUNCTION_MARK) :], ())
         ]
-        for callee in bodies:
-            if callee not in callees.get(key, ()):
-                callees.setdefault(key, []).append(callee)
-                edges.append(
-                    {
-                        "caller": key[0],
-                        "ordinal": key[1],
-                        "callee": callee,
-                        "invoke_kind": site["invoke_kind"],
-                    }
-                )
-        for owner in sorted(walked[key].owners - before.get(key, frozenset())):
-            for callee in dispatch.candidates({**site, "owner": owner}):
-                if callee in callees.get(key, ()):
-                    continue
-                callees.setdefault(key, []).append(callee)
-                edges.append(
-                    {
-                        "caller": key[0],
-                        "ordinal": key[1],
-                        "callee": callee,
-                        "invoke_kind": site["invoke_kind"],
-                    }
-                )
-    callers = {key: list(value) for key, value in index.callers.items()}
-    if index.by_name:
-        bind_by_name(
-            callers,
-            edges,
-            index.sites,
-            index.call_parameters,
-            index.instance_methods,
-            index.class_receivers,
-        )
-    else:
-        for edge in edges:
-            arguments = index.sites[(str(edge["caller"]), int(str(edge["ordinal"])))]["arguments"]
-            for slot in range(len(arguments or [])):
-                callers.setdefault((str(edge["callee"]), slot), []).append(
-                    (str(edge["caller"]), int(str(edge["ordinal"])), slot)
-                )
-    writing = (
-        {method for entries in index.writers.values() for method, _ in entries}
-        | {str(writer) for entries in index.constants.values() for writer, _ in entries if writer}
-        | {writer for entries in index.produced.values() for writer, _ in entries}
-    )
-    called_at = {key: list(value) for key, value in index.called_at.items()}
-    for edge in edges:
-        if edge["callee"] in writing:
-            called_at.setdefault(str(edge["callee"]), []).append(
-                (str(edge["caller"]), int(str(edge["ordinal"])))
+        candidates = [
+            callee
+            for owner in sorted(walked[key].owners - before.get(key, frozenset()))
+            for callee in dispatch.candidates({**site, "owner": owner})
+        ]
+        drawn = list(known.callees.get(key, ()))
+        for callee in (*bodies, *candidates):
+            if callee in drawn:
+                continue
+            drawn.append(callee)
+            edges.append(
+                {
+                    "caller": key[0],
+                    "ordinal": key[1],
+                    "callee": callee,
+                    "invoke_kind": site["invoke_kind"],
+                }
             )
-    new_callers = {key: tuple(value) for key, value in callers.items()}
-    new_callees = {key: tuple(value) for key, value in callees.items()}
-    new_called_at = {key: tuple(value) for key, value in called_at.items()}
-    reached = index.reached | {(str(e["caller"]), int(str(e["ordinal"]))) for e in edges}
-    # What the round changed, as a walk records reading it (`value_index.suffixes_kept`): an upward
-    # path that read none of it is what it was, and is kept rather than walked again.
+    # Where arguments are bound slot for slot (the JVM), `read_value_edges` gives every caller
+    # and every virtual call names its owner, so a round draws no edge: a language that binds
+    # by slot and leaves owners to the binding needs that rule in `call_edges_with` first.
+    assert not edges or index.code.rules.arguments_by_name, "a round drew edges bound by slot"
+    new = call_edges_with(
+        index.code,
+        edges,
+        {key: list(value) for key, value in known.callers.items()},
+        {key: list(value) for key, value in known.callees.items()},
+        {key: list(value) for key, value in known.called_at.items()},
+    )
+    # What the round changed in the call edges, as a walk records reading it
+    # (`values.core.suffixes_kept`): an upward path that read none of it is what it was, and is
+    # kept rather than walked again. `after_round` adds what it changed in the folds it compares.
     changed = frozenset(
         {
             (READ_CALLERS, key[0])
-            for key, value in new_callers.items()
-            if index.callers.get(key) != value
+            for key, value in new.callers.items()
+            if known.callers.get(key) != value
         }
         | {
             (READ_CALLEES, key)
-            for key, value in new_callees.items()
-            if index.callees.get(key) != value
+            for key, value in new.callees.items()
+            if known.callees.get(key) != value
         }
         | {
             (READ_CALLED_AT, writer)
-            for writer, value in new_called_at.items()
-            if index.called_at.get(writer) != value
+            for writer, value in new.called_at.items()
+            if known.called_at.get(writer) != value
         }
-        | {(READ_REACHED, site) for site in reached - index.reached}
+        | {(READ_REACHED, site) for site in new.reached - known.reached}
     )
-    patched = replace(
-        index,
-        callers=new_callers,
-        callees=new_callees,
-        called_at=new_called_at,
-        reached=reached,
-        objects=Kept(),
-        suffixes=suffixes_kept(index, changed),
-        markers=[],
-        markers_kept=Kept(),
-        recipes_read=Kept(),
-    )
-    return patched, changed
+    return index.after_round(new, changed)
 
 
 def _write(
@@ -330,7 +271,7 @@ def _write(
     for (caller, ordinal), one in sorted(walked.items()):
         found = list(one.found)
         if capped:
-            name = str(index.sites[(caller, ordinal)]["name"])
+            name = str(index.calls.sites[(caller, ordinal)]["name"])
             found = [
                 end
                 if end[1] is not None

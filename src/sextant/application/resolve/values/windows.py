@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from sextant.application.resolve.base.value_index import (
@@ -14,6 +15,12 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.hand_offs import (
+    HandOffs,
+    hand_offs,
+    stated_hand_offs,
+    stated_hands,
+)
 from sextant.application.resolve.values.paths import (
     combine,
     entered_through,
@@ -58,6 +65,19 @@ class Windows:
         self._touched: Kept[tuple[str, int], str | None] = Kept()
         # Rule 9's split and proof, shared with the forward chain walk (`Flow`).
         self._flow = Flow(self._index)
+        self._stated = stated_hand_offs(self._index.code)
+
+    @cached_property
+    def _hand_offs(self) -> HandOffs:
+        """Asked at the first value whose window is read: most walks end at a literal before."""
+        return hand_offs(self._index.code)
+
+    @cached_property
+    def _stated_hands(
+        self,
+    ) -> Mapping[tuple[str, str, str, int], tuple[tuple[str, int], ...] | None]:
+        """Asked at the first stated hand-off a value meets: it reads the hand-offs."""
+        return stated_hands(self._index.code)
 
     def through(
         self, method: str, value: int, used_at: int | None, trail: Trail, frames: "Frames"
@@ -109,7 +129,7 @@ class Windows:
         two bodies is two paths, one per body, each recorded on the trail; they are never
         folded into one.
         """
-        produced = self._index.producers.get((method, value), ())
+        produced = self._index.edges.producers.get((method, value), ())
         constructed = construction(self._index, method, value)
         produced_at = min(produced) if produced else (-1 if constructed is None else constructed)
         return self._windowed(
@@ -282,7 +302,7 @@ class Windows:
 
         The object reader (`which_object`) reads no window: no call changes which construction
         an object IS."""
-        if self._walk.which_object or _type_of(self._index, method, held) in UNCHANGEABLE:
+        if self._walk.which_object or self._type_of(method, held) in UNCHANGEABLE:
             return (((), ()),)
         return self._flow.paths(
             method,
@@ -308,11 +328,11 @@ class Windows:
         inside = self._flow.inside(method, after, used_at)
         kind, key = held
         if kind == VALUE:
-            on = self._index.receivers.get((method, key), ())
-            stored = (method, key) in self._index.stored
+            on = self._index.calls.receivers.get((method, key), ())
+            stored = (method, key) in self._index.writes.stored
         else:
-            on = self._index.parameter_receivers.get((method, key), ())
-            stored = (method, key) in self._index.stored_parameters
+            on = self._index.calls.parameter_receivers.get((method, key), ())
+            stored = (method, key) in self._index.writes.stored_parameters
         events = self.handed_events(method, held, inside)
         for ordinal in on:
             if not inside(ordinal):
@@ -321,7 +341,7 @@ class Windows:
                 continue
             if (method, ordinal) in self._walk.read_sites:
                 continue
-            row = self._index.sites.get((method, ordinal))
+            row = self._index.calls.sites.get((method, ordinal))
             if row is None or overload_of(row) not in self._walk.configuring:
                 events.append((ordinal, (((), ESCAPES),), None))
                 continue
@@ -346,14 +366,16 @@ class Windows:
         of it, as the paths it takes (`_handed_to`)."""
         kind, key = held
         if kind == VALUE:
-            handed = self._index.handed.get((method, key), ())
-            nested = self._index.nested.get((method, key), ())
+            handed = self._hand_offs.handed.get((method, key), ())
+            nested = self._hand_offs.nested.get((method, key), ())
         else:
-            handed = self._index.handed_parameters.get((method, key), ())
-            nested = self._index.nested_parameters.get((method, key), ())
-        held_type = _type_of(self._index, method, held)
+            handed = self._hand_offs.handed_parameters.get((method, key), ())
+            nested = self._hand_offs.nested_parameters.get((method, key), ())
+        held_type = self._type_of(method, held)
         unread = (
-            () if held_type is None else self._index.unread_receivers.get((method, held_type), ())
+            ()
+            if held_type is None
+            else self._hand_offs.unread_receivers.get((method, held_type), ())
         )
         events: list[Event] = []
         # A call reaching the value below the top level of an argument (M3), and a call on a
@@ -379,21 +401,21 @@ class Windows:
 
         Bodies that all do the same thing are one path; otherwise each path records which
         body it took (`HANDED_TO`), so two reads of one hand-off agree on the body."""
-        row = self._index.sites.get((method, ordinal))
+        row = self._index.calls.sites.get((method, ordinal))
         self._walk.depends((READ_CALLEES, (method, ordinal)))
-        callees = self._index.callees.get((method, ordinal), ())
+        callees = self._index.call_edges.callees.get((method, ordinal), ())
         # Rule 7 (ruled by the user 2026-11-02): a call a catalog states the effect of is not
         # code we do not have, whatever its body. The statement says the parts it does not
         # bind stay as they were, so the path goes on, with the call written on it for the
         # reader of the part it binds (`Path.stated`).
-        if row is not None and (*overload_of(row), slot) in self._index.stated:
+        if row is not None and (*overload_of(row), slot) in self._stated:
             # Where the statement says the call hands the value on to a method the module
             # may implement (a listener), each such body is read as a lambda's capture is
             # (`_captured`): one that does anything to its parameter, or bodies that cannot
             # be listed, make the hand-off `escapes` (rule 2).
             stated = (*overload_of(row), slot)
-            if stated in self._index.stated_hands:
-                bodies = self._index.stated_hands[stated]
+            if stated in self._stated_hands:
+                bodies = self._stated_hands[stated]
                 if bodies is None:
                     return (((), ESCAPES),)
                 for body, parameter in bodies:
@@ -405,7 +427,7 @@ class Windows:
             return self._captured(method, ordinal, slot)
         if row is None or not callees:
             return (((), ESCAPES),)
-        if str(row.get("owner")) in self._index.lambda_types:
+        if str(row.get("owner")) in self._hand_offs.lambda_types:
             return (((), ESCAPES),)
         # A stated call inside the entered body records the call that ENTERED it (review 2,
         # C1): each call of one helper is its own execution, so a reader of what that stated
@@ -438,7 +460,7 @@ class Windows:
         """`entered_window` for the parameter of `callee` the argument at `slot` fills (R2:
         by name where the module's calls name arguments); `escapes` where it fills none that
         can be named, since then what the callee does with it is not read."""
-        parameter = self._index.parameter_of(method, ordinal, callee, slot)
+        parameter = self._index.code.parameter_of(method, ordinal, callee, slot)
         if parameter is None:
             return (((), ESCAPES),)
         return self._walk.entered_window(callee, parameter)
@@ -451,7 +473,7 @@ class Windows:
         is no hand-off. A body that does anything is `escapes`, gathered or not: when the body
         runs is not known, so what it does cannot be placed in the window. A capture the fold
         does not map (a receiver `this`, a site with no body) is `escapes`."""
-        mapped = self._index.captured_as.get((method, ordinal, slot))
+        mapped = self._index.edges.captured_as.get((method, ordinal, slot))
         if mapped is None:
             return (((), ESCAPES),)
         touched = self._touched_in(*mapped)
@@ -512,7 +534,7 @@ class Windows:
           no type for either.
         """
         ancestors = self._walk.past_accessors
-        site = self._index.sites.get(site_key)
+        site = self._index.calls.sites.get(site_key)
         if ancestors is None or site is None or site.get("result") is None or site["arguments"]:
             return False
         descriptor = site.get("descriptor")
@@ -554,17 +576,16 @@ class Windows:
             return None
         return value
 
-
-def _type_of(index: ValueIndex, method: str, held: tuple[str, int]) -> str | None:
-    """`held`'s own type, in a descriptor's spelling, where the facts state it: what its
-    producer is declared to return or the type a construction built, or a parameter's
-    declared type."""
-    kind, key = held
-    if kind == VALUE:
-        return index.value_types.get((method, key))
-    declared = index.parameter_types.get(method, ())
-    erased = declared[key] if key < len(declared) else None
-    return None if erased is None else slot_of_type(erased)
+    def _type_of(self, method: str, held: tuple[str, int]) -> str | None:
+        """`held`'s own type, in a descriptor's spelling, where the facts state it: what its
+        producer is declared to return or the type a construction built, or a parameter's
+        declared type."""
+        kind, key = held
+        if kind == VALUE:
+            return self._hand_offs.value_types.get((method, key))
+        declared = self._index.declared.parameter_types.get(method, ())
+        erased = declared[key] if key < len(declared) else None
+        return None if erased is None else slot_of_type(erased)
 
 
 def construction(index: ValueIndex, method: str, value: int) -> int | None:
@@ -611,10 +632,10 @@ def construction(index: ValueIndex, method: str, value: int) -> int | None:
     `channel_via` is hoisted onto a void sender or setter, it does: `OI-133` carries the
     demonstration and the measurement that closes it.
     """
-    if index.producers.get((method, value)):
+    if index.edges.producers.get((method, value)):
         return None
-    ordinals = index.receivers.get((method, value), ())
+    ordinals = index.calls.receivers.get((method, value), ())
     if not ordinals:
         return None
-    site = index.sites.get((method, min(ordinals)))
+    site = index.calls.sites.get((method, min(ordinals)))
     return None if site is None or site.get("result") is not None else min(ordinals)

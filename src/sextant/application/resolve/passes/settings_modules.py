@@ -27,17 +27,16 @@ from collections.abc import Mapping, Sequence
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     LITERAL,
     SYMBOL,
-    UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.rules.config import (
     FROM_MODULE,
@@ -63,6 +62,7 @@ from sextant.application.resolve.values import (
     resolve_positions_on_paths,
     shared_index,
 )
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import bare_descriptor, dotted_type, member_name, owner_of
 
 
@@ -136,7 +136,7 @@ def record_module_config(resolve: Resolve) -> None:
             # star import gives): the walk reads the added members alone, at no known place.
             lists = [
                 entry.get("elements") or []
-                for _, entry in index.constants.get(symbol, ())
+                for _, entry in index.writes.constants.get(symbol, ())
                 if entry.get("kind") == "array"
             ]
             spread = bool(lists) and all(
@@ -184,7 +184,7 @@ def _environments(
     builds_on: dict[str, set[str]] = {}
     for module in modules:
         for name, (symbol, _, _) in held[module].items():
-            for _, entry in index.constants.get(symbol, ()):
+            for _, entry in index.writes.constants.get(symbol, ()):
                 source = bare_descriptor(str(entry.get("symbol") or ""))
                 giver = owner_of(source) if entry.get("kind") == "field" else None
                 if giver in modules and giver != module and member_name(source) == name:
@@ -204,8 +204,9 @@ def _environments(
         giver for module, givers in builds_on.items() if module not in tests for giver in givers
     }
     started: set[str] = set()
-    for row in index.sites.values() if blocks else ():
-        stated = index.environment_reads.get((str(row.get("owner")), str(row["name"])))
+    reads = index.code.fold(StatedReturns).environment_reads
+    for row in index.calls.sites.values() if blocks else ():
+        stated = reads.get((str(row.get("owner")), str(row["name"])))
         if stated is None or stated[1] is None:
             continue
         arguments = row["arguments"] or []
@@ -333,11 +334,11 @@ def _with_default(
     said as written; any other default is read by the walk (another read nests,
     `${A:-${B:-5}}`); one not read is the hole `<default>` on a `partial` row."""
     at = reached[0][1].default_at
-    marks = index.placeholders
+    marks = index.code.fold(StatedReturns).placeholders
     value = str(stated[0])
     if at is None or marks is None or not value.endswith(marks["close"]):
         return stated
-    site = index.sites.get((at[0], at[1]))
+    site = index.calls.sites.get((at[0], at[1]))
     written = None if site is None else (site["arguments"] or [])[at[2]]
     text: str | None = None
     if written is not None and written.get("kind") == "null":

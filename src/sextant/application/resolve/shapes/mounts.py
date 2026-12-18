@@ -63,7 +63,7 @@ the mount path per (mount, path) pair actually joined, cached; one read of each 
 every path, for its refusals. Nested mounts recurse once per level. A module with no mount
 reads nothing: every route serves at its root. Which executions reach no mount is decided
 from the mount paths already read and the callers that take a helper's router back
-(`ValueIndex.returns`, turned round once per reader): no read of its own. Where each route
+(`ValueEdges.returns`, turned round once per reader): no read of its own. Where each route
 made on nothing is served is one top-down read per reader (`ListTree`): one producer read
 per root and per (mount, prefix, parent) reached, each member read once; then a route asks one
 dict lookup. No query.
@@ -80,7 +80,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.inbound_routes import UNREAD_PREFIX
 from sextant.application.resolve.shapes.mount_holds import RouterHolds
 from sextant.application.resolve.shapes.mount_lists import ListTree
@@ -326,7 +327,7 @@ class MountReader:
                             (replaced if replaces else found).append(prefix)
         if self._unmounted(path, made[1], reached, frozenset()):
             places = frozenset({((router_of(made, path), None),)})
-            maker = self._index.sites.get((made[1], made[2])) if made[0] == "call" else None
+            maker = self._index.calls.sites.get((made[1], made[2])) if made[0] == "call" else None
             if maker is not None and any(
                 rule.only_mounted
                 for rule, _, _ in self._router_holds.held_at(maker, path, frozenset()) or ()
@@ -371,11 +372,11 @@ class MountReader:
         return False
 
     def _callers(self, method: str) -> tuple[tuple[str, int], ...]:
-        """The calls that run `method` and take what it hands back (`ValueIndex.returns`,
+        """The calls that run `method` and take what it hands back (`ValueEdges.returns`,
         turned round once per reader)."""
         if self._called_by is None:
             called_by: dict[str, list[tuple[str, int]]] = {}
-            for (caller, _), returned in self._index.returns.items():
+            for (caller, _), returned in self._index.edges.returns.items():
                 for ordinal, callee in returned:
                     called_by.setdefault(callee, []).append((caller, ordinal))
             self._called_by = {

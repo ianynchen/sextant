@@ -101,7 +101,7 @@ def _callers_of_url(captures: Mapping[str, Any], context: "DeriveContext") -> li
         or captures.get(DIRECTION, context.catalog.direction) != "inbound"
     ):
         return []
-    site = context.values.sites.get((str(at[0]), int(str(at[1]))))
+    site = context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
     if site is None:
         return []
     found: dict[tuple[Any, ...], Path] = {}

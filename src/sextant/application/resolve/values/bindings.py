@@ -14,20 +14,8 @@ from sextant.application.resolve.base.value_index import (
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.base.written_types import (
-    SELF,
-    declared_classes_of,
-    descriptor_of,
-    narrower_classes,
-    plain_attribute,
-)
-from sextant.application.resolve.values.class_reads import (
-    bound_functions,
-    class_body_only,
-    named_type_in,
-    namespace_of,
-    own_kept,
-)
+from sextant.application.resolve.base.written_types import SELF, TypeReads
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.paths import only, unresolved
 from sextant.application.resolve.values.rows import constructs, owner_and_name
 from sextant.application.resolve.values.terms import (
@@ -52,6 +40,8 @@ class Bindings:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._classes = walk._index.code.fold(ClassReads)
+        self._types = walk._index.code.fold(TypeReads)
 
     def binding(
         self,
@@ -106,13 +96,13 @@ class Bindings:
         inside the declaration that introduced it, so handing `frames` on unchanged is what
         lets a nested descent stay correct.
         """
-        namespace, beyond = namespace_of(self._index, symbol)
+        namespace, beyond = self._classes.namespace_of(symbol)
         written_ones = [
             one
             for one in namespace
-            if self._index.writers.get(one)
-            or self._index.constants.get(one)
-            or self._index.produced.get(one)
+            if self._index.edges.writers.get(one)
+            or self._index.writes.constants.get(one)
+            or self._index.writes.produced.get(one)
         ]
         # **A declared attribute is its declaration's type where no write says more**
         # (OI-324 part 2), for the type reader: `client: HttpClient` in a class body (PEP 526),
@@ -120,7 +110,7 @@ class Bindings:
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
         declared = self._declared_field(
-            namespace, bool(written_ones) and not class_body_only(self._index, written_ones)
+            namespace, bool(written_ones) and not self._classes.class_body_only(written_ones)
         )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
@@ -131,13 +121,13 @@ class Bindings:
             # file importing it reads it as a field, which nothing writes because the `def` is
             # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
             # function of the name, as a `lambda` entry names its body.
-            named_functions = bound_functions(self._index, symbol) if self._walk.functions else ()
+            named_functions = self._classes.bound_functions(symbol) if self._walk.functions else ()
             if named_functions:
                 return tuple(
                     (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
                     for function in named_functions
                 )
-            named = named_type_in(self._index, symbol)
+            named = self._classes.named_type_in(symbol)
             if named is not None:
                 return only(
                     trail,
@@ -153,11 +143,11 @@ class Bindings:
         if beyond:
             reached.append((trail, unresolved(EXTERNAL)))
         if (
-            self._index.descriptors
-            and owner_of(bare_descriptor(symbol)) not in self._index.module_types
-            and class_body_only(self._index, written_ones)
+            self._types.descriptors
+            and owner_of(bare_descriptor(symbol)) not in self._types.module_types
+            and self._classes.class_body_only(written_ones)
         ):
-            reached = _through_descriptors(self._index, written_ones, reached)
+            reached = _through_descriptors(self._index, self._types, written_ones, reached)
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
@@ -173,7 +163,7 @@ class Bindings:
                     if answer.kind == UNRESOLVED
                     else [
                         (path, one)
-                        for one in narrower_classes(self._index, answer, declared, subclasses=False)
+                        for one in self._types.narrower_classes(answer, declared, subclasses=False)
                     ]
                     or [(path, answer)]
                 )
@@ -196,7 +186,7 @@ class Bindings:
         per open path: the caller paths are not multiplied (the path cap counts them)."""
         if not self._walk.declared_types:
             return reached
-        written = self._index.declared_parameters.get((method, index))
+        written = self._index.declared.declared_parameters.get((method, index))
         if written is None:
             return reached
         if not any(answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached):
@@ -210,7 +200,7 @@ class Bindings:
                 class_object=of_class,
                 arguments=given,
             )
-            for member, of_class, given in declared_classes_of(self._index, written)
+            for member, of_class, given in self._types.declared_classes_of(written)
         )
         if not declared:
             return reached
@@ -234,23 +224,23 @@ class Bindings:
         as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
         (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
         else every class is held to `plain_attribute`."""
-        if not self._walk.declared_types or not self._index.declared_fields:
+        if not self._walk.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
         for one in namespace:
-            written = self._index.declared_fields.get(one)
+            written = self._index.declared.declared_fields.get(one)
             if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
                 # A decorated name's type (`f = dec(f)`, U4) answers its call
                 # (`declared_answers`), not a read of it: a `@property` reads its getter.
                 continue
-            members = declared_classes_of(self._index, written)
+            members = self._types.declared_classes_of(written)
             # A class object read off an attribute is the class: its own `__get__` runs only
             # for an object of it.
             if not members or not all(
                 of_class
-                or plain_attribute(self._index, member)
-                or (on_instance and descriptor_of(self._index, member) is None)
+                or self._types.plain_attribute(member)
+                or (on_instance and self._types.descriptor_of(member) is None)
                 for member, of_class, _ in members
             ):
                 return ()
@@ -286,9 +276,9 @@ class Bindings:
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
         return self._walk.writes.binding_writes(
-            self._index.writers.get(symbol, ()),
-            self._index.constants.get(symbol, ()),
-            self._index.produced.get(symbol, ()),
+            self._index.edges.writers.get(symbol, ()),
+            self._index.writes.constants.get(symbol, ()),
+            self._index.writes.produced.get(symbol, ()),
             symbol,
             trail,
             frames,
@@ -306,11 +296,11 @@ class Bindings:
         first in that object's class's lookup order and no constructor of it writes the name
         over it (`_class_values`)."""
         written, constants, produced = (
-            self._index.writers.get(symbol, ()),
-            self._index.constants.get(symbol, ()),
-            self._index.produced.get(symbol, ()),
+            self._index.edges.writers.get(symbol, ()),
+            self._index.writes.constants.get(symbol, ()),
+            self._index.writes.produced.get(symbol, ()),
         )
-        kept_written, kept_constants, kept_produced = own_kept(self._index, symbol, own)
+        kept_written, kept_constants, kept_produced = self._classes.own_kept(symbol, own)
         return self._walk.writes.binding_writes(
             tuple(written[at] for at in kept_written),
             tuple(constants[at] for at in kept_constants),
@@ -341,9 +331,9 @@ class Bindings:
         type written on the parameter holds for every object the call builds or sets, so
         "nothing ties that object to this one" does not apply to it. `external` stands beside
         only where some dropped write gives no written class."""
-        written = self._index.writers.get(symbol, ())
-        constants = self._index.constants.get(symbol, ())
-        produced = self._index.produced.get(symbol, ())
+        written = self._index.edges.writers.get(symbol, ())
+        constants = self._index.writes.constants.get(symbol, ())
+        produced = self._index.writes.produced.get(symbol, ())
         kept_constants = tuple(
             (writer, entry) for writer, entry in constants if constructs(writer, symbol)
         )
@@ -353,9 +343,9 @@ class Bindings:
         open_drop = len(kept_constants) < len(constants) or len(kept_produced) < len(produced)
         declared: dict[Answer, None] = {}
         for method, index in written:
-            given = self._index.declared_parameters.get((method, index))
+            given = self._index.declared.declared_parameters.get((method, index))
             classes = (
-                declared_classes_of(self._index, given)
+                self._types.declared_classes_of(given)
                 if self._walk.declared_types and given is not None
                 else ()
             )
@@ -389,7 +379,7 @@ class Bindings:
 
 
 def _through_descriptors(
-    index: ValueIndex, written_ones: list[str], reached: list[Reached]
+    index: ValueIndex, types: TypeReads, written_ones: list[str], reached: list[Reached]
 ) -> list[Reached]:
     """A class attribute's answers read as Python's attribute lookup reads them (task 9c
     re-review N1): an object whose class (by its ancestors, nearest first) declares
@@ -408,7 +398,7 @@ def _through_descriptors(
             and isinstance(answer.value, str)
             else None
         )
-        descriptor = None if held is None else descriptor_of(index, held)
+        descriptor = None if held is None else types.descriptor_of(held)
         if descriptor is None:
             found.append((path, answer))
             continue
@@ -417,12 +407,12 @@ def _through_descriptors(
             # `__get__` hands back the descriptor object itself.
             found.append((path, answer))
             continue
-        classes = () if written is None else declared_classes_of(index, written)
+        classes = () if written is None else types.declared_classes_of(written)
         if not classes and takes_callable and written is not None:
-            wrapped = _wrapped_return(index, written_ones)
-            classes = () if wrapped is None else declared_classes_of(index, wrapped)
+            wrapped = _wrapped_return(index, types, written_ones)
+            classes = () if wrapped is None else types.declared_classes_of(wrapped)
         if any(
-            not of_class and descriptor_of(index, one) is not None for one, of_class, _ in classes
+            not of_class and types.descriptor_of(one) is not None for one, of_class, _ in classes
         ):
             # What `__get__` gives is a descriptor in turn, whose own read is another
             # lookup's: not this value.
@@ -447,21 +437,23 @@ def _through_descriptors(
     return found
 
 
-def _wrapped_return(index: ValueIndex, written_ones: list[str]) -> Mapping[str, Any] | None:
+def _wrapped_return(
+    index: ValueIndex, types: TypeReads, written_ones: list[str]
+) -> Mapping[str, Any] | None:
     """What the function a decorator wraps is written to return: through each call-result
     write of the attribute, the first positional argument of the call that made it, and of
     any call that made that argument (a decorator below it), to the function itself. None
     where the writes disagree or reach no function."""
     found: list[Mapping[str, Any] | None] = []
     for one in written_ones:
-        for method, entry in index.produced.get(one, ()):
+        for method, entry in index.writes.produced.get(one, ()):
             current: Mapping[str, Any] | None = entry
             answer: Mapping[str, Any] | None = None
             for _ in range(WRAPPING_DEPTH):
                 if current is None:
                     break
                 if current.get("kind") == "lambda" and current.get("symbol") is not None:
-                    answer = index.function_returns.get(
+                    answer = types.function_returns.get(
                         owner_and_name(bare_descriptor(str(current["symbol"])))
                     )
                     break
@@ -485,10 +477,10 @@ def _made(index: ValueIndex, method: str, value: int) -> Mapping[str, Any] | Non
     """The call in `method` that made value `value`: the call whose result it is, or the
     construction whose object it is (its own receiver)."""
     for ordinal in (
-        *index.producers.get((method, value), ()),
-        *index.receivers.get((method, value), ()),
+        *index.edges.producers.get((method, value), ()),
+        *index.calls.receivers.get((method, value), ()),
     ):
-        site = index.sites.get((method, ordinal))
+        site = index.calls.sites.get((method, ordinal))
         if site is not None and (
             site.get("result") == value
             or (site.get("name") == INIT and site.get("receiver") == value)

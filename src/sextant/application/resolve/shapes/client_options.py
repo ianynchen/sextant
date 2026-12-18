@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
-from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.index_records import CallSites
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     INT,
@@ -59,7 +59,6 @@ class PathParts:
 
 
 def client_defaults(
-    resolve: Resolve,
     values: ValueIndex | None,
     client_value: Mapping[str, Any],
     declared: ClientBase,
@@ -77,7 +76,7 @@ def client_defaults(
     model's) where it is proven unset. A client not reached, a factory under an overload no rung
     declares, and an options object not read are every part unknown. Every part is present in every
     answer."""
-    reader = _options_reader(resolve, values, declared)
+    reader = _options_reader(values, declared)
     site, slot = (None, 0) if reader is None else reader.position(client_value)
     if reader is None or site is None:
         return (PathParts(_UNKNOWN),)
@@ -85,7 +84,6 @@ def client_defaults(
 
 
 def options_parts(
-    resolve: Resolve,
     values: ValueIndex | None,
     options_value: Mapping[str, Any],
     declared: ClientBase,
@@ -96,7 +94,7 @@ def options_parts(
     (Vert.x's `request(m, RequestOptions)`). Stamped as `client_base.client_base` says. A part
     proven unset is absent (the request then takes the client's), so no framework default is applied
     here; an object not read is every part unknown."""
-    reader = _options_reader(resolve, values, declared)
+    reader = _options_reader(values, declared)
     site, slot = (None, 0) if reader is None else reader.position(options_value)
     if reader is None or site is None:
         return (PathParts(_UNKNOWN),)
@@ -127,77 +125,83 @@ class _Read:
         return hash((tuple(sorted(self.parts.items())), self.proven, self.exact))
 
 
-def _options_reader(
-    resolve: Resolve, values: ValueIndex | None, declared: ClientBase
-) -> "_Options | None":
+def _options_reader(values: ValueIndex | None, declared: ClientBase) -> "_Options | None":
     if values is None or not declared.setters:
         return None
-    readers = resolve.kept(_readers)
-    if declared.key not in readers:
-        readers[declared.key] = _Options(values, declared)
-    return readers[declared.key]
+    configured = values.fold(_configured)
+    if declared.key not in configured:
+        configured[declared.key] = _Configured(values.calls, declared)
+    return _Options(values, declared, configured[declared.key])
 
 
-def _readers(resolve: Resolve) -> "dict[str, _Options]":
-    """One reader per declared ladder, for `Resolve.kept`: the calls that configure an options
+def _configured(index: ValueIndex) -> "dict[str, _Configured]":
+    """One per declared ladder, a fold of the index: the calls that configure an options
     object are read off the module once, and each options object's paths once, however many
     requests its client sends."""
     return {}
 
 
-class _Options:
-    """One reading of an options-object `client_base` over one workspace's facts."""
+class _Configured:
+    """What one declared ladder configures in one module, and what `_Options` read with it."""
 
-    def __init__(
-        self,
-        values: ValueIndex,
-        declared: ClientBase,
-    ) -> None:
-        self._values = values
-        self._read: dict[tuple[str, int, int | str], tuple[tuple[_Read, Path], ...]] = {}
-        self._rungs = declared.ladder
-        self._setters = declared.setters
-        # The framework's own value of each part an options object leaves unset (rule 5).
-        self._unset = declared.unset
-        self._stops = frozenset((rung.owner, rung.method) for rung in self._rungs)
+    def __init__(self, calls: CallSites, declared: ClientBase) -> None:
+        # Each options object's paths, by its position (`_Options.paths_of`).
+        self.read: dict[tuple[str, int, int | str], tuple[tuple[_Read, Path], ...]] = {}
         returns = declared.configures
-        owners = frozenset({*(setter.owner for setter in self._setters), *returns})
-        self._owners = owners
+        owners = frozenset({*(setter.owner for setter in declared.setters), *returns})
+        self.owners = owners
         # The methods that make a call on an options type THROUGH A FIELD (`receiver_field`):
         # the field may hold the object a chain in that method built, and D00 §5 records no
         # store from a local (`this.held = o; this.held.setDefaultPort(5)`), so the walk cannot
         # rule it out (item 2 review, C1). One pass over the call sites.
-        self._configured_through_fields = frozenset(
+        self.through_fields = frozenset(
             str(site["caller"])
-            for site in values.sites.values()
+            for site in calls.sites.values()
             if site.get("receiver_field") and str(site.get("owner")) in owners
         )
         # The calls that configure an options object, as the walk names one — `(owner, name,
         # descriptor)` exactly — read off the module's own calls: a setter, and every call on an
         # options type returning a type `configures` says is that same object. Once per reading,
         # one pass over the call sites (GUIDELINES §8.7).
-        self._configuring = frozenset(
+        self.configuring = frozenset(
             (str(site["owner"]), str(site["name"]), str(site["descriptor"]))
-            for site in values.sites.values()
+            for site in calls.sites.values()
             if site.get("descriptor")
             and (
-                any(matches_call(site, setter) for setter in self._setters)
+                any(matches_call(site, setter) for setter in declared.setters)
                 or returned_type(str(site["descriptor"])) in returns.get(str(site["owner"]), ())
             )
         )
         # The chain reader stops at, and walks through, each of those calls and the options
         # types' constructors, so it answers the whole chain that built the object.
-        self._chain = frozenset(
-            {(owner, name) for owner, name, _ in self._configuring}
+        self.chain = frozenset(
+            {(owner, name) for owner, name, _ in self.configuring}
             | {(owner, "<init>") for owner in owners}
         )
+
+
+class _Options:
+    """One reading of an options-object `client_base` over one workspace's facts."""
+
+    def __init__(self, values: ValueIndex, declared: ClientBase, configured: _Configured) -> None:
+        self._values = values
+        self._read = configured.read
+        self._rungs = declared.ladder
+        self._setters = declared.setters
+        # The framework's own value of each part an options object leaves unset (rule 5).
+        self._unset = declared.unset
+        self._stops = frozenset((rung.owner, rung.method) for rung in self._rungs)
+        self._owners = configured.owners
+        self._configured_through_fields = configured.through_fields
+        self._configuring = configured.configuring
+        self._chain = configured.chain
 
     def position(self, value: Mapping[str, Any]) -> tuple[Mapping[str, Any] | None, int | str]:
         read_at = value.get(READ_AT)
         if read_at is None:
             return None, 0
         caller, ordinal, slot = read_at
-        return self._values.sites.get((str(caller), int(str(ordinal)))), slot
+        return self._values.calls.sites.get((str(caller), int(str(ordinal)))), slot
 
     def defaults_of(
         self, site: Mapping[str, Any], slot: int | str, within: Path | None = None
@@ -221,7 +225,7 @@ class _Options:
             built = (
                 None
                 if producer.caller is None or producer.ordinal is None
-                else self._values.sites[(producer.caller, producer.ordinal)]
+                else self._values.calls.sites[(producer.caller, producer.ordinal)]
             )
             rung = (
                 None
@@ -288,7 +292,7 @@ class _Options:
                 continue
             parts: dict[str, str | None] = {}
             for caller, ordinal in producer.chain:
-                call = self._values.sites[(caller, ordinal)]
+                call = self._values.calls.sites[(caller, ordinal)]
                 setter = next((one for one in self._setters if matches_call(call, one)), None)
                 if setter is not None:
                     parts[str(setter.part)] = self._value(call, setter.value_arg, path)
@@ -299,7 +303,7 @@ class _Options:
 
     def _stored(self, chain: tuple[tuple[str, int], ...]) -> bool:
         """Whether the object a chain built may be held in a field, where anything can change it
-        (`ValueIndex.stored`, `stored_parameters`: "once in a field, anything can change it"):
+        (`FieldWrites.stored`, `stored_parameters`: "once in a field, anything can change it"):
         the value a construction made or a call of the chain handed back was stored, or a
         parameter a call of the chain is made on was; or a method of the chain configures an object
         of the options type through a field (`_configured_through_fields`), which may be this
@@ -307,12 +311,12 @@ class _Options:
         for caller, ordinal in chain:
             if caller in self._configured_through_fields:
                 return True
-            row = self._values.sites[(caller, ordinal)]
+            row = self._values.calls.sites[(caller, ordinal)]
             made = object_of(row)
-            if made is not None and (caller, int(str(made))) in self._values.stored:
+            if made is not None and (caller, int(str(made))) in self._values.writes.stored:
                 return True
             on = row.get("receiver_parameter")
-            if on is not None and (caller, int(str(on))) in self._values.stored_parameters:
+            if on is not None and (caller, int(str(on))) in self._values.writes.stored_parameters:
                 return True
         return False
 
@@ -320,7 +324,7 @@ class _Options:
         """Whether a chain's first call is an options type's NO-ARGUMENT constructor (rule 5):
         only then does a part no later call sets hold the framework's own default. A constructor
         handed anything (`new WebClientOptions(json)`, a copy) sets what it is handed."""
-        row = self._values.sites[root]
+        row = self._values.calls.sites[root]
         return (
             row.get("name") == "<init>"
             and row.get("descriptor") == "()V"
@@ -330,7 +334,7 @@ class _Options:
     def _counts(self, method: str, ordinal: int) -> bool:
         """Whether a call this reader gathered sets a part its rows publish (`PUBLISHED_PARTS`):
         a split on a call that sets none (`setSsl`) is no split for the several-splits rule."""
-        call = self._values.sites.get((method, ordinal))
+        call = self._values.calls.sites.get((method, ordinal))
         return call is not None and any(
             matches_call(call, setter) and setter.part in PUBLISHED_PARTS
             for setter in self._setters

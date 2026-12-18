@@ -57,8 +57,10 @@ five edge kinds out of three existing tables and stores nothing. It carries no V
 answers themselves live in D00 §5's argument grammar, on `method_returns` and on the call
 sites, so the walk reads those too, and `call_edges` for the one question the edges cannot
 answer (was a body read at all, which is what separates `external` from `not_readable`).
-One reader per fact query (`index_reads`), folded into `ValueIndex` once
-(`index_build.value_index`).
+One reader per fact query (`index_reads`), each giving one record: the `ValueIndex` holds the
+`Code` no binding round changes and the round's `CallEdges` (`index_build.value_index`), and
+every other table is a fold of one of the two, in the module that reads it (`Code.fold`,
+`ValueIndex.fold`).
 
 **A slot is read off the PROJECTION, and that is load-bearing rather than tidy** (fix
 round, 2026-09-23). `effective_call_sites` is the row every engine sees: a compiler-emitted
@@ -98,7 +100,7 @@ A reader tracing the index's inputs finds four, and this is why.
 **The sixth edge, `written_by`, is a binding's writer** (spec 2026-10-18, D00 §5's
 `field_write`). `value_edges` carries a write from a PARAMETER; a write from a constant or a
 call's result carries its value in the fact itself and is read straight off `field_writes`
-(`ValueIndex.constants` and `.produced`), because there is no parameter for an edge to land
+(`FieldWrites.constants` and `.produced`), because there is no parameter for an edge to land
 on. `Bindings.binding` is the one place that follows any of them, and a binding with no reported
 write ends at `no_writer` — `terms.NO_WRITER` says what that does and does not mean.
 
@@ -123,18 +125,19 @@ into `value_resolutions`, and publishes nothing.
 
 **A run has one index, and every reader of a value asks for it** (`shared_index`): the fold
 costs 0.16 s on `mall-admin`, more than walking every position in that corpus put together
-(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding and the shadow run
-build their own, each without the words its constant names (`index_build.value_index`).
+(`docs/research/2026-09-23-value-walk-measurement.md` §6.2). The binding builds its own, whose
+`CallEdges` alone a round changes (`ValueIndex.after_round`), and the shadow run its own without
+the words `SHADOW_LEAVES_OUT` names (`index_build.value_index`).
 """
 
+from sextant.application.resolve.values.control_flow import never_return
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.index_build import (
-    BINDING_LEAVES_OUT,
     SHADOW_LEAVES_OUT,
     shared_index,
     value_index,
 )
-from sextant.application.resolve.values.index_tables import bind_by_name
+from sextant.application.resolve.values.index_reads import call_edges_with
 from sextant.application.resolve.values.paths import (
     Path,
     entered_position,
@@ -142,7 +145,7 @@ from sextant.application.resolve.values.paths import (
     write_path,
 )
 from sextant.application.resolve.values.readers import (
-    HandOffs,
+    HandOffReader,
     Tests,
     decorators_passed,
     producer_paths,
@@ -178,7 +181,6 @@ from sextant.application.resolve.values.terms import (
 
 # The names modules outside this package import (structure refactor, Global Constraints).
 __all__ = [
-    "BINDING_LEAVES_OUT",
     "CLASS_BODY",
     "CYCLE",
     "ESCAPES",
@@ -198,19 +200,20 @@ __all__ = [
     "Binding",
     "Counting",
     "Flow",
-    "HandOffs",
+    "HandOffReader",
     "Path",
     "Producer",
     "Tests",
     "Walk",
     "argument_reference",
-    "bind_by_name",
+    "call_edges_with",
     "called_function",
     "counts_split",
     "decorators_passed",
     "entered_position",
     "held_at_end",
     "inexact",
+    "never_return",
     "producer_paths",
     "producers_of",
     "read_through_hand_off",

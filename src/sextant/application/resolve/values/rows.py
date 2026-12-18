@@ -5,14 +5,9 @@ from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_MAPPING, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.dispatch import Dispatch
-from sextant.application.resolve.base.value_index import (
-    LITERAL,
-    SYMBOL,
-    UNPACKED_MAPPING,
-    UNPACKED_SEQUENCE,
-    Answer,
-)
+from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, Answer
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values.terms import (
     END_OF_BODY,
@@ -109,7 +104,7 @@ def owner_and_name(bare: str) -> tuple[str, str]:
 
 
 def named_type(symbol: str, dispatch: Dispatch | None) -> str | None:
-    """`class_reads.named_type_in`'s rule, for a reader with no walk: the type a binding declared as
+    """`ClassReads.named_type_in`'s rule, for a reader with no walk: the type a binding declared as
     no field names, where it names one the workspace declares or holds a header for."""
     bare = bare_descriptor(symbol)
     if dispatch is None or bare in dispatch.scanned:
@@ -123,6 +118,25 @@ def named_type(symbol: str, dispatch: Dispatch | None) -> str | None:
 def is_tuple(entry: Mapping[str, Any]) -> bool:
     """Whether an argument-grammar entry is a written tuple (D00 §5 `array`, its class)."""
     return entry.get("kind") == "array" and entry.get("symbol") == TUPLE
+
+
+def nested_entries(argument: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Every argument-grammar entry BELOW `argument` itself — array elements, merge
+    candidates, at any depth."""
+    found: list[Mapping[str, Any]] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            found.append(value)
+            for inner in value.values():
+                walk(inner)
+        elif isinstance(value, list):
+            for inner in value:
+                walk(inner)
+
+    for inner in argument.values():
+        walk(inner)
+    return found
 
 
 def slots_of(site: Mapping[str, Any]) -> list[int | str]:

@@ -64,17 +64,17 @@ def entries(resolve: Resolve, catalog: Catalog, words: ScheduledChainWords) -> l
         # Every call identity the module makes, for naming the call a walk to the
         # expression stopped at (`source_of`); the kinds' owners, for the call that built a
         # schedule (`schedules`). Both read off the index the resolve already built.
-        every_call=frozenset((str(s["owner"]), str(s["name"])) for s in index.sites.values()),
+        every_call=frozenset((str(s["owner"]), str(s["name"])) for s in index.calls.sites.values()),
         builder_calls=frozenset(
             (str(s["owner"]), str(s["name"]))
-            for s in index.sites.values()
+            for s in index.calls.sites.values()
             if s["owner"] in words.kinds
         ),
         # The calls the catalog declares `returns_receiver: true` on either walk, which
         # configure the builder they are called on (ruling 4, spec 2026-10-30): the chain
         # reader gathers one made on the builder in a statement of its own (`schedules`).
-        configuring=configuring_calls(words.chain, index.sites.values())
-        | configuring_calls(words.job_chain, index.sites.values()),
+        configuring=configuring_calls(words.chain, index.calls.sites.values())
+        | configuring_calls(words.job_chain, index.calls.sites.values()),
         rules=words.job_rules,
         job_ends=job_ends,
         # The `build()` calls the two walks ended at, by identity: where a walk from a

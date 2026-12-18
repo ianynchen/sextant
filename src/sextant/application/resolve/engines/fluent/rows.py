@@ -387,7 +387,7 @@ def _file_unread_columns(
         if (
             address.path is None
             and context.values is not None
-            and (context.values.sites.get(at) or {}).get("loop_group") is not None
+            and (context.values.calls.sites.get(at) or {}).get("loop_group") is not None
         ):
             file_not_read(
                 context.not_read,

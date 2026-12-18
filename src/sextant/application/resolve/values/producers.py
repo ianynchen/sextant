@@ -21,6 +21,7 @@ from sextant.application.resolve.values.elements import enumerated
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.returns import constructed_through
 from sextant.application.resolve.values.rows import overload_of
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ALL_STRINGS,
     EXTERNAL,
@@ -46,15 +47,16 @@ class Producers:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._statements = walk._index.code.fold(StatedReturns)
 
     def value(self, method: str, value: int, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         """Where a value in `method` came from (`_produced`); for the type reader, a value the
         code reads through `await` (its producing call `awaited`, U8) is what awaiting it
         gives (`awaited`)."""
         reached = self._produced(method, value, trail, frames)
-        producers = self._index.producers.get((method, value), ())
+        producers = self._index.edges.producers.get((method, value), ())
         site = (method, min(producers)) if producers else None
-        row = None if site is None else self._index.sites.get(site)
+        row = None if site is None else self._index.calls.sites.get(site)
         if not self._walk.declared_types or site is None or row is None or not row.get("awaited"):
             return reached
         if str(row["name"]) == AWAIT:
@@ -62,7 +64,7 @@ class Producers:
             # read as an awaited call's result is; the receiver's own producer decides U9.
             reached = self._walk.resolve((SLOT, method, site[1], RECEIVER), trail, frames)
             held = row.get("receiver")
-            inner = () if held is None else self._index.producers.get((method, int(held)), ())
+            inner = () if held is None else self._index.edges.producers.get((method, int(held)), ())
             site = (method, min(inner)) if inner else None
         if site is not None and self._walk.returns.runs_coroutines(site):
             # The call runs `async def`s (U9): each already gives its written return, the
@@ -95,7 +97,7 @@ class Producers:
         nothing, so for it both checks below answer None and nothing else changes.
         """
         walk = self._walk
-        producers = self._index.producers.get((method, value), ())
+        producers = self._index.edges.producers.get((method, value), ())
         if producers:
             stopped = walk.identity.declared_producer((method, min(producers)))
             if stopped is not None:
@@ -107,13 +109,13 @@ class Producers:
             # library class, and the entry is the measured statement of what it hands back
             # (`BaseRouter.urls`, a property whose body builds a list no fact names).
             made = (method, min(producers))
-            stated_row = self._index.sites.get(made)
-            if stated_row is not None and self._index.stated_of(stated_row) is not None:
+            stated_row = self._index.calls.sites.get(made)
+            if stated_row is not None and self._statements.of(stated_row) is not None:
                 stated_first = walk.stated.stated_value(made, stated_row, trail, frames)
                 if stated_first is not None:
                     return stated_first
-        for ordinal, callee in self._index.returns.get((method, value), ()):
-            row = self._index.sites.get((method, ordinal))
+        for ordinal, callee in self._index.edges.returns.get((method, value), ()):
+            row = self._index.calls.sites.get((method, ordinal))
             selfish = (
                 () if row is None else walk.returns.self_answers(row, callee, row.get("owner"))
             )
@@ -123,7 +125,7 @@ class Producers:
                 if merged is not None:
                     reached.extend((merged, answer) for answer in selfish)
                 continue
-            for return_ordinal, entry in self._index.returned_values.get(callee, ()):
+            for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
                 merged = combine(trail, (step,))
                 if merged is None:
@@ -180,7 +182,7 @@ class Producers:
         # spec 2026-10-30), for the reader asking which object a value is (`which_object`):
         # `router.errorHandler(500, h)` IS `router`, so the walk goes on through its receiver.
         # The value walk declares no such call and never reaches this.
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         if walk.which_object and row is not None and overload_of(row) in walk.configuring:
             return walk.resolve((SLOT, site[0], site[1], RECEIVER), trail, frames)
         # **A stated library call hands back one of its arguments** (design
@@ -241,8 +243,7 @@ class Producers:
                 # string rather than a destination, so what this rendering produces is a
                 # value no fact in the workspace reads — which is what `unresolved` says.
                 # The same word the no-answer case below used, now said per path.
-                walk.depends((READ_REACHED, site))
-                unreadable = unresolved(NOT_READABLE if site in self._index.reached else EXTERNAL)
+                unreadable = unresolved(self._unidentified(site))
                 return tuple(
                     (crossed, answer if answer.yields == preserved else unreadable)
                     for crossed, answer in identified
@@ -315,10 +316,15 @@ class Producers:
         # with a NULL callee at the third-party boundary. MEASURED on `mall-admin`: 1,411
         # of 2,065 value-producing sites are that boundary, so `external` is the common
         # answer and not the corner case.
-        walk.depends((READ_REACHED, site))
-        if site in self._index.reached:
+        if self._unidentified(site) == NOT_READABLE:
             return only(trail, unresolved(NOT_READABLE))
         return only(trail, replace(unresolved(EXTERNAL), made_by=site))
+
+    def _unidentified(self, site: tuple[str, int]) -> str:
+        """Why the value a call nothing identifies gives is not known: `not_readable` where
+        its body was read, else `external`."""
+        self._walk.depends((READ_REACHED, site))
+        return NOT_READABLE if site in self._index.call_edges.reached else EXTERNAL
 
     def _through_receiver(
         self, site: tuple[str, int], trail: Trail, frames: "Frames"
@@ -348,7 +354,7 @@ class Producers:
         it would have to declare a single-valued identity on a producer whose elements differ
         from it, and `by:` means no entry lands without a measurement saying otherwise.
         """
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         receiver = None if row is None else row.get("receiver")
         if receiver is None:
             # A static or unreadable receiver. `not_readable` rather than `external`: the
@@ -389,7 +395,7 @@ class Producers:
         tuple instead; `absent` is a resolved answer in this walk's vocabulary and stays
         distinguishable, which is the ruling of 2026-09-23.
         """
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         arguments = (row["arguments"] or []) if row is not None else []
         if not arguments:
             return only(trail, Answer(kind=ABSENT))
@@ -417,7 +423,7 @@ class Producers:
         if not self._walk.along_receivers or producer.caller is None or producer.ordinal is None:
             return only(trail, stopped)
         here = (producer.caller, producer.ordinal)
-        row = self._index.sites.get(here)
+        row = self._index.calls.sites.get(here)
         if row is None or (
             row.get("receiver") is None
             and row.get("receiver_parameter") is None
@@ -465,7 +471,7 @@ class Producers:
         for candidate in candidates:
             source = candidate.get("source")
             ordinals = (
-                self._index.producers.get((method, int(str(source))), ())
+                self._index.edges.producers.get((method, int(str(source))), ())
                 if source is not None
                 else ()
             )
@@ -477,9 +483,9 @@ class Producers:
             sites.append((method, min(ordinals)))
         receivers = {
             (
-                self._index.sites[site].get("receiver"),
-                self._index.sites[site].get("receiver_parameter"),
-                self._index.sites[site].get("receiver_field"),
+                self._index.calls.sites[site].get("receiver"),
+                self._index.calls.sites[site].get("receiver_parameter"),
+                self._index.calls.sites[site].get("receiver_field"),
             )
             for site in sites
         }

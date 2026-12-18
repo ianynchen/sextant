@@ -199,8 +199,8 @@ def _from_value(
         return frozenset()
     seen = seen | {here}
     found: set[tuple[str, int]] = set()
-    for _, callee in index.returns.get(here, ()):
-        for _, returned in index.returned_values.get(callee, ()):
+    for _, callee in index.edges.returns.get(here, ()):
+        for _, returned in index.returned.values.get(callee, ()):
             found |= _origins(index, callee, returned, seen)
     # A value nothing deeper explains is its own origin: the frame it lives in and the id the
     # extractor gave it. Two `put`s on one local map agree here; two maps never do.
@@ -211,8 +211,8 @@ def _from_parameter(
     index: ValueIndex, method: str, position: int, seen: frozenset[tuple[str, int]]
 ) -> frozenset[tuple[str, int]]:
     found: set[tuple[str, int]] = set()
-    for caller, ordinal, argument in index.callers.get((method, position), ()):
-        site = index.sites.get((caller, ordinal))
+    for caller, ordinal, argument in index.call_edges.callers.get((method, position), ()):
+        site = index.calls.sites.get((caller, ordinal))
         arguments = (site or {}).get("arguments") or []
         if 0 <= argument < len(arguments):
             # The walk's own convention (`Parameters.parameter`): parameter N is the argument the
@@ -360,8 +360,8 @@ def _produced_by(
     if value is None:
         return []
     found = []
-    for ordinal in index.producers.get((caller, int(str(value))), ()):
-        site = index.sites.get((caller, ordinal))
+    for ordinal in index.edges.producers.get((caller, int(str(value))), ()):
+        site = index.calls.sites.get((caller, ordinal))
         if site is not None and _declares(dict(site), declared):
             found.append(dict(site))
     return found

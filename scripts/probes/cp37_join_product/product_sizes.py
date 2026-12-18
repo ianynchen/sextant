@@ -94,7 +94,7 @@ def main(argv: list[str]) -> int:
             asks = [ask for catalog in catalogs for ask in asks_of(catalog)]
             index = index_build.value_index(Resolve(workspace))
             for position in set(positions_asked(sites, asks)):
-                site = index.sites.get((position.caller, position.ordinal))
+                site = index.calls.sites.get((position.caller, position.ordinal))
                 if site is not None:
                     core.Walk(index, ()).at(site, position.slot)
             workspace.close()

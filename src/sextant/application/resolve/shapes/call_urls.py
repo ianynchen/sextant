@@ -292,10 +292,10 @@ def authority_of(
     # id means nothing without the method it belongs to.
     if caller is None or source is None:
         return None
-    produced = index.producers.get((caller, int(str(source))), ())
+    produced = index.edges.producers.get((caller, int(str(source))), ())
     if not produced:
         return None
-    site = index.sites.get((caller, min(produced)))
+    site = index.calls.sites.get((caller, min(produced)))
     if site is None or not (site["arguments"] or []):
         return None
     # The FIRST operand, which is the only position an authority can occupy: an address

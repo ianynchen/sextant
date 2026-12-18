@@ -322,7 +322,7 @@ def _stated_texts(
     site = (
         None
         if at is None or context.values is None
-        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+        else context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
     )
     if site is None or at is None or context.values is None:
         return None
@@ -351,7 +351,7 @@ def url_writes_of(
     site = (
         None
         if at is None or context.values is None
-        else context.values.sites.get((str(at[0]), int(str(at[1]))))
+        else context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
     )
     if site is None or at is None or context.values is None:
         return {}
@@ -402,7 +402,11 @@ def class_paths(
     argument = captures.get("url")
     at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
-    site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
+    site = (
+        None
+        if at is None or index is None
+        else index.calls.sites.get((str(at[0]), int(str(at[1]))))
+    )
     if site is None or index is None:
         return [({**base, "url": UNRESOLVED_ARGUMENT}, True)]
     assert isinstance(argument, dict) and at is not None
@@ -444,7 +448,7 @@ def class_paths(
         (template, type_, inexact) for template in templates for type_, inexact in types.items()
     ):
         field = class_field(template)
-        text, labelled = class_path(type_, template, case, rules, index.constants, below)
+        text, labelled = class_path(type_, template, case, rules, index.writes.constants, below)
         labelled = labelled or "{label}" not in template
         if field is not None:
             # The path is a field of the class (`url = "/api/"`): one reading per value the
@@ -494,11 +498,11 @@ def _class_field_values(
     for owner in order:
         symbol = f"{owner}{field}."
         # A value in the fact, or a call's result resolved in the frame that wrote it.
-        written = (*index.constants.get(symbol, ()), *index.produced.get(symbol, ()))
-        if not written and symbol not in index.writers:
+        written = (*index.writes.constants.get(symbol, ()), *index.writes.produced.get(symbol, ()))
+        if not written and symbol not in index.edges.writers:
             continue
         body = f"{owner}{CLASS_BODY}"
-        if symbol in index.writers or any(
+        if symbol in index.edges.writers or any(
             writer is None or body not in str(writer) for writer, _ in written
         ):
             return [(None, False)]

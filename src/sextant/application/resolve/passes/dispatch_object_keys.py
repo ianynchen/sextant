@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import Resolve
+from sextant.application.resolve.base.value_index import constructed, unscanned
 from sextant.application.resolve.values import CYCLE, RECEIVER, producer_paths, shared_index
 from sextant.domain.symbols import descriptor_slots, parameter_types
 
@@ -28,7 +29,7 @@ class ObjectKeys:
     parameters across callers, helper returns and fields (a field read answered by each write
     of that field, in its writer's frame). Where it ends is any call that makes an object: a
     construction (`<init>`, the module's or a library's), or a call whose body is not here
-    (`ValueIndex.unscanned`, the unseen-object rule's producers: a library factory such as
+    (`unscanned`, the unseen-object rule's producers: a library factory such as
     `Queues.newLinkedBlockingQueue()`, or a getter handing back an object we cannot follow
     further). A path ending anywhere else — a parameter nothing in the module calls, the
     object a container injects — is None: the object is not read.
@@ -71,8 +72,8 @@ class ObjectKeys:
 
     def __init__(self, resolve: Resolve, catalog: Catalog) -> None:
         self._index = shared_index(resolve)
-        self._made = self._index.unscanned | frozenset(
-            (built, _CONSTRUCTOR) for built in self._index.constructed
+        self._made = unscanned(self._index) | frozenset(
+            (built, _CONSTRUCTOR) for built in constructed(self._index.code)
         )
         self._keys: dict[tuple[str, int, int | str], tuple[str | None, ...]] = {}
         # The catalog's declared views, by owner, name and parameter types: the position of
@@ -107,7 +108,7 @@ class ObjectKeys:
             if at in passed:
                 # Back at a null check this walk passed through: a cycle, adding no object.
                 continue
-            made = self._index.sites.get(at)
+            made = self._index.calls.sites.get(at)
             viewed = () if made is None else self._viewed(made)
             checked = () if made is None or viewed else self._checked_arguments(made)
             if made is None or not (viewed or checked):
@@ -141,7 +142,7 @@ class ObjectKeys:
         if site.get("owner") is None:
             return ()
         owner, descriptor = str(site.get("owner")), site.get("descriptor")
-        declared = self._index.not_hand_offs
+        declared = self._index.code.stated.not_hand_offs
         if descriptor is None or (
             owner not in declared and owner + str(site["name"]) not in declared
         ):

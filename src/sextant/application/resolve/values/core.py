@@ -3,13 +3,16 @@
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from typing import Any
+from weakref import proxy
 
+from sextant.application.resolve.base.settings_fields import settings_keys
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     LITERAL,
     SYMBOL,
     Answer,
+    Code,
     Kept,
     Reached,
     Trail,
@@ -17,7 +20,7 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.decided import Decided
-from sextant.application.resolve.values.elements import Elements, aggregate
+from sextant.application.resolve.values.elements import Elements
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.merges import Merges
 from sextant.application.resolve.values.objects import Objects
@@ -30,6 +33,7 @@ from sextant.application.resolve.values.paths import (
 from sextant.application.resolve.values.producers import Producers
 from sextant.application.resolve.values.returns import Returns
 from sextant.application.resolve.values.stated import StatedValues
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
     BINDING,
@@ -94,6 +98,59 @@ def _used_at(origin: Position) -> int | None:
     return origin[2] if origin[0] == SLOT else None
 
 
+def suffixes(index: ValueIndex) -> Kept[Any, tuple[Reached, ...]]:
+    """**Each parameter's and each binding's paths upward, once** (ruling R39, OI-324 part 2
+    round 2): `(reader, position, frames)` -> the paths from that position to where they end,
+    each with its answer, computed on the empty path and joined onto every path that reaches
+    the position (`Walk.resolve`). Shared by every site a reader walks over the index. A
+    binding round keeps the ones its new edges cannot change (`suffixes_kept`): each is kept
+    with what it read that a round can change (`Kept`), the callers of a method, the callees
+    of a site, whether a site reached a body, the calls of a writer, whether a list changes."""
+    return index.fold(_no_suffixes, carried=suffixes_kept)
+
+
+def _no_suffixes(index: ValueIndex) -> Kept[Any, tuple[Reached, ...]]:
+    """What `suffixes` starts from on an index no round made."""
+    return Kept()
+
+
+def suffixes_kept(
+    upward: Kept[Any, tuple[Reached, ...]], changed: frozenset[Any]
+) -> Kept[Any, tuple[Reached, ...]]:
+    """The shared upward paths (`suffixes`) a binding round keeps, with their reads:
+    every entry that read none of `changed`, what the round changed as reads (`(callers,
+    method)`, `(callees, site)`, `(reached, site)`, `(called_at, writer)`, `(lists, field)`). An
+    entry built on another records that one's reads too, so a changed caller anywhere beneath
+    drops it."""
+    return Kept(
+        {
+            key: held
+            for key, held in upward.held.items()
+            if all(reads.isdisjoint(changed) for _, reads in held)
+        }
+    )
+
+
+def _settings_fields(code: Code) -> Mapping[str, Answer]:
+    """Each settings field's answer by bare field symbol (`settings_fields.settings_keys`): its
+    key expression, or `not_readable` where a name rule is no literal. Read by `Walk.entry`
+    before any write of the field (plan 3 Task 5, R24). Empty where the module has no config
+    model, or its language has no settings objects."""
+    model = code.fold(StatedReturns).model
+    if model is None or not code.rules.settings_objects:
+        return {}
+    assert code.dispatch is not None
+    return {
+        field: (
+            unresolved(NOT_READABLE)
+            if expression is None
+            else Answer(kind=EXPRESSION, value=expression)
+        )
+        for field, found in settings_keys(code.workspace, model, code.dispatch).items()
+        for expression in (found.expression(model["placeholders"]),)
+    }
+
+
 class Walk:
     """One resolve's walk. Not reused across sites: the memo is keyed on (position, path)
     and both are meaningful only within the resolve that built them."""
@@ -122,11 +179,15 @@ class Walk:
         deps: list[set[Any]],
     ) -> None:
         self._index = index
-        # The reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
+        # What a read of a settings field is (`_settings_fields`), and the objects whose
+        # attribute read is a configuration key (`StatedReturns.key_reads`).
+        self._settings_fields = index.code.fold(_settings_fields)
+        self._key_reads = index.code.fold(StatedReturns).key_reads
+        # The reader's key in the index's shared upward paths (`suffixes`, R39):
         # every walk of one reader over one index shares them. None, they are this walk's own.
         self._shared = shared
         self._suffixes: Kept[Any, tuple[Reached, ...]] = (
-            index.suffixes if shared is not None else Kept()
+            suffixes(index) if shared is not None else Kept()
         )
         # What the positions being worked out read that a binding round can change, innermost
         # last (`depends`): each finished position hands its reads to the one that asked. A
@@ -208,18 +269,22 @@ class Walk:
         # `(callee, parameter)`: entering one again while it is read is `cycle`. An answer
         # holding a `cycle` is not kept, for `_open`'s reason above.
         self._windows: Kept[tuple[str, int], tuple[Window, ...]] = Kept()
-        self.identity = CallIdentity(self)
-        self.decided = Decided(self)
-        self.windows = Windows(self)
-        self.elements = Elements(self)
-        self.merges = Merges(self)
-        self.stated = StatedValues(self)
-        self.returns = Returns(self)
-        self.producers = Producers(self)
-        self.parameters = Parameters(self)
-        self.writes = BindingWrites(self)
-        self.bindings = Bindings(self)
-        self.objects = Objects(self, asking, together)
+        # The parts of the walk reach it through a weak reference: it owns them, so it lives
+        # longer. A strong one is a circle, which keeps the walk, and the index it reads, in
+        # memory until the garbage collector runs (`analyze` raises the collector's thresholds).
+        walk: Walk = proxy(self)
+        self.identity = CallIdentity(walk)
+        self.decided = Decided(walk)
+        self.windows = Windows(walk)
+        self.elements = Elements(walk)
+        self.merges = Merges(walk)
+        self.stated = StatedValues(walk)
+        self.returns = Returns(walk)
+        self.producers = Producers(walk)
+        self.parameters = Parameters(walk)
+        self.writes = BindingWrites(walk)
+        self.bindings = Bindings(walk)
+        self.objects = Objects(walk, asking, together)
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
@@ -314,7 +379,7 @@ class Walk:
     def depended(self, site: tuple[str, int]) -> tuple[str, ...]:
         """`site`'s callees, the read recorded (`depends`)."""
         self.depends((READ_CALLEES, site))
-        return tuple(self._index.callees.get(site, ()))
+        return tuple(self._index.call_edges.callees.get(site, ()))
 
     def _upward(self, position: Position) -> bool:
         """Whether `position`'s answer is the same set of paths upward whatever path reached
@@ -359,7 +424,7 @@ class Walk:
     def _compute(self, position: Position, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
         kind = position[0]
         if kind == SLOT:
-            site = self._index.sites.get((position[1], position[2]))
+            site = self._index.calls.sites.get((position[1], position[2]))
             if site is None:
                 return only(trail, unresolved(NOT_READABLE))
             return self.of_site(site, position[3], trail, frames)
@@ -528,13 +593,13 @@ class Walk:
                 return only(trail, unresolved(NOT_READABLE))
             # A settings field is its configuration key, whatever its class body writes
             # (plan 3 Task 5, R24): the deployment decides the value.
-            setting = self._index.settings_fields.get(bare_descriptor(str(symbol)))
+            setting = self._settings_fields.get(bare_descriptor(str(symbol)))
             if setting is not None:
                 return only(trail, setting)
             # A read on an object a value model states is read by key (`key_reads`, ruling
             # R3 of 2026-11-25) is that key, as an environment read is: `${NAME}`.
             read = bare_descriptor(str(symbol))
-            if owner_of(read) in self._index.key_reads:
+            if owner_of(read) in self._key_reads:
                 return only(trail, Answer(kind=EXPRESSION, value="${" + member_name(read) + "}"))
             # The unseen-object rule (`binding`, OI-222) is decided HERE, where the reading
             # method is known, and marks the position only when it applies: every other read
@@ -558,7 +623,7 @@ class Walk:
             )
         if kind == "array":
             if self.declared_types and self.which_object and argument.get("elements"):
-                return aggregate(self._index, argument, method, trail)
+                return self.elements.aggregate(argument, method, trail)
             return self.elements.elements(argument, method, origin, trail, frames)
         if kind == "merge":
             return self.merges.merged(argument, method, origin, trail, frames)

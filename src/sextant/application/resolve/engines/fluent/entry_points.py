@@ -108,7 +108,7 @@ def run_entry_points(
             continue
         captured = end.captures.get("handler")
         at = captured.get(CAPTURED_AT) if isinstance(captured, dict) else None
-        site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+        site = index.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         if site is None or at is None:
             continue
         handlers = entry_handlers(index, site, int(at[2]), entry_points.method_symbols)
@@ -125,7 +125,7 @@ def run_entry_points(
             for path in _entry_paths(end, handler, mounts, entry_points, index):
                 roots.setdefault((handler, path))
                 for maker in decorators:
-                    row = index.sites[maker]
+                    row = index.calls.sites[maker]
                     entry = words.command_params.get((str(row.get("owner")), str(row["name"])))
                     if entry is None:
                         continue
@@ -237,7 +237,7 @@ def _own_words(
             return (None,)
         return (fallback_word(fallback, method_name(bare_descriptor(handler))),)
     at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
-    site = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+    site = index.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return (None,)
     words: list[str | None] = []

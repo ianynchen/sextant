@@ -522,7 +522,7 @@ def bound_positions(resolve: Resolve) -> dict[str, list[int]]:
     none is in `open_positions`, and a row read from it is `partial`.
 
     Read by the engines after the binding has settled (`pipeline`: `bind_until_settled` runs
-    before them), and also inside the binding, by `value_index` (`ValueIndex.bound_owners`)
+    before them), and also inside the binding, by `value_index` (`CallSites.bound_owners`)
     while `bound_receivers` is still being written: a write of the table drops this answer
     (`Resolve.bindings_changed`). That is why it is not one of `effective_call_sites`'
     projections: that list is folded from facts alone (`Workspace.once`). A JVM module's facts name every owner, so its table, and this map,

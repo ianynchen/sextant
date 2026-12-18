@@ -25,7 +25,7 @@ def is_argument_reference(value: Any) -> bool:
 
 # The styles whose engines read an argument written in a keyword form (`{keyword: name}`,
 # `{arg: N, keyword: name}`, design 2026-11-06-reading-decorators §3a), and the keys whose
-# every reader there takes such a reference (`value_index.argument_slot`, `arg_at`): `single_call`'s
+# every reader there takes such a reference (`argument_slots.argument_slot`, `arg_at`): `single_call`'s
 # own `methods` positions, a `mount`'s four (`router_arg`, `prefix_arg`, `dependencies_arg`,
 # `host_arg`),
 # a `router_holds` entry's two, a call-naming `request_params` entry's, and `request_body`'s

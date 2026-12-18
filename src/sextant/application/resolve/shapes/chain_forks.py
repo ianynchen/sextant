@@ -18,7 +18,7 @@ from sextant.application.resolve.shapes.chain_words import (
 from sextant.application.resolve.values import Path, counts_split, inexact, read_through_hand_off
 
 # The paths a hand-off of the chain's value takes, as the value walk reads them
-# (`values.HandOffs.of`): each one path's choices and the calls it gathered, or its reason.
+# (`values.HandOffReader.of`): each one path's choices and the calls it gathered, or its reason.
 Outcomes = tuple[tuple[tuple[Any, ...], tuple[tuple[str, int], ...] | str], ...]
 
 
@@ -29,7 +29,7 @@ def hand_offs_of(
     context: ChainContext,
 ) -> list[tuple[dict[str, Any], Outcomes]]:
     """The hand-offs of `producer`'s value after it, in ordinal order, each with the paths the
-    value walk reads it to take (rules 1 and 2, review 3 re-review 2, C-2): `values.HandOffs`,
+    value walk reads it to take (rules 1 and 2, review 3 re-review 2, C-2): `values.HandOffReader`,
     the value walk's own code. A call the catalog itself reads (`declared_use`) is not one: the
     walk reads it by its own words. An outcome whose gathered calls fold nothing (`_acts`) is
     the hand-off doing nothing, as a fold that changes nothing is no split."""
@@ -109,7 +109,7 @@ def read_through(site: dict[str, Any], path: Path, context: ChainContext) -> dic
         outer, outer_slot = position
         if outer is site:
             continue
-        # `outer_slot` is the index of a WRITTEN argument (`ValueIndex.argument_slots`), not a
+        # `outer_slot` is the index of a WRITTEN argument (`Code.argument_slots`), not a
         # catalog's position, so it is read as an index.
         outer_arguments = outer["arguments"] or []
         held = outer_arguments[outer_slot] if 0 <= outer_slot < len(outer_arguments) else None

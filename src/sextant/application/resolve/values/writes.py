@@ -5,13 +5,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
     INIT,
     LITERAL,
     SYMBOL,
-    UNPACKED_SEQUENCE,
     Answer,
     Reached,
     Step,
@@ -19,7 +19,7 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
-from sextant.application.resolve.values.class_reads import built_as, named_type_in, writes_on
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.guards import (
     covers,
     guards_of,
@@ -44,6 +44,7 @@ from sextant.application.resolve.values.terms import (
     NOT_AGAIN,
     NOT_READABLE,
     PARAMETER,
+    READ_LISTS,
     WRITTEN_UNDER,
     Frames,
 )
@@ -51,6 +52,90 @@ from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
+
+
+def _changed_lists(index: ValueIndex) -> frozenset[str]:
+    """The fields whose list is not exactly known from its writes, because a call is made ON
+    the field (`x.remove(v)`, `x.sort()`) that the facts do not state as a write: a written
+    method, or a store or a delete of an element (`__setitem__` / `__delitem__`). A read the
+    language makes (`for v in x`, `x[0]`, `v in x`) is none. A list handed to a call is still
+    read (ruled 2026-11-23): the walk reads a field's writes and tracks no hand-over of a
+    field. Where the body the call enters is read and makes such a call on the parameter the
+    field fills, there or in a body it hands that parameter on to, the field is changed too
+    (`keep(VERBS)`, `def keep(v): v.append(x)`, OI-510). A field written as another name's
+    list (`VERBS = BASE`) is that list, so a call that changes it through the second name
+    changes the first too (`VERBS.remove(v)`: `BASE` is changed, OI-516). Empty where the
+    module's lists do not change in place (`CallRules.lists_change_in_place`). A fold of the
+    index: a binding round changes the bodies a call enters, so a walk records its read of a
+    field's answer (`READ_LISTS`), and the round puts each field whose answer it changed into
+    what it changed (`_lists_compared`)."""
+    if not index.rules.lists_change_in_place:
+        return frozenset()
+    sites, constants = index.calls.sites, index.writes.constants
+    callees = index.call_edges.callees
+    call_parameters = index.declared.call_parameters
+
+    def changes(site: Mapping[str, Any]) -> bool:
+        name = str(site["name"])
+        return not name.startswith("__") or name in ("__setitem__", "__delitem__")
+
+    changed = {
+        str(site["receiver_field"])
+        for site in sites.values()
+        if site.get("receiver_field") is not None and changes(site)
+    }
+    parameters = {
+        (method, int(str(site["receiver_parameter"])))
+        for (method, _), site in sites.items()
+        if site.get("receiver_parameter") is not None and changes(site)
+    }
+    # The calls that hand a field or a parameter whole to a body, with the parameter it fills.
+    handed: list[tuple[str, int, Mapping[str, Any], str]] = []
+    if parameters:
+        for key, site in sites.items():
+            arguments = site.get("arguments") or []
+            if not any(
+                a.get("kind") in ("field", "parameter") and a.get("keyword") != UNPACKED_SEQUENCE
+                for a in arguments
+            ):
+                continue
+            for callee in callees.get(key, ()):
+                declared = call_parameters.get(callee)
+                if declared is None:
+                    continue
+                through = (
+                    key in index.calls.class_receivers and callee in index.declared.instance_methods
+                )
+                for position, slot in enumerate(call_slots(arguments, declared, through)):
+                    if slot != UNFILLED and arguments[slot].get("keyword") != UNPACKED_SEQUENCE:
+                        handed.append((callee, position, arguments[slot], key[0]))
+    grown = True
+    while grown:
+        grown = False
+        for callee, position, entry, caller in handed:
+            if (callee, position) not in parameters:
+                continue
+            if entry.get("kind") == "field" and entry.get("symbol") is not None:
+                changed.add(str(entry["symbol"]))
+            elif entry.get("kind") == "parameter" and entry.get("value") is not None:
+                giver = (caller, int(str(entry["value"])))
+                if giver not in parameters:
+                    parameters.add(giver)
+                    grown = True
+    pending = list(changed)
+    while pending:
+        for _, entry in constants.get(pending.pop(), ()):
+            other = entry.get("symbol")
+            if entry.get("kind") == "field" and other is not None and str(other) not in changed:
+                changed.add(str(other))
+                pending.append(str(other))
+    return frozenset(changed)
+
+
+def _lists_compared(before: frozenset[str], after: frozenset[str]) -> frozenset[Any]:
+    """The fields a binding round made changed or not changed (`_changed_lists`), as a walk
+    records reading them (`READ_LISTS`)."""
+    return frozenset((READ_LISTS, field) for field in before ^ after)
 
 
 class BindingWrites:
@@ -61,6 +146,8 @@ class BindingWrites:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._classes = walk._index.code.fold(ClassReads)
+        self._changed_lists = walk._index.fold(_changed_lists, compared=_lists_compared)
 
     def binding_writes(
         self,
@@ -79,12 +166,13 @@ class BindingWrites:
         paths whose object can be of one of those classes (`built_as`)."""
         reached: list[Reached] = []
         members = 0
+        guarded = self._index.writes.writers_under
 
         def on_own(found: "Sequence[Reached]", writer: str) -> "list[Reached]":
-            classes = None if own_classes is None else writes_on(self._index, writer, own_classes)
+            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
             if classes is None:
                 return list(found)
-            own_paths = [one for one in found if built_as(self._index, one[0], writer, classes)]
+            own_paths = [one for one in found if self._classes.built_as(one[0], writer, classes)]
             # Every call the walk read builds another object: this one was built by a call it
             # did not read (a class held in a value and called), so the value is from outside
             # (OI-222's answer), never nothing.
@@ -104,10 +192,7 @@ class BindingWrites:
             if not sets:
                 under = [
                     *((by, held.get(GUARDS)) for by, held in (*constants, *produced)),
-                    *(
-                        (method, self._index.writers_under.get((symbol, method, index)))
-                        for method, index in written
-                    ),
+                    *((method, guarded.get((symbol, method, index))) for method, index in written),
                 ]
                 arms = {
                     (by, str(guard.get("test")), bool(guard.get("holds")))
@@ -124,7 +209,7 @@ class BindingWrites:
                 } | {
                     method
                     for method, index in written
-                    if self._index.writers_under.get((symbol, method, index)) is None
+                    if guarded.get((symbol, method, index)) is None
                 }
                 sets.append((arms, plain))
             return sets[0]
@@ -147,7 +232,7 @@ class BindingWrites:
             *(
                 (method, {"kind": "parameter", "value": index, GUARDS: under})
                 for method, index in written
-                if (under := self._index.writers_under.get((symbol, method, index))) is not None
+                if (under := guarded.get((symbol, method, index))) is not None
             ),
         )
 
@@ -203,7 +288,7 @@ class BindingWrites:
             # branch, `try: from a import Session as S`) is that type, the answer its read
             # would give.
             named = (
-                named_type_in(self._index, str(entry["symbol"]))
+                self._classes.named_type_in(str(entry["symbol"]))
                 if entry.get("kind") == "field" and entry.get("symbol") is not None
                 else None
             )
@@ -231,7 +316,7 @@ class BindingWrites:
             ):
                 # `urlpatterns = real_patterns`: a name for another name's list. A call made
                 # on THIS name changes that list too (`VERBS = BASE`, `VERBS.remove(v)`).
-                if symbol in self._index.changed_lists and _names_a_list(
+                if self._list_changed(symbol) and _names_a_list(
                     self._index, str(entry["symbol"]), {symbol}
                 ):
                     reached.append((here, unresolved(ESCAPES)))
@@ -259,7 +344,7 @@ class BindingWrites:
                     )
                 )
             elif entry.get("kind") == "array" and writer is not None:
-                if symbol in self._index.changed_lists:
+                if self._list_changed(symbol):
                     reached.append((here, unresolved(ESCAPES)))
                     continue
                 own = {
@@ -308,7 +393,7 @@ class BindingWrites:
             # A parameter written under a test of its own body is read where the test goes
             # that way: a test decided the other way gives nothing on its path, one not
             # decided is named on it, as a write of a value is (`ran`, `trail_under`).
-            under = self._index.writers_under.get((symbol, method, index))
+            under = guarded.get((symbol, method, index))
             parameter = {"kind": "parameter", "value": index}
             for ran, undecided in (
                 [(trail, ())]
@@ -371,10 +456,16 @@ class BindingWrites:
         if not reached and (constants or produced):
             # Every write is under a test decided false: nothing writes the name here.
             return only(trail, unresolved(NO_WRITER))
-        if symbol in self._index.replaceable:
+        if symbol in self._index.writes.replaceable:
             # A star import can replace the name: the mark the decide step reads (`truth_of`).
             reached = [(path, replace(answer, replaceable=True)) for path, answer in reached]
         return self._walk.identity.distinct(reached)
+
+    def _list_changed(self, symbol: str) -> bool:
+        """Whether a call the facts do not state as a write changes the list `symbol` holds
+        (`_changed_lists`), the read recorded: a binding round can change the answer."""
+        self._walk.depends((READ_LISTS, symbol))
+        return symbol in self._changed_lists
 
     def _replaced(
         self,
@@ -478,5 +569,5 @@ def _names_a_list(index: ValueIndex, symbol: str, seen: set[str]) -> bool:
             and entry.get("symbol") is not None
             and _names_a_list(index, str(entry["symbol"]), seen)
         )
-        for _, entry in index.constants.get(symbol, ())
+        for _, entry in index.writes.constants.get(symbol, ())
     )

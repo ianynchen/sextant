@@ -3,22 +3,23 @@
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import replace
+from functools import cached_property
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
-    UNPACKED_SLOT,
     UNRESOLVED,
     Answer,
     Trail,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.values.core import Walk
 from sextant.application.resolve.values.guards import (
     truth_of,
 )
+from sextant.application.resolve.values.hand_offs import HandOffs, hand_offs
 from sextant.application.resolve.values.paths import (
     Path,
     combine,
@@ -29,6 +30,7 @@ from sextant.application.resolve.values.paths import (
 from sextant.application.resolve.values.rows import (
     slots_of,
 )
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     CALL,
     CALLER_OF,
@@ -84,7 +86,7 @@ def resolve_site(
     M-1 ruling taken to its end — the combination a per-position walk would have invented
     is not a row here.
     """
-    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
 
     def read(walk: Walk) -> list[tuple[Trail, dict[int | str, Answer]]]:
         combined: list[tuple[Trail, dict[int | str, Answer]]] = [((), {})]
@@ -191,7 +193,7 @@ def resolve_positions_on_paths(
             # Projected for the reason `resolve_site` states: a caller that hands in a raw
             # `call_sites` row for a bridge call is otherwise answered with the bridge's own
             # arguments.
-            site = index.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
+            site = index.calls.sites.get((str(named["caller"]), int(str(named["ordinal"]))), named)
             reached = walk.at(site, slot)
             if twice:
                 reached = tuple(
@@ -304,7 +306,7 @@ def producers_of(
         read_sites=read_sites,
         deps=[],
     )
-    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[Producer] = []
     for _, answer in walk.at(site, slot):
         if answer.kind == PRODUCED:
@@ -396,7 +398,7 @@ def producer_paths(
         shared=shared,
         deps=deps if deps is not None else ([] if reads is None else [reads]),
     )
-    site = index.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
+    site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
     found: list[tuple[Producer, Path]] = []
     for trail, answer in walk.at(site, slot):
         if answer.kind == PRODUCED:
@@ -439,15 +441,17 @@ def undecorated_maker(
     held = _stated_decorators(index, site, slot)[1]
     if held is None or held.get("source") is None or held.get("kind") == "lambda":
         return None
-    made = index.producers.get((method, int(str(held["source"]))))
-    row = index.sites.get((method, min(made))) if made else None
+    made = index.edges.producers.get((method, int(str(held["source"]))))
+    row = index.calls.sites.get((method, min(made))) if made else None
     if row is None:
         return None
     if row["name"] != CALL or row.get("owner") is not None:
         return row, row
     receiver = row.get("receiver")
-    makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-    maker = index.sites.get((method, min(makers))) if makers else None
+    makers = (
+        index.edges.producers.get((method, int(str(receiver)))) if receiver is not None else None
+    )
+    maker = index.calls.sites.get((method, min(makers))) if makers else None
     return None if maker is None else (row, maker)
 
 
@@ -457,18 +461,23 @@ def _stated_decorators(
     """`decorators_passed`'s walk: the stated decorators, nearest first, and the argument it
     stopped at (None where there is none)."""
     method = str(site["caller"])
+    statements = index.code.fold(StatedReturns)
     found: list[tuple[str, int]] = []
     arguments = site["arguments"] or []
     held = arguments[slot] if 0 <= slot < len(arguments) else None
     while held is not None and held.get("source") is not None and held.get("kind") != "lambda":
-        made = index.producers.get((method, int(str(held["source"]))))
-        row = index.sites.get((method, min(made))) if made else None
+        made = index.edges.producers.get((method, int(str(held["source"]))))
+        row = index.calls.sites.get((method, min(made))) if made else None
         if row is None or row["name"] != CALL or row.get("owner") is not None:
             break
         receiver = row.get("receiver")
-        makers = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-        maker = index.sites.get((method, min(makers))) if makers else None
-        applied = None if maker is None else index.stated_of(maker)
+        makers = (
+            index.edges.producers.get((method, int(str(receiver))))
+            if receiver is not None
+            else None
+        )
+        maker = index.calls.sites.get((method, min(makers))) if makers else None
+        applied = None if maker is None else statements.of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             break
         found.append((method, int(str(maker["ordinal"]))))
@@ -530,7 +539,8 @@ class Tests:
         if self._written is None:
             index = self._walk._index
             self._written = {
-                bare_descriptor(symbol): symbol for symbol in (*index.constants, *index.produced)
+                bare_descriptor(symbol): symbol
+                for symbol in (*index.writes.constants, *index.writes.produced)
             }
         return self._written.get(name)
 
@@ -550,7 +560,7 @@ class Tests:
         )
 
 
-class HandOffs:
+class HandOffReader:
     """What is done to a value OTHER than calls made on it (spec 2026-11-02 rules 1-3), as the
     value walk reads it (`Windows.handed_events`), for a reader that walks the calls made on it
     itself: the forward chain walk (`shapes.chain_walk`, review 3 re-review 2, C-2). One rule, not a
@@ -575,17 +585,21 @@ class HandOffs:
         self._counting = counting
         self._walk: Walk | None = None
 
+    @cached_property
+    def _hand_offs(self) -> HandOffs:
+        return hand_offs(self._index.code)
+
     def of(self, method: str, value: int, after: int) -> "list[tuple[int, tuple[Window, ...]]]":
         """Each thing done to `value` in `method` after the ordinal `after`, other than a call on
         it, in ordinal order: `(ordinal, outcomes)`, each outcome one path's choices and the
         configuring calls it gathered, `(method, ordinal)` in run order, or the reason it
         ended. Nothing for a value no hand-off can change (rule 3)."""
         key = (method, value)
-        held_type = self._index.value_types.get(key)
+        held_type = self._hand_offs.value_types.get(key)
         if (
-            not self._index.handed.get(key)
-            and not self._index.nested.get(key)
-            and (held_type is None or not self._index.unread_receivers.get((method, held_type)))
+            not self._hand_offs.handed.get(key)
+            and not self._hand_offs.nested.get(key)
+            and (held_type is None or not self._hand_offs.unread_receivers.get((method, held_type)))
         ) or held_type in UNCHANGEABLE:
             return []
         if self._walk is None:

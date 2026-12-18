@@ -4721,7 +4721,7 @@ def test_an_end_built_as_a_subtype_reads_every_write_never_external(objects):
 def test_one_getter_in_a_helper_reads_each_callers_own_object_on_one_index(objects):
     """`cronOf(r)` reads `r.getCron()`, and `helperA` and `helperB` call it on two rows. Which
     row `r` is depends on the call the walk came through, so the object walk kept on the
-    index (`ValueIndex.objects`) may serve the second caller only if its frames read alike:
+    index (`Objects._objects`) may serve the second caller only if its frames read alike:
     on ONE index, `helperA` reads `A` and `helperB` reads `B`."""
     index = value_index(objects)
     first = resolve_site(objects, _at(objects, _HELPER_A, 3), index)
@@ -6079,7 +6079,7 @@ def test_bodies_that_all_do_the_same_are_one_path(handoffs):
     """Two callees that do the same thing to the value — `Quiet`'s two implementations both
     do nothing — are one path with no choice on it, not two bindings saying one thing."""
     caller = _symbol(_USES, "quieted", "()V")
-    assert len(value_index(handoffs).callees[(caller, 1)]) == 2
+    assert len(value_index(handoffs).call_edges.callees[(caller, 1)]) == 2
     bindings = _bindings(handoffs, _symbol(_USES, "quieted", "()V"), 2)
     assert [(b.path, _reasons([b])) for b in bindings] == [((), ["external"])]
 

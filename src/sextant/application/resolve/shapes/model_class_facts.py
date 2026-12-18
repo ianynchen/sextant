@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import ancestry_of
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, argument_slot
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 # A class body's own method (D00 §5a): the value a class-body annotation writes is made there.

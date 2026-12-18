@@ -151,7 +151,7 @@ class OutputNames:
             if site is not None and owner_and_name_of(site) in stops:
                 return site
         source = value.get("source")
-        applied = None if source is None else self.index.sites.get((writer, int(source)))
+        applied = None if source is None else self.index.calls.sites.get((writer, int(source)))
         if (
             applied is None
             or applied.get("result") != source

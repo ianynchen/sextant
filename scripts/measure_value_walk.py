@@ -321,7 +321,7 @@ def measure(
         index_seconds=index_seconds,
     )
     for (caller, ordinal), asked in by_site.items():
-        site = index.sites.get((caller, ordinal))
+        site = index.calls.sites.get((caller, ordinal))
         if site is None:
             continue
         walk = _Counting(index)

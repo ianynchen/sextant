@@ -303,7 +303,7 @@ def _with_client_defaults(
         return [(None, True)]
     readings: list[tuple[dict[str, Any] | None, bool]] = []
     for defaults in client_defaults(
-        context.resolve, context.values, client, context.words.client_base, context.path
+        context.values, client, context.words.client_base, context.path
     ):
         texts = [defaults.parts.get(part) for part in missing]
         if any(text is None for text in texts):
@@ -339,7 +339,7 @@ def with_request_options(
         return [(captures, True)]
     readings: list[tuple[dict[str, Any], bool]] = []
     for each in options_parts(
-        context.resolve, context.values, captures[OPTIONS], context.words.client_base, context.path
+        context.values, captures[OPTIONS], context.words.client_base, context.path
     ):
         filled = dict(captures)
         for part, field in _OPTION_CAPTURES.items():

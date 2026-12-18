@@ -1,15 +1,18 @@
 """Crosses from a parameter to what its callers pass."""
 
+import json
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from sextant.application.resolve.base.beans import Ambiguous, ProvidedBy
+from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
+from sextant.application.resolve.base.bean_injection import injected_parameters
+from sextant.application.resolve.base.beans import Ambiguous, Injection, ProvidedBy
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
-    UNFILLED,
-    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
+    Code,
     Reached,
     Step,
     Trail,
@@ -17,7 +20,12 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.paths import combine, only, unresolved
-from sextant.application.resolve.values.recipes import recipe_runs, recipe_values_for
+from sextant.application.resolve.values.recipes import (
+    recipe_calls_of,
+    recipe_runs,
+    recipe_values_for,
+    recipes_kept,
+)
 from sextant.application.resolve.values.rows import called_function, unpacked_may_fill
 from sextant.application.resolve.values.terms import (
     ANY_ARGUMENTS,
@@ -45,6 +53,32 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _injected(code: Code) -> Mapping[tuple[str, int], Injection]:
+    """The recipe the container gives each parameter it fills, `(method, index)` -> the
+    `Injection` (`bean_injection.injected_parameters`, spec 2026-11-05 di-recipe-hop §2), read
+    from every bean model. `Parameters.parameter` reads it before `callers`."""
+    stated = code.stated
+    if not stated.bean_models:
+        return {}
+    return injected_parameters(code.workspace, stated.bean_models, stated.value_annotations)
+
+
+def _yielded_values(code: Code) -> dict[str, tuple[tuple[int, Mapping[str, Any]], ...]]:
+    """What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), by method, in
+    `MethodReturns.values`' form, by ordinal: read only where a framework hands a parameter
+    what a recipe yields (`Parameters._recipe_runs`). Empty for a JVM module."""
+    yielded_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]] = {}
+    for row in code.workspace.query("method_yields"):
+        text = row["value"]
+        entry = None if text is None else json.loads(str(text))
+        if isinstance(entry, dict):
+            method = str(row["method"])
+            yielded_values[method] = yielded_values.get(method, ()) + (
+                (int(str(row["ordinal"])), entry),
+            )
+    return yielded_values
+
+
 class Parameters:
     """Crosses from a parameter to what its callers pass.
 
@@ -54,6 +88,19 @@ class Parameters:
         self._walk = walk
         self._index = walk._index
         self._deps = walk._deps
+        # Imported here: `parameter_markers` reads every value through this module's walk.
+        from sextant.application.resolve.values.parameter_markers import (
+            MarkersRead,
+            markers_read,
+            parameter_values,
+        )
+
+        self._markers: MarkersRead = walk._index.fold(markers_read)
+        self._parameter_values = parameter_values(walk._index.code)
+        self._recipes = walk._index.fold(recipes_kept)
+        self._yielded = walk._index.code.fold(_yielded_values)
+        self._injected = walk._index.code.fold(_injected)
+        self._recipe_calls = recipe_calls_of(walk._index.code)
 
     def parameter(
         self, method: str, index: int, trail: Trail, frames: "Frames"
@@ -79,7 +126,7 @@ class Parameters:
         """
         frame = self._walk.objects.frame_in(frames, method)
         if frame is not None:
-            slot = self._index.argument_slot(frame[0], frame[1], method, index)
+            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
                 rest = self._rest(method, index, frame, trail, frames)
                 if rest is not None:
@@ -93,7 +140,7 @@ class Parameters:
         # generated code, which the hop mirrors and does not follow. Several recipes of its key
         # in the module is `non_enumerable` (which one the container uses is not in the module).
         # A parameter with no recipe in the module reads as before.
-        injected = self._index.injected.get((method, index))
+        injected = self._injected.get((method, index))
         if isinstance(injected, ProvidedBy):
             return self._filled_by(method, index, injected.provider, trail, frames)
         if isinstance(injected, Ambiguous):
@@ -104,11 +151,11 @@ class Parameters:
         # no caller, it is the only path: the framework's fill is no longer outside the code.
         recipe = (
             self._walk.resolve((RECIPE_PATHS, method, index), trail, ())
-            if self._index.recipes.calls and (method, index) in self._index.parameter_values
+            if self._recipe_calls.calls and (method, index) in self._parameter_values
             else ()
         )
         self._walk.depends((READ_CALLERS, method))
-        callers = self._index.callers.get((method, index), ())
+        callers = self._index.call_edges.callers.get((method, index), ())
         if not callers:
             return self._walk.bindings.open_filled(
                 method,
@@ -125,7 +172,10 @@ class Parameters:
                 return self._walk.bindings.open_filled(
                     method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
                 )
-            captured = self._index.captured_as.get((caller, ordinal, argument)) == (method, index)
+            captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
+                method,
+                index,
+            )
             context = (CALLER_OF, method, CAPTURED) if captured else (CALLER_OF, method)
             step = Step(context, f"{caller}@{ordinal}")
             merged = combine(trail, (step,))
@@ -158,20 +208,23 @@ class Parameters:
         is, one path for each; no argument left over is the empty tuple. None for every other
         parameter, and where the call writes a `*` argument (its members are at no known
         place): the parameter is then not read, as before."""
-        declared = self._index.call_parameters.get(method, ())
-        site = self._index.sites.get(call)
+        declared = self._index.declared.call_parameters.get(method, ())
+        site = self._index.calls.sites.get(call)
         if index >= len(declared) or declared[index][1] != "var_positional" or site is None:
             return None
         arguments = site.get("arguments") or []
         if any(entry.get("keyword") == UNPACKED_SEQUENCE for entry in arguments):
             return None
-        taken = set(self._index.argument_slots(call[0], call[1], method))
+        taken = set(self._index.code.argument_slots(call[0], call[1], method))
         left = [
             slot
             for slot, entry in enumerate(arguments)
             if entry.get("keyword") is None and slot not in taken
         ]
-        if call in self._index.class_receivers and method in self._index.instance_methods:
+        if (
+            call in self._index.calls.class_receivers
+            and method in self._index.declared.instance_methods
+        ):
             # `C.send(obj, ...)`: the first positional argument is the object (`call_slots`).
             left = left[1:]
         held = {"kind": "array", "symbol": TUPLE, "elements": [arguments[slot] for slot in left]}
@@ -188,11 +241,11 @@ class Parameters:
         a field a call's result is written to. `_unfilled` where there is no default (every
         JVM parameter), where the body is not known, and where the call's `*` or `**` argument
         may fill the parameter (`unpacked_may_fill`): then no default is passed for certain."""
-        held = self._index.parameter_values.get((method, index))
+        held = self._parameter_values.get((method, index))
         if held is None or held.default is None or held.body is None:
             return only(trail, _unfilled(method, index))
-        site = self._index.sites.get(call)
-        declared = self._index.call_parameters.get(method, ())
+        site = self._index.calls.sites.get(call)
+        declared = self._index.declared.call_parameters.get(method, ())
         kind = declared[index][1] if index < len(declared) else None
         if site is None or unpacked_may_fill(site.get("arguments") or [], kind):
             return only(trail, _unfilled(method, index))
@@ -206,7 +259,7 @@ class Parameters:
         module hands the value over. The recipe's own parameters are container-filled again,
         and a recipe that returns to a position already on the path ends as `cycle`."""
         reached: list[Reached] = []
-        for return_ordinal, entry in self._index.returned_values.get(recipe, ()):
+        for return_ordinal, entry in self._index.returned.values.get(recipe, ()):
             step = Step((FILLED_BY, method, index), f"{recipe} returns {return_ordinal}")
             merged = combine(trail, (step,))
             if merged is None:
@@ -224,20 +277,11 @@ class Parameters:
         (`recipe_values`), then run (`_recipe_runs`), one path each. Empty where no marker
         names one, which is every JVM parameter and every Python one no `names_recipe` model
         reads."""
-        # Imported here: `parameter_markers` reads every value through this module's walk.
-        from sextant.application.resolve.values.parameter_markers import (
-            building,
-            parameter_markers,
-            recipe_sites,
-        )
+        # Imported here, as in `__init__`.
+        from sextant.application.resolve.values.parameter_markers import markers_of, recipe_sites
 
-        parameter_markers(self._index)
-        markers = (
-            ()
-            if building(self._index)
-            else self._index.markers_kept.get((method, index), self._deps, _none_kept)
-        )
-        sites = recipe_sites(markers, self._index.recipes.calls)
+        markers = markers_of(self._index, self._markers, (method, index), self._deps)
+        sites = recipe_sites(markers, self._recipe_calls.calls)
         # The framework's call of `method` is a calling context of it (`FRAMEWORK_CALL`).
         called = combine(trail, (Step((CALLER_OF, method), FRAMEWORK_CALL),))
         if not sites or called is None:
@@ -245,7 +289,13 @@ class Parameters:
         reached: list[Reached] = []
         for site in sites:
             for path, answer in recipe_values_for(
-                self._index, site, (method, index), self._deps, self._walk
+                self._index,
+                self._recipe_calls,
+                self._recipes,
+                site,
+                (method, index),
+                self._deps,
+                self._walk,
             ):
                 merged = combine(called, path)
                 if merged is not None:
@@ -288,7 +338,7 @@ class Parameters:
         frame with no frame pushed. One position per body, so it is read once and joined onto
         every parameter's path (R39); the framework runs a recipe once per request for every
         parameter it fills (`use_cache`), so two parameters of one execution agree on it."""
-        entries = self._index.yielded_values.get(body) or self._index.returned_values.get(body, ())
+        entries = self._yielded.get(body) or self._index.returned.values.get(body, ())
         reached: list[Reached] = []
         for return_ordinal, entry in entries:
             step = Step((FILLED_BY, body), f"{body} returns {return_ordinal}")
@@ -305,9 +355,3 @@ def _unfilled(method: str, index: int) -> Answer:
     a `**` mapping, or a place the facts do not decide. `not_readable`, naming the
     parameter, so a reader can say which one."""
     return Answer(kind=UNRESOLVED, reason=NOT_READABLE, parameter=(method, index))
-
-
-def _none_kept() -> tuple[tuple[Any, ...], bool]:
-    """What `parameter_markers` kept nothing for answers: a parameter with no markers, which
-    read nothing."""
-    return (), False

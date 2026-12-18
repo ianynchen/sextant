@@ -11,7 +11,13 @@ from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.values import BINDING_LEAVES_OUT, shared_index, value_index
+from sextant.application.resolve.values import (
+    SHADOW_LEAVES_OUT,
+    shared_index,
+    value_index,
+)
+from sextant.application.resolve.values.hand_offs import stated_hand_offs
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.facts import CallSiteFact, CallTarget
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
@@ -55,7 +61,7 @@ def test_two_runs_share_nothing(tmp_path: Path):
 
 def test_the_owners_asked_for_before_the_binding_do_not_survive_it(tmp_path: Path):
     """The walk the binding runs on asks for the owners while `bound_receivers` is still
-    empty (`ValueIndex.bound_owners`): once the binding writes its rows and says so, the
+    empty (`CallSites.bound_owners`): once the binding writes its rows and says so, the
     owners are read again."""
     unowned = [
         CallSiteFact(
@@ -95,12 +101,52 @@ def test_one_index_for_every_asker_of_a_run(tmp_path: Path):
 
 
 def test_the_index_is_built_from_the_run_s_catalogs(tmp_path: Path):
-    """What the first catalog states is the index's, less the words a reader leaves out."""
+    """What the first catalog states is the shared index's."""
     stated = stating(not_hand_offs=("kotlin/jvm/internal/Intrinsics#",))
     run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
 
-    assert shared_index(run).not_hand_offs == {"kotlin/jvm/internal/Intrinsics#"}
-    assert value_index(run, BINDING_LEAVES_OUT).not_hand_offs == frozenset()
+    assert shared_index(run).code.stated.not_hand_offs == {"kotlin/jvm/internal/Intrinsics#"}
+
+
+def test_an_index_states_what_its_catalogs_state_less_what_it_leaves_out(tmp_path: Path):
+    """What the catalogs state is read by the folds of each index's code: the receiver
+    binding's states every hand-off the shared one does (OI-621), the shadow run's no call that
+    hands back an argument."""
+    effect = {"owner": "a/B#", "method": "keep", "descriptor": "(Ljava/lang/Object;)V", "arg": 0}
+    returned = {"owner": "a/B#", "method": "same", "form": "returns", "arg": 0}
+    stated = stating(hand_off_effects=(effect,), returns_arguments=(returned,))
+    run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [stated])
+    indexes = {
+        "shared": shared_index(run),
+        "binding": value_index(run),
+        "shadow": value_index(run, SHADOW_LEAVES_OUT),
+    }
+
+    handed = {("a/B#", "keep", "(Ljava/lang/Object;)V", 0)}
+    returns = {("a/B#", "same"): ("returns", 0)}
+    assert {
+        name: (stated_hand_offs(index.code), index.code.fold(StatedReturns).by_call)
+        for name, index in indexes.items()
+    } == {
+        "shared": (handed, returns),
+        "binding": (handed, returns),
+        "shadow": (handed, {}),
+    }
+
+
+def test_an_index_of_a_run_with_no_catalog_states_nothing(tmp_path: Path):
+    """A run with no catalog: each of the three indexes states no hand-off and no call."""
+    run = Resolve(DuckDbWorkspace(tmp_path / "w.duckdb"), [])
+    indexes = {
+        "shared": shared_index(run),
+        "binding": value_index(run),
+        "shadow": value_index(run, SHADOW_LEAVES_OUT),
+    }
+
+    assert {
+        name: (stated_hand_offs(index.code), index.code.fold(StatedReturns).by_call)
+        for name, index in indexes.items()
+    } == {"shared": (set(), {}), "binding": (set(), {}), "shadow": (set(), {})}
 
 
 def test_the_index_asked_for_before_the_binding_does_not_survive_it(tmp_path: Path):
@@ -125,8 +171,8 @@ def test_the_index_asked_for_before_the_binding_does_not_survive_it(tmp_path: Pa
     record_call_edges(workspace)
     run = Resolve(workspace)
     site = _site(workspace, "app/b#f(sig_dd69782a).", "get")
-    assert site not in shared_index(run).bound_owners
+    assert site not in shared_index(run).calls.bound_owners
 
     bind_until_settled(run)
 
-    assert shared_index(run).bound_owners[site] == _SESSION
+    assert shared_index(run).calls.bound_owners[site] == _SESSION

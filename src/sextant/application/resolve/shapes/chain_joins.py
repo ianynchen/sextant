@@ -271,13 +271,13 @@ def joined_through_values(
     terminals: set[tuple[str, str]] = set()
     in_module: set[tuple[str, str]] = set()
     executing: list[Mapping[str, Any]] = []
-    for site in values.sites.values():
+    for site in values.calls.sites.values():
         name = str(site["name"])
         if name in declared:
             terminals.add((str(site["owner"]), name))
             # One call to it whose body was read puts the method in the module, at every
             # site that calls it.
-            if site_key(site) in values.reached:
+            if site_key(site) in values.call_edges.reached:
                 in_module.add((str(site["owner"]), name))
         if any(_joins(site, join_filter) for join_filter in declared.values()):
             executing.append(site)
@@ -288,7 +288,7 @@ def joined_through_values(
     # The module's step calls by method: a step the forward walk folds is one in the chain's
     # own method, before its reference, so only those are read (`_read_in`).
     read_by_method: dict[str, set[tuple[str, int]]] = {}
-    for key, site in values.sites.items():
+    for key, site in values.calls.sites.items():
         if matching_step(dict(site), words.steps) is not None:
             read_by_method.setdefault(key[0], set()).add(key)
     for consumer in executing:

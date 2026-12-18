@@ -7,6 +7,7 @@ from typing import Any
 from sextant.application.resolve.base.value_index import Step, Trail, ValueIndex
 from sextant.application.resolve.values.control_flow import (
     dominators,
+    never_return,
     never_returns,
     on_every_exit,
     post_dominators,
@@ -114,6 +115,7 @@ class Flow:
 
     def __init__(self, index: "ValueIndex") -> None:
         self._index = index
+        self._never_return = never_return(index.code)
         self._chains: dict[tuple[str, int], frozenset[int] | None] = {}
 
     def reaches_use(
@@ -160,9 +162,11 @@ class Flow:
             if chain is None or used_at not in chain:
                 return False, True
             passed = chain[: chain.index(used_at)]
-            return not any(never_returns(self._index, method, at) for at in passed), True
+            return not any(
+                never_returns(self._index, method, at, self._never_return) for at in passed
+            ), True
         returns = (bool(chain) or reaches_return(self._index, method, ordinal)) and not any(
-            never_returns(self._index, method, at) for at in chain or ()
+            never_returns(self._index, method, at, self._never_return) for at in chain or ()
         )
         if in_body or held is None:
             return returns, True
@@ -172,7 +176,7 @@ class Flow:
     def returned_everywhere(self, method: str, held: tuple[str, int]) -> bool:
         """Whether every return of `method` hands back `held` — a value id, or a parameter."""
         kind, key = held
-        entries = self._index.returned_values.get(method, ())
+        entries = self._index.returned.values.get(method, ())
         return bool(entries) and all(
             (entry.get("source") == key and entry.get("kind") != "parameter")
             if kind == VALUE
@@ -224,7 +228,7 @@ class Flow:
 
     def loop_group(self, method: str, ordinal: int) -> int | None:
         """The `loop_group` of the call at `(method, ordinal)`, None where it is in no loop."""
-        row = self._index.sites.get((method, ordinal))
+        row = self._index.calls.sites.get((method, ordinal))
         group = None if row is None else row.get("loop_group")
         return None if group is None else int(str(group))
 

@@ -113,7 +113,7 @@ def handler_response(
             ),
             True,
         )
-    returned = () if context.values is None else context.values.returned_values.get(handler, ())
+    returned = () if context.values is None else context.values.returned.values.get(handler, ())
     typed = [_constructed(handler, entry, context.values) for _, entry in returned]
     # A returned value of a `none_types` class (a `RedirectResponse`) is no response model, as
     # the annotation of one is: every value one gives no response; some one and some another
@@ -141,8 +141,8 @@ def _constructed(
     source = entry.get("source")
     if index is None or entry.get("kind") != "unresolved" or source is None:
         return dict(entry)
-    made = index.producers.get((method, int(str(source))))
-    site = index.sites.get((method, min(made))) if made else None
+    made = index.edges.producers.get((method, int(str(source))))
+    site = index.calls.sites.get((method, min(made))) if made else None
     if site is None or site["name"] != _INIT or site.get("owner") is None:
         return dict(entry)
     return {**entry, "kind": "instance", "symbol": str(site["owner"])}
@@ -167,7 +167,11 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
         and context.values is not None
     ):
         at = argument.get(CAPTURED_AT)
-        site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+        site = (
+            context.values.calls.sites.get((str(at[0]), int(str(at[1]))))
+            if at is not None
+            else None
+        )
         if site is None or at is None:
             return argument
         dispatch = context.resolve.workspace.once(dispatch_of)
@@ -187,7 +191,7 @@ def class_named(argument: Any, context: "DeriveContext") -> Any:
     if not isinstance(argument, dict) or argument.get("kind") != "field" or context.values is None:
         return argument
     at = argument.get(CAPTURED_AT)
-    site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+    site = context.values.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return argument
     named = {

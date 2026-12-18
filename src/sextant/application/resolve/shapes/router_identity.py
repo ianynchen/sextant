@@ -5,18 +5,19 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
-    UNPACKED_SLOT,
     Answer,
     ValueIndex,
-    argument_slot,
+    unscanned,
 )
 from sextant.application.resolve.shapes.mount_places import Router
 from sextant.application.resolve.shapes.mount_rules import MountRule
 from sextant.application.resolve.shapes.rooting import RouterObject, names_router_object
 from sextant.application.resolve.values import EXTERNAL, Path, Producer, producer_paths
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import returned_type, type_descriptor
 
 
@@ -58,9 +59,9 @@ def named_module(index: ValueIndex, ended: Answer | None, variables: frozenset[s
     written = (
         field
         for variable in variables
-        if (field := ended.value + variable + ".") in index.constants
-        or field in index.produced
-        or field in index.writers
+        if (field := ended.value + variable + ".") in index.writes.constants
+        or field in index.writes.produced
+        or field in index.edges.writers
     )
     return ended.value if next(written, None) is not None else None
 
@@ -83,12 +84,14 @@ def router_producers(
     it hands back the router it was called on, and the walk goes on through that receiver
     (coordinator ruling 2026-10-31: identity wins over the return type)."""
     found: set[tuple[str, str]] = set()
-    for site in index.sites.values():
+    library = unscanned(index)
+    stated_new = index.code.fold(StatedReturns).new
+    for site in index.calls.sites.values():
         call = (str(site.get("owner")), str(site["name"]))
         descriptor = site.get("descriptor")
         if call in found or not descriptor or (*call, str(descriptor)) in configuring:
             continue
-        stated = index.stated_new.get(call)
+        stated = stated_new.get(call)
         if stated is not None:
             # A call a value model states returns a new object (`returns_new`).
             if is_a(stated, router_types, ancestors):
@@ -96,7 +99,7 @@ def router_producers(
         elif site["name"] == "<init>":
             if is_a(call[0], router_types, ancestors):
                 found.add(call)
-        elif call in index.unscanned:
+        elif call in library:
             returned = returned_type(str(descriptor))
             if returned is not None and is_a(returned, router_types, ancestors):
                 found.add(call)
@@ -150,7 +153,7 @@ def programs_of(workspace: Workspace, index: ValueIndex) -> dict[tuple[str, int]
         if program is None or source is None:
             continue
         writer = str(row["written_by"])
-        for ordinal in index.producers.get((writer, int(str(source))), ()):
+        for ordinal in index.edges.producers.get((writer, int(str(source))), ()):
             found.setdefault((writer, ordinal), program)
     return found
 

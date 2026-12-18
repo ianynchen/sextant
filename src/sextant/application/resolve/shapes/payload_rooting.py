@@ -252,8 +252,8 @@ def _type_ends(
     if source is not None:
         caller = str(site["caller"])
         made = [
-            index.sites.get((caller, ordinal))
-            for ordinal in index.producers.get((caller, int(source)), ())
+            index.calls.sites.get((caller, ordinal))
+            for ordinal in index.edges.producers.get((caller, int(source)), ())
         ]
         if made and all(one is not None and one.get("name") == _GETITEM for one in made):
             return [(one, None) for one in made]

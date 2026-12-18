@@ -540,7 +540,7 @@ def record_value_resolutions(resolve: Resolve) -> int:
     # was (NFR-1); the bindings within a site arrive in the walk's own deterministic
     # order, and the asked slots within a binding in catalog-then-slot order.
     for site_key, positions in sorted(by_site.items()):
-        site = index.sites[site_key]
+        site = index.calls.sites[site_key]
         for binding in resolve_site(index, site, identities):
             for position in sorted(positions, key=lambda p: (p.catalog, p.slot)):
                 answer = binding.slots.get(position.slot)

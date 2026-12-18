@@ -6,10 +6,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.declared_types import written_parameter_types
 from sextant.application.resolve.base.dispatch import VIRTUAL
+from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ABSENT, ValueIndex
-from sextant.application.resolve.base.written_types import bound_owner, written_parameter_types
-from sextant.application.resolve.passes.handed_on_values import function_of
+from sextant.application.resolve.base.written_types import bound_owner
+from sextant.application.resolve.passes.handed_on_values import (
+    function_of,
+    handed_on_as_values,
+    stated_calls_of,
+    unread_sites,
+)
 from sextant.application.resolve.passes.receiver_ends import NONE_ON_A_BRANCH, Found, Walked
 from sextant.application.resolve.values import (
     ESCAPES,
@@ -17,14 +24,17 @@ from sextant.application.resolve.values import (
     NOT_READABLE,
     RECEIVER,
     called_function,
+    never_return,
     producer_paths,
 )
 from sextant.domain.closed_sets import Evidence
 from sextant.domain.symbols import (
+    ANY_TYPE,
     TYPE_OF_TYPE,
     UNION_TYPE,
     bare_descriptor,
     is_type_descriptor,
+    method_descriptor,
     read_class_object,
 )
 
@@ -33,7 +43,7 @@ _CALL = "__call__"
 # the value's type: on a class object that is the metaclass, or `__class_getitem__` for a
 # subscript, never the class body's own method (ruling R37).
 _PROTOCOL = frozenset({"__getitem__", "__iter__", "__next__", "__aiter__", "__anext__"})
-# The receiver reader's key in the index's shared upward paths (`ValueIndex.suffixes`, R39):
+# The receiver reader's key in the index's shared upward paths (`values.core.suffixes`, R39):
 # every site's walk over one round's index reads them.
 _RECEIVER_READER = "receiver"
 
@@ -53,10 +63,29 @@ class Context:
     handed_on: frozenset[tuple[str, str]]
     unions: Mapping[tuple[str, int], _Union]
     # The methods, bare, that some call site in the module names, and those with no normal
-    # return (`ValueIndex.never_return`): a parameter of one is called, though no edge may
+    # return (`values.never_return`): a parameter of one is called, though no edge may
     # reach it.
     named: frozenset[str] = frozenset()
     never_return: frozenset[str] = frozenset()
+
+
+def context_of(resolve: Resolve, index: ValueIndex) -> Context:
+    """What every round of `resolve`'s binding reads and no round changes (`Context`), read
+    off `index`."""
+    workspace = resolve.workspace
+    open_types = {ANY_TYPE} | ({index.dispatch.root} if index.dispatch is not None else set())
+    return Context(
+        frozenset(
+            handed_on_as_values(index, unread_sites(workspace), stated_calls_of(resolve.catalogs))
+        ),
+        declared_unions(workspace, frozenset(open_types)),
+        frozenset(
+            method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
+            for site in index.calls.sites.values()
+            if site.get("owner") is not None and site.get("name") is not None
+        ),
+        never_return(index.code),
+    )
 
 
 def calls_a_library_wrapper(
@@ -69,7 +98,9 @@ def calls_a_library_wrapper(
     design 2026-11-06-reading-decorators §3e), so the call is walked for the functions its
     receiver is, and only for them: its owner is already known."""
     return (
-        site.get("name") == _CALL and site.get("owner") is not None and not index.callees.get(key)
+        site.get("name") == _CALL
+        and site.get("owner") is not None
+        and not index.call_edges.callees.get(key)
     )
 
 
@@ -392,7 +423,7 @@ def _library_call(index: ValueIndex, name: str, made_by: tuple[str, int] | None)
     """The library call a `__call__`'s receiver path ended at, as `owner#name` (a decorator
     such as `click/decorators#pass_context`), for the detail; None for any other call, whose
     detail is as before."""
-    row = None if made_by is None or name != _CALL else index.sites.get(made_by)
+    row = None if made_by is None or name != _CALL else index.calls.sites.get(made_by)
     if row is None or row.get("owner") is None:
         return None
     return f"{row['owner']}{row['name']}"

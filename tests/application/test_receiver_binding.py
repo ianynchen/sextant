@@ -6,6 +6,7 @@ and runs the real pipeline with no catalogs, then reads `bound_receivers` (one r
 path the walk reached the receiver by) and `call_edges` (one edge per bound owner).
 """
 
+import ast
 import json
 from functools import partial
 from pathlib import Path
@@ -16,14 +17,17 @@ from resolving import value_index
 
 from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
+from sextant.application.resolve import base
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import suffixes_kept
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.passes import receiver_binding
 from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.receiver_binding import bind_until_settled
 from sextant.application.resolve.passes.return_flow import record_return_flows
-from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths
+from sextant.application.resolve.values import READ_CALLERS, RECEIVER, producer_paths, writes
+from sextant.application.resolve.values.core import suffixes, suffixes_kept
+from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
@@ -1339,7 +1343,7 @@ def _walked_parameter(tmp_path: Path):
     `f`'s parameter has its upward paths shared on the index."""
     workspace = _resolved(tmp_path, {"m.py": _ROUNDS})
     index = value_index(workspace)
-    site = index.sites[_site(workspace, "app/m#f(sig_dd69782a).", "go")]
+    site = index.calls.sites[_site(workspace, "app/m#f(sig_dd69782a).", "go")]
     producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
     return index
 
@@ -1349,7 +1353,7 @@ def test_a_round_keeps_the_upward_paths_its_new_edges_cannot_change(tmp_path: Pa
     paths upward are kept for the next round, not walked again."""
     index = _walked_parameter(tmp_path)
     kept = suffixes_kept(
-        index, frozenset({(READ_CALLERS, _PREFIX + "app/m#h(sig_dd69782a).")})
+        suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#h(sig_dd69782a).")})
     ).held
 
     assert any(key[1][1] == _PREFIX + "app/m#f(sig_dd69782a)." for key in kept)
@@ -1360,10 +1364,10 @@ def test_a_round_walks_again_the_upward_paths_its_new_edges_can_change(tmp_path:
     and every path built on them, are dropped and walked again."""
     index = _walked_parameter(tmp_path)
     kept = suffixes_kept(
-        index, frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
+        suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held
 
-    assert index.suffixes.held
+    assert suffixes(index).held
     assert not any(key[1][1] == _PREFIX + "app/m#f(sig_dd69782a)." for key in kept)
 
 
@@ -1386,13 +1390,13 @@ def test_a_round_walks_again_a_path_built_on_one_its_new_edges_change(tmp_path: 
     `f`'s. Each path carries the reads of every path it was built on."""
     workspace = _resolved(tmp_path, {"m.py": _CHAIN})
     index = value_index(workspace)
-    site = index.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
+    site = index.calls.sites[_site(workspace, "app/m#k(sig_dd69782a).", "go")]
     producer_paths(index, site, RECEIVER, frozenset(), shared="rounds")
     kept = suffixes_kept(
-        index, frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
+        suffixes(index), frozenset({(READ_CALLERS, _PREFIX + "app/m#f(sig_dd69782a).")})
     ).held
 
-    assert any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in index.suffixes.held)
+    assert any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in suffixes(index).held)
     assert not any(key[1][1] == _PREFIX + "app/m#k(sig_dd69782a)." for key in kept)
 
 
@@ -1665,6 +1669,105 @@ def test_a_value_from_a_cached_function_is_read_once_a_round_reaches_its_body(tm
     workspace.close()
 
 
+# `KINDS` is handed to `keep`, which changes it, only once round 1 binds `r`; `main` reads it
+# through `pick`, which changes nothing.
+_LIST_CHANGED_LATER = (
+    "class Cfg:\n"
+    "    def go(self) -> None:\n"
+    "        pass\n"
+    "class Other:\n"
+    "    def go(self) -> None:\n"
+    "        pass\n"
+    "KINDS = [Cfg()]\n"
+    "class Keeper:\n"
+    "    def keep(self, v):\n"
+    "        v.append(Other())\n"
+    "def make():\n"
+    "    return Keeper()\n"
+    "def pick(v):\n"
+    "    return v\n"
+    "def setup() -> None:\n"
+    "    r = make()\n"
+    "    r.keep(KINDS)\n"
+    "def main() -> None:\n"
+    "    x = pick(KINDS)\n"
+    "    x.go()\n"
+)
+
+
+def test_a_list_changed_by_a_call_bound_later_is_not_known(tmp_path: Path):
+    """`r.keep(KINDS)` has no owner until round 1 binds `r`, and only then does the call reach
+    `keep`, which changes the list it is handed (`v.append(Other())`, OI-510). Round 1 read
+    `KINDS` as a list nothing changes; the walk records that read (`READ_LISTS`), and round 2
+    finds the list changed, so it walks `x.go()` again: `escapes`, as walking every site whole
+    gives (`_resolved`), not round 1's answer."""
+    workspace = _resolved(tmp_path, {"m.py": _LIST_CHANGED_LATER})
+    site = _site(workspace, "app/m#main(sig_dd69782a).", "go")
+
+    assert [(row["owner"], row["reason"]) for row in _bound(workspace, site)] == [(None, "escapes")]
+    workspace.close()
+
+
+def test_a_round_builds_the_changed_lists_once(tmp_path: Path):
+    """The round compares the lists a call changes, old with new, on the next round's index,
+    and that round reads the same table: one build for each round's index."""
+    built: list[int] = []
+    changed_lists = writes._changed_lists
+
+    def counted(index: ValueIndex) -> frozenset[str]:
+        built.append(1)
+        return changed_lists(index)
+
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb")
+    workspace.load_facts(_facts(tmp_path, {"m.py": _LIST_CHANGED_LATER}))
+    workspace.derive("bound_receivers_reset")
+    record_return_flows(workspace)
+    record_call_edges(workspace)
+    with patch.object(writes, "_changed_lists", counted):
+        counts = bind_until_settled(Resolve(workspace))
+    workspace.close()
+
+    assert len(counts) == 2
+    assert len(built) == len(counts)
+
+
+def _fold_names() -> set[str]:
+    """Every name of a fold in the resolve package: what a `fold` builds and carries with, and
+    each function that hands one on (`unscanned`, `suffixes`)."""
+    found: set[str] = set()
+    for path in Path(base.__file__).parent.parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and ast.unparse(node.func).endswith(".fold"):
+                found |= {one.id for one in node.args if isinstance(one, ast.Name)}
+                found |= {one.value.id for one in node.keywords if isinstance(one.value, ast.Name)}
+            if isinstance(node, ast.FunctionDef) and any(
+                isinstance(one, ast.Return)
+                and isinstance(one.value, ast.Call)
+                and ast.unparse(one.value.func).endswith(".fold")
+                for one in node.body
+            ):
+                found.add(node.name)
+    return found
+
+
+def test_a_round_names_no_table():
+    """A round of the binding gives the index its new call edges, and the index decides what
+    each table does: a fold of the `Code` stays, a fold of the index is built again, one with
+    `carried` is carried (`ValueIndex.after_round`). So the module that runs the rounds names
+    no table, and a table added to the walk is never a line here too."""
+    names = _fold_names()
+    tree = ast.parse(Path(receiver_binding.__file__).read_text(encoding="utf-8"))
+    named = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)} | {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+
+    assert {"_changed_lists", "suffixes", "suffixes_kept", "unscanned"} <= names
+    assert sorted(named & names) == []
+
+
 _CLASS_OBJECT_MODELS = (
     "class Model:\n"
     "    @classmethod\n    def create(cls):\n        return cls()\n"
@@ -1803,9 +1906,9 @@ def test_an_implemented_symbols_parameters_come_from_its_implementation(tmp_path
         "app/a#handle(sig_dd69782a).",
     ]
     index = value_index(workspace)
-    init = next(s for s in index.call_parameters if "app/a/Mower#<init>(" in s)
-    assert [name for name, _ in index.call_parameters[init]] == ["f", "mode"]
-    assert index.parameter_values[(init, 0)].default["kind"] == "null"
+    init = next(s for s in index.declared.call_parameters if "app/a/Mower#<init>(" in s)
+    assert [name for name, _ in index.declared.call_parameters[init]] == ["f", "mode"]
+    assert parameter_values(index.code)[(init, 0)].default["kind"] == "null"
     workspace.close()
 
 

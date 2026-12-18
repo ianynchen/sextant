@@ -36,15 +36,14 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
     LITERAL,
     STRING,
-    UNPACKED_SLOT,
     UNRESOLVED,
     ValueIndex,
-    argument_slot,
 )
 from sextant.application.resolve.shapes.arguments import carries_expression
 from sextant.application.resolve.shapes.call_facts import call_site_index
@@ -76,14 +75,14 @@ from sextant.application.resolve.values import (
 from sextant.domain.closed_sets import Resolution
 from sextant.domain.symbols import with_descriptor
 
-# The base each construction answers, kept by the run (`_bases_read`): `N` calls on one client
+# The base each construction answers, a fold of the index (`_bases_read`): `N` calls on one client
 # read its construction once. Keyed on the ladder declared (two catalogs may declare two) and
 # the construction's `(caller, ordinal)`.
 _Answers = dict[tuple[str, str, int], tuple[str | None, str | None]]
 
 
-def _bases_read(resolve: Resolve) -> _Answers:
-    """What `_Ladder` fills, for `Resolve.kept`: it lives as long as the run's value index."""
+def _bases_read(index: ValueIndex) -> _Answers:
+    """What `_Ladder` fills: it lives as long as the index."""
     return {}
 
 
@@ -144,10 +143,10 @@ def client_base(
     if read_at is None:
         return None, NOT_READABLE
     caller, ordinal, slot = read_at
-    site = values.sites.get((str(caller), int(str(ordinal))))
+    site = values.calls.sites.get((str(caller), int(str(ordinal))))
     if site is None:
         return None, NOT_READABLE
-    built = resolve.kept(_bases_read)
+    built = values.fold(_bases_read)
     return _Ladder(resolve.workspace, values, declared, built).base_of(site, slot, ())
 
 
@@ -239,7 +238,7 @@ class _Ladder:
     def _read_construction(
         self, built: tuple[str, int], seen: tuple[tuple[str, int], ...]
     ) -> tuple[str | None, str | None]:
-        site = self._values.sites[built]
+        site = self._values.calls.sites[built]
         rung = self._rung_of(site)
         if rung is None:
             # The declared owner and method under an overload no rung declares: the call is
@@ -343,12 +342,12 @@ class _Ladder:
         """Whether `site` hands the block's receiver to a method of THIS module —
         `configure(this)` — whose body is scanned and not followed here, so it may set the
         base. "Of this module" is the walk's own test: a site whose callee `call_edges`
-        resolved, `ValueIndex.reached`. A library call handed the receiver (the compiler's
+        resolved, `CallEdges.reached`. A library call handed the receiver (the compiler's
         null check on it, `install$default(config, WebSockets)`) is not this question:
         library knowledge is catalog data, `may_set_base`. A rung is not asked."""
         if self._rung_of(site) is not None:
             return False
-        if (str(site["caller"]), int(str(site["ordinal"]))) not in self._values.reached:
+        if (str(site["caller"]), int(str(site["ordinal"]))) not in self._values.call_edges.reached:
             return False
         return _hands_receiver(site, receiver)
 

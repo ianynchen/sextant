@@ -4,10 +4,10 @@ import json
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNFILLED
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
-    UNFILLED,
     Answer,
     Step,
     Trail,
@@ -40,6 +40,10 @@ class Decided:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        # Imported here: `parameter_markers` reads every value through the walk.
+        from sextant.application.resolve.values.parameter_markers import parameter_values
+
+        self._parameter_values = parameter_values(walk._index.code)
 
     def tested(
         self, guards: str, method: str, trail: Trail, frames: "Frames"
@@ -140,15 +144,17 @@ class Decided:
             if written(value):
                 return True
             if value.get("kind") == "field" and value.get("symbol") is not None:
-                writes = self._index.constants.get(str(value["symbol"]), ())
+                writes = self._index.writes.constants.get(str(value["symbol"]), ())
                 if any(written(entry) for _, entry in writes):
                     return True
             if value.get("kind") == "parameter" and value.get("value") is not None:
                 index = int(str(value["value"]))
                 self._walk.depends((READ_CALLERS, method))
-                held = self._index.parameter_values.get((method, index))
-                for caller, ordinal, slot in self._index.callers.get((method, index), ()):
-                    site = self._index.sites.get((caller, ordinal))
+                held = self._parameter_values.get((method, index))
+                for caller, ordinal, slot in self._index.call_edges.callers.get(
+                    (method, index), ()
+                ):
+                    site = self._index.calls.sites.get((caller, ordinal))
                     arguments = [] if site is None else site["arguments"] or []
                     passed = (
                         (None if held is None else held.default)

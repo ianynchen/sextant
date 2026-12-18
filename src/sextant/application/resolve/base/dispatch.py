@@ -66,6 +66,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.call_rules import CallRules, lookup_of, rules_of
 from sextant.domain.facts import Lookup
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -166,6 +167,11 @@ class Dispatch:
                 names[owner].add(method_name(symbol))
         object.__setattr__(self, "declared_names", dict(names))
 
+    @property
+    def rules(self) -> CallRules:
+        """What the module's language lets a call do, from its lookup rule."""
+        return rules_of(self.lookup)
+
     def resolve(self, owner: str, name: str, descriptor: str) -> tuple[str | None, str | None]:
         """Which type declares the method a site names, and — where none does — the
         first type the search could not read (JVMS 5.4.3.3). A declaring type means the
@@ -242,7 +248,7 @@ class Dispatch:
         workspace at."""
         if method_descriptor(owner, name, descriptor) in self.declared:
             return owner, None
-        if self.lookup == "c3" and owner not in self.scanned and self._passes(owner, name):
+        if self.rules.c3_order and owner not in self.scanned and self._passes(owner, name):
             # A library type known by its header that does not define the function (`CharField`
             # has no `clean`): the lookup goes on up its own order (fix round 2).
             return self._c3_search(owner, name, descriptor)
@@ -250,7 +256,7 @@ class Dispatch:
             # Never read this type at all. The genuine third-party boundary: the call IS
             # the terminal, and nothing further is knowable from this workspace.
             return None, owner
-        if self.lookup == "jvm" and name in _NOT_INHERITED:
+        if not self.rules.c3_order and name in _NOT_INHERITED:
             # A constructor is not inherited (JLS 8.8), so walking ancestors for one
             # could only ever produce a wrong answer. No corpus has yet contained a call
             # that would, which is why this is stated rather than discovered later.
@@ -300,7 +306,7 @@ class Dispatch:
     @property
     def root(self) -> str:
         """The type every type is, at the end of every lookup order of this module's rule."""
-        return _C3_ROOT if self.lookup == "c3" else JAVA_OBJECT
+        return _C3_ROOT if self.rules.c3_order else JAVA_OBJECT
 
     def lookup_order(self, owner: str) -> list[str]:
         """The types a method is searched on for `owner`, in order, `owner` first: the
@@ -359,7 +365,7 @@ class Dispatch:
     def _order(self, owner: str) -> tuple[list[str], str | None]:
         """`lookup_order`, and the type the order left the workspace at (None where it
         read every type it reached)."""
-        if self.lookup == "c3":
+        if self.rules.c3_order:
             return self._c3_order(owner)
         return self._jvm_order(owner)
 
@@ -533,7 +539,6 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
     capability or reads a catalog. The lookup rule is the module fact's own."""
     ancestors, scanned = ancestry_of(workspace)
     bodies = _bodies_by_descriptor(workspace)
-    rules = {str(row["lookup"]) for row in workspace.query("lookup_rules")}
     return Dispatch(
         bodies=bodies,
         declared=_declared(workspace),
@@ -541,7 +546,7 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
         ancestors=ancestors,
         scanned=scanned,
         default_bodies=_default_bodies(workspace, bodies),
-        lookup="c3" if rules == {"c3"} else "jvm",
+        lookup=lookup_of(workspace),
         parents_unread=frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("parents_unread")
         ),
@@ -785,6 +790,15 @@ def ancestry_of(workspace: Workspace) -> tuple[dict[str, list[tuple[str, str, bo
             bare = bare_descriptor(str(parent))
             direct[child].append((bare, "implements", bare in scanned))
     return dict(direct), scanned
+
+
+def superclasses(workspace: Workspace) -> dict[str, str]:
+    """Each type's direct superclass, as bare symbols (the `superclasses` query), for
+    `Workspace.once`."""
+    return {
+        bare_descriptor(str(row["symbol"])): bare_descriptor(str(row["superclass"]))
+        for row in workspace.query("superclasses")
+    }
 
 
 def _subtypes(workspace: Workspace) -> dict[str, list[str]]:

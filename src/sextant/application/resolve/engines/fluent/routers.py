@@ -4,10 +4,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites, settled_owners
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.engines.fluent.context import EntryPoints
 from sextant.application.resolve.engines.fluent.handlers import handed_back, handler_symbol
 from sextant.application.resolve.engines.fluent.parts import ORDER, URL_IS
@@ -79,7 +80,7 @@ def mounts_of(
         mounted_by = end.root if rule.router_arg == CHAIN_RESULT else terminal
         url = end.captures.get("url")
         at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
-        read = index.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+        read = index.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
         # The mount's own word from its handler, where its route writes none
         # (`path_fallback`, design §3c): the argument is absent, not unread.
         named = (
@@ -115,7 +116,7 @@ def mounts_of(
     # A mount call on another file's variable (`from app.notes import api`, `api.init_app(app)`)
     # has the owner the binding gave it, as a chain's root has (`bound_call_site_index`).
     owners = resolve.kept(bound_owners)
-    for site in index.sites.values():
+    for site in index.calls.sites.values():
         bound = owners.get(site_key(site))
         owned = site if bound is None else {**site, "owner": bound}
         for rule in rules.mounts:
@@ -228,7 +229,7 @@ def unread_router(end: ChainEnd, rules: MountRules, index: ValueIndex) -> bool:
         if producer.reason != EXTERNAL:
             continue
         made = producer.made_by
-        site = None if made is None else index.sites.get(made)
+        site = None if made is None else index.calls.sites.get(made)
         if made is None or site is None or handed_back(index, made[0], site) is not None:
             return False
     return True
@@ -245,7 +246,7 @@ def router_reader(
     owners: Mapping[tuple[str, int], str] | None = None,
 ) -> MountReader:
     """The reader of which router a route is made on and what serves it, over `mounts`."""
-    configuring = configuring_calls(chain, index.sites.values())
+    configuring = configuring_calls(chain, index.calls.sites.values())
     dispatch = workspace.once(dispatch_of)
     declared = router_producers(index, rules.router_types, dispatch.ancestors, configuring)
     return MountReader(

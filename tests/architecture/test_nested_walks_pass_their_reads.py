@@ -2,7 +2,7 @@
 reads it was worked out with.
 
 A binding round keeps every shared upward path that read nothing its new edges change
-(`values.suffixes_kept`), and walks a site again only where its walk read one of them
+(`values.core.suffixes_kept`), and walks a site again only where its walk read one of them
 (`receiver_binding._walk`). Both hold only if a position's record holds every read made while
 it was worked out. Two things can lose one, and each rule below guards one of them:
 
@@ -18,16 +18,19 @@ it was worked out. Two things can lose one, and each rule below guards one of th
   held by a module-level or enclosing-function name is no exception (re-review round 4).
 - **A read never recorded** (task 8 re-review M4-1): a walk that reads a part of the call
   index a round changes (`callers`, `callees`, `called_at`, `reached`) records that read
-  (`_Walk._depends`) in the same function, so a round walks again what read it.
+  (`_Walk._depends`) in the same function, so a round walks again what read it. A fold whose
+  answer a round compares, old with new, is recorded where the walk reads its answer instead.
 """
 
 import ast
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
+import pytest
+
 import sextant.application.resolve
-from sextant.application.resolve.base import value_index, written_types
+from sextant.application.resolve.base import declared_types, value_index, written_types
 
 _RESOLVE = Path(sextant.application.resolve.__file__).parent
 _WALK_CLASSES = frozenset({"_Walk", "Walk"})
@@ -87,11 +90,11 @@ def _key(path: Path) -> str:
 # The modules a walk runs in: every module under `application/resolve/` that defines a method
 # taking the walk (today `values`, whose `_Walk` it is), every module of the `value_walk`
 # package the walk is split into, its index and written-type readers (`base.value_index`,
-# `base.written_types`).
+# `base.written_types`, and `base.declared_types`, which reads what `written_types` holds).
 _MODULES = {
     **{
         _key(Path(str(module.__file__))): str(module.__file__)
-        for module in (value_index, written_types)
+        for module in (value_index, written_types, declared_types)
     },
     **{
         _key(path): str(path)
@@ -126,9 +129,9 @@ _NOT_A_CACHE = {
         "the own-object reads a walk made, a record the resolve's next walk is built from "
         "(`values._read_together`)"
     ),
-    "markers": (
-        "`parameter_markers`' whole answer, for readers outside a walk; a walk takes a "
-        "parameter's markers from `markers_kept` (`_Walk._recipe_paths`)"
+    "_folds": (
+        "`fold`'s own record of the tables readers built, by builder, and no answer: an answer "
+        "written into a table is written to `fold(...)` (`_attribute_of`), which is checked"
     ),
 }
 
@@ -136,21 +139,17 @@ _NOT_A_CACHE = {
 # so they need no `Kept`. Checked by `test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes`.
 _READS_NOTHING_A_ROUND_CHANGES = frozenset(
     {
-        "slots_memo",
-        "declared_memo",
-        "mappings",
-        "namespaces",
-        "bound_functions",
-        "own_objects",
-        "types_below",
-        "class_values",
+        "_slots",
         "_groups",
         "_chains",
     }
 )
 
 # What a binding round changes, as the index names it, and the walk's way of recording a read.
-_ROUND_CHANGES = frozenset({"callers", "callees", "called_at", "reached", "depends", "depended"})
+# `call_edges` is the record that holds the four.
+_ROUND_CHANGES = frozenset(
+    {"call_edges", "callers", "callees", "called_at", "reached", "depends", "depended"}
+)
 
 # Each part of the call index a binding round changes, and the read kind a walk records for it
 # (`values.READ_*`).
@@ -159,6 +158,24 @@ _RECORDED_AS = {
     "callees": "READ_CALLEES",
     "called_at": "READ_CALLED_AT",
     "reached": "READ_REACHED",
+}
+
+# Folds of the index a walk asks that read the call index and record no read: each part they
+# read, with how many reads go unrecorded, and why. Each is read whole when the walk's
+# collaborator is built, never at a position. Any other read in them is checked as any read is.
+_READ_UNRECORDED: dict[tuple[str, str], dict[str, int]] = {
+    # The calls whose body is not read, a walk's stops as a whole; a binding round that reaches
+    # a body changes no row (OI-624).
+    ("base.value_index", "_unscanned"): {"reached": 1},
+}
+
+# Folds of the index whose answer a binding round compares, old with new, putting each key whose
+# answer changed into what it changed (`ValueIndex.fold`'s `compared`): each with the attribute
+# the walk's reader holds the answer in and the read kind recorded for it. A walk records its
+# read of the answer, once for each read of that attribute in the same function, so the fold's
+# own reads of the call index need no record.
+_ANSWER_RECORDED: dict[tuple[str, str], tuple[str, str]] = {
+    ("values.writes", "_changed_lists"): ("_changed_lists", "READ_LISTS"),
 }
 
 
@@ -324,7 +341,7 @@ def test_a_collaborator_built_with_the_walk_is_checked_as_walk_code(monkeypatch)
         '    def __init__(self, walk: "_Walk") -> None:\n'
         "        self._walk = walk\n\n"
         "    def read(self):\n"
-        "        return self._index.callers\n"
+        "        return self._index.call_edges.callers\n"
     )
     monkeypatch.setitem(_MODULES, "values.part", "values/part.py")
     trees = {"values.part": tree}
@@ -416,7 +433,7 @@ def test_every_walk_started_inside_a_walk_is_handed_its_stack():
 def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]]:
     """Each container an attribute holds that a function writes, as `(class, function, the
     function, attribute)`: an item stored, or a call that changes it, on `self.x`,
-    `self._index.x` or `index.x`, or on a local naming one."""
+    `self._index.x`, `index.x` or a table `fold` hands out, or on a local naming one."""
     changing = {"add", "update", "append", "extend", "setdefault", "discard", "pop", "clear"}
     for owner in tree.body:
         members = owner.body if isinstance(owner, ast.ClassDef) else [owner]
@@ -427,9 +444,10 @@ def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]
             aliases = {
                 target.id: attribute
                 for node in ast.walk(function)
-                if isinstance(node, ast.Assign)
+                if isinstance(node, ast.Assign | ast.AnnAssign)
+                and node.value is not None
                 and (attribute := _attribute_of(node.value, {})) is not None
-                for target in node.targets
+                for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)
             }
             for node in ast.walk(function):
@@ -450,9 +468,12 @@ def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]
 
 
 def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
-    """The attribute `node` is, on `self`, `self._index` or `index`, or a local naming one."""
+    """The attribute `node` is, on `self`, `self._index` or `index`, or a local naming one; a
+    table of the index or of its `Code`, and what that table holds, is `fold(builder)`."""
     if isinstance(node, ast.Subscript):
         return _attribute_of(node.value, aliases)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        return f"fold({ast.unparse(node.args[0])})" if node.func.attr == "fold" else None
     if isinstance(node, ast.Name):
         return aliases.get(node.id)
     if not isinstance(node, ast.Attribute):
@@ -460,6 +481,9 @@ def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
     base = node.value
     if isinstance(base, ast.Name) and base.id in ("self", "index"):
         return node.attr
+    within = _attribute_of(base, aliases)
+    if within is not None and within.startswith("fold("):
+        return within
     if (
         isinstance(base, ast.Attribute)
         and base.attr == "_index"
@@ -470,18 +494,136 @@ def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
     return None
 
 
+def _folds_of_the_code(trees: dict[str, ast.Module]) -> dict[str, ast.ClassDef | ast.FunctionDef]:
+    """The classes and functions a module of `trees` asks the `Code` for
+    (`walk._index.code.fold(ClassReads)`). Each is built from the `Code` alone, which holds
+    nothing a binding round changes, so the answers it keeps need no reads beside them."""
+    asked = {
+        argument.id
+        for tree in trees.values()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("code.fold")
+        for argument in node.args
+        if isinstance(argument, ast.Name)
+    }
+    return {
+        node.name: node
+        for tree in trees.values()
+        for node in tree.body
+        if isinstance(node, ast.ClassDef | ast.FunctionDef) and node.name in asked
+    }
+
+
+def _reaches_past_the_code(fold: ast.ClassDef | ast.FunctionDef) -> list[str]:
+    """What `fold` names that can lead it to the call edges: the index, a walk or a resolve as
+    the type of a parameter or of a value, or a part of the call index."""
+    return [
+        f"{fold.name} line {node.lineno} names {named}"
+        for node in ast.walk(fold)
+        for named in (
+            node.id
+            if isinstance(node, ast.Name)
+            else node.attr
+            if isinstance(node, ast.Attribute)
+            else node.value
+            if isinstance(node, ast.Constant)
+            else None,
+        )
+        if named in _PAST_THE_CODE
+    ]
+
+
+# What holds the call edges or leads to them, and the edges themselves.
+_PAST_THE_CODE = _WALK_CLASSES | _ROUND_CHANGES | {"ValueIndex", "Resolve", "index", "_index"}
+
+
+def test_a_fold_of_the_code_never_takes_the_index():
+    """A table built from the `Code` is kept for every round, so nothing in it may read what a
+    round changes: no method of it takes the index, a walk or a resolve, and none reads the
+    call edges."""
+    folds = _folds_of_the_code(_trees())
+
+    assert {
+        "ClassReads",
+        "StatedReturns",
+        "TypeReads",
+        "_constructed",
+        "_constructed_below",
+        "_hands_on",
+        "_heirs",
+        "_injected",
+        "_never_return",
+        "_parameter_values",
+        "_read_hand_offs",
+        "_recipe_calls",
+        "_settings_fields",
+        "_stated_hand_offs",
+        "_stated_hands",
+        "_yielded_values",
+    } <= set(folds)
+    assert [one for fold in folds.values() for one in _reaches_past_the_code(fold)] == []
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "def read(self, index: ValueIndex): ...",
+        'def read(self, held: "ValueIndex"): ...',
+        "def read(self, walk: Walk): ...",
+        "def read(self, code): return self._edges.callers",
+    ],
+)
+def test_a_fold_of_the_code_that_takes_the_index_is_found(method: str):
+    tree = ast.parse(
+        f"class Reads:\n    {method}\n\ndef ask(index):\n    return index.code.fold(Reads)\n"
+    )
+
+    assert _reaches_past_the_code(_folds_of_the_code({"values.planted": tree})["Reads"]) != []
+
+
+def test_a_function_folded_over_the_code_that_takes_the_index_is_found():
+    tree = ast.parse(
+        "def _read(index): return index.call_edges\n\ndef ask(code):\n    return code.fold(_read)\n"
+    )
+
+    assert _reaches_past_the_code(_folds_of_the_code({"values.planted": tree})["_read"]) != []
+
+
 def test_every_cache_a_walk_reads_keeps_its_answers_with_their_reads():
     """No container in the walk's modules is written as a cache but through `Kept`, which keeps
-    each answer with its reads, unless it is no cache or reads nothing a round changes."""
+    each answer with its reads, unless it is no cache or reads nothing a round changes, as no
+    fold of the `Code` does (`test_a_fold_of_the_code_never_takes_the_index`)."""
     found = []
-    for module, tree in _trees().items():
+    trees = _trees()
+    folds = _folds_of_the_code(trees)
+    for module, tree in trees.items():
         for cls, name, _, held in _written(tree):
-            if cls == "Kept":
+            if cls == "Kept" or cls in folds:
                 continue
             if held not in _NOT_A_CACHE and held not in _READS_NOTHING_A_ROUND_CHANGES:
                 found.append(f"{module}.{cls + '.' if cls else ''}{name} writes {held}")
 
     assert found == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "memo = self._index.fold(_t)\n        memo[k] = self._walk.depended(k)",
+        "memo: dict = self._index.fold(_t)\n        memo[k] = self._walk.depended(k)",
+        "self._index.fold(_t)[k] = self._walk.depended(k)",
+        "self._index.fold(_t).setdefault(k, self._walk.depended(k))",
+        "self._index.fold(_t).found[k] = self._walk.depended(k)",
+        "memo = self._index.code.fold(_t)\n        memo[k] = self._walk.depended(k)",
+        "index = self._index\n        index.fold(_t)[k] = self._walk.depended(k)",
+    ],
+)
+def test_a_cache_kept_in_a_fold_is_found_however_it_is_written(body: str):
+    """An answer stored in a table `fold` hands out, planted in each form the walk's code can
+    write it: the next asker would take it without its reads."""
+    tree = ast.parse(f"class Bindings:\n    def planted(self, k):\n        {body}\n")
+
+    assert [held for *_, held in _written(tree)] == ["fold(_t)"]
 
 
 def test_only_kept_reads_what_it_holds():
@@ -544,23 +686,40 @@ def test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes():
 
 
 def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
-    """Each read of a part of the call index a round changes, on `self._index`, `index`, or a
-    local naming either, as `(field, line)`."""
-    names = {"index"} | {
-        target.id
-        for node in ast.walk(function)
-        if isinstance(node, ast.Assign) and _is_the_index(node.value, set())
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
+    """Each read of a part of the call index a round changes, on the `call_edges` of the index
+    (`self._index`, `index`, or a local naming either) or on a local naming that record, as
+    `(field, line)`."""
+    names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set()))
+    edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names))
     for node in ast.walk(function):
         if (
             isinstance(node, ast.Attribute)
             and node.attr in _RECORDED_AS
             and isinstance(node.ctx, ast.Load)
-            and _is_the_index(node.value, names)
+            and (
+                _is_the_call_edges(node.value, names)
+                or (isinstance(node.value, ast.Name) and node.value.id in edges)
+            )
         ):
             yield node.attr, node.lineno
+
+
+def _locals_naming(function: ast.FunctionDef, held: Callable[[ast.expr], bool]) -> set[str]:
+    return {
+        target.id
+        for node in ast.walk(function)
+        if isinstance(node, ast.Assign) and held(node.value)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _is_the_call_edges(node: ast.expr, names: set[str]) -> bool:
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == "call_edges"
+        and _is_the_index(node.value, names)
+    )
 
 
 def _is_the_index(node: ast.expr, names: set[str]) -> bool:
@@ -591,18 +750,67 @@ def _recorded(function: ast.FunctionDef) -> Counter[str]:
     return found
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return self._index.call_edges.callers.get(key)",
+        "index = self._index\n        return index.call_edges.callers.get(key)",
+        "edges = self._index.call_edges\n        return edges.callers.get(key)",
+    ],
+)
+def test_a_read_of_the_call_index_is_found_however_it_is_written(body: str):
+    """A read with no record beside it, planted in each form the walk's code can write it."""
+    tree = ast.parse(f"class _Walk:\n    def planted(self, key):\n        {body}\n")
+    function = _functions({"values.core": tree})[("values.core", "_Walk.planted")]
+
+    assert [field for field, _ in _index_reads(function)] == ["callers"]
+    assert not _recorded(function)
+
+
 def test_every_read_of_the_call_index_in_a_walk_is_recorded():
     """Inside `_Walk`, and in every function it reaches, a function reading `callers`,
     `callees`, `called_at` or `reached` records that kind of read itself, once for each read
     (M4-1): a round that changes it then walks again every position and site that read it.
     Counted per read, so a function reading one part in two places cannot lose one record
     behind the other."""
+    assert _unrecorded_reads(_trees(), _READ_UNRECORDED) == []
+
+
+def test_each_read_left_unrecorded_is_still_an_unrecorded_read_from_the_walk():
+    """An entry of `_READ_UNRECORDED` names a function the walk reaches that reads each part it
+    names as often as it says, and records fewer: an entry whose read is now recorded, or gone,
+    fails, so none outlives the read it excuses."""
+    assert _excuses_not_needed(_trees(), _READ_UNRECORDED) == []
+
+
+def test_each_fold_whose_answer_is_recorded_is_a_fold_the_walk_reaches_that_reads_the_index():
+    """An entry of `_ANSWER_RECORDED` names a fold the walk reaches that reads the call index:
+    one that no longer does needs no entry, and kept it would excuse a read added later."""
     trees = _trees()
+    functions = _functions(trees)
+    reached = _reached_from_the_walk(trees, functions)
+
+    assert [
+        key
+        for key in sorted(_ANSWER_RECORDED)
+        if key not in reached or not any(_index_reads(functions[key]))
+    ] == []
+
+
+def _unrecorded_reads(
+    trees: dict[str, ast.Module],
+    excused: Mapping[tuple[str, str], Mapping[str, int]],
+    answers: Mapping[tuple[str, str], tuple[str, str]] = _ANSWER_RECORDED,
+) -> list[str]:
+    """Each function the walk reaches that reads a part of the call index, or the answer of a
+    fold of `answers`, more often than it records it, less the reads `excused` names and those
+    of the folds of `answers`."""
     functions = _functions(trees)
     missing = []
     for key in sorted(_reached_from_the_walk(trees, functions)):
         function = functions[key]
-        reads = Counter(field for field, _ in _index_reads(function))
+        reads = Counter(field for field, _ in _index_reads(function) if key not in answers)
+        reads.subtract(excused.get(key, {}))
         recorded = _recorded(function)
         for field, count in sorted(reads.items()):
             if recorded[_RECORDED_AS[field]] < count:
@@ -610,8 +818,107 @@ def test_every_read_of_the_call_index_in_a_walk_is_recorded():
                     f"{key[0]}.{key[1]} reads {field} {count} times, records "
                     f"{recorded[_RECORDED_AS[field]]}"
                 )
+        for held, kind in answers.values():
+            count = sum(
+                1
+                for node in ast.walk(function)
+                if isinstance(node, ast.Attribute)
+                and node.attr == held
+                and isinstance(node.ctx, ast.Load)
+            )
+            if recorded[kind] < count:
+                missing.append(
+                    f"{key[0]}.{key[1]} reads {held} {count} times, records {recorded[kind]}"
+                )
+    return missing
 
-    assert missing == []
+
+def _excuses_not_needed(
+    trees: dict[str, ast.Module], excused: Mapping[tuple[str, str], Mapping[str, int]]
+) -> list[str]:
+    """Each read `excused` names that the walk does not reach, or that its function no longer
+    makes as often, or records."""
+    functions = _functions(trees)
+    reached = _reached_from_the_walk(trees, functions)
+    stale = []
+    for key, fields in sorted(excused.items()):
+        if key not in reached:
+            stale.append(f"{key[0]}.{key[1]} is not reached from the walk")
+            continue
+        reads = Counter(field for field, _ in _index_reads(functions[key]))
+        recorded = _recorded(functions[key])
+        for field, count in sorted(fields.items()):
+            if reads[field] < count or recorded[_RECORDED_AS[field]] >= reads[field]:
+                stale.append(
+                    f"{key[0]}.{key[1]} reads {field} {reads[field]} times, records "
+                    f"{recorded[_RECORDED_AS[field]]}, excused {count}"
+                )
+    return stale
+
+
+_PLANTED_FOLD = (
+    "class _Walk:\n"
+    "    def read(self):\n"
+    "        return _fold(self._index, self)\n\n"
+    "def _fold(index, walk):\n"
+    "{body}"
+)
+
+
+def test_a_read_past_the_one_excused_is_found(monkeypatch):
+    """An entry excuses its count of reads, not the function: a second read of the same part,
+    or a read of another, is still a read with no record."""
+    tree = ast.parse(
+        _PLANTED_FOLD.format(
+            body="    index.call_edges.callees\n"
+            "    index.call_edges.callees\n"
+            "    return index.call_edges.callers\n"
+        )
+    )
+    monkeypatch.setitem(_MODULES, "values.planted", "values/planted.py")
+    trees = {"values.planted": tree}
+
+    assert _unrecorded_reads(trees, {("values.planted", "_fold"): {"callees": 1}}) == [
+        "values.planted._fold reads callees 1 times, records 0",
+        "values.planted._fold reads callers 1 times, records 0",
+    ]
+
+
+def test_an_excused_read_that_is_now_recorded_is_found(monkeypatch):
+    """An entry whose read the function now records is no longer needed, and kept it would
+    hide the loss of that record later."""
+    tree = ast.parse(
+        _PLANTED_FOLD.format(
+            body="    walk.depends((READ_CALLEES, None))\n    return index.call_edges.callees\n"
+        )
+    )
+    monkeypatch.setitem(_MODULES, "values.planted", "values/planted.py")
+    trees = {"values.planted": tree}
+
+    assert _excuses_not_needed(trees, {("values.planted", "_fold"): {"callees": 1}}) == [
+        "values.planted._fold reads callees 1 times, records 1, excused 1"
+    ]
+
+
+def test_a_read_of_an_answer_a_round_compares_with_no_record_is_found(monkeypatch):
+    """The answer of a fold a round compares is recorded where the walk reads it: a read of the
+    attribute that holds it with no record beside it is found, and the fold's own read of the
+    call index is not."""
+    tree = ast.parse(
+        "class _Walk:\n"
+        "    def __init__(self):\n"
+        "        self._lists = self._index.fold(_fold)\n"
+        "    def read(self, s):\n"
+        "        return s in self._lists\n\n"
+        "def _fold(index):\n"
+        "    return index.call_edges.callees\n"
+    )
+    monkeypatch.setitem(_MODULES, "values.planted", "values/planted.py")
+    answers = {("values.planted", "_fold"): ("_lists", "READ_LISTS")}
+
+    assert _unrecorded_reads({"values.planted": tree}, {}, answers) == [
+        "values.planted._Walk.read reads _lists 1 times, records 0"
+    ]
 
 
 def _bound_in(function: ast.FunctionDef | ast.Lambda) -> set[str]:

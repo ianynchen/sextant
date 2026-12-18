@@ -4,13 +4,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import dispatch_of
-from sextant.application.resolve.base.value_index import (
-    UNPACKED_SLOT,
-    Answer,
-    ValueIndex,
-    argument_slot,
-)
+from sextant.application.resolve.base.value_index import Answer, ValueIndex
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.shapes.arguments import CAPTURED_AT
@@ -24,6 +20,7 @@ from sextant.application.resolve.values import (
     producer_paths,
     undecorated_maker,
 )
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.domain.symbols import (
     PY_SIGNATURE,
     member_name,
@@ -39,7 +36,11 @@ def handler_paths_of(handler: Any, context: "DeriveContext") -> tuple[tuple[Prod
     argument = handler[0] if isinstance(handler, tuple) and handler else handler
     at = argument.get(CAPTURED_AT) if isinstance(argument, dict) else None
     index = context.values
-    site = None if at is None or index is None else index.sites.get((str(at[0]), int(str(at[1]))))
+    site = (
+        None
+        if at is None or index is None
+        else index.calls.sites.get((str(at[0]), int(str(at[1]))))
+    )
     if site is None or at is None or index is None:
         return ()
     return producer_paths(index, site, int(at[2]), frozenset(), functions=True)
@@ -128,7 +129,7 @@ def walked_handler(argument: Any, context: "DeriveContext") -> "Judged | None":
     if not isinstance(argument, dict) or argument.get("kind") == "lambda" or context.values is None:
         return None
     at = argument.get(CAPTURED_AT)
-    site = context.values.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
+    site = context.values.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:
         return None
     slot = int(at[2])
@@ -263,7 +264,7 @@ def decorator_stack(
             reaches = symbol is not None and (bound is None or _names_function(bound, str(symbol)))
             return _Stack(tuple(calls), blocked, reaches)
         if kind == "field" and bound is None and symbol is not None:
-            writes = index.produced.get(str(symbol), ())
+            writes = index.writes.produced.get(str(symbol), ())
             if len(writes) != 1:
                 reaches = not writes and any(_names_function(str(symbol), f) for f in functions)
                 return _Stack(tuple(calls), blocked, reaches)
@@ -271,8 +272,8 @@ def decorator_stack(
             method, held = writes[0]
             continue
         source = held.get("source")
-        made = index.producers.get((method, int(str(source)))) if source is not None else None
-        row = index.sites.get((method, min(made))) if made else None
+        made = index.edges.producers.get((method, int(str(source)))) if source is not None else None
+        row = index.calls.sites.get((method, min(made))) if made else None
         if row is None:
             return _Stack(tuple(calls), blocked)
         position = handed_back(index, method, row)
@@ -292,12 +293,13 @@ def handed_back(index: "ValueIndex", method: str, row: Mapping[str, Any]) -> int
     call made, or a call stated `returns` or `result_calls` itself. None for any other call,
     a stated one written in the other spelling among them (`lru_cache(maxsize=8)`, stated for
     `lru_cache(f)`, makes a decorator nothing states). An entry of two uses is read by the
-    spelling the call is written in (`ValueIndex.stated_of`)."""
+    spelling the call is written in (`StatedReturns.of`)."""
+    statements = index.code.fold(StatedReturns)
     if row["name"] == "__call__":
         maker = making_call(index, method, row)
-        stated = None if maker is None else index.stated_of(maker)
+        stated = None if maker is None else statements.of(maker)
         return stated[1] if stated is not None and stated[0] == "result_returns" else None
-    stated = index.stated_of(row)
+    stated = statements.of(row)
     return stated[1] if stated is not None and stated[0] in ("returns", "result_calls") else None
 
 
@@ -306,8 +308,8 @@ def making_call(
 ) -> Mapping[str, Any] | None:
     """The call in `method` that made what `row` is called on; None where none did."""
     receiver = row.get("receiver")
-    made = index.producers.get((method, int(str(receiver)))) if receiver is not None else None
-    return index.sites.get((method, min(made))) if made else None
+    made = index.edges.producers.get((method, int(str(receiver)))) if receiver is not None else None
+    return index.calls.sites.get((method, min(made))) if made else None
 
 
 def blocked_handler(stack: _Stack, context: "DeriveContext") -> "Judged | None":
@@ -321,7 +323,7 @@ def blocked_handler(stack: _Stack, context: "DeriveContext") -> "Judged | None":
         return None
     method, row = stack.blocked
     call = row if row["name"] != "__call__" else (making_call(index, method, row) or row)
-    outside = (method, int(str(row["ordinal"]))) not in index.reached
+    outside = (method, int(str(row["ordinal"]))) not in index.call_edges.reached
     return Judged(
         None,
         UNREADABLE,
@@ -341,7 +343,9 @@ def _written(argument: Mapping[str, Any], index: "ValueIndex") -> bool:
     """Whether anything in the module writes the binding a `field` argument reads."""
     symbol = str(argument.get("symbol"))
     return bool(
-        index.writers.get(symbol) or index.constants.get(symbol) or index.produced.get(symbol)
+        index.edges.writers.get(symbol)
+        or index.writes.constants.get(symbol)
+        or index.writes.produced.get(symbol)
     )
 
 

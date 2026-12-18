@@ -74,7 +74,7 @@ class RequestBody:
     implicit_bindings: frozenset[str]
     marker_calls: frozenset[tuple[str, str]]
     bound_by_calls: frozenset[tuple[str, str]]
-    # Argument references of a marker call (`value_index.argument_slot`), or None.
+    # Argument references of a marker call (`argument_slots.argument_slot`), or None.
     embed_arg: Any
     name_arg: Any
     embed_markers: EmbedMarkers | None

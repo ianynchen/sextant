@@ -4,8 +4,9 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import Dispatch
-from sextant.application.resolve.base.value_index import UNPACKED_SLOT, ValueIndex, argument_slot
+from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.inbound_routes import join_prefix
 from sextant.application.resolve.shapes.mount_places import (
     MountPath,
@@ -54,7 +55,7 @@ class RouterHolds:
         entry names whose prefix the framework refuses, read on every path the code gives
         (the construction raises, so nothing on that router is served)."""
         found: dict[tuple[str, int, str, str], tuple[Mapping[str, Any], str, str]] = {}
-        for site in self._index.sites.values():
+        for site in self._index.calls.sites.values():
             rule = self._hold_rule(site)
             slot = (
                 None
@@ -75,7 +76,7 @@ class RouterHolds:
         """Where the router `router` holds dependencies from its construction (`router_holds`),
         read where its prefix is read (`held_at`)."""
         made, path = router
-        site = self._index.sites.get((made[1], made[2])) if made[0] == "call" else None
+        site = self._index.calls.sites.get((made[1], made[2])) if made[0] == "call" else None
         if site is None or not self._rules.holds:
             return []
         found: list[tuple[Mapping[str, Any], int, Path]] = []
@@ -109,7 +110,7 @@ class RouterHolds:
         key = ((made[1], made[2]), path)
         if key in self._held:
             return self._held[key]
-        site = self._index.sites.get((made[1], made[2]))
+        site = self._index.calls.sites.get((made[1], made[2]))
         reads = None if site is None else self.held_at(site, path, frozenset())
         held: tuple[Prefix, ...] | None = None
         if site is not None and reads is not None:
@@ -194,7 +195,7 @@ class RouterHolds:
         """The calls `method`'s body makes, from the shared index, grouped once per reader."""
         if self._sites_by_caller is None:
             grouped: dict[str, list[Mapping[str, Any]]] = {}
-            for site in self._index.sites.values():
+            for site in self._index.calls.sites.values():
                 grouped.setdefault(str(site["caller"]), []).append(site)
             self._sites_by_caller = grouped
         return self._sites_by_caller.get(method, [])

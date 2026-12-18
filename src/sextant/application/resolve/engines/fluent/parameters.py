@@ -32,6 +32,7 @@ from sextant.application.resolve.values.parameter_markers import (
     producing_calls,
     recipe_sites,
 )
+from sextant.application.resolve.values.recipes import recipe_calls_of
 from sextant.domain.closed_sets import Evidence, Resolution
 
 
@@ -89,7 +90,7 @@ def row_parameters(
     )
     if reading.refused is not None:
         return reading.refused, None, [], ()
-    recipe_calls = index.recipes.calls
+    recipe_calls = recipe_calls_of(index.code).calls
     rows = list(reading.rows)
     recipes: tuple[str, ...] = ()
     if recipe_calls:
@@ -165,13 +166,14 @@ def _dependency_calls(
         return ()
     positions: list[tuple[Mapping[str, Any], int, Path | None]] = []
     at = dependencies.get(CAPTURED_AT) if isinstance(dependencies, dict) else None
-    site = None if at is None else index.sites.get((str(at[0]), int(str(at[1]))))
+    site = None if at is None else index.calls.sites.get((str(at[0]), int(str(at[1]))))
     if site is not None and at is not None:
         positions.append((site, int(at[2]), context.path))
     reader = context.mounts or context.routers
     if reader is not None:
         positions.extend(reader.dependencies_of(prefix))
     found: dict[tuple[str, int], Mapping[str, Any]] = {}
+    recipe_calls = recipe_calls_of(index.code).calls
     cache = context.dependency_calls if context.dependency_calls is not None else {}
     for written, slot, path in positions:
         key = (str(written["caller"]), int(str(written["ordinal"])), slot, path)
@@ -179,7 +181,7 @@ def _dependency_calls(
             cache[key] = tuple(
                 call
                 for call in producing_calls(index, written, slot, within=path)
-                if (str(call.get("owner")), str(call["name"])) in index.recipes.calls
+                if (str(call.get("owner")), str(call["name"])) in recipe_calls
             )
         for call in cache[key]:
             found.setdefault((str(call["caller"]), int(str(call["ordinal"]))), call)

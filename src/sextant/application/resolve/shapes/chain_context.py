@@ -10,7 +10,7 @@ from sextant.application.resolve.base.beans import BeanTable
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts
 from sextant.application.resolve.shapes.chain_entries import ChainWords
-from sextant.application.resolve.values import Counting, Flow, HandOffs, Path
+from sextant.application.resolve.values import Counting, Flow, HandOffReader, Path
 
 
 @dataclass(frozen=True)
@@ -117,11 +117,11 @@ class ChainContext:
     # `ChainEnd.inexact`: the walk back reached this chain on an inexact path.
     inexact: bool = False
     # Rules 1 and 2 in the forward walk (review 3 re-review 2, C-2): what the value walk reads a
-    # hand-off of the chain's value to do (`values.HandOffs`), one per run; each method's own
+    # hand-off of the chain's value to do (`values.HandOffReader`), one per run; each method's own
     # context, for folding a call a hand-off's body makes (`chain_ends`' `context_of`); and
     # every part a step of the catalog can set, which a hand-off into code we do not have
     # leaves unknown.
-    hand_offs: HandOffs | None = None
+    hand_offs: HandOffReader | None = None
     context_of: Callable[[str], "ChainContext"] | None = None
     step_parts: frozenset[str] = frozenset()
     # `chain_ends`' `pairs_every_send`: one end per path of a chain, never one per send.

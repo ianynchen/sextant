@@ -218,7 +218,7 @@ def _first_binder(
     the call being read on EVERY path is `_ran_before`'s."""
     for frame in reversed(trigger.stated_by_frame()):
         for caller, ordinal, slot, entered in frame:
-            site = context.index.sites.get((caller, ordinal))
+            site = context.index.calls.sites.get((caller, ordinal))
             effect = None if site is None else effects.get((*_call_of(site), slot))
             if effect is not None and effect["binds"] is not None:
                 return caller, ordinal, slot, entered
@@ -328,7 +328,7 @@ def _refusal(
             known = False
         elif first is not None:
             caller, ordinal, slot, entered = first
-            site = context.index.sites[(caller, ordinal)]
+            site = context.index.calls.sites[(caller, ordinal)]
             effect = effects[(*_call_of(site), slot)]
             read_at, to = entered_position(context.index, site, int(effect["binds"]["to"]), entered)
             binders: dict[Any, _Bound | None] = {

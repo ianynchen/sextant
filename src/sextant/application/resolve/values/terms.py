@@ -50,7 +50,7 @@ RETURNS = "returns"
 RESULT_RETURNS = "result_returns"
 RESULT_CALLS = "result_calls"
 RETURNS_RECEIVER = "returns_receiver"
-# The call returns a new object of the type the entry writes (`ValueIndex.stated_new`).
+# The call returns a new object of the type the entry writes (`StatedReturns.new`).
 RETURNS_NEW = "returns_new"
 # The forms a call on a subclass of the entry's owner is read by (`_stated_on_ancestor`).
 INHERITED_FORMS = (RETURNS, RETURNS_RECEIVER, RETURNS_NEW)
@@ -125,6 +125,11 @@ READ_CALLERS = "callers"
 READ_CALLEES = "callees"
 READ_REACHED = "reached"
 READ_CALLED_AT = "called_at"
+# Whether a field's list is changed by a call the facts do not state as a write
+# (`writes._changed_lists`), which a round changes where a new edge enters a body that changes
+# the list it is handed: the walk records reading it per field, and the round puts each field
+# whose answer it changed into what it changed (`writes._lists_compared`).
+READ_LISTS = "lists"
 # A field read through a getter on one object (ruling 1, `Objects.object_writes`): WHICH
 # construction the read's receiver is, and WHICH write of the field the read takes. Both are
 # keyed on the receiver as the reading method holds it, never on the field's class: two
@@ -346,11 +351,6 @@ class Producer:
 # module or class body (`static`) or a constructor (`new`) (D00 §5a, M03).
 NAMED_AFTER = {"static": "<clinit>", "new": "<init>"}
 LAMBDA = "lambda$"
-
-
-# The written types that name a callable (D00 §5a), which a descriptor's constructor takes
-# where it wraps a function (task 9c re-review N1).
-CALLABLES = frozenset({"typing/Callable#", "collections/abc/Callable#"})
 
 
 Position = tuple[Any, ...]

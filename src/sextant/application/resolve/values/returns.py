@@ -18,19 +18,14 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.base.written_types import (
     AWAIT,
     SELF,
-    admits_no_none,
+    TypeReads,
     bound_owner,
-    declared_classes_of,
-    is_awaitable,
-    mapped,
-    narrower_classes,
-    overload,
     same_type,
-    solved,
     substituted,
 )
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.rows import called_function, owner_and_name
+from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ANEXT,
     CALL,
@@ -66,12 +61,16 @@ class Returns:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._types = walk._index.code.fold(TypeReads)
+        self._statements = walk._index.code.fold(StatedReturns)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
         self._walk.depends((READ_CALLEES, site))
-        callees = self._index.callees.get(site, ())
-        return bool(callees) and all(callee in self._index.coroutines for callee in callees)
+        callees = self._index.call_edges.callees.get(site, ())
+        return bool(callees) and all(
+            callee in self._index.declared.coroutines for callee in callees
+        )
 
     def awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
         """What `await` gives on `answer`, from written signatures only (U8): what the
@@ -84,7 +83,7 @@ class Returns:
         owner = bound_owner(answer)
         if answer.kind != LITERAL or owner is None or answer.class_object:
             return (answer,)
-        if is_awaitable(self._index, owner) is not True:
+        if self._types.is_awaitable(owner) is not True:
             return (answer,)
         return self.declared_answers(
             {**row, "name": AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
@@ -124,7 +123,7 @@ class Returns:
             if bodies:
                 entered = False
                 for callee in bodies:
-                    for return_ordinal, entry in self._index.returned_values.get(callee, ()):
+                    for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                         step = Step(
                             (RETURN_OF, method, value), f"{callee} returns {return_ordinal}"
                         )
@@ -144,7 +143,7 @@ class Returns:
                             # for it (`result_calls`: `contextmanager`'s call is the manager).
                             reached.extend(
                                 read
-                                if _wrapped(self._index, path)
+                                if _wrapped(self._index, self._statements, path)
                                 else self.typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
@@ -181,7 +180,7 @@ class Returns:
                     found = True
                     reached.extend((path, answer) for answer in selfish)
                     continue
-                for return_ordinal, entry in self._index.returned_values.get(callee, ()):
+                for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                     found = True
                     step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
                     merged = combine(path, (step,))
@@ -220,12 +219,15 @@ class Returns:
         Empty where the method does not declare `Self`, or nothing named the class."""
         if not self._walk.declared_types or owner is None:
             return ()
-        written = self._index.declared_returns.get(bare_descriptor(callee))
+        written = self._index.declared.declared_returns.get(bare_descriptor(callee))
         if written is None or written.get("symbol") != SELF:
             return ()
         if str(row["name"]) != method_name(bare_descriptor(callee)):
             return ()
-        if f"{owner_of(bare_descriptor(callee))}{row['name']}." in self._index.static_fields:
+        if (
+            f"{owner_of(bare_descriptor(callee))}{row['name']}."
+            in self._index.declared.static_fields
+        ):
             return ()
         named = str(owner)
         if (
@@ -261,7 +263,7 @@ class Returns:
         arguments (A12, `mapped`)."""
         if not self._walk.declared_types:
             return reached
-        row = self._index.sites.get(site)
+        row = self._index.calls.sites.get(site)
         if row is None or (
             not through_value and str(row["name"]) != method_name(bare_descriptor(callee))
         ):
@@ -296,7 +298,7 @@ class Returns:
                 # gives (`for p in self.prices` over `Sequence[Price]`) and the function's
                 # written return: where the return names subclasses of it (a `TypeIs` test
                 # chose them, `-> SeatPrice | None`), those are the result (fix round 2).
-                narrower = narrower_classes(self._index, answer, written())
+                narrower = self._types.narrower_classes(answer, written())
                 if narrower:
                     found.extend((path, one) for one in narrower)
                     continue
@@ -304,7 +306,7 @@ class Returns:
                 answer.kind == ABSENT
                 and answer.null
                 and an_arm_of_a_write(path, callee)
-                and admits_no_none(self._index, callee)
+                and self._types.admits_no_none(callee)
             ):
                 found.append((path, answer))
                 continue
@@ -339,30 +341,30 @@ class Returns:
         if not self._walk.declared_types or dispatch is None:
             return ()
         name = str(row["name"])
-        written = None if body is None else self._index.declared_returns.get(body)
+        written = None if body is None else self._index.declared.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
-            written = mapped(self._index, written, owner, owner_of(body), arguments)
+            written = self._types.mapped(written, owner, owner_of(body), arguments)
         if written is not None and callee is not None:
-            written = solved(self._index, written, row, callee)
+            written = self._types.solved(written, row, callee)
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
-                written = self._index.declared_returns.get(
+                written = self._index.declared.declared_returns.get(
                     method_descriptor(declaring, name, str(row["descriptor"]))
                 )
             else:
                 # No body read: the return a library's type header writes (ruled 2026-12-02,
                 # a written return is the result's type).
-                listed = _listed(self._index, owner, name)
+                listed = _listed(self._index, self._types, owner, name)
                 if listed is None:
                     return ()
                 declaring, name = listed
-                written = self._index.function_returns.get(listed) or overload(
-                    self._index, listed, row
+                written = self._types.function_returns.get(listed) or self._types.overload(
+                    listed, row
                 )
             body = method_descriptor(declaring, name, str(row["descriptor"]))
             if written is not None:
-                written = mapped(self._index, written, owner, declaring, arguments)
+                written = self._types.mapped(written, owner, declaring, arguments)
         if written is None or body is None:
             return ()
         held = written.get("arguments") or []
@@ -374,18 +376,18 @@ class Returns:
             # `__await__`'s generator returns, its last argument (U8, `awaited`).
             written = held[-1]
         decorated = f"{owner_of(body)}{name}."
-        if decorated in self._index.static_fields and not self._keeps_type(decorated):
+        if decorated in self._index.declared.static_fields and not self._keeps_type(decorated):
             # A decorated name holds what its decorators made (`f = dec(f)`, design
             # 2026-11-06-reading-decorators §3e): its call is that value's, which the
             # function's own declaration does not describe. The type the decorators' written
             # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
             # call is that type's `__call__`.
-            held = self._index.declared_fields.get(decorated)
+            held = self._index.declared.declared_fields.get(decorated)
             if held is None or name == CALL:
                 return ()
             return tuple(
                 one
-                for member, of_class, given in declared_classes_of(self._index, held)
+                for member, of_class, given in self._types.declared_classes_of(held)
                 if not of_class
                 for one in self.declared_answers(
                     {**row, "name": CALL}, member, None, arguments=given
@@ -400,7 +402,7 @@ class Returns:
                 class_object=of_class,
                 arguments=given,
             )
-            for member, of_class, given in declared_classes_of(self._index, written)
+            for member, of_class, given in self._types.declared_classes_of(written)
         )
 
     def _keeps_type(self, decorated: str) -> bool:
@@ -411,9 +413,9 @@ class Returns:
         T]`, a factory's `singleton(key)(f)` returning such a `d`), applied to the function or
         to another such call: the function's own declaration still describes the name's
         call."""
-        if self._index.writers.get(decorated) or self._index.constants.get(decorated):
+        if self._index.edges.writers.get(decorated) or self._index.writes.constants.get(decorated):
             return False
-        produced = self._index.produced.get(decorated, ())
+        produced = self._index.writes.produced.get(decorated, ())
         return bool(produced) and all(
             self._kept_return(writer, entry) is not None for writer, entry in produced
         )
@@ -424,15 +426,21 @@ class Returns:
         keeps one gives, where its written signature gives the same. None for anything
         else."""
         if entry.get("kind") == "lambda":
-            return self._index.declared_returns.get(bare_descriptor(str(entry.get("symbol"))))
+            return self._index.declared.declared_returns.get(
+                bare_descriptor(str(entry.get("symbol")))
+            )
         if entry.get("kind") != UNRESOLVED:
             return None
         source = entry.get("source")
-        ordinals = () if source is None else self._index.producers.get((method, int(source)), ())
-        site = None if not ordinals else self._index.sites.get((method, min(ordinals)))
+        ordinals = (
+            () if source is None else self._index.edges.producers.get((method, int(source)), ())
+        )
+        site = None if not ordinals else self._index.calls.sites.get((method, min(ordinals)))
         if site is not None:
             self._walk.depends((READ_CALLEES, (method, min(ordinals))))
-        callees = () if site is None else self._index.callees.get((method, min(ordinals)), ())
+        callees = (
+            () if site is None else self._index.call_edges.callees.get((method, min(ordinals)), ())
+        )
         arguments = [] if site is None else site.get("arguments") or []
         if not callees or len(arguments) != 1:
             return None
@@ -442,8 +450,8 @@ class Returns:
             return None
         taken = TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(given)])
         for callee in callees:
-            written = self._index.declared_returns.get(bare_descriptor(callee))
-            parameter = self._index.declared_parameters.get((callee, 0))
+            written = self._index.declared.declared_returns.get(bare_descriptor(callee))
+            parameter = self._index.declared.declared_parameters.get((callee, 0))
             if written is None or parameter is None:
                 return None
             solved = {
@@ -479,20 +487,20 @@ def constructed_through(index: ValueIndex, owner: str, trail: Trail) -> tuple[Re
     return tuple(reached)
 
 
-def _wrapped(index: ValueIndex, path: Trail) -> bool:
+def _wrapped(index: ValueIndex, statements: StatedReturns, path: Trail) -> bool:
     """Whether `path` read its function value through a call a value model states runs
     its argument (`result_calls`): the value stands for a wrapper, not the `def`."""
     for step in path:
         if step.context[0] != PASSED:
             continue
-        row = index.sites.get((str(step.context[1]), int(str(step.context[2]))))
-        stated = None if row is None else index.stated_of(row)
+        row = index.calls.sites.get((str(step.context[1]), int(str(step.context[2]))))
+        stated = None if row is None else statements.of(row)
         if stated is not None and stated[0] == RESULT_CALLS:
             return True
     return False
 
 
-def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
+def _listed(index: ValueIndex, types: TypeReads, owner: str, name: str) -> tuple[str, str] | None:
     """The function a call of `name` on `owner` runs where no body of it is read: the
     first type in `owner`'s lookup order whose header lists `name`, or whose class
     attribute `name` holds one function (`b = a`: the attribute is that function). None
@@ -500,12 +508,12 @@ def _listed(index: ValueIndex, owner: str, name: str) -> tuple[str, str] | None:
     assert index.dispatch is not None
     order, _ = index.dispatch.order_through_headers(owner)
     for type_ in order:
-        if (type_, name) in index.header_methods:
+        if (type_, name) in types.header_methods:
             return type_, name
         attribute = f"{type_}{name}."
-        if index.writers.get(attribute) or index.produced.get(attribute):
+        if index.edges.writers.get(attribute) or index.writes.produced.get(attribute):
             return None
-        held = index.constants.get(attribute, ())
+        held = index.writes.constants.get(attribute, ())
         if not held:
             continue
         functions = {str(entry.get("symbol")) for _, entry in held}

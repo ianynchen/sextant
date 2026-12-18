@@ -6,6 +6,7 @@ from typing import Any
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.written_types import TypeReads
 from sextant.domain.symbols import bare_descriptor, member_name, method_name, owner_of
 
 
@@ -154,21 +155,22 @@ class _Uses:
         reads: Mapping[str, list[_Read]] | None = None,
     ) -> None:
         self._index = index
+        self._module_types = index.code.fold(TypeReads).module_types
         self._unread = unread
         self._stated = stated
         self._reads = reads or {}
         self._reading: set[str] = set()
         self._sites: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
-        for (method, ordinal), site in index.sites.items():
+        for (method, ordinal), site in index.calls.sites.items():
             self._sites.setdefault(method, []).append((ordinal, site))
         self._stored = {
             (method, parameter)
-            for entries in index.writers.values()
+            for entries in index.edges.writers.values()
             for method, parameter in entries
         }
         # Each method's field writes of a written value (`self.items = [fn]`), with the field.
         self._written: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
-        for held in (index.constants, index.produced):
+        for held in (index.writes.constants, index.writes.produced):
             for field, writes in held.items():
                 for writer, entry in writes:
                     if writer:
@@ -182,20 +184,20 @@ class _Uses:
         seen: set[tuple[str, int]],
         function: tuple[str, str],
     ) -> bool:
-        captured = self._index.captured_as.get((method, ordinal, slot))
+        captured = self._index.edges.captured_as.get((method, ordinal, slot))
         if captured is not None:
             return self._kept(*captured, seen, function) is True
-        site = self._index.sites.get((method, ordinal)) or {}
+        site = self._index.calls.sites.get((method, ordinal)) or {}
         if (str(site.get("owner")), str(site.get("name")), str(site.get("descriptor")), slot) in (
             self._stated
         ):
             # A call a value model states changes nothing of the value and hands it nowhere.
             return True
-        callees = self._index.callees.get((method, ordinal))
+        callees = self._index.call_edges.callees.get((method, ordinal))
         if not callees or (method, ordinal) in self._unread:
             return False
         for callee in callees:
-            parameter = self._index.parameter_of(method, ordinal, callee, slot)
+            parameter = self._index.code.parameter_of(method, ordinal, callee, slot)
             kept = False if parameter is None else self._kept(callee, parameter, seen, function)
             if kept == _RETURNED:
                 if not self._names_itself(method, ordinal, function):
@@ -216,7 +218,7 @@ class _Uses:
             _holds(entry, parameter) for _, entry in self._written.get(body, ())
         ):
             return False
-        returned = [entry for _, entry in self._index.returned_values.get(body, ())]
+        returned = [entry for _, entry in self._index.returned.values.get(body, ())]
         if any(
             _holds(entry, parameter) and not _is_parameter(entry, parameter) for entry in returned
         ):
@@ -236,7 +238,7 @@ class _Uses:
         whose own reads are. A name of a class is never: its reads through a subclass or an
         object are spelled otherwise or not written at all (`r.handler` on a local object is
         an `unresolved` entry with no source), so they cannot all be found."""
-        if owner_of(field) not in self._index.module_types:
+        if owner_of(field) not in self._module_types:
             return False
         # A name already being read on this question (`f = dec(f)` read again through `f`).
         if field in names or field in self._reading:
@@ -272,7 +274,7 @@ class _Uses:
         """Whether the result of the call at `(method, ordinal)` goes only to the function's
         own name (`f = dec(f)`, what `@dec` makes), so the name still holds the function, and
         every read of that name as a value is followed (`name_read`)."""
-        site = self._index.sites.get((method, ordinal)) or {}
+        site = self._index.calls.sites.get((method, ordinal)) or {}
         result = site.get("result")
         if result is None:
             return False
@@ -282,7 +284,7 @@ class _Uses:
             for _, other in self._sites.get(method, ())
             for argument in other.get("arguments") or []
         ) or any(
-            _holds_value(entry, result) for _, entry in self._index.returned_values.get(method, ())
+            _holds_value(entry, result) for _, entry in self._index.returned.values.get(method, ())
         ):
             return False
         named = [
@@ -323,16 +325,16 @@ def _entries(
     """Every argument-grammar entry the index holds, nested ones too, with the method it is
     read in (a field write naming no method is read in none, `""`); for an argument at the
     top level, its site's ordinal and its slot; for a field write's own value, the field."""
-    for (method, ordinal), site in index.sites.items():
+    for (method, ordinal), site in index.calls.sites.items():
         for slot, argument in enumerate(site.get("arguments") or []):
             yield method, argument, (ordinal, slot), None
             for _, inner in list(_nested(method, argument))[1:]:
                 yield method, inner, None, None
-    for method, returns in index.returned_values.items():
+    for method, returns in index.returned.values.items():
         for _, entry in returns:
             for _, inner in _nested(method, entry):
                 yield method, inner, None, None
-    for field, writes in index.constants.items():
+    for field, writes in index.writes.constants.items():
         for writer, entry in writes:
             for at, (_, inner) in enumerate(_nested(writer or "", entry)):
                 yield writer or "", inner, None, (field if at == 0 else None)

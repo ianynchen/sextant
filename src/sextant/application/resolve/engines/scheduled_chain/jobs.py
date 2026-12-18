@@ -98,7 +98,7 @@ def injected_jobs(site: Mapping[str, Any], slot: int, context: Context) -> list[
     if isinstance(bean, Unresolved) or bean.method is None:
         return []
     returned = {
-        entry.get("source") for _, entry in context.index.returned_values.get(bean.method, ())
+        entry.get("source") for _, entry in context.index.returned.values.get(bean.method, ())
     }
     return [
         job
@@ -130,7 +130,7 @@ def built_keys(
             continue
         if producer.caller is None or producer.ordinal is None or producer.identity is None:
             continue
-        built = context.index.sites[(producer.caller, producer.ordinal)]
+        built = context.index.calls.sites[(producer.caller, producer.ordinal)]
         for builder in context.rules.key_builders:
             if producer.identity[0] not in builder.owners or producer.identity[1] != builder.method:
                 continue
@@ -251,7 +251,7 @@ def position_of(
     if not isinstance(argument, Mapping) or CAPTURED_AT not in argument:
         return None
     caller, ordinal, slot = argument[CAPTURED_AT]
-    site = context.index.sites.get((str(caller), int(str(ordinal))))
+    site = context.index.calls.sites.get((str(caller), int(str(ordinal))))
     return None if site is None else (site, int(slot))
 
 

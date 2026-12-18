@@ -20,7 +20,7 @@ from typing import Any as Unsaid
 
 from test_catalog_word_readers import OWNERS
 
-# A position, `argN`, a keyword form, or a list of them (`value_index.argument_slot`), as the
+# A position, `argN`, a keyword form, or a list of them (`argument_slots.argument_slot`), as the
 # catalog writes it: the walk reads the form where it reads the call.
 ARGUMENT = "the form of an argument reference"
 # What the chain walk reads off a call: an `argN`, a keyword form, a literal, or a table such as

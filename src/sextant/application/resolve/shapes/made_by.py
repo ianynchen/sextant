@@ -40,6 +40,8 @@ from sextant.application.resolve.base.value_index import (
     STRING,
     Answer,
     ValueIndex,
+    constructed,
+    unscanned,
 )
 from sextant.application.resolve.shapes.arguments import string_value, walked_with
 from sextant.application.resolve.shapes.call_urls import split_url
@@ -246,11 +248,11 @@ def _bases_by_interface(
     index = shared_index(resolve)
     # Where an object is made, as `ObjectKeys` reads it: a construction, or a call whose body
     # is not here.
-    made = index.unscanned | frozenset((built, _CONSTRUCTOR) for built in index.constructed)
+    made = unscanned(index) | frozenset((built, _CONSTRUCTOR) for built in constructed(index.code))
     # The calls that make the objects, per interface, each with the path the walk took to it
     # and whether that path is exact. None where the path reaches no such call.
     makers: dict[str | None, list[tuple[tuple[str, int] | None, Path | None, bool]]] = {}
-    for site in index.sites.values():
+    for site in index.calls.sites.values():
         if str(site.get("owner")) != made_by.owner or str(site.get("name")) != made_by.method:
             continue
         arguments = site.get("arguments") or []
@@ -297,7 +299,7 @@ def _captured_at(
     root (`prefix_captures`). The argument is read later, on the path the object took."""
     roots: dict[tuple[str, str], dict[str, Any]] = {}
     for key in sorted(made_at):
-        site = index.sites.get(key)
+        site = index.calls.sites.get(key)
         if site is None:
             continue
         owner, name = str(site["owner"]), str(site["name"])

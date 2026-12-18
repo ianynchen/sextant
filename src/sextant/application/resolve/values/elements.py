@@ -5,6 +5,7 @@ from dataclasses import replace
 from itertools import product
 from typing import TYPE_CHECKING, Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SEQUENCE
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     ADDRESS,
@@ -13,23 +14,24 @@ from sextant.application.resolve.base.value_index import (
     LITERAL,
     STRING,
     SYMBOL,
-    UNPACKED_SEQUENCE,
     UNRESOLVED,
     Answer,
+    Code,
     Reached,
     Step,
     Trail,
     ValueIndex,
 )
-from sextant.application.resolve.base.written_types import argument_type, declared_classes_of
+from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.paths import (
     combine,
     only,
     through_element,
     unresolved,
 )
-from sextant.application.resolve.values.rows import called_function
+from sextant.application.resolve.values.rows import called_function, nested_entries
 from sextant.application.resolve.values.terms import (
+    CALL,
     ELEMENT_OF,
     HOLE,
     NON_ENUMERABLE,
@@ -47,6 +49,85 @@ if TYPE_CHECKING:
     from sextant.application.resolve.values.core import Walk
 
 
+def _hands_on(code: Code) -> dict[str, tuple[tuple[int, int, bool, tuple[int, int] | None], ...]]:
+    """Each body's parameters that it CALLS with the first value it received itself
+    (`f(request, ...)`, or what a call on it gives: `log(f)(request)`), and whether the body
+    returns what the call gives: calling the body runs what that parameter holds
+    (`Elements.runs_captured`).
+
+    Per method, `(called, handed, returned, through)` for each of its parameters it calls
+    with another of its parameters as the first argument, written or unpacked first
+    (`f(request, *a)`, `f(*args)`); `returned` where what that call gives goes into a value
+    the method returns, as it is (`return f(request)`) or inside what it returns
+    (`return JsonResponse(f(request))`: the result of a call that took it), against one whose
+    result it only tests (`if allowed(request):`) or does not use (`log(request)`). `through`
+    is `(value, ordinal)` where the value called is what a call on the parameter gives
+    (`log(f)(request)`), read at that call: None where the parameter itself is called."""
+    sites, returned = code.calls.sites, code.returned.values
+    found: dict[str, list[tuple[int, int, bool, tuple[int, int] | None]]] = {}
+    results: dict[str, set[Any]] = {}
+    for method, entries in returned.items():
+        for _, entry in entries:
+            for inner in (entry, *nested_entries(entry)):
+                if inner.get("source") is not None:
+                    results.setdefault(method, set()).add(int(str(inner["source"])))
+    # What goes into a returned value: the arguments of each call whose result does.
+    made: dict[tuple[str, int], list[int]] = {}
+    for (method, _), site in sites.items():
+        if method in results and site.get("result") is not None:
+            taken = [
+                int(str(inner["source"]))
+                for argument in site.get("arguments") or []
+                for inner in (argument, *nested_entries(argument))
+                if inner.get("source") is not None
+            ]
+            made.setdefault((method, int(str(site["result"]))), []).extend(taken)
+    for method, within in results.items():
+        pending = list(within)
+        while pending:
+            for taken_in in made.get((method, pending.pop()), ()):
+                if taken_in not in within:
+                    within.add(taken_in)
+                    pending.append(taken_in)
+    # The parameters each call takes, by the value it gives: `log(view)(request)` calls what
+    # a call on `view` gives.
+    taking: dict[tuple[str, int], list[int]] = {}
+    for (method, _), site in sites.items():
+        if site.get("result") is not None:
+            taking[(method, int(str(site["result"])))] = [
+                int(str(argument["value"]))
+                for argument in site.get("arguments") or []
+                if argument.get("kind") == "parameter" and argument.get("value") is not None
+            ]
+    for (method, ordinal), site in sites.items():
+        held = site.get("receiver_parameter")
+        arguments = site.get("arguments") or []
+        if site["name"] != CALL or not arguments:
+            continue
+        through = None
+        if held is None and site.get("receiver") is not None:
+            through = (int(str(site["receiver"])), ordinal)
+        if through is not None:
+            called = tuple(taking.get((method, through[0]), ()))
+        else:
+            called = () if held is None else (int(str(held)),)
+        if not called:
+            continue
+        given = site.get("result") is not None and int(str(site["result"])) in results.get(
+            method, ()
+        )
+        first = arguments[0]
+        if (
+            first.get("kind") == "parameter"
+            and first.get("value") is not None
+            and first.get("keyword") in (None, UNPACKED_SEQUENCE)
+        ):
+            found.setdefault(method, []).extend(
+                (position, int(str(first["value"])), given, through) for position in called
+            )
+    return {method: tuple(dict.fromkeys(held)) for method, held in found.items()}
+
+
 class Elements:
     """Reads the parts of a compound argument entry.
 
@@ -55,6 +136,8 @@ class Elements:
     def __init__(self, walk: "Walk") -> None:
         self._walk = walk
         self._index = walk._index
+        self._types = walk._index.code.fold(TypeReads)
+        self._hands_on = walk._index.code.fold(_hands_on)
         # The hole spellings of the template `joined` is assembling, one per operand. Held
         # on the walk rather than threaded through `product` because the text is built in a
         # comprehension whose shape the coherence rule owns.
@@ -70,7 +153,7 @@ class Elements:
     ) -> tuple[Reached, ...] | None:
         """The functions a call of the function value `argument` runs in its place: where its
         body calls a value it captured, handing on the first value it received
-        (`ValueIndex.hands_on`), calling it runs what was captured, read where the function
+        (`_hands_on`), calling it runs what was captured, read where the function
         was made, on this path — what a value model states of a library wrapper with
         `result_calls`, read here from the code. Each path notes the body it ran through.
         It stands for each captured value whose call gives a value that goes into what the
@@ -85,11 +168,15 @@ class Elements:
         # Where the captured values sit, and which parameter is the first the body is GIVEN
         # (D00 §5 `captures`): after the written ones in a body called by its signature,
         # before the given ones in a JVM lambda body.
-        first = len(self._index.parameters.get(body, ())) if self._index.by_name else 0
-        given = 0 if self._index.by_name else count
+        first = (
+            len(self._index.declared.parameters.get(body, ()))
+            if self._index.rules.captures_follow_parameters
+            else 0
+        )
+        given = 0 if self._index.rules.captures_follow_parameters else count
         calls = [
             (position, returned, through)
-            for position, passed, returned, through in self._index.hands_on.get(body, ())
+            for position, passed, returned, through in self._hands_on.get(body, ())
             if first <= position < first + count and passed == given
         ]
         handed = tuple(dict.fromkeys(position for position, kept, through in calls if kept))
@@ -114,8 +201,8 @@ class Elements:
         direct = tuple(
             dict.fromkeys(position for position, kept, through in calls if kept and through is None)
         )
-        for maker in self._index.producers.get((method, int(str(source))), ()):
-            bound = (self._index.sites.get((method, maker)) or {}).get("arguments") or []
+        for maker in self._index.edges.producers.get((method, int(str(source))), ()):
+            bound = (self._index.calls.sites.get((method, maker)) or {}).get("arguments") or []
             receiver = max(len(bound) - count, 0)
             for position in direct:
                 at = position - first
@@ -248,10 +335,10 @@ class Elements:
         source = argument.get("source")
         if source is None:
             return None
-        producers = self._index.producers.get((method, int(str(source))), ())
+        producers = self._index.edges.producers.get((method, int(str(source))), ())
         if not producers:
             return None
-        site = self._index.sites.get((method, min(producers)))
+        site = self._index.calls.sites.get((method, min(producers)))
         if site is None:
             return None
         operands = site["arguments"] or []
@@ -415,6 +502,35 @@ class Elements:
             return only(trail, unresolved(NOT_READABLE))
         return self._walk.entry(members[element], method, origin, trail, frames)
 
+    def aggregate(
+        self, argument: Mapping[str, Any], method: str, trail: Trail
+    ) -> tuple[Reached, ...]:
+        """For the receiver's type reader, a written list or tuple is ONE object, of its own
+        class (`builtins/tuple#`), with its element type where every element is of one class
+        (`argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
+        `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
+        values of it for the value readers alone (`elements`)."""
+        typed = self._types.argument_type(method, argument)
+        written = (
+            typed.model_dump(exclude_none=True)
+            if typed is not None
+            else {"symbol": argument.get("symbol")}
+        )
+        answers = tuple(
+            (
+                trail,
+                Answer(
+                    kind=LITERAL,
+                    value=member,
+                    literal_kind=SYMBOL,
+                    class_object=of_class,
+                    arguments=given,
+                ),
+            )
+            for member, of_class, given in self._types.declared_classes_of(written)
+        )
+        return answers or only(trail, unresolved(NOT_READABLE))
+
 
 def _fills(answer: Answer) -> bool:
     """Whether a concatenation hole takes this answer's text: a string literal, or an
@@ -422,36 +538,6 @@ def _fills(answer: Answer) -> bool:
     if answer.kind == LITERAL:
         return answer.literal_kind == STRING
     return answer.kind == EXPRESSION and carries_expression(str(answer.value))
-
-
-def aggregate(
-    index: ValueIndex, argument: Mapping[str, Any], method: str, trail: Trail
-) -> tuple[Reached, ...]:
-    """For the receiver's type reader, a written list or tuple is ONE object, of its own
-    class (`builtins/tuple#`), with its element type where every element is of one class
-    (`argument_type`): `s = one(k); s.index(k)` over `return k, attempt` runs
-    `tuple.index`, never a method of `attempt`'s class (fix round 5). Its elements are
-    values of it for the value readers alone (`elements`)."""
-    typed = argument_type(index, method, argument)
-    written = (
-        typed.model_dump(exclude_none=True)
-        if typed is not None
-        else {"symbol": argument.get("symbol")}
-    )
-    answers = tuple(
-        (
-            trail,
-            Answer(
-                kind=LITERAL,
-                value=member,
-                literal_kind=SYMBOL,
-                class_object=of_class,
-                arguments=given,
-            ),
-        )
-        for member, of_class, given in declared_classes_of(index, written)
-    )
-    return answers or only(trail, unresolved(NOT_READABLE))
 
 
 def enumerated(
@@ -529,7 +615,7 @@ def _named_hole(index: ValueIndex, operand: Mapping[str, Any], method: str) -> s
     """
     if operand.get("kind") != PARAMETER or operand.get("value") is None:
         return HOLE
-    declared = index.parameters.get(method, ())
+    declared = index.declared.parameters.get(method, ())
     position = int(str(operand["value"]))
     if position >= len(declared) or declared[position] is None:
         return HOLE

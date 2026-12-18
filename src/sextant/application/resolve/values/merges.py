@@ -309,10 +309,10 @@ def _is_a_call_on(
     source = candidate.get("source")
     if source is None:
         return False
-    producers = index.producers.get((method, int(str(source))), ())
+    producers = index.edges.producers.get((method, int(str(source))), ())
     if not producers:
         return False
-    site = index.sites.get((method, min(producers)))
+    site = index.calls.sites.get((method, min(producers)))
     if site is None:
         return False
     if root.get("kind") == PARAMETER and root.get("value") is not None:

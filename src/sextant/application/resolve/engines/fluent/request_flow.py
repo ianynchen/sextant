@@ -28,7 +28,7 @@ def request_flow_of(
     read of the method is a call the catalog's `request_reads` names so (`named`), made
     on a parameter with no argument: on the type the entry names or a type below it, or on a
     value whose class the facts do not name. A parameter is handed on along the index's own
-    binding of arguments to parameters (`ValueIndex.callers`), turned round; a call OF a value
+    binding of arguments to parameters (`CallEdges.callers`), turned round; a call OF a value
     the method was given (`f(request)` in a wrapper) is not followed: what it runs is the
     path's own."""
     if not named:
@@ -45,7 +45,7 @@ def request_flow_of(
     plain: set[tuple[str, int]] = set()
     calls: dict[tuple[str, int], int] = {}
     hands: dict[tuple[str, int], list[tuple[str, int]]] = {}
-    for (method, ordinal), site in sorted(index.sites.items()):
+    for (method, ordinal), site in sorted(index.calls.sites.items()):
         on = site.get("receiver_parameter")
         owner = site.get("owner")
         if (
@@ -91,9 +91,9 @@ def request_flow_of(
             and given.get("value") is not None
         ):
             calls.setdefault((method, int(str(given["value"]))), ordinal)
-    for (callee, position), callers in index.callers.items():
+    for (callee, position), callers in index.call_edges.callers.items():
         for caller, ordinal, slot in callers:
-            made = index.sites.get((caller, ordinal)) or {}
+            made = index.calls.sites.get((caller, ordinal)) or {}
             if made.get("name") == "__call__" and made.get("receiver_parameter") is not None:
                 continue
             arguments = made.get("arguments") or []
@@ -200,7 +200,7 @@ def _let_through(
         for (method, _), read in held.items()
     )
     allowed: set[tuple[str, ...] | str] = set()
-    for (method, _), site in index.sites.items():
+    for (method, _), site in index.calls.sites.items():
         if method != body or site["name"] != "__call__":
             continue
         if not any(

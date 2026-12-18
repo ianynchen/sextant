@@ -7,15 +7,10 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.dispatch import Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
-from sextant.application.resolve.base.value_index import (
-    LITERAL,
-    SYMBOL,
-    UNPACKED_SLOT,
-    Answer,
-    argument_slot,
-)
+from sextant.application.resolve.base.value_index import LITERAL, SYMBOL, Answer
 from sextant.application.resolve.engines.fluent.context import DeriveContext, Judged
 from sextant.application.resolve.engines.fluent.handlers import blocked_handler, decorator_stack
 from sextant.application.resolve.engines.fluent.parts import PATH_TAIL
@@ -79,7 +74,7 @@ def class_view(
     index = context.values
     if at is None or index is None or context.words.class_dispatch is None:
         return None
-    site = index.sites.get((str(at[0]), int(str(at[1]))))
+    site = index.calls.sites.get((str(at[0]), int(str(at[1]))))
     if site is None:
         return None
     handler = HandlerRead(captures, absent, site)
@@ -165,7 +160,7 @@ def _owner_rows(
             + tuple(
                 argument
                 for call in dict.fromkeys(passed.get(owner, ()))
-                if (named := context.values.sites.get(call)) is not None
+                if (named := context.values.calls.sites.get(call)) is not None
                 for argument in named["arguments"] or ()
             )
         }
@@ -202,7 +197,8 @@ def _changed_router(site: Mapping[str, Any], context: "DeriveContext") -> bool:
         held is not None
         and index is not None
         and any(
-            held.field in written for written in (index.constants, index.writers, index.produced)
+            held.field in written
+            for written in (index.writes.constants, index.edges.writers, index.writes.produced)
         )
     ):
         return True
@@ -238,7 +234,7 @@ def _configured_router(site: Mapping[str, Any], context: "DeriveContext") -> boo
     return any(
         made is not None
         and made[0] == "call"
-        and bool((index.sites.get((made[1], made[2])) or {}).get("arguments"))
+        and bool((index.calls.sites.get((made[1], made[2])) or {}).get("arguments"))
         for made, _ in context.mounts.routers_of(site)
     )
 

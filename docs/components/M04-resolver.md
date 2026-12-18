@@ -175,7 +175,7 @@ is written to `bound_receivers` for such a path: it has no row there, and counts
 tier as one more thing the call may run (a function on one path and a `Runner` on another are
 two edges, `narrowed`). A name a `def` binds, read as a field nothing writes (a function
 another file imports and uses as a value: `from deps import get_db`, then `Depends(get_db)`), is
-that function to this reader too (`ValueIndex.named_functions`, plan 2026-11-08 Task 8), one
+that function to this reader too (`ClassReads.named_functions`, plan 2026-11-08 Task 8), one
 answer per function of the name. Every other reader keeps a function value as a body and not a value
 (ruled 2026-09-22), and an f-string (`concat`) is never one (R19b). The bodies reach
 `call_edges` from the binder in memory and are stored in no other table (ruling R31): nothing
@@ -200,7 +200,7 @@ Three readings the walk applies for a call one file cannot know, all inert on th
   writes `Session()` for a class imported from another cannot see it is a class, so the call
   `app/a#Session` reads as `special` `<init>` on `app/a/Session#` where the workspace holds
   that type, and its `result` is an instance of it;
-- **a binding nothing writes that names a type is that type** (`class_reads.named_type_in`):
+- **a binding nothing writes that names a type is that type** (`ClassReads.named_type_in`):
   an imported class used as a value is read as a module field (`app/a#Session.`), declared as
   no field.
 - **a call of an attribute on the method's own object is a call of its value**
@@ -256,7 +256,7 @@ workspace knows (a class of the module or a type header): `Any`, the root type, 
 variable left unfilled, an alias another file assigns or a re-export path is no answer. A
 type variable of the class that declares the method is filled through the receiver's class:
 its written parents' type arguments (`supertype`, `generic_interfaces`) map each generic
-ancestor's `type_parameters`, up every parent (`written_types._mapping`); two parents giving one
+ancestor's `type_parameters`, up every parent (`TypeReads._mapping`); two parents giving one
 class two different arguments fill nothing. A call syntax makes (`__call__`, `__getitem__`,
 `__iter__`, `__next__`, `__aiter__`, `__anext__`) on a declared value is read as on any value
 (A11, ruled 2026-12-02: the written type is the type): the facts keep `type[X]` in the
@@ -299,7 +299,7 @@ read: the call is that type's `__call__`, its written return filled by the type'
 (`Returns.declared_answers`, U4); no type there, no return (`-> Callable[..., Any]`, an untyped
 decorator); a function's own type variables are filled by the call's arguments as they
 are written there (an object built, a class the same file binds, a function as `Callable[R]`, a
-list display of one class; another file's class named fills nothing; `written_types.solved`, A5) by the one rule the scanner fills a library call's by
+list display of one class; another file's class named fills nothing; `TypeReads.solved`, A5) by the one rule the scanner fills a library call's by
 (`domain/type_solving.py`); a call of a function value (R29) takes the written return of the
 `def` it reaches, except where a value model's `result_calls` wrapper stands for it
 (`contextmanager`'s call gives the manager; `returns._wrapped`, A4); and a `merge` with no root
@@ -338,8 +338,9 @@ unseen, outside an object walk), is the set of its paths upward, worked out once
 frames)` on the empty path and joined onto every path that reaches it by the coherence rule
 (`_combine`): a path that chose another context than the prefix already chose is dropped, as
 the walk dropped it at that crossing, so the paths are the same and stay apart (M-1). The
-receiver reader keeps these sets on the index (`ValueIndex.suffixes`), shared by every site of a
-round and emptied with each round's new index; every other reader keeps its own. An answer
+receiver reader keeps these sets on the index (`values.core.suffixes`), shared by every site of a
+round and carried to each round's new index less what the round changed (below); every other
+reader keeps its own. An answer
 resting on a position still being worked out (a cycle) is not kept, as before. **`PATH_CAP`
 bounds the work, not only the answer**: a parameter's loop over its callers and a binding's
 writes stop once past 256 paths, `non_enumerable`, so the work is positions × 256 rather than the
@@ -355,7 +356,7 @@ same reasons on fewer path rows.
 positional parameters in order and the rest go to `*args`; a keyword fills the positional or
 keyword-only parameter of its name and the rest go to `**kwargs`; after a `*` argument no
 later positional's place is known, and a `**` argument may fill any parameter left
-(`value_index.parameter_slots`), the one calling rule: the scanner writes arguments as written
+(`argument_slots.parameter_slots`), the one calling rule: the scanner writes arguments as written
 (R27). **A call that fills no argument for a parameter passes its `default`** (Python's
 rule, plan 2026-11-08-python-fastapi-inbound Task 4, rulings R15 and R16), on that caller's
 path: the parameter's `default` (D00 §5a) is resolved in the frame of the body that runs the
@@ -386,10 +387,10 @@ markers on one path hold together and two paths stay alternatives. Each value is
 alias, a helper returning the call and each write of a field are followed; a path ending
 anywhere but a call (a literal, a construction, a value the walk cannot read) gives no
 marker. The producer reader keeps two ends at two library calls apart (`Answer.made_by`), as
-it keeps two ends at two parameters apart. Built once per `ValueIndex` and kept on it, as
-the walk's upward paths are: the index reads derived tables, so `Workspace.once` cannot hold
-it, and the function takes the index, so it cannot be asked before the catalog-aware index
-exists. It names no framework; which marker calls mean what is catalog data.
+it keeps two ends at two parameters apart. A fold of the `ValueIndex`
+(`parameter_markers.markers_read`), as the walk's upward paths are: the walk it runs reads the
+call edges, so `Workspace.once` cannot hold it and a binding round builds it again, and the
+function takes the index, so it cannot be asked before the catalog-aware index exists. It names no framework; which marker calls mean what is catalog data.
 
 **A parameter that names its recipe** (plan 2026-11-08-python-fastapi-inbound N5, ruling R14;
 [D02](D02-catalog-schema.md) §1c `injection: names_recipe`): where one of a parameter's markers
@@ -415,7 +416,7 @@ pass's own walks see no recipe: they stop at calls, so a recipe is no part of wh
 Dagger's and Spring's `injected` recipes are read before callers, as before. A constructor is bound by its `__init__`'s parameters, as any callee. A method called
 through its class — a `static` call on a class, or a call whose receiver is a name that is a
 class (`Base.__init__(self, x)`, `H.use(h, x)`) — to a method that takes `self` is handed
-`self` as its first positional argument (`value_index.call_slots`); a classmethod or staticmethod
+`self` as its first positional argument (`argument_slots.call_slots`); a classmethod or staticmethod
 takes none. A parameter no edge binds is `external` only where no call in the module names its
 method; a method that never returns normally has no body the edges reach, and its parameter is
 `not_readable`, saying so. Every JVM argument is positional, slot for slot.
@@ -426,12 +427,36 @@ something is `not_readable "receiver of <name> not followed after 8 rounds"`. Af
 round only a site whose walk read the callers of a method a newly bound call reaches is walked
 again (R25), over the walk's index with those callers added from the same dispatch answer;
 `call_edges` is drawn once more after the last round. **A round keeps every shared upward path
-its new edges cannot change** (`value_index.suffixes_kept`): each path records what it read that a
+its new edges cannot change** (`values.core.suffixes_kept`): each path records what it read that a
 round changes — a method's callers, a site's callees, whether a site reached a body, a writer's
 calls — the reads of every path it was built on included, and a round drops only the paths that
 read one of the parts its edges changed. The table is the one a whole re-walk
 over `call_edges` redrawn each round leaves (`bind_until_settled(incremental=False)`, measured
 equal on polar).
+
+**The index the walk reads** (`resolve/base/value_index.py`, its records in
+`base/index_records.py`; spec 2026-12-16 Part 4). `Code` holds what no binding round changes:
+the records read from the facts and the run's first catalog (`CallSites`, `ValueEdges`,
+`Declarations`, `FieldWrites`, `MethodReturns`, `Stated`), the `Dispatch` and the module's
+`CallRules`. A `ValueIndex` holds its `Code` and the one record a round changes, `CallEdges`
+(each parameter's callers, each site's callees, each writer's call sites, the sites that reached
+a body). A record is frozen and holds tuples and frozensets: a reader converts what it reads,
+the index does not. Every other table is a fold, built at its first ask by the module that
+reads it (`ClassReads`, `TypeReads`, `StatedReturns`, `HandOffs`, the lists a call changes,
+the shared upward paths), and a part of the walk asks for its folds once, when it is made,
+never per position. What a round does with a table follows from the object it folds
+(`ValueIndex.after_round`): a fold of `Code` (`Code.fold`) reads no call edge, so every round's
+index shares it; a fold of the index (`ValueIndex.fold`) reads them, so the next index builds
+it again at its first ask; with `carried`, the next index gets this table as `carried` changes
+it for what the round changed (the shared upward paths, `values.core.suffixes_kept`); with
+`compared`, the round builds it on the next index at once and adds what `compared` finds
+different to what the round changed, so a walk that read it is walked again (the lists a call
+changes, `values.writes`, read as `READ_LISTS`). A fold is carried or compared, never both. A
+fold holds the records it reads, never its `Code` or its index, and a walk gives its parts a
+weak reference to itself, so an index that a round drops is free at once, not when the garbage
+collector runs. A run has three indexes (`values.index_build`): the shared one, which every
+reader of a value asks for; the receiver binding's, which each round replaces; and the shadow
+run's, without the words `SHADOW_LEAVES_OUT` names.
 
 **None of the above is built.** The pass as designed — `dispatch`, `dispatch_site`, RTA
 narrowing, the indexed-boundary tier — does not exist in `src/`, and neither does the
