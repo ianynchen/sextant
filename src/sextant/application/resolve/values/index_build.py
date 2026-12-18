@@ -1,6 +1,8 @@
 """Builds the value index of one resolve."""
 
+from collections.abc import Mapping
 from dataclasses import replace
+from types import MappingProxyType
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import dispatch_of
@@ -48,11 +50,21 @@ def _stated(resolve: Resolve, leaves_out: frozenset[str]) -> Stated:
 
     return Stated(
         not_hand_offs=frozenset(word("not_hand_offs")),
-        hand_off_effects=word("hand_off_effects"),
-        returns_arguments=word("returns_arguments"),
-        bean_models=word("bean_models") or {},
+        hand_off_effects=_frozen(word("hand_off_effects")),
+        returns_arguments=_frozen(word("returns_arguments")),
+        bean_models=_frozen(word("bean_models") or {}),
         value_annotations=word("value_annotations"),
     )
+
+
+def _frozen(value: Any) -> Any:
+    """`value` copied with every mapping read-only and every list a tuple, at any depth: the index
+    never shares the catalog's own dicts, and a write into a stated word fails at once (OI-629)."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _frozen(item) for key, item in value.items()})
+    if isinstance(value, list | tuple):
+        return tuple(_frozen(item) for item in value)
+    return value
 
 
 def _read_code(

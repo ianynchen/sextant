@@ -53,7 +53,8 @@ def injected_parameters(
     (GUIDELINES §8.7), and catalog-free: it reads facts only."""
     return workspace.once(
         _Injected(
-            json.dumps(models, sort_keys=True),
+            # `default=dict`: the index's stated models are read-only mappings (`Stated`, OI-629).
+            json.dumps(models, sort_keys=True, default=dict),
             frozenset(type_descriptor(name) for name in configured_by),
         )
     )
