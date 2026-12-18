@@ -141,6 +141,11 @@ _NOT_A_CACHE = {
         "the own-object reads a walk made, a record the resolve's next walk is built from "
         "(`values._read_together`)"
     ),
+    "fold(markers_read).found": (
+        "every parameter's markers, for `root_walks.parameter_markers` alone: a root walk, with no "
+        "asker to hand reads to; a walk takes a parameter's markers from `kept`, a `Kept`"
+    ),
+    "fold(markers_read).building": "whether the markers are being built now: a re-entry guard",
     "_folds": (
         "`fold`'s own record of the tables readers built, by builder, and no answer: an answer "
         "written into a table is written to `fold(...)` (`_attribute_of`), which is checked"
@@ -516,8 +521,12 @@ def test_a_walk_made_in_walk_code_with_the_stack_is_not_missing(monkeypatch):
 def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]]:
     """Each container an attribute holds that a function writes, as `(class, function, the
     function, attribute)`: an item stored, or a call that changes it, on `self.x`,
-    `self._index.x`, `index.x` or a table `fold` hands out, or on a local naming one."""
+    `self._index.x`, `index.x` or a table `fold` hands out, or on a local naming one; and an
+    attribute of an object a fold builder of the module returns (`markers_read -> MarkersRead`),
+    written through a parameter or a local typed with its class, as `fold(<builder>).<attribute>`
+    (OI-628)."""
     changing = {"add", "update", "append", "extend", "setdefault", "discard", "pop", "clear"}
+    records = _fold_records(tree)
     for owner in tree.body:
         members = owner.body if isinstance(owner, ast.ClassDef) else [owner]
         cls = owner.name if isinstance(owner, ast.ClassDef) else ""
@@ -533,11 +542,15 @@ def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]
                 for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
                 if isinstance(target, ast.Name)
             }
+            typed = _typed_as_records(function, records)
             for node in ast.walk(function):
                 held = None
                 if isinstance(node, ast.Assign | ast.AugAssign):
                     targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                     for target in targets:
+                        for one in target.elts if isinstance(target, ast.Tuple) else [target]:
+                            if (on := _on_record(one, typed)) is not None:
+                                yield cls, function.name, function, on
                         if isinstance(target, ast.Subscript):
                             held = _attribute_of(target.value, aliases)
                 elif (
@@ -545,9 +558,66 @@ def _written(tree: ast.Module) -> Iterator[tuple[str, str, ast.FunctionDef, str]
                     and isinstance(node.func, ast.Attribute)
                     and node.func.attr in changing
                 ):
-                    held = _attribute_of(node.func.value, aliases)
+                    held = _attribute_of(node.func.value, aliases) or _on_record(
+                        node.func.value, typed
+                    )
                 if held is not None:
                     yield cls, function.name, function, held
+
+
+def _fold_records(tree: ast.Module) -> dict[str, str]:
+    """Each class of the module a fold builder of the module returns, as `fold(<builder>)`: a
+    function that takes a `ValueIndex` or a `Code` and returns the class. Told by its signature,
+    since the `fold(builder)` call is often in another module (`markers_read` is folded in
+    `parameters` and `root_walks`)."""
+    classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+    return {
+        returned: f"fold({node.name})"
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and node.args.args
+        and _type_name(node.args.args[0].annotation) in ("ValueIndex", "Code")
+        and (returned := _type_name(node.returns)) in classes
+    }
+
+
+def _type_name(annotation: ast.expr | None) -> str | None:
+    """The class an annotation names, written bare or quoted."""
+    if isinstance(annotation, ast.Name):
+        return annotation.id
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        return annotation.value
+    return None
+
+
+def _typed_as_records(function: ast.FunctionDef, records: dict[str, str]) -> dict[str, str]:
+    """The parameters and locals of `function` typed with a class in `records`, each with the
+    fold that hands it out."""
+    named = [(one.arg, one.annotation) for one in function.args.args + function.args.kwonlyargs]
+    named += [
+        (node.target.id, node.annotation)
+        for node in ast.walk(function)
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    ]
+    return {
+        name: records[cls]
+        for name, annotation in named
+        if (cls := _type_name(annotation)) is not None and cls in records
+    }
+
+
+def _on_record(node: ast.expr, typed: dict[str, str]) -> str | None:
+    """`fold(<builder>).<attribute>` where `node` is an attribute, or an item of one, of an object
+    in `typed`."""
+    if isinstance(node, ast.Subscript):
+        node = node.value
+    if (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in typed
+    ):
+        return f"{typed[node.value.id]}.{node.attr}"
+    return None
 
 
 def _attribute_of(node: ast.expr, aliases: dict[str, str]) -> str | None:
@@ -707,6 +777,27 @@ def test_a_cache_kept_in_a_fold_is_found_however_it_is_written(body: str):
     tree = ast.parse(f"class Bindings:\n    def planted(self, k):\n        {body}\n")
 
     assert [held for *_, held in _written(tree)] == ["fold(_t)"]
+
+
+@pytest.mark.parametrize(
+    ("body", "held"),
+    [
+        ("held.found = {}", ["fold(rec).found"]),
+        ("held.found, held.building = {}, False", ["fold(rec).found", "fold(rec).building"]),
+        ("held.found[k] = 1", ["fold(rec).found"]),
+        ("held.count += 1", ["fold(rec).count"]),
+    ],
+)
+def test_a_write_into_an_object_a_fold_hands_out_is_found(body: str, held: list[str]):
+    """An answer stored on the object a fold builder returns (`markers_read -> MarkersRead`),
+    through a parameter typed with its class: the next asker would take it without its reads."""
+    tree = ast.parse(
+        "class Rec:\n    found: dict\n\n"
+        'def rec(index: "ValueIndex") -> Rec:\n    return Rec()\n\n'
+        f"def planted(held: Rec, k):\n    {body}\n"
+    )
+
+    assert [found for *_, found in _written(tree)] == held
 
 
 def test_only_kept_reads_what_it_holds():
