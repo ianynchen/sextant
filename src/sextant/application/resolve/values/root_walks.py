@@ -30,18 +30,19 @@ from sextant.application.resolve.values.walking import PRODUCER
 def parameter_markers(index: ValueIndex) -> Mapping[tuple[str, int], tuple[Marker, ...]]:
     """Each parameter's markers, `(method, index)` -> defaults' then annotations', each by
     path and in written order, for every parameter that has one. Built once per `index`
-    (`parameter_markers`' module docstring), by walks started inside one root walk: no position asked for them."""
+    (`parameter_markers`' module docstring), by walks started inside one root walk: no
+    position asked for them."""
     return built_markers(Walk(index, deps=[]), index.fold(markers_read))
 
 
 def producing_calls(
     index: ValueIndex, site: Mapping[str, Any], slot: int, within: Path | None = None
 ) -> tuple[Mapping[str, Any], ...]:
-    """The call each path of `site`'s argument at `slot` ends at (`call_ended_at`), the walk stopping
-    at every construction and every recipe call (`recipe_calls_of`): each element of a list
-    written there is a path of its own, so `dependencies=[Depends(a), Depends(b)]` gives both
-    calls. `within`, a path the reader already took, keeps only the paths agreeing with it.
-    Each call once."""
+    """The call each path of `site`'s argument at `slot` ends at (`call_ended_at`), the walk
+    stopping at every construction and every recipe call (`recipe_calls_of`): each element of a
+    list written there is a path of its own, so `dependencies=[Depends(a), Depends(b)]` gives
+    both calls. `within`, a path the reader already took, keeps only the paths agreeing with
+    it. Each call once."""
     found: dict[tuple[str, int], Mapping[str, Any]] = {}
     stops = constructions(index) | frozenset(recipe_calls_of(index.code).calls)
     for producer, path in producer_paths(

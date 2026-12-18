@@ -18,7 +18,11 @@ from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import core
 from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.objects import Objects
-from sextant.application.resolve.values.parameter_markers import parameter_values
+from sextant.application.resolve.values.parameter_markers import (
+    markers_of,
+    markers_read,
+    parameter_values,
+)
 from sextant.application.resolve.values.terms import PARAMETER, READ_CALLERS
 from sextant.application.resolve.values.walking import (
     CALL_READER,
@@ -154,12 +158,12 @@ def test_an_object_walk_reads_its_own_frames(objects, monkeypatch):
 
 
 def test_a_walk_started_inside_hands_its_reads_to_the_asker(tmp_path: Path, libraries):
-    """Review Focus 1, on the program of `test_folds.py`'s
-    `test_the_markers_are_asked_while_they_are_built`. `marked`, a parameter of `inner`, names
-    its recipe through its default, `given`: the walk that reads its marker is started inside
-    the walk reading `marked`, reaches `given`, a parameter of `outer`, and reads the callers of
-    `outer`. That read is the asker's too: a binding round that changes the callers of `outer`
-    drops what `marked` answered."""
+    """A walk started inside a walk records its reads on the asker's stack. On the program of
+    `test_folds.py`'s `test_the_markers_are_asked_while_they_are_built`: `marked`, a parameter
+    of `inner`, names its recipe through its default, `given`: the walk that reads its marker
+    is started inside the walk reading `marked`, reaches `given`, a parameter of `outer`, and
+    reads the callers of `outer`. That read is the asker's too: a binding round that changes
+    the callers of `outer` drops what `marked` answered."""
     program = {
         "main.py": "from fastapi import Depends\n"
         "def own():\n    return 1\n"
@@ -177,3 +181,31 @@ def test_a_walk_started_inside_hands_its_reads_to_the_asker(tmp_path: Path, libr
     core.Walk(index, deps=[record]).resolve((PARAMETER, *named["outer$inner"]), (), ())
 
     assert (READ_CALLERS, named["outer"][0]) in record
+
+
+def test_the_first_ask_for_markers_records_only_that_parameters_reads(tmp_path: Path, libraries):
+    """The first ask for one parameter's markers builds every parameter's (`built_markers`):
+    each keeps its own reads (`MarkersRead.kept`), and the asker records the reads of the
+    parameter it asked for alone. `marked`'s markers read the callers of `outer`, `second`'s
+    those of `other_outer`."""
+    program = {
+        "main.py": "from fastapi import Depends\n"
+        "def own():\n    return 1\n"
+        "def outer(given=Depends(own)):\n"
+        "    def inner(marked=given):\n        return marked\n"
+        "    return inner\n"
+        "def other_outer(other=Depends(own)):\n"
+        "    def other_inner(second=other):\n        return second\n"
+        "    return other_inner\n"
+        "made = outer(Depends(own))\n"
+        "other_made = other_outer(Depends(own))\n"
+    }
+    run = Resolve(_resolved(tmp_path, libraries, program), YamlCatalogSource(catalogs_dir()).load())
+    index = values.value_index(run)
+    named = {key[0].split("#", 1)[1].split("(")[0]: key for key in parameter_values(index.code)}
+    record: set[Any] = set()
+
+    markers_of(core.Walk(index, deps=[record]), index.fold(markers_read), named["outer$inner"])
+
+    assert (READ_CALLERS, named["outer"][0]) in record
+    assert (READ_CALLERS, named["other_outer"][0]) not in record

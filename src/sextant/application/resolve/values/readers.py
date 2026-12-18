@@ -315,7 +315,6 @@ def producer_paths(
     *,
     shared: Any = None,
     reads: set[Any] | None = None,
-    deps: list[set[Any]] | None = None,
 ) -> tuple[tuple[Producer, Path], ...]:
     """`producers_of`, with the PATH each producer was reached by, one pair per distinct
     path — for a reader that goes on to read other positions on that same path.
@@ -358,14 +357,13 @@ def producer_paths(
     returns (`Answer.declared`). Off, the default, a declaration is never read as a value.
 
     `reads`, where handed a set, receives every part of the index the walk read that a binding
-    round can change (`Walk.depends`), for a reader that keeps what it built on the answer.
-    `deps` is the stack of a walk this one is started inside (`Walk._deps`): what this walk
-    reads, that walk's position read."""
+    round can change (`Walk.depends`), for a reader that keeps what it built on the answer. A
+    walk started inside a walk is started by that walk (`Walk.inside`, `ends_with_paths`)."""
     assert reader.parameters_apart
     walk = Walk(
         index,
         reader,
-        deps=deps if deps is not None else ([] if reads is None else [reads]),
+        deps=[] if reads is None else [reads],
         shared=shared,
     )
     site = index.calls.sites.get((str(site["caller"]), int(str(site["ordinal"]))), site)
@@ -493,7 +491,7 @@ class Tests:
     def _symbol(self, name: str) -> str | None:
         """The written name whose bare symbol is `name`, built when first asked."""
         if self._written is None:
-            index = self._walk._index
+            index = self._walk.index
             self._written = {
                 bare_descriptor(symbol): symbol
                 for symbol in (*index.writes.constants, *index.writes.produced)

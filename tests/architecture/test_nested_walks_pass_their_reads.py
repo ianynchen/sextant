@@ -736,17 +736,22 @@ def test_a_cache_kept_without_its_reads_reads_nothing_a_round_changes():
 
 def _index_reads(function: ast.FunctionDef) -> Iterator[tuple[str, int]]:
     """Each read of a part of the call index a round changes, on the `call_edges` of the index
-    (`self._index`, `index`, `walk.index`, or a local naming one) or on a local naming that
-    record, as `(field, line)`."""
-    names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set()))
-    edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names))
+    (`self._index`, `index`, the index of a walk it was handed, or a local naming one) or on a
+    local naming that record, as `(field, line)`."""
+    walks = {
+        argument.arg
+        for argument in (*function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs)
+        if _names_the_walk(argument)
+    }
+    names = {"index"} | _locals_naming(function, lambda value: _is_the_index(value, set(), walks))
+    edges = _locals_naming(function, lambda value: _is_the_call_edges(value, names, walks))
     for node in ast.walk(function):
         if (
             isinstance(node, ast.Attribute)
             and node.attr in _RECORDED_AS
             and isinstance(node.ctx, ast.Load)
             and (
-                _is_the_call_edges(node.value, names)
+                _is_the_call_edges(node.value, names, walks)
                 or (isinstance(node.value, ast.Name) and node.value.id in edges)
             )
         ):
@@ -763,23 +768,27 @@ def _locals_naming(function: ast.FunctionDef, held: Callable[[ast.expr], bool]) 
     }
 
 
-def _is_the_call_edges(node: ast.expr, names: set[str]) -> bool:
+def _is_the_call_edges(node: ast.expr, names: set[str], walks: set[str]) -> bool:
     return (
         isinstance(node, ast.Attribute)
         and node.attr == "call_edges"
-        and _is_the_index(node.value, names)
+        and _is_the_index(node.value, names, walks)
     )
 
 
-def _is_the_index(node: ast.expr, names: set[str]) -> bool:
+def _is_the_index(node: ast.expr, names: set[str], walks: set[str]) -> bool:
+    """`node` is the index: a name in `names`, `self._index`, or the index of a walk the
+    function was handed (`walks`, its parameters typed as the walk: `asker.index`), as a
+    function handed the index itself names it `index`."""
     if isinstance(node, ast.Name):
         return node.id in names
-    # `self._index`, or the index of the walk a function was handed (`walk.index`), as a
-    # function handed the index itself names it `index`.
     return (
         isinstance(node, ast.Attribute)
         and isinstance(node.value, ast.Name)
-        and (node.attr, node.value.id) in (("_index", "self"), ("index", "walk"))
+        and (
+            (node.attr == "_index" and node.value.id == "self")
+            or (node.attr == "index" and node.value.id in walks)
+        )
     )
 
 
@@ -806,7 +815,6 @@ def _recorded(function: ast.FunctionDef) -> Counter[str]:
         "return self._index.call_edges.callers.get(key)",
         "index = self._index\n        return index.call_edges.callers.get(key)",
         "edges = self._index.call_edges\n        return edges.callers.get(key)",
-        "return walk.index.call_edges.callers.get(key)",
     ],
 )
 def test_a_read_of_the_call_index_is_found_however_it_is_written(body: str):
@@ -816,6 +824,19 @@ def test_a_read_of_the_call_index_is_found_however_it_is_written(body: str):
 
     assert [field for field, _ in _index_reads(function)] == ["callers"]
     assert not _recorded(function)
+
+
+@pytest.mark.parametrize("handed", ["walk: Walking", 'asker: "Walking"', "walk: Walk"])
+def test_a_read_on_the_index_of_a_walk_a_function_is_handed_is_found(handed: str):
+    """A function handed the walk in place of the index reads the index through it, whatever
+    the parameter is named."""
+    name = handed.split(":")[0]
+    tree = ast.parse(
+        f"def planted({handed}, key):\n    return {name}.index.call_edges.callers.get(key)\n"
+    )
+    function = _functions({"values.part": tree})[("values.part", "planted")]
+
+    assert [field for field, _ in _index_reads(function)] == ["callers"]
 
 
 def test_every_read_of_the_call_index_in_a_walk_is_recorded():

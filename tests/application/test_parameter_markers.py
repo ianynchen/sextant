@@ -1,8 +1,8 @@
 """`parameter_markers` (plan 2026-11-08-python-fastapi-inbound Task 4, N1, N2; ruling R14).
 
 For each parameter, the producing call of its `default` and of each `Annotated` metadata
-element, in written order, read through `values.producer_paths` (aliases in module fields and
-in other files are followed), one marker per path. Built once per `ValueIndex`. It names no
+element, in written order, read by the producer reader's walk (`Walk.inside`, `ends_with_paths`;
+aliases in module fields and in other files are followed), one marker per path. Built once per `ValueIndex`. It names no
 framework: the calls below are whatever the code wrote."""
 
 from pathlib import Path

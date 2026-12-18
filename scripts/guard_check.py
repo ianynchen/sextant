@@ -2467,9 +2467,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/readers.py",
-                find="        reader,\n        deps=deps if deps is not None",
+                find="        reader,\n        deps=[] if reads is None else [reads],",
                 replace="        replace(reader, which_object=False),  # guard disabled by "
-                "scripts/guard_check.py\n        deps=deps if deps is not None",
+                "scripts/guard_check.py\n        deps=[] if reads is None else [reads],",
             ),
         ),
     ),

@@ -49,7 +49,7 @@ ANNOTATED_FORMS = frozenset(
         ("typing_extensions/Annotated#", "__class_getitem__"),
     }
 )
-# The readers' keys in the index's shared upward paths (`producer_paths(..., shared=)`): one per
+# The readers' keys in the index's shared upward paths (`Walk.inside(..., shared=)`): one per
 # stop set, since a path's end depends on it.
 _DEFAULT_READER = "parameter_markers:default"
 _FORM_READER = "parameter_markers:form"
@@ -141,14 +141,20 @@ def built_markers(walk: Walking, held: MarkersRead) -> Mapping[tuple[str, int], 
     found: dict[tuple[str, int], tuple[Marker, ...]] = {}
     held.building = True
     stops = constructions(index)
-    for key, values in parameter_values(index.code).items():
-        if values.body is None:
-            continue
-        # Kept with what they were read through that a binding round can change
-        # (`MarkersRead.kept`): a walk that names its recipe depends on them too.
-        markers = held.kept.get(key, walk.deps, _read, walk, values.body, values, stops)
-        if markers:
-            found[key] = markers
+    # The build is the index's, not the asker's: each key keeps its own reads (`held.kept`),
+    # and the asker takes those of the key it asked for (`markers_of`).
+    walk.deps.append(set())
+    try:
+        for key, values in parameter_values(index.code).items():
+            if values.body is None:
+                continue
+            # Kept with what they were read through that a binding round can change
+            # (`MarkersRead.kept`): a walk that names its recipe depends on them too.
+            markers = held.kept.get(key, walk.deps, _read, walk, values.body, values, stops)
+            if markers:
+                found[key] = markers
+    finally:
+        walk.deps.pop()
     held.found, held.building = found, False
     return found
 
