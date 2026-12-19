@@ -11,6 +11,7 @@ of each method, and what the file declares. What one job alone needs is kept by 
 
 import ast
 from collections.abc import Iterable
+from weakref import proxy
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.ingress.extract.python.awaits import Awaits
@@ -31,7 +32,7 @@ from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.protocols import Protocols
-from sextant.ingress.extract.python.reading import FileState
+from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.statements import StatementJobs, Statements
 from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.written_returns import WrittenReturns
@@ -48,29 +49,32 @@ class BodyReader:
         module_types: dict[str, ModuleType] | None,
     ) -> None:
         state = self.state = FileState(context)
+        # The jobs hold this reader weakly: a strong reference is a circle that keeps the
+        # whole reading in memory until the garbage collector next runs.
+        reading: Reading = proxy(self)
         # Each job is built after the jobs it takes, and takes this reader as its `Reading`.
         self.module_types = ModuleTypes(state, rebound, module_types)
         self.returns = WrittenReturns(state)
         self.names = Names(state, self.module_types, self.returns)
-        self.callees = Callees(state, self, self.module_types, self.returns, self.names)
-        self.awaits = Awaits(state, self, self.returns, self.names, self.callees)
-        self.protocols = Protocols(self, self.names, self.callees, self.awaits)
-        self.stores = Stores(state, self, self.names, self.protocols)
+        self.callees = Callees(state, reading, self.module_types, self.returns, self.names)
+        self.awaits = Awaits(state, reading, self.returns, self.names, self.callees)
+        self.protocols = Protocols(reading, self.names, self.callees, self.awaits)
+        self.stores = Stores(state, reading, self.names, self.protocols)
         self.containers = Containers(
-            state, self, self.module_types, self.names, self.protocols, self.stores
+            state, reading, self.module_types, self.names, self.protocols, self.stores
         )
-        self.guards = Guards(state, self, self.names)
+        self.guards = Guards(state, reading, self.names)
         self.calls = CallSites(
-            state, self, self.returns, self.names, self.callees, self.protocols, self.stores
+            state, reading, self.returns, self.names, self.callees, self.protocols, self.stores
         )
-        self.branches = Branches(self, self.protocols, self.stores)
+        self.branches = Branches(reading, self.protocols, self.stores)
         self.imports = BodyImports(state, self.stores)
-        self.bodies = FunctionBodies(state, self, self.names, self.protocols, self.stores)
+        self.bodies = FunctionBodies(state, reading, self.names, self.protocols, self.stores)
         self.functions = FunctionDeclarations(
             state, self.module_types, self.stores, self.calls, self.bodies
         )
         self.declarations = Declarations(
-            state, self, self.module_types, self.protocols, self.stores, self.calls, self.bodies
+            state, reading, self.module_types, self.protocols, self.stores, self.calls, self.bodies
         )
         state.hierarchy = Hierarchy(self.declarations.shape_or_none)
         self.narrowing = Narrowing(
@@ -94,7 +98,7 @@ class BodyReader:
         )
         self.statements = Statements(
             state,
-            self,
+            reading,
             StatementJobs(
                 self.callees,
                 self.protocols,

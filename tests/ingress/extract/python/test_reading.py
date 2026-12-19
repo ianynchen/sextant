@@ -193,3 +193,19 @@ def test_the_facts_of_every_form_keep_their_order():
         (Path(__file__).parent / "expected" / "every_form.json").read_text("utf-8")
     )
     assert [fact.model_dump(mode="json") for fact in read.facts] == expected
+
+
+def test_a_reading_is_free_when_it_is_dropped():
+    """The jobs hold their reader weakly, so a file's reading is freed when it is dropped, not
+    when the garbage collector next runs: on py-zulip a strong one raised the peak by 10%."""
+    import gc
+    import weakref
+
+    gc.disable()
+    try:
+        reader = BodyReader(_context(), set(), None)
+        held = weakref.ref(reader)
+        del reader
+        assert held() is None
+    finally:
+        gc.enable()
