@@ -82,3 +82,114 @@ def test_no_job_keeps_what_a_read_replaces():
                     and one.value.attr in _REPLACED
                 ]
     assert kept == []
+
+
+# Every form of an expression and of a statement the reader dispatches on, the nodes it
+# builds itself included (`list(x)`, `x[i] += v`, `type X = v`, `del x[i]`).
+_EVERY_FORM = """
+import json
+from os import path
+
+G = 1
+
+
+def f():
+    return 1
+
+
+def g():
+    return 2
+
+
+type X = f()
+
+
+class C:
+    url: str = "x"
+
+    def m(self, a, b=f()):
+        x = [1, 2, *a]
+        x[f()] += g()
+        y = list(a)
+        z = (1, *a)
+        d = {"k": f(), **b}
+        s = {f(), 2}
+        t = f"v{a}" + "w"
+        u = "{}-{}".format(a, b)
+        n = a + b
+        neg = -1
+        nt = not f()
+        lam = lambda q: q + 1
+        w = a if f() else b
+        o = a or g()
+        aa = a and isinstance(a, str) and a.upper()
+        if (v := f()) > 1:
+            pass
+        lc = [i for i in a if i]
+        dc = {i: i for i in a}
+        sc = {i for i in a}
+        ge = (i for i in a)
+        sub = a[0]
+        sl = a[1:2]
+        self.url == "x"
+        cmp = a.b == "z"
+        ...
+        with open(a) as fh:
+            fh.read()
+        for i in a:
+            if i:
+                break
+            continue
+        else:
+            g()
+        while f():
+            g()
+        try:
+            f()
+        except ValueError as e:
+            raise RuntimeError() from e
+        finally:
+            g()
+        try:
+            f()
+        except* ValueError:
+            g()
+        match a:
+            case [1, q] if q:
+                f()
+            case _:
+                g()
+        assert f(), "m"
+        del a[0], b
+        global G
+        return a.c
+
+    async def am(self, a):
+        await a.go()
+        async for i in a:
+            pass
+        async with a as b:
+            pass
+        r = await f()
+
+    def gen(self):
+        yield f()
+        yield
+"""
+
+
+def test_the_facts_of_every_form_keep_their_order():
+    """The facts of `_EVERY_FORM` as `main` cee4f6c3 wrote them, in order (part 6 turned the
+    two `isinstance` chains into tables)."""
+    import ast
+    import json
+    from pathlib import Path
+
+    from sextant.ingress.extract.python.structure import file_facts
+
+    tree = ast.parse(_EVERY_FORM)
+    read = file_facts(tree, _context(), len(_EVERY_FORM.splitlines()))
+    expected = json.loads(
+        (Path(__file__).parent / "expected" / "every_form.json").read_text("utf-8")
+    )
+    assert [fact.model_dump(mode="json") for fact in read.facts] == expected
