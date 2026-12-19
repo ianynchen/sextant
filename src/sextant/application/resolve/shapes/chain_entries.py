@@ -378,8 +378,15 @@ def spells_bean_via(words: ChainWords) -> bool:
 # chain is walked for its captures alone (`_bean_chain_capture` takes one field
 # and nothing else), so a direction, a composition, an annotation capture or a
 # continuation on it would be read by nothing — silently, which is the one
-# thing a catalog key must never be.
-_ROOT_ONLY_WORDS = ("direction", "compose", "method_annotation", "via_argument_of", "continue")
+# thing a catalog key must never be. A command's `path_fallback` likewise.
+_ROOT_ONLY_WORDS = (
+    "direction",
+    "compose",
+    "method_annotation",
+    "via_argument_of",
+    "continue",
+    "path_fallback",
+)
 
 
 def _root(root: dict[str, Any], catalog: Catalog, declared: Declared, where: str) -> Root:

@@ -79,20 +79,21 @@ def test_a_read_is_found_wherever_it_is_written():
     assert _reads_matches("def f(catalog):\n    return catalog.matches.get('url')\n")
 
 
-# One name that two styles spell with two meanings: a catalog has one style, so each catalog
-# still has one reader of the word.
+# A name that two styles spell: each style's own module reads and checks it in that style's
+# form, and a catalog has one style, so each catalog still has one reader of the word.
 SAME_NAME_OTHER_STYLE: dict[str, set[str]] = {
     # The verbs a route reads where it reads none: `combinator`'s rule table, `config_join`'s index.
     "all_methods": {
         "sextant.application.resolve.engines.combinator.words",
         "sextant.application.resolve.engines.config_join.words",
     },
-    # The class dispatch of a `fluent` root's handler (no overloads) and of a `supertype_dispatch`
-    # catalog (with parameters).
+    # The calls that pass a class dispatch by: a `fluent` root's handler class names a method by
+    # its name alone (Python has no overloads), a `supertype_dispatch` catalog with parameters.
     "bypassed_by": {
         "sextant.application.resolve.engines.fluent.words",
         "sextant.application.resolve.engines.supertype_dispatch.words",
     },
+    # The class dispatch table itself, in the same two forms as `bypassed_by`.
     "dispatch": {
         "sextant.application.resolve.engines.fluent.words",
         "sextant.application.resolve.engines.supertype_dispatch.words",
@@ -107,8 +108,8 @@ SAME_NAME_OTHER_STYLE: dict[str, set[str]] = {
         "sextant.application.resolve.engines.supertype_derived.words",
         "sextant.application.resolve.engines.supertype_dispatch.words",
     },
-    # The class a chain's handler is below (`fluent` chains) and the dispatching supertype of a
-    # `supertype_dispatch` catalog.
+    # The class whose subclasses the dispatch reads: below a `fluent` chain's handler (read by
+    # the shared chain owner), or the whole `supertype_dispatch` catalog's.
     "supertype": {
         "sextant.application.resolve.engines.supertype_dispatch.words",
         "sextant.application.resolve.shapes.chain_entries",
@@ -117,18 +118,49 @@ SAME_NAME_OTHER_STYLE: dict[str, set[str]] = {
 
 
 def _word_reads(source: str) -> set[str]:
-    """The words `source` reads by a literal key from a name or an attribute called `matches`:
-    `m["k"]`, `m.get("k")`, `"k" in m`. A parameter called `matches` counts too."""
+    """The words `source` reads from the catalog dictionary: `m["k"]`, `m.get("k")`, `"k" in m`,
+    where `m` is the attribute `matches`, a name that ends in `matches`, or a name set to
+    `<x>.matches`; and `k` is a text, a name set to a text, or a loop name over texts."""
+    nodes = list(ast.walk(ast.parse(source)))
+    aliases: set[str] = set()
+    texts: dict[str, set[str]] = {}
+    for node in nodes:
+        if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = [target.id for target in targets if isinstance(target, ast.Name)]
+            if isinstance(node.value, ast.Attribute) and node.value.attr == "matches":
+                aliases.update(names)
+            elif isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                for name in names:
+                    texts.setdefault(name, set()).add(node.value.value)
+        elif (
+            isinstance(node, ast.For | ast.comprehension)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.iter, ast.Tuple | ast.List | ast.Set)
+            and all(
+                isinstance(each, ast.Constant) and isinstance(each.value, str)
+                for each in node.iter.elts
+            )
+        ):
+            texts.setdefault(node.target.id, set()).update(
+                each.value  # type: ignore[attr-defined]
+                for each in node.iter.elts
+            )
 
     def is_matches(node: ast.expr) -> bool:
-        return (isinstance(node, ast.Name) and node.id == "matches") or (
-            isinstance(node, ast.Attribute) and node.attr == "matches"
-        )
+        if isinstance(node, ast.Name):
+            return node.id.endswith("matches") or node.id in aliases
+        return isinstance(node, ast.Attribute) and node.attr == "matches"
 
-    words = set()
-    for node in ast.walk(ast.parse(source)):
+    def keys(node: ast.expr) -> set[str]:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return {node.value}
+        return texts.get(node.id, set()) if isinstance(node, ast.Name) else set()
+
+    words: set[str] = set()
+    for node in nodes:
         if isinstance(node, ast.Subscript) and is_matches(node.value):
-            key = node.slice
+            words |= keys(node.slice)
         elif (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
@@ -136,17 +168,13 @@ def _word_reads(source: str) -> set[str]:
             and is_matches(node.func.value)
             and node.args
         ):
-            key = node.args[0]
+            words |= keys(node.args[0])
         elif (
             isinstance(node, ast.Compare)
             and isinstance(node.ops[0], ast.In | ast.NotIn)
             and is_matches(node.comparators[0])
         ):
-            key = node.left
-        else:
-            continue
-        if isinstance(key, ast.Constant) and isinstance(key.value, str):
-            words.add(key.value)
+            words |= keys(node.left)
     return words
 
 
@@ -169,3 +197,10 @@ def test_a_word_read_is_found_through_a_parameter():
     assert _word_reads("def f(catalog):\n    return catalog.matches['y']\n") == {"y"}
     assert _word_reads("def f(catalog):\n    return 'z' in catalog.matches\n") == {"z"}
     assert _word_reads("def f(rule):\n    return rule.get('w')\n") == set()
+    assert _word_reads("def f(c):\n    m = c.matches\n    return m.get('a')\n") == {"a"}
+    assert _word_reads("K = 'b'\ndef f(c):\n    return c.matches[K]\n") == {"b"}
+    assert _word_reads("def f(c):\n    return [w in c.matches for w in ('c', 'd')]\n") == {
+        "c",
+        "d",
+    }
+    assert _word_reads("def f(own_matches):\n    return own_matches['e']\n") == {"e"}

@@ -56,8 +56,9 @@ def _mount_rules(catalog: Catalog) -> MountRules | None:
 
 
 def _path_join(catalog: Catalog) -> str | None:
-    """`path_join_of` as `fluent` asks it: from the mount rules where the catalog mounts."""
-    return path_join_of(catalog, mounts=catalog.matches.get("mount") is not None)
+    """`path_join` as `fluent` reads it: from the mount rules where the catalog mounts."""
+    rules = _mount_rules(catalog)
+    return rules.path_join if rules else path_join_of(catalog, mounts=False)
 
 
 def _written(**matches: Any) -> Catalog:
