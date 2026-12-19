@@ -33,6 +33,7 @@ from sextant.application.resolve.rules.request_reads import (
 )
 from sextant.application.resolve.shapes import contracts
 from sextant.application.resolve.shapes.call_words import field_sources_of, type_carriers_of
+from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.client_base_key import client_base_of
 from sextant.application.resolve.shapes.inbound_routes import (
     WORDS,
@@ -41,12 +42,23 @@ from sextant.application.resolve.shapes.inbound_routes import (
 )
 from sextant.application.resolve.shapes.made_by import made_by_of
 from sextant.application.resolve.shapes.marker_keys import RequiredWhen
-from sextant.application.resolve.shapes.mount_rules import mount_rules_of
+from sextant.application.resolve.shapes.mount_rules import MountRules, mount_rules_of
 from sextant.application.resolve.shapes.pass_through import pass_through_of
 from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+
+
+def _mount_rules(catalog: Catalog) -> MountRules | None:
+    """`mount_rules_of` with the catalog's own chain, as `fluent` asks it."""
+    return mount_rules_of(catalog, chain_words(catalog))
+
+
+def _path_join(catalog: Catalog) -> str | None:
+    """`path_join` as `fluent` reads it: from the mount rules where the catalog mounts."""
+    rules = _mount_rules(catalog)
+    return rules.path_join if rules else path_join_of(catalog, mounts=False)
 
 
 def _written(**matches: Any) -> Catalog:
@@ -79,7 +91,7 @@ MOUNTS: dict[str, Any] = {
 def _held(catalog: Catalog) -> object:
     """`served_only_mounted`, a word of one `router_holds` entry."""
     entry = {"owner": "com.acme.Router", "method": "<init>", "prefix_arg": 0, **catalog.matches}
-    rules = mount_rules_of(_written(**MOUNTS, router_holds=[entry]))
+    rules = _mount_rules(_written(**MOUNTS, router_holds=[entry]))
     assert rules is not None
     return rules.holds[0].only_mounted
 
@@ -109,13 +121,13 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
         (
             "mount",
             {"router_type": "com.acme.Router"},
-            mount_rules_of,
+            _mount_rules,
             (NO_MOUNT, NO_MOUNT, *[Refused("`mount` must be a non-empty list")] * 2),
         ),
         (
             "router_type",
             {"mount": MOUNTS["mount"]},
-            mount_rules_of,
+            _mount_rules,
             (
                 NO_ROUTER_TYPE,
                 NO_ROUTER_TYPE,
@@ -126,18 +138,18 @@ def _body_words(catalog: Catalog) -> tuple[Any, ...] | None:
         (
             "router_holds",
             MOUNTS,
-            lambda catalog: mount_rules_of(catalog).holds,
+            lambda catalog: _mount_rules(catalog).holds,
             ((), NO_LIST := Refused("`router_holds` must be a list"), (), NO_LIST),
         ),
         (
             "root_setting",
             MOUNTS,
-            lambda catalog: mount_rules_of(catalog).root_setting,
+            lambda catalog: _mount_rules(catalog).root_setting,
             (None, None, *[Refused("`root_setting` is the name of a setting")] * 2),
         ),
         ("served_only_mounted", {}, _held, (False, *[ONLY_A_FLAG] * 3)),
-        ("path_join", {}, path_join_of, (None, None, *[VERBATIM] * 2)),
-        ("path_join", MOUNTS, path_join_of, (None, *[VERBATIM] * 3)),
+        ("path_join", {}, _path_join, (None, None, *[VERBATIM] * 2)),
+        ("path_join", MOUNTS, _path_join, (None, *[VERBATIM] * 3)),
         (
             "verbless_serves",
             {},
@@ -474,7 +486,7 @@ def test_the_client_side_is_held_as_the_facts_write_it():
 
 def test_the_router_holds_need_the_type_of_the_router():
     with pytest.raises(CatalogError, match="`router_holds` without `router_type`"):
-        mount_rules_of(_written(router_holds=[]))
+        _mount_rules(_written(router_holds=[]))
 
 
 @pytest.mark.parametrize("word", ["framework_handlers", "handler_methods"])
@@ -485,29 +497,29 @@ def test_what_the_handlers_are_is_read_only_beside_what_passes_on(word: str):
 
 def test_a_catalog_of_commands_joins_its_words_with_a_space():
     commands = replace(_written(**MOUNTS), root_kind="entry_point")
-    rules = mount_rules_of(commands)
+    rules = _mount_rules(commands)
     assert rules is not None
     assert rules.path_join == WORDS
 
     with pytest.raises(CatalogError, match="declares no `path_join`"):
-        mount_rules_of(replace(commands, matches={**MOUNTS, "path_join": "concatenate"}))
+        _mount_rules(replace(commands, matches={**MOUNTS, "path_join": "concatenate"}))
 
 
 def test_a_catalog_of_commands_with_no_mount_may_say_how_a_path_is_joined():
     """No prefix is joined there, so the word has no effect and is no mistake."""
     commands = replace(_written(path_join="leading_slash"), root_kind="entry_point")
-    assert path_join_of(commands) == "leading_slash"
-    assert mount_rules_of(commands) is None
+    assert _path_join(commands) == "leading_slash"
+    assert _mount_rules(commands) is None
 
 
 def test_only_a_fluent_catalog_joins_by_another_rule_than_the_leading_slash():
     routes = _written(path_join="single_slash")
-    assert path_join_of(routes) == "single_slash"
+    assert _path_join(routes) == "single_slash"
 
     with pytest.raises(CatalogError, match="the only value is `leading_slash`"):
-        path_join_of(replace(routes, style="combinator"))
+        _path_join(replace(routes, style="combinator"))
     with pytest.raises(CatalogError, match="the only value is `leading_slash`"):
-        path_join_of(replace(_written(path_join=None), style="combinator"))
+        _path_join(replace(_written(path_join=None), style="combinator"))
 
 
 def test_two_steps_of_the_object_that_nothing_tells_apart_are_refused_as_the_file_is_read():

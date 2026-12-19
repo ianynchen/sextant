@@ -6,6 +6,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.shapes.chain_entries import ChainWords
 from sextant.application.resolve.shapes.inbound_routes import (
     EMPTY_PATH,
     EXACT_MOUNT_PATH,
@@ -156,8 +157,9 @@ class MountRules:
     router_object: RouterObject | None = None
 
 
-def mount_rules_of(catalog: Catalog) -> MountRules | None:
-    """The catalog's mount words, validated; None for a catalog declaring neither."""
+def mount_rules_of(catalog: Catalog, chain: ChainWords) -> MountRules | None:
+    """The catalog's mount words, validated; None for a catalog declaring neither. The names
+    of the roots and terminals a mount is checked against are the catalog's `chain`."""
     matches, source = catalog.matches, catalog.source
     declared, types = matches.get("mount"), matches.get("router_type")
     if declared is None and types is None:
@@ -171,11 +173,8 @@ def mount_rules_of(catalog: Catalog) -> MountRules | None:
     router_types = frozenset(catalog_symbols(types, f"loading catalog {source}: router_type"))
     if not isinstance(declared, list) or not declared:
         raise CatalogError(f"loading catalog {source}: `mount` must be a non-empty list")
-    terminals = {
-        entry if isinstance(entry, str) else entry.get("method")
-        for entry in matches.get("terminal", [])
-    }
-    roots = {entry.get("method") for entry in matches.get("roots", []) if isinstance(entry, dict)}
+    terminals: set[Any] = {*chain.terminals.names, *chain.terminals.via_argument}
+    roots: set[Any] = {root.method for root in chain.roots}
     holds = matches.get("router_holds", [])
     if not isinstance(holds, list):
         raise CatalogError(f"loading catalog {source}: `router_holds` must be a list")
@@ -190,7 +189,7 @@ def mount_rules_of(catalog: Catalog) -> MountRules | None:
     return MountRules(
         router_types,
         tuple(_rule(entry, terminals, roots, source) for entry in declared),
-        path_join_of(catalog),
+        path_join_of(catalog, mounts=True),
         tuple(_hold(entry, source) for entry in holds),
         root_setting,
         router_object_of(matches, source),

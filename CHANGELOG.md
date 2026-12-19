@@ -395,6 +395,11 @@ here would restate those documents rather than add anything.
   one `Reader`; a part starts a walk inside its walk with `walk.inside(...)`, which hands on the
   asker's reads. The 16 modules of the walk no longer import one another in a circle. No row
   changes.
+- **One reader for each shared catalog word** (OI-632): `roots`, `terminal`, `supertype`,
+  `class_label` and `mount` are read only by the module that owns them; the others take its
+  record. No row changes. A route catalog with `path_fallback: null` on a root is no longer
+  refused, and a `beans` entry that writes `path_fallback` is refused, because nothing reads it
+  there.
 - **A wrong word that an engine reads is refused before a table of the last run is emptied, also
   where the run would skip the catalog.** Every word of `matches` has one owner now, which reads it
   into a typed record when the catalogs are read. Before, most words were checked when the engine

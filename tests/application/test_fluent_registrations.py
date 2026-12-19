@@ -1591,14 +1591,18 @@ def test_an_unresolved_bean_reference_states_the_value_walks_reason(
     assert dict(captured) == {"kind": "unresolved", "reason": reason}
 
 
-def test_a_beans_entry_carrying_a_root_only_word_is_refused(tmp_path: Path):
-    """A `beans:` chain is walked for its captures alone: a direction, a composition or a
-    method annotation on it would be read by nothing, so the file is refused."""
+@pytest.mark.parametrize(
+    ("word", "value"), [("direction", "outbound"), ("path_fallback", "construct_name")]
+)
+def test_a_beans_entry_carrying_a_root_only_word_is_refused(tmp_path: Path, word: str, value: str):
+    """A `beans:` chain is walked for its captures alone: a direction, a composition, a
+    method annotation or a command's `path_fallback` on it would be read by nothing, so the
+    file is refused."""
     matches = {
         **_CONTAINER_MATCHES,
-        "beans": [{**_CONTAINER_MATCHES["beans"][0], "direction": "outbound"}],
+        "beans": [{**_CONTAINER_MATCHES["beans"][0], word: value}],
     }
-    with pytest.raises(CatalogError, match="invented-adapters.*beans.*direction"):
+    with pytest.raises(CatalogError, match=f"invented-adapters.*beans.*{word}"):
         _run(tmp_path, _adapter(), _catalog(matches))
 
 

@@ -35,6 +35,10 @@ from sextant.application.resolve.shapes.chain_words import (
     valid_bean_via,
 )
 from sextant.application.resolve.shapes.class_paths import ClassLabel, class_label_rules
+from sextant.application.resolve.shapes.inbound_routes import (
+    WordFallback,
+    validated_word_fallback,
+)
 from sextant.application.resolve.shapes.rooting import (
     RouterObject,
     catalog_symbols,
@@ -96,6 +100,9 @@ class Root:
     # consumer whose own chain continues this one; None for the root
     # that ends where its chain ends.
     continue_via: JoinFilter | None
+    # `path_fallback`: how a command's word is made from its handler's name, which only a
+    # `root_kind: entry_point` catalog reads (`fluent`); None for the root that declares none.
+    path_fallback: WordFallback | None = None
 
 
 @dataclass(frozen=True)
@@ -261,9 +268,13 @@ def chain_words(catalog: Catalog, more_steps: Sequence[Mapping[str, Any]] = ()) 
     own (`scheduled_chain`'s `for_job`): they are steps after its `steps`, and the rules between
     two steps hold over all of them."""
     matches = catalog.matches
-    roots = roots_of(matches.get("roots", []), catalog)
-    bean_roots = roots_of(matches.get("beans", []), catalog, "beans")
-    steps = (*steps_of(matches.get("steps", []), catalog), *steps_of(more_steps, catalog))
+    declared = declared_of(catalog)
+    roots = roots_of(matches.get("roots", []), catalog, declared)
+    bean_roots = roots_of(matches.get("beans", []), catalog, declared, "beans")
+    steps = (
+        *steps_of(matches.get("steps", []), catalog, declared),
+        *steps_of(more_steps, catalog, declared),
+    )
     entries: tuple[Root | Step, ...] = (*roots, *bean_roots, *steps)
     carried = {key for entry in entries for key in entry.captures}
     return checked(
@@ -280,7 +291,9 @@ def chain_words(catalog: Catalog, more_steps: Sequence[Mapping[str, Any]] = ()) 
                 else ()
             ),
             class_labels=(
-                class_label_rules(matches, catalog.source) if CLASS_PATH in carried else ()
+                class_label_rules(matches.get("class_label", []), catalog.source)
+                if CLASS_PATH in carried
+                else ()
             ),
             router_object=router_object_of(matches, catalog.source),
         ),
@@ -307,14 +320,36 @@ def checked(words: ChainWords, catalog: Catalog) -> ChainWords:
     return words
 
 
-def roots_of(entries: Iterable[Any], catalog: Catalog, where: str = "roots") -> tuple[Root, ...]:
+@dataclass(frozen=True)
+class Declared:
+    """What an entry's captures need to know of the catalog's other words, read once by
+    `chain_words`: whether it declares `class_label` and `supertype`."""
+
+    labelled: bool
+    through: bool
+
+
+def declared_of(catalog: Catalog) -> Declared:
+    return Declared("class_label" in catalog.matches, catalog.matches.get("supertype") is not None)
+
+
+def roots_of(
+    entries: Iterable[Any],
+    catalog: Catalog,
+    declared: Declared | None = None,
+    where: str = "roots",
+) -> tuple[Root, ...]:
     """The entries of `roots`, or of `beans` (`where`), each checked."""
-    return tuple(_root(entry, catalog, where) for entry in entries)
+    declared = declared or declared_of(catalog)
+    return tuple(_root(entry, catalog, declared, where) for entry in entries)
 
 
-def steps_of(entries: Iterable[Any], catalog: Catalog) -> tuple[Step, ...]:
+def steps_of(
+    entries: Iterable[Any], catalog: Catalog, declared: Declared | None = None
+) -> tuple[Step, ...]:
     """The entries of `steps`, or of another word that holds steps, each checked."""
-    return tuple(_step(entry, catalog) for entry in entries)
+    declared = declared or declared_of(catalog)
+    return tuple(_step(entry, catalog, declared) for entry in entries)
 
 
 def with_heirs(words: ChainWords, dispatch: Dispatch) -> ChainWords:
@@ -342,11 +377,18 @@ def spells_bean_via(words: ChainWords) -> bool:
 # chain is walked for its captures alone (`_bean_chain_capture` takes one field
 # and nothing else), so a direction, a composition, an annotation capture or a
 # continuation on it would be read by nothing — silently, which is the one
-# thing a catalog key must never be.
-_ROOT_ONLY_WORDS = ("direction", "compose", "method_annotation", "via_argument_of", "continue")
+# thing a catalog key must never be. A command's `path_fallback` likewise.
+_ROOT_ONLY_WORDS = (
+    "direction",
+    "compose",
+    "method_annotation",
+    "via_argument_of",
+    "continue",
+    "path_fallback",
+)
 
 
-def _root(root: dict[str, Any], catalog: Catalog, where: str) -> Root:
+def _root(root: dict[str, Any], catalog: Catalog, declared: Declared, where: str) -> Root:
     """One `roots` (or `beans` — `where`) entry as the walk reads it."""
     # Validated on the RAW (pre-`catalog_symbol`) entry, before
     # `_channel_via_forms` ever dereferences an `owner` — the same two-phase
@@ -389,9 +431,12 @@ def _root(root: dict[str, Any], catalog: Catalog, where: str) -> Root:
         )
     method = _root_method(root, catalog, where)
     captures = with_handler_through(
-        with_narrowing(with_class_path(merged_captures(root), catalog, where), catalog),
+        with_narrowing(
+            with_class_path(merged_captures(root), catalog, where, declared.labelled), catalog
+        ),
         catalog,
         where,
+        declared.through,
     )
     validate_captures(method, captures, catalog)
     if root.get("when") is not None:
@@ -409,6 +454,9 @@ def _root(root: dict[str, Any], catalog: Catalog, where: str) -> Root:
         compose=validated_compose(root, catalog),
         method_annotation=validated_method_annotation(root, catalog),
         continue_via=_validated_continuation(root, catalog),
+        path_fallback=validated_word_fallback(
+            root.get("path_fallback"), f"loading catalog {catalog.source}"
+        ),
     )
 
 
@@ -426,11 +474,11 @@ def _root_method(root: dict[str, Any], catalog: Catalog, where: str) -> str:
     return method
 
 
-def _step(step: dict[str, Any], catalog: Catalog) -> Step:
+def _step(step: dict[str, Any], catalog: Catalog, declared: Declared) -> Step:
     """One `steps` entry as the walk reads it."""
     validate_channel_via_entries(step, catalog)
     method = step["method"]
-    captures = with_handler_through(merged_captures(step), catalog, "steps")
+    captures = with_handler_through(merged_captures(step), catalog, "steps", declared.through)
     validate_captures(method, captures, catalog)
     return Step(
         method=method,

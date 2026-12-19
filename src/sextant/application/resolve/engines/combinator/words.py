@@ -234,7 +234,8 @@ def words_of(catalog: Catalog) -> CombinatorWords:
         composers=_roles(vocabulary.get("composers", {})),
         chain_composers=_roles(vocabulary.get("chain_composers", {})),
         negators=frozenset(_key(rule) for rule in vocabulary.get("negators", [])),
-        path_join=path_join_of(catalog),
+        # No combinator word or catalog declares `mount`.
+        path_join=path_join_of(catalog, mounts=False),
         serves_urls=serves_urls(catalog.protocol, catalog.direction),
     )
 
