@@ -1,5 +1,5 @@
 """What the jobs that read one body hand one another: its counters (`Body`, which
-`body_reader.py` keeps), its names (`Frame`, made by `function_bodies.py`), the loop being read
+`reading.FileState` keeps), its names (`Frame`, made by `function_bodies.py`), the loop being read
 (`LoopJumps`, made by `branches.py`), the scope being read (`Scope`, made by `function_bodies.py`
 and `declarations.py`), and the values only the scanner knows the type of (`Part`)."""
 

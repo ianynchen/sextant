@@ -83,7 +83,7 @@ class Declarations:
         self._bodies = bodies
         # One line per class whose parents stop early (`FileFacts.not_read`).
         self.not_read: list[str] = []
-        # The fields only a statement that never runs declared (`BodyReader.never_runs`), to
+        # The fields only a statement that never runs declared (`FileState.never_runs`), to
         # the index of their fact.
         self._dead_fields: dict[str, int] = {}
         # The attributes a method declares (`self.client: HttpClient = ...`) whose field

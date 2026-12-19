@@ -1,12 +1,13 @@
 """Holds the state of one reading of a file, which the jobs that read its bodies share.
 
-Each job is a class of its own module, which the reader builds (`Statements`, `Expressions`,
-`CallSites`, ...) and which reaches the other jobs through it. Together they write the calls,
-values and returns of every body as D00 facts (spec 2026-11-06 §3a, "Flow inside one function",
-"Calls whose owner is not known", "Decorators"). The rules each job applies are in its own module.
-
-What the reader holds is what several jobs write or read: the facts written so far, the counters
-of each method, and what the file declares. What one job alone needs is kept by that job.
+Each job is a class of its own module, which the reader builds from the bottom up
+(`ModuleTypes`, ..., `Statements`). A job takes `reading.FileState` (what several jobs write or
+read: the facts written so far, the counters of each method, what the file declares), the
+`reading.Reading` (the three recursions: `value`, `read`, `invoke`), and by name the jobs it
+uses. No job holds the reader. Together they write the calls, values and returns of every body
+as D00 facts (spec 2026-11-06 §3a, "Flow inside one function", "Calls whose owner is not known",
+"Decorators"). The rules each job applies are in its own module. What one job alone needs is
+kept by that job.
 """
 
 import ast

@@ -403,9 +403,13 @@ name for it (`CallGuard.fields`). A read it cannot type is absent from the map.
 of the module is scanned. The grammar is the one of the Python that runs Sextant, and the
 reason names that version: a file written for a newer Python than that is not read.
 
-**Calls, values and returns in every body** (D00 §5). `body_reader.BodyReader` holds the state of
-one reading of a file and builds the class of each job: `statements.py` dispatches a statement,
-`expressions.py` reads an expression, `call_sites.py` writes a call, `callees.py` names its target,
+**Calls, values and returns in every body** (D00 §5). `body_reader.BodyReader` builds the class of
+each job for one reading of a file, from the bottom up. A job takes `reading.FileState` (the
+facts written so far, the counters of each method, what the file declares, the class hierarchy),
+the `reading.Reading` (`value`, `read` and `invoke`, the three recursions, which the reader
+answers) and, by name, the jobs it uses; no job holds the reader, and the modules import one
+another without a circle. `statements.py` dispatches a statement and `expressions.py` reads an
+expression, each through a table from the node's type to one method; `call_sites.py` writes a call, `callees.py` names its target,
 `names.py` answers what a name holds, `function_bodies.py` reads a function, and one module each
 does the branches, stores, imports, guards, containers, protocol calls, `await`s, written return
 types and module-level types. Every call in a module
