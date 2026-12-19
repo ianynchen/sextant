@@ -17,6 +17,7 @@ from test_call_engines import _MODULE, CATALOGS_DIR, _resolve_fluent_walked
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import CatalogError
+from sextant.application.resolve.shapes.chain_entries import chain_words
 from sextant.application.resolve.shapes.inbound_routes import (
     EXACT_MOUNT_PATH,
     PATTERN_MOUNT_PATH,
@@ -754,6 +755,7 @@ def test_router_producers_are_derived_by_type(tmp_path: Path):
 @pytest.mark.pins("inbound_routes.a-path-join-other-than-leading-slash-is-refused")
 def test_a_malformed_mount_word_is_refused_naming_the_file(matches: dict, message: str):
     with pytest.raises(CatalogError, match=f"mounts.yml.*{message}"):
-        mount_rules_of(
-            replace(_vertx_web(), matches={"terminal": ["m"], **matches}, source=Path("mounts.yml"))
+        catalog = replace(
+            _vertx_web(), matches={"terminal": ["m"], **matches}, source=Path("mounts.yml")
         )
+        mount_rules_of(catalog, chain_words(catalog))

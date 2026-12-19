@@ -39,13 +39,12 @@ class ClassLabel:
     package_before: str | None
 
 
-def class_label_rules(matches: Mapping[str, Any], source: object) -> tuple[ClassLabel, ...]:
+def class_label_rules(entries: Any, source: object) -> tuple[ClassLabel, ...]:
     """`matches.class_label`, checked: a list of `{nested_class, field}` (a field of a class
     written in the class), `{supertype, package_field, field}` (a field of the subclass of
     `supertype` whose `package_field` names the longest start of the class's module, or the
     last part of that name) and `{package_before}` (the last part of the package that holds
     the module of that name). The first entry that answers is the label."""
-    entries = matches.get("class_label", [])
     if not (
         isinstance(entries, list)
         and all(

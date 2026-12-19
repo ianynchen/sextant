@@ -201,12 +201,12 @@ def words_of(catalog: Catalog) -> FluentWords:
     refuses_unrooted = _refuses_unrooted_path(matches, catalog)
     verbless_serves = verbless_serves_of(matches, catalog.source, "fluent")
     pathless_serves = _pathless_serves(matches, catalog)
-    path_join = path_join_of(catalog)
+    mounts = mount_rules_of(catalog, chain)
+    path_join = mounts.path_join if mounts else path_join_of(catalog, mounts=False)
     path_prefix = _path_prefix(matches, path_join, catalog)
     class_dispatch = _class_dispatch(matches, chain, catalog)
     _validate_route_captures(chain, catalog)
     pass_through = pass_through_of(catalog)
-    mounts = mount_rules_of(catalog)
     type_carriers = type_carriers_of(catalog)
     call_wrappers = {
         catalog_symbol(wrapper["type"]): wrapper["payload_ctor_arg"]
@@ -276,7 +276,9 @@ def _path_fallback(
     """`matches.path_fallback` and each root's own, checked; None for a catalog whose chains are
     routes, which refuses the word."""
     if catalog.root_kind is None:
-        if "path_fallback" in matches or any("path_fallback" in root for root in matches["roots"]):
+        if "path_fallback" in matches or any(
+            root.path_fallback is not None for root in chain.roots
+        ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `path_fallback` names a chain's word from its "
                 f"handler, which only a `root_kind: entry_point` catalog reads"
@@ -286,10 +288,9 @@ def _path_fallback(
     return PathFallback(
         catalog=validated_word_fallback(matches.get("path_fallback"), where),
         roots=tuple(
-            (root.owners, root.method, fallback)
-            for root, written in zip(chain.roots, matches["roots"], strict=True)
-            if (fallback := validated_word_fallback(written.get("path_fallback"), where))
-            is not None
+            (root.owners, root.method, root.path_fallback)
+            for root in chain.roots
+            if root.path_fallback is not None
         ),
     )
 

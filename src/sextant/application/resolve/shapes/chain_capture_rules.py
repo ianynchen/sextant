@@ -277,7 +277,9 @@ def class_field(template: str) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
-def with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
+def with_class_path(
+    captures: dict[str, Any], catalog: Catalog, where: str, labelled: bool
+) -> dict[str, Any]:
     """`captures` of a root whose `url` capture reads a class (`{arg, keyword, class_path,
     case}`): the reference stays the `url` capture, and the template and the case go under
     `CLASS_PATH`. The template holds `{name}`, the class's name, or `{field:<name>}`, the value
@@ -295,7 +297,7 @@ def with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> d
         or not all(isinstance(each, str) for each in templates)
         or any("{name}" not in each and class_field(each) is None for each in templates)
         or case not in (None, "lower")
-        or any(("{label}" in each) != ("class_label" in catalog.matches) for each in templates)
+        or any(("{label}" in each) != labelled for each in templates)
     ):
         raise CatalogError(
             f"loading catalog {catalog.source}: {where} `class_path` is a text, or a list of "
@@ -313,15 +315,17 @@ def with_class_path(captures: dict[str, Any], catalog: Catalog, where: str) -> d
     }
 
 
-def with_handler_through(captures: dict[str, Any], catalog: Catalog, where: str) -> dict[str, Any]:
+def with_handler_through(
+    captures: dict[str, Any], catalog: Catalog, where: str, through: bool
+) -> dict[str, Any]:
     """`captures` of an entry that captures a handler, marked with `HANDLER_THROUGH` in a
     catalog that declares `supertype` beside `dispatch` (the servlet catalog's word): a handler
     value that is a class below it is read by the catalog's `dispatch` table. A handler capture
     `{arg, keyword, absent: <class>}` names the class the framework uses where the argument is
     not written, which the key holds (None where the catalog states none); the reference stays
-    the capture. Unchanged where the catalog declares none."""
-    declared = catalog.matches.get("supertype")
-    if declared is None or "handler" not in captures:
+    the capture. Unchanged where the catalog declares none (`through`, which `chain_entries`
+    reads)."""
+    if not through or "handler" not in captures:
         return captures
     handler, absent = captures["handler"], None
     if isinstance(handler, Mapping) and "absent" in handler:

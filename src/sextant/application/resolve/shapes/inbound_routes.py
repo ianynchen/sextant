@@ -73,15 +73,15 @@ def _media_strings(argument: Any) -> list[str]:
     return []
 
 
-def path_join_of(catalog: Catalog) -> str | None:
+def path_join_of(catalog: Catalog, mounts: bool) -> str | None:
     """How a prefix and a path are joined. `matches.path_join` is checked so a typo is refused
     rather than read as verbatim, which would publish the glued address the word exists to
     prevent: absent, or `leading_slash`, the one rule; on a `fluent` catalog also
     `concatenate`, verbatim with nothing cleaned (`CONCATENATE`), or `single_slash`
     (`SINGLE_SLASH`), which only `fluent` applies. The `mount` of a `root_kind: entry_point`
-    catalog joins words (`WORDS`), which is a rule and no value of the catalog's."""
+    catalog joins words (`WORDS`), which is a rule and no value of the catalog's. `mounts`:
+    whether the catalog declares `mount`, which `mount_rules` reads."""
     matches, style = catalog.matches, catalog.style
-    mounts = matches.get("mount") is not None
     if mounts and catalog.root_kind is not None:
         if "path_join" in matches:
             raise CatalogError(
