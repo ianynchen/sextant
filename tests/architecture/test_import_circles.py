@@ -22,24 +22,15 @@ CIRCLES: list[frozenset[str]] = [
     # The Python body reader (part 6 of the design opens it).
     frozenset(
         {
-            "sextant.ingress.extract.python.awaits",
-            "sextant.ingress.extract.python.body_imports",
-            "sextant.ingress.extract.python.body_reader",
-            "sextant.ingress.extract.python.branches",
-            "sextant.ingress.extract.python.call_sites",
-            "sextant.ingress.extract.python.callees",
-            "sextant.ingress.extract.python.containers",
-            "sextant.ingress.extract.python.declarations",
-            "sextant.ingress.extract.python.expressions",
-            "sextant.ingress.extract.python.function_bodies",
-            "sextant.ingress.extract.python.function_declarations",
-            "sextant.ingress.extract.python.guards",
-            "sextant.ingress.extract.python.module_types",
-            "sextant.ingress.extract.python.names",
-            "sextant.ingress.extract.python.protocols",
-            "sextant.ingress.extract.python.statements",
-            "sextant.ingress.extract.python.stores",
-            "sextant.ingress.extract.python.written_returns",
+            f"sextant.ingress.extract.python.{name}"
+            for name in (
+                "body_reader",
+                "declarations",
+                "expressions",
+                "function_bodies",
+                "function_declarations",
+                "statements",
+            )
         }
     ),
 ]

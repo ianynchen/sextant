@@ -6,27 +6,22 @@ list, and a write whose type is not known (a loop, an import, `global`) gives no
 owner is then left to the resolver. A write from another file is not seen.
 """
 
-from typing import TYPE_CHECKING
-
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_of, type_of
 from sextant.ingress.extract.python.frames import ModuleType, Scope, known_type
 from sextant.ingress.extract.python.imports import Target
+from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.typing_rules import type_symbol
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 
 class ModuleTypes:
     """Keeps the type of each module-level name one reading of a file writes."""
 
     def __init__(
-        self, reader: "BodyReader", rebound: set[str], module_types: dict[str, ModuleType] | None
+        self, state: FileState, rebound: set[str], module_types: dict[str, ModuleType] | None
     ) -> None:
-        self._reader = reader
-        self._state = reader.state
+        self._state = state
         # The module-level names some statement binds to a value that is not read as a write
         # (a loop, an import, `global`): their writes are not all known, so they have no type.
         self._rebound = rebound

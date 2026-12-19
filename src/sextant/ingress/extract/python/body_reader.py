@@ -47,30 +47,33 @@ class BodyReader:
         rebound: set[str],
         module_types: dict[str, ModuleType] | None,
     ) -> None:
-        self.state = FileState(context)
-        self.declarations = Declarations(self)
-        self.functions = FunctionDeclarations(self)
-        self.state.hierarchy = Hierarchy(self.declarations.shape_or_none)
-        self.module_types = ModuleTypes(self, rebound, module_types)
-        self.returns = WrittenReturns(self)
-        self.awaits = Awaits(self)
-        self.protocols = Protocols(self)
-        self.containers = Containers(self)
-        self.guards = Guards(self)
-        self.imports = BodyImports(self)
-        self.stores = Stores(self)
-        self.branches = Branches(self)
+        state = self.state = FileState(context)
+        # Each job is built after the jobs it takes, and takes this reader as its `Reading`.
+        self.module_types = ModuleTypes(state, rebound, module_types)
+        self.returns = WrittenReturns(state)
+        self.names = Names(state, self.module_types, self.returns)
+        self.callees = Callees(state, self, self.module_types, self.returns, self.names)
+        self.awaits = Awaits(state, self, self.returns, self.names, self.callees)
+        self.protocols = Protocols(self, self.names, self.callees, self.awaits)
+        self.stores = Stores(state, self, self.names, self.protocols)
+        self.containers = Containers(
+            state, self, self.module_types, self.names, self.protocols, self.stores
+        )
+        self.guards = Guards(state, self, self.names)
+        self.calls = CallSites(
+            state, self, self.returns, self.names, self.callees, self.protocols, self.stores
+        )
+        self.branches = Branches(self, self.protocols, self.stores)
+        self.imports = BodyImports(state, self.stores)
         self.bodies = FunctionBodies(self)
-        self.calls = CallSites(self)
-        self.callees = Callees(self)
-        self.names = Names(self)
+        self.functions = FunctionDeclarations(self)
+        self.declarations = Declarations(self)
+        state.hierarchy = Hierarchy(self.declarations.shape_or_none)
+        self.narrowing = Narrowing(
+            self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
+        )
         self.statements = Statements(self)
         self.expressions = Expressions(self)
-        self.narrowing = Narrowing(
-            self.names.targets,
-            self.names.is_self,
-            lambda symbol: self.state.hierarchy.order(symbol),
-        )
 
     def value(self, node: ast.expr, scope: Scope) -> CallArgument:
         return self.expressions.value(node, scope)

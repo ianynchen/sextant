@@ -11,9 +11,9 @@ unpacked sequence among them marked `keyword: "*"`, then each keyword one with i
 
 import ast
 import string
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallSiteFact, TypeRef
+from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.calls import (
     CALL,
     FORMAT,
@@ -27,9 +27,11 @@ from sextant.ingress.extract.python.calls import (
 from sextant.ingress.extract.python.class_objects import class_object_form
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope, known_type
 from sextant.ingress.extract.python.imports import CallableType
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
 # `isinstance`'s or `issubclass`'s class, by position.
@@ -46,9 +48,23 @@ _UNPACKED = "**"
 class CallSites:
     """Writes each call of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        returns: WrittenReturns,
+        names: Names,
+        callees: Callees,
+        protocols: Protocols,
+        stores: Stores,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._returns = returns
+        self._names = names
+        self._callees = callees
+        self._protocols = protocols
+        self._stores = stores
 
     def decorators(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, scope: Scope
@@ -74,14 +90,12 @@ class CallSites:
 
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:
         if isinstance(decorator, ast.Name | ast.Attribute):
-            return self._reader.callees.callee(decorator, scope)
-        return self._reader.callees.on_value(
-            self._reader.expressions.value(decorator, scope), CALL, scope
-        )
+            return self._callees.callee(decorator, scope)
+        return self._callees.on_value(self._reading.value(decorator, scope), CALL, scope)
 
     def call(self, node: ast.Call, scope: Scope) -> CallArgument:
         """A call expression: its target, then its arguments as written, then its value."""
-        if self._reader.stores.added(node, scope):
+        if self._stores.added(node, scope):
             return CallArgument(kind="null")
         formatted = self.format(node, scope)
         if formatted is not None:
@@ -89,21 +103,21 @@ class CallSites:
         if self._names_a_new_type(node.func, scope) and len(node.args) == 1 and not node.keywords:
             # Calling a `NewType` hands its argument back (the typing specification): no call
             # runs that the facts could name, and the value is the argument.
-            return self._reader.expressions.value(node.args[0], scope)
-        callee = self._reader.callees.callee(node.func, scope)
+            return self._reading.value(node.args[0], scope)
+        callee = self._callees.callee(node.func, scope)
         positional = []
         types: list[TypeRef | None] = []
         type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
         for position, argument in enumerate(node.args):
             if position == type_at:
-                positional.append(self._reader.protocols.type_form(argument, scope))
+                positional.append(self._protocols.type_form(argument, scope))
                 types.append(class_object_form(argument, scope))
             elif isinstance(argument, ast.Starred):
                 # Unpacked into the positional arguments (D00 §5 `keyword: "*"`): how many it
                 # fills, and so where every later one lands, is not known. A name keeps its
                 # `field` or its `parameter` (which value is unpacked, ruling R9); anything
                 # else is `unresolved`.
-                unpacked = self._reader.expressions.value(argument.value, scope)
+                unpacked = self._reading.value(argument.value, scope)
                 positional.append(
                     (unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN).model_copy(
                         update={"keyword": UNPACKED_POSITIONAL}
@@ -111,12 +125,12 @@ class CallSites:
                 )
                 types.append(None)
             else:
-                positional.append(self._reader.expressions.value(argument, scope))
-                types.append(self._reader.names.typed(argument, positional[-1], scope))
+                positional.append(self._reading.value(argument, scope))
+                types.append(self._names.typed(argument, positional[-1], scope))
         keywords = []
         for keyword in node.keywords:
-            keywords.append((keyword.arg, self._reader.expressions.value(keyword.value, scope)))
-            types.append(self._reader.names.typed(keyword.value, keywords[-1][1], scope))
+            keywords.append((keyword.arg, self._reading.value(keyword.value, scope)))
+            types.append(self._names.typed(keyword.value, keywords[-1][1], scope))
         return self.invoke(
             callee,
             self._arguments(positional, keywords),
@@ -174,17 +188,17 @@ class CallSites:
         )
         scope.body.ordinal += 1
         if result is not None:
-            returned = self._reader.returns.library_returns(
+            returned = self._returns.library_returns(
                 callee, arguments, scope, unpacked=unpacked, types=types or []
             )
             if isinstance(returned, CallableType):
                 scope.body.callables[result] = returned
             elif returned is not None:
                 scope.body.returned[result] = returned
-                if self._reader.returns.coroutine(callee):
+                if self._returns.coroutine(callee):
                     scope.body.coroutines.add(result)
             else:
-                hinted = self._reader.returns.declared_result(callee)
+                hinted = self._returns.declared_result(callee)
                 if hinted is not None:
                     scope.body.declared[result] = hinted
             return CallArgument(kind="unresolved", source=result)
@@ -201,7 +215,7 @@ class CallSites:
         """Whether `func` names a `NewType` (`imports.py`), on every binding it has."""
         if not isinstance(func, ast.Name | ast.Attribute):
             return False
-        targets = self._reader.names.targets(func, scope)
+        targets = self._names.targets(func, scope)
         return bool(targets) and all(target.kind == "new_type" for target in targets or ())
 
     def format(self, node: ast.Call, scope: Scope) -> CallArgument | None:
@@ -256,9 +270,7 @@ class CallSites:
             # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
             return None
         # Python evaluates every argument, in the order written, before it formats.
-        values = {
-            id(a): self._reader.expressions.value(a, scope) for a in [*node.args, *named.values()]
-        }
+        values = {id(a): self._reading.value(a, scope) for a in [*node.args, *named.values()]}
         text = "".join(template)
         if not holes:
             return CallArgument(kind="string", value=text)

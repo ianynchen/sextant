@@ -21,13 +21,12 @@ from sextant.ingress.extract.python.calls import (
     Callee,
     target,
 )
-from sextant.ingress.extract.python.containers import LITERAL_CLASSES
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, part
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.merging import merge, under
 from sextant.ingress.extract.python.names import is_dotted, reference
 from sextant.ingress.extract.python.scope_nodes import COMPREHENSIONS
-from sextant.ingress.extract.python.type_refs import BUILTINS
+from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES
 
 if TYPE_CHECKING:
     from sextant.ingress.extract.python.body_reader import BodyReader

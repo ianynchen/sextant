@@ -11,7 +11,6 @@
 """
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import (
@@ -27,11 +26,9 @@ from sextant.ingress.extract.python.class_hierarchy import ClassShape, parameter
 from sextant.ingress.extract.python.class_objects import a_class, class_of, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, ModuleType, Scope
 from sextant.ingress.extract.python.imports import CallableType, Target, makes_a_class
+from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import ANY, UNION
 from sextant.ingress.extract.python.typing_rules import SELF
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 # A descriptor's method: reading an attribute declared with its class runs it.
 _GET = "__get__"
@@ -40,9 +37,8 @@ _GET = "__get__"
 class WrittenReturns:
     """Reads the types of calls and attributes off what one file can see written."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(self, state: FileState) -> None:
+        self._state = state
 
     def coroutine(self, callee: Callee) -> bool:
         """Whether the library function `callee` runs is written `async def` (U9): on its

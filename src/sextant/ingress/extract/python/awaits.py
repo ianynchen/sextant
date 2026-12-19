@@ -1,23 +1,32 @@
 """Gives the type an `await` reads off a value."""
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallSiteFact, TypeRef
 from sextant.domain.type_solving import AWAIT, AWAITABLES, GENERATOR
+from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.frames import Scope
-from sextant.ingress.extract.python.written_returns import members
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.written_returns import WrittenReturns, members
 
 
 class Awaits:
     """Reads each `await` of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        returns: WrittenReturns,
+        names: Names,
+        callees: Callees,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._returns = returns
+        self._names = names
+        self._callees = callees
 
     def awaited_call(self, result: int, written: int, scope: Scope) -> None:
         """`await f()` (U8): the call that gave `result` is marked `awaited` (D00 §5), and the
@@ -34,10 +43,10 @@ class Awaits:
         `__await__`, written as that protocol call (as `async for` writes `__anext__`), marked
         `awaited`; its result is the value read through `await`, typed by `await_type`. The
         name itself keeps its value (`t.cancel()`)."""
-        typed = self._reader.names.typed(node, value, scope)
+        typed = self._names.typed(node, value, scope)
         written = len(self._state.facts)
-        result = self._reader.calls.invoke(
-            self._reader.callees.on_value(value, AWAIT, scope, declared=typed), [], scope
+        result = self._reading.invoke(
+            self._callees.on_value(value, AWAIT, scope, declared=typed), [], scope
         )
         if result.source is None:
             return result
@@ -79,7 +88,7 @@ class Awaits:
             if step and (shapes is None or not all(shapes)):
                 awaited = None
             elif shapes is not None and all(shapes) and any(AWAIT in members(s) for s in shapes):
-                found = self._reader.returns.returns_on(typed, AWAIT, [], [], unpacked=False)
+                found = self._returns.returns_on(typed, AWAIT, [], [], unpacked=False)
                 awaited = (
                     found.arguments[-1]
                     if isinstance(found, TypeRef)

@@ -1,17 +1,14 @@
 """Puts a test's guard on the calls it decides."""
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallGuard, GuardWhen
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope
 from sextant.ingress.extract.python.imports import is_typing
-from sextant.ingress.extract.python.names import is_dotted
+from sextant.ingress.extract.python.names import Names, is_dotted
 from sextant.ingress.extract.python.reachability import always_raises, falls_through
+from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.version_tests import live_arm
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 # What makes a test true (`CallGuard.when`), and what makes its negation true.
 _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
@@ -20,9 +17,10 @@ _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
 class Guards:
     """Reads each test of one file's reading as the guard it is."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(self, state: FileState, reading: Reading, names: Names) -> None:
+        self._state = state
+        self._reading = reading
+        self._names = names
         # What each test read (`_tested`), by the id of its node.
         self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
 
@@ -36,7 +34,7 @@ class Guards:
         if isinstance(test, ast.Constant):
             return bool(test.value)
         if isinstance(test, ast.Name | ast.Attribute):
-            targets = self._reader.names.targets(test, scope)
+            targets = self._names.targets(test, scope)
             if targets is not None and len(targets) == 1 and is_typing(targets[0], "TYPE_CHECKING"):
                 return False
         return None
@@ -115,7 +113,7 @@ class Guards:
         if is_dotted(operand):
             self._state.rereading, held = True, self._state.rereading
             try:
-                value = self._reader.expressions.value(operand, scope)
+                value = self._reading.value(operand, scope)
             finally:
                 self._state.rereading = held
             if value.kind != UNKNOWN.kind:
@@ -133,7 +131,7 @@ class Guards:
             for text in reads:
                 node = ast.parse(text, mode="eval").body
                 if isinstance(node, ast.Attribute):
-                    value = self._reader.expressions.value(node, scope)
+                    value = self._reading.value(node, scope)
                     if value.kind == "field" and value.symbol:
                         found[text] = value.symbol
         finally:

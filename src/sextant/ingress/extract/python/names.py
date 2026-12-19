@@ -2,7 +2,6 @@
 
 import ast
 import builtins
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
@@ -17,19 +16,22 @@ from sextant.ingress.extract.python.frames import (
     part,
 )
 from sextant.ingress.extract.python.imports import Binding, Target, resolve
+from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import type_symbol
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 
 class Names:
     """Answers for each written name of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(
+        self, state: FileState, module_types: ModuleTypes, returns: WrittenReturns
+    ) -> None:
+        self._state = state
+        self._module_types = module_types
+        self._returns = returns
 
     def library_member(self, owner: Target, name: str) -> Target | None:
         """`module.name` for a library module, as the library defines it: a re-export is
@@ -161,7 +163,7 @@ class Names:
         if isinstance(node, ast.Name):
             targets = self.targets(node, scope)
             if targets is not None and len(targets) == 1:
-                typed = self._reader.module_types.module_type(targets[0])
+                typed = self._module_types.module_type(targets[0])
                 if isinstance(typed, TypeRef):
                     return typed
                 if isinstance(typed, str):
@@ -181,7 +183,7 @@ class Names:
         found = declared or known_type(value, scope)
         if found is None and value.kind == "lambda" and value.symbol is not None:
             # A function of the module, as the callable it is (`type_solving`).
-            return function_type(self._reader.returns.project_return(str(value.symbol)))
+            return function_type(self._returns.project_return(str(value.symbol)))
         return found
 
     def library_class(self, target: Target) -> bool:
@@ -198,7 +200,7 @@ class Names:
     def module_class(self, target: Target) -> str | None:
         """The class whose instance (or, for a class object, whose class) a module-level
         name of this file holds: the owner of a call made on the name."""
-        typed = self._reader.module_types.module_type(target)
+        typed = self._module_types.module_type(target)
         if typed is None:
             typed = self.library_variable(target)
         if isinstance(typed, TypeRef):

@@ -1,23 +1,21 @@
 """Binds the names an import inside a body writes."""
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.imports import Target, bind_names, star_base
 from sextant.ingress.extract.python.names import reference
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.reading import FileState
+from sextant.ingress.extract.python.stores import Stores
 
 
 class BodyImports:
     """Binds the names of each import statement of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(self, state: FileState, stores: Stores) -> None:
+        self._state = state
+        self._stores = stores
         # Whether the names the module's star imports bind are written (`_starred_variables`).
         self._stars_written = False
         # The arms of an `if` whose star imports are written (`ProjectNames.star_arms`).
@@ -65,7 +63,7 @@ class BodyImports:
                     node.end_lineno or node.lineno,
                     modifiers={"static": True},
                 )
-            self._reader.stores.write_field(descriptor, reference(binding.targets[0]), scope)
+            self._stores.write_field(descriptor, reference(binding.targets[0]), scope)
 
     def _starred_variables(self, node: ast.ImportFrom | ast.Import, scope: Scope) -> None:
         """A module-level `from m import *` of a file of the module binds each variable it
@@ -128,7 +126,7 @@ class BodyImports:
                 node.end_lineno or node.lineno,
                 modifiers={"static": True},
             )
-        self._reader.stores.write_field(descriptor, reference(target), scope)
+        self._stores.write_field(descriptor, reference(target), scope)
 
     def _a_variable(self, targets: tuple[Target, ...] | list[Target]) -> bool:
         """Whether one import target is a variable another file of this module defines."""
