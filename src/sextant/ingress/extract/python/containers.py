@@ -35,6 +35,7 @@ class Containers:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def sum(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
         """`a + b` with no text in it. Where one operand is known to be a list (written as
@@ -60,10 +61,10 @@ class Containers:
         typed = type_of(value, scope)
         if typed is None and value.kind == "field" and value.symbol is not None:
             read = str(value.symbol)
-            if read in self._reader.lists:
+            if read in self._state.lists:
                 # The module-level name was last written as a list in this body.
                 return True
-            if owner_of(read) == type_symbol(Target(self._reader.context.here)):
+            if owner_of(read) == type_symbol(Target(self._state.context.here)):
                 typed = self._reader.module_types.module_answer(member_name(read))
         if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
             typed = typed.symbol

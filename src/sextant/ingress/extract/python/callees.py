@@ -33,13 +33,14 @@ class Callees:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def callee(self, func: ast.expr, scope: Scope) -> Callee:
         """What `func(...)` calls. A name this file binds to a class is that class's
         `<init>`; to a function, or to a member of another module, a static call on its
         module type — whether that member is a class is in a file this scanner does not
         read, so the resolver decides. A call on a value names its receiver."""
-        reader, names = self._reader, self._reader.names
+        reader, names, methods = self._reader, self._reader.names, self._state.methods
         if isinstance(func, ast.Attribute):
             if _is_super(func.value, scope):
                 unnarrow(scope)
@@ -113,8 +114,8 @@ class Callees:
             targets = names.targets(func, scope)
             if targets is None:
                 local = names.local(func.id, scope.frame)
-                if local is not None and local.kind == "lambda" and local.symbol in reader.methods:
-                    method_owner, method_name = reader.methods[str(local.symbol)]
+                if local is not None and local.kind == "lambda" and local.symbol in methods:
+                    method_owner, method_name = methods[str(local.symbol)]
                     return Callee(target(method_owner, method_name), "static")
                 if local is not None and local.kind == "class" and local.symbol is not None:
                     return Callee(target(local.symbol, INIT), "special", scope.body.value_id())
@@ -297,7 +298,7 @@ class Callees:
             and scope.types.names.get(node.id) is not None
             and (scope.frame is None or self._reader.names.local(node.id, scope.frame) is None)
         ):
-            return f"{self._reader.context.here}#{node.id}."
+            return f"{self._state.context.here}#{node.id}."
         return None
 
 

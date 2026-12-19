@@ -42,11 +42,12 @@ class WrittenReturns:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def coroutine(self, callee: Callee) -> bool:
         """Whether the library function `callee` runs is written `async def` (U9): on its
         owner, or on the class its receiver is typed with."""
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         owner = callee.target.owner or (None if callee.typed is None else callee.typed.symbol)
         name = callee.target.name
         return (
@@ -69,7 +70,7 @@ class WrittenReturns:
         the callable it returns; and the type a call of such a callable gives. On a union
         receiver, the one type every member gives, else none: several types are never
         one."""
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         owner = callee.target.owner
         if callee.target.name == INIT and callee.invoke_kind == "virtual" and owner is not None:
             # A class object called: an instance of its class (a subclass's, maybe).
@@ -125,13 +126,13 @@ class WrittenReturns:
             # The call names the module that defines the class (`ProjectHeaders.member`), and
             # is a construction only where that module binds the name to the class alone, as
             # the resolver reads it (`effective_calls._class_calls`).
-            headers = self._reader.context.index.headers
-            if module != self._reader.context.here and (
+            headers = self._state.context.index.headers
+            if module != self._state.context.here and (
                 headers is None or not headers.binds_class(module, name)
             ):
                 return None
             return TypeRef(symbol=named)
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         if libraries is None or libraries.shape_of(named) is None:
             return None
         return self._metaclass_made(named, arguments, types, unpacked=unpacked)
@@ -148,7 +149,7 @@ class WrittenReturns:
         instance of it, unless a metaclass (its own, or a base's) defines a `__call__` that
         gives something else (`Libraries.metaclass_call`): another class, or a new class
         with no class symbol (`Enum("Color", "RED GREEN")`), which has no type."""
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         assert libraries is not None
         metaclass = next(
             (
@@ -181,15 +182,15 @@ class WrittenReturns:
         looked up through its written bases (C3): a method it or a base of this file defines
         is a body, which the resolver follows; one a library class defines is read there,
         with what the receiver's type arguments give that class's type parameters."""
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         assert libraries is not None
         owner = receiver.symbol
         shape = self.project_shape(owner)
         if shape is not None:
-            order = self._reader.hierarchy.order(owner)
+            order = self._state.hierarchy.order(owner)
             entries = [] if order is None else order
             defining = next(
-                (e for e in entries if name in members(self._reader.hierarchy.shape_of(e.symbol))),
+                (e for e in entries if name in members(self._state.hierarchy.shape_of(e.symbol))),
                 None,
             )
             if defining is None or self.project_shape(defining.symbol) is not None:
@@ -247,10 +248,10 @@ class WrittenReturns:
         shape = self.project_shape(owner)
         if shape is None:
             return None
-        order = self._reader.hierarchy.order(owner)
+        order = self._state.hierarchy.order(owner)
         entries = [TypeRef(symbol=owner)] if order is None else order
         defining = next(
-            (e for e in entries if name in members(self._reader.hierarchy.shape_of(e.symbol))), None
+            (e for e in entries if name in members(self._state.hierarchy.shape_of(e.symbol))), None
         )
         defining_shape = None if defining is None else self.project_shape(defining.symbol)
         if defining is None or defining_shape is None:
@@ -280,10 +281,10 @@ class WrittenReturns:
         shape = self.project_shape(owner)
         if shape is None:
             return None
-        order = self._reader.hierarchy.order(owner)
+        order = self._state.hierarchy.order(owner)
         entries = [TypeRef(symbol=owner)] if order is None else order
         defining = next(
-            (e for e in entries if name in members(self._reader.hierarchy.shape_of(e.symbol))), None
+            (e for e in entries if name in members(self._state.hierarchy.shape_of(e.symbol))), None
         )
         defining_shape = None if defining is None else self.project_shape(defining.symbol)
         if defining is None or defining_shape is None:
@@ -311,7 +312,7 @@ class WrittenReturns:
         alternatives = list(declared.arguments) if declared.symbol == UNION else [declared]
         if not any(self._is_descriptor(one) for one in alternatives):
             return declared
-        if declared.symbol == UNION or self._reader.context.index.libraries is None:
+        if declared.symbol == UNION or self._state.context.index.libraries is None:
             return None
         got = self.returns_on(
             declared, "__get__", [UNKNOWN, UNKNOWN], [receiver, None], unpacked=False
@@ -324,35 +325,33 @@ class WrittenReturns:
         owner = class_of(typed)
         if owner is None:
             return False
-        order = self._reader.hierarchy.order(owner)
+        order = self._state.hierarchy.order(owner)
         if order is None:
-            return self._reader.hierarchy.shape_of(owner) is None or _GET in members(
-                self._reader.hierarchy.shape_of(owner)
+            return self._state.hierarchy.shape_of(owner) is None or _GET in members(
+                self._state.hierarchy.shape_of(owner)
             )
-        return any(
-            _GET in members(self._reader.hierarchy.shape_of(entry.symbol)) for entry in order
-        )
+        return any(_GET in members(self._state.hierarchy.shape_of(entry.symbol)) for entry in order)
 
     def project_shape(self, symbol: str) -> ClassShape | None:
         """A class of the module: this file's, else another file's by its header."""
-        found = self._reader.local_classes.get(symbol)
-        headers = self._reader.context.index.headers
+        found = self._state.local_classes.get(symbol)
+        headers = self._state.context.index.headers
         if found is None and headers is not None:
             found = headers.shape_of(symbol)
         return found
 
     def project_return(self, descriptor: str) -> TypeRef | None:
         """The return a `def` of the module declares: this file's, else by its header."""
-        found = self._reader.own_returns.get(descriptor)
-        headers = self._reader.context.index.headers
+        found = self._state.own_returns.get(descriptor)
+        headers = self._state.context.index.headers
         if found is None and headers is not None:
             found = headers.returns(descriptor)
         return found
 
     def _project_field(self, field: str) -> TypeRef | None:
         """The type a class body of the module declares for an attribute."""
-        found = self._reader.own_fields.get(field)
-        headers = self._reader.context.index.headers
+        found = self._state.own_fields.get(field)
+        headers = self._state.context.index.headers
         if found is None and headers is not None:
             found = headers.field(field)
         return found

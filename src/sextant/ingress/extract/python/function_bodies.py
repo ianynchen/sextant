@@ -44,6 +44,7 @@ class FunctionBodies:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
         # The names each nested function or `lambda` captured, by the id of its node.
         self._closures: dict[int, list[str]] = {}
 
@@ -69,7 +70,7 @@ class FunctionBodies:
         inner = Scope(
             owner=scope.owner,
             types=types,
-            body=self._reader.body(self._reader.full(descriptor)),
+            body=self._state.body(self._state.full(descriptor)),
             class_path=scope.class_path,
             frame=frame,
             super_owner=scope.super_owner if receiver_taken else None,
@@ -77,7 +78,7 @@ class FunctionBodies:
         self._reader.statements.read(node.body, inner)
         if frame.generator:
             self.write_return(UNKNOWN, inner)
-        elif self._reader.context.stub and is_stub_body(node.body):
+        elif self._state.context.stub and is_stub_body(node.body):
             # A type file's `...` body never runs, so it hands back no `None` (fix round 2): what
             # it gives is not written here, and the function's written return answers for it.
             self.write_return(UNKNOWN, inner)
@@ -88,7 +89,7 @@ class FunctionBodies:
     def positions(self, scope: Scope) -> None:
         """Each call of the body read, with its place in the body's control flow."""
         for index, fields in scope.flow.positions():
-            self._reader.facts[index] = self._reader.facts[index].model_copy(update=fields)
+            self._state.facts[index] = self._state.facts[index].model_copy(update=fields)
 
     def _frame(
         self,
@@ -152,7 +153,7 @@ class FunctionBodies:
     def _import_bindings(self, body: list[ast.stmt], own: list[ast.AST]) -> dict[str, Binding]:
         if not any(isinstance(node, ast.Import | ast.ImportFrom) for node in own):
             return {}
-        context = self._reader.context
+        context = self._state.context
         return bind_names(body, context.here, is_package=context.is_package, index=context.index)
 
     def closure(
@@ -239,14 +240,14 @@ class FunctionBodies:
 
     def method_known(self, descriptor: str, owner: str, name: str) -> None:
         """Keep the owner and name of a nested function or a `lambda`, for a call of it."""
-        self._reader.methods[descriptor] = (owner, name)
+        self._state.methods[descriptor] = (owner, name)
 
     def write_return(self, value: CallArgument, scope: Scope, yielded: bool = False) -> None:
         """Write what the body returns or yields, one `method_return` per arm of a merge."""
         for arm, guards in arms(value, scope.guards):
-            self._reader.facts.append(
+            self._state.facts.append(
                 MethodReturnFact(
-                    document_id=self._reader.context.document_id,
+                    document_id=self._state.context.document_id,
                     method=scope.body.caller,
                     ordinal=scope.body.returns,
                     value=arm,
@@ -304,11 +305,11 @@ class FunctionBodies:
             return None
         if target.kind == "type_alias":
             return reference(target)
-        headers = self._reader.context.index.headers
+        headers = self._state.context.index.headers
         if (
             target.kind is None
             and headers is not None
-            and self._reader.context.index.owns(target.module)
+            and self._state.context.index.owns(target.module)
             and headers.names_an_alias(target.module, member)
         ):
             return reference(target)
@@ -323,7 +324,7 @@ class FunctionBodies:
         scope.body.lambdas += 1
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
         self.method_known(descriptor, scope.owner, name)
-        self._reader.declarations.symbol(
+        self._state.symbol(
             descriptor,
             ConstructKind.METHOD,
             scope.owner,
@@ -340,7 +341,7 @@ class FunctionBodies:
         inner = Scope(
             owner=scope.owner,
             types=scope.types,
-            body=self._reader.body(self._reader.full(descriptor)),
+            body=self._state.body(self._state.full(descriptor)),
             class_path=scope.class_path,
             frame=frame,
         )

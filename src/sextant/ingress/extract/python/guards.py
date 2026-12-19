@@ -22,6 +22,7 @@ class Guards:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
         # What each test read (`_tested`), by the id of its node.
         self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
 
@@ -65,7 +66,7 @@ class Guards:
         operand, member = test, True
         while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
             operand, member = operand.operand, not member
-        compares = self._reader.compared.get(id(operand))
+        compares = self._state.compared.get(id(operand))
         decided = compares is not None
         if compares is not None and isinstance(operand, ast.Compare):
             member = member == isinstance(operand.ops[0], ast.Eq | ast.In)
@@ -73,9 +74,9 @@ class Guards:
             # A comparison that is one part of the test: the test reads it, not decided.
             compares = next(
                 (
-                    self._reader.compared[id(part)]
+                    self._state.compared[id(part)]
                     for part in ast.walk(test)
-                    if id(part) in self._reader.compared
+                    if id(part) in self._state.compared
                 ),
                 None,
             )
@@ -112,11 +113,11 @@ class Guards:
             operand, when = operand.left, "null" if is_none else "not_null"
         found: tuple[CallArgument | None, GuardWhen | None] = (None, None)
         if is_dotted(operand):
-            self._reader.rereading, held = True, self._reader.rereading
+            self._state.rereading, held = True, self._state.rereading
             try:
                 value = self._reader.expressions.value(operand, scope)
             finally:
-                self._reader.rereading = held
+                self._state.rereading = held
             if value.kind != UNKNOWN.kind:
                 found = (value, when)
         self._tests[id(test)] = found
@@ -127,7 +128,7 @@ class Guards:
         same text would be as a call argument (`Expressions.value`, R23; ruling R27). A read it
         cannot type is left out. A dotted name holds no call, so reading it writes none."""
         found: dict[str, str] = {}
-        self._reader.rereading = True
+        self._state.rereading = True
         try:
             for text in reads:
                 node = ast.parse(text, mode="eval").body
@@ -136,7 +137,7 @@ class Guards:
                     if value.kind == "field" and value.symbol:
                         found[text] = value.symbol
         finally:
-            self._reader.rereading = False
+            self._state.rereading = False
         return found
 
     def guard_after(self, node: ast.stmt, scope: Scope) -> CallGuard | None:
@@ -150,7 +151,7 @@ class Guards:
         body, orelse = falls_through(node.body), falls_through(node.orelse)
         if (
             body == orelse
-            or live_arm(node, self._reader.context.index, self._reader.context.here) is not None
+            or live_arm(node, self._state.context.index, self._state.context.here) is not None
         ):
             return None
         if always_raises(node.orelse if body else node.body):

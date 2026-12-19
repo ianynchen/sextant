@@ -37,11 +37,12 @@ class Expressions:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def value(self, node: ast.expr, scope: Scope) -> CallArgument:
         """One value as D00 §5's argument grammar, writing every call in it."""
-        if id(node) in self._reader.read_once:
-            return self._reader.read_once[id(node)]
+        if id(node) in self._state.read_once:
+            return self._state.read_once[id(node)]
         if isinstance(node, ast.Constant):
             return _constant(node.value)
         if (
@@ -173,7 +174,7 @@ class Expressions:
             scope.flow.join(ends_at)
             return merge(values)
         if isinstance(node, ast.Await):
-            written = len(self._reader.facts)
+            written = len(self._state.facts)
             awaited = self.value(node.value, scope)
             if not isinstance(node.value, ast.Call):
                 return self._reader.awaits.await_value(node.value, awaited, scope)
@@ -199,10 +200,10 @@ class Expressions:
             return self._reader.protocols.subscript(node, scope)
         if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute):
             texts = _compared_texts(node)
-            written = len(self._reader.facts)
+            written = len(self._state.facts)
             left = self.value(node.left, scope)
-            at = len(self._reader.facts) - 1 if len(self._reader.facts) > written else None
-            site = None if at is None else self._reader.facts[at]
+            at = len(self._state.facts) - 1 if len(self._state.facts) > written else None
+            site = None if at is None else self._state.facts[at]
             others = [self.value(comparator, scope) for comparator in node.comparators]
             if (
                 at is not None
@@ -214,18 +215,18 @@ class Expressions:
                 # The read's value goes nowhere but into this comparison (D00 §5
                 # `compared_with`, `compared_to`).
                 if texts is not None:
-                    self._reader.facts[at] = site.model_copy(update={"compared_with": texts})
-                    self._reader.compared[id(node)] = site.ordinal
+                    self._state.facts[at] = site.model_copy(update={"compared_with": texts})
+                    self._state.compared[id(node)] = site.ordinal
                 elif (
                     len(node.ops) == 1
                     and isinstance(node.ops[0], ast.Eq | ast.NotEq | ast.In | ast.NotIn)
                     and is_dotted(node.comparators[0])
                     and others[0].kind != UNKNOWN.kind
                 ):
-                    self._reader.facts[at] = site.model_copy(
+                    self._state.facts[at] = site.model_copy(
                         update={"compared_to": CallArgument(**others[0].model_dump())}
                     )
-                    self._reader.compared[id(node)] = site.ordinal
+                    self._state.compared[id(node)] = site.ordinal
             return UNKNOWN
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):

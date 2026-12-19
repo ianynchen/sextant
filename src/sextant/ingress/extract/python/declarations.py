@@ -65,6 +65,7 @@ class Declarations:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
         self.functions = FunctionDeclarations(reader)
         # One line per class whose parents stop early (`FileFacts.not_read`).
         self.not_read: list[str] = []
@@ -79,32 +80,32 @@ class Declarations:
 
     def module(self, tree: ast.Module, last_line: int) -> None:
         """The module's own symbol, then everything its body declares."""
-        here = self._reader.context.here
+        here = self._state.context.here
         owner = f"{here}#"
         names = bind_names(
             tree.body,
             here,
-            is_package=self._reader.context.is_package,
-            index=self._reader.context.index,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
         )
-        types = TypeScope(names=names, here=here, index=self._reader.context.index)
-        self._reader.local_classes = class_shapes(tree.body, here, names, types)
-        self._reader.own_returns, self._reader.own_fields = declared_types(
+        types = TypeScope(names=names, here=here, index=self._state.context.index)
+        self._state.local_classes = class_shapes(tree.body, here, names, types)
+        self._state.own_returns, self._state.own_fields = declared_types(
             tree.body,
             here,
             types,
-            is_package=self._reader.context.is_package,
-            index=self._reader.context.index,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
         )
-        libraries = self._reader.context.index.libraries
-        self._reader.hierarchy = Hierarchy(
+        libraries = self._state.context.index.libraries
+        self._state.hierarchy = Hierarchy(
             self.shape_or_none,
             None if libraries is None else libraries.hierarchy,
-            _ModuleClasses(self._reader.local_classes, self._reader.context.index.headers),
+            _ModuleClasses(self._state.local_classes, self._state.context.index.headers),
         )
-        self.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
+        self._state.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
-        scope = Scope(owner, types, self._reader.body(clinit))
+        scope = Scope(owner, types, self._state.body(clinit))
         self._reader.statements.read(tree.body, scope)
         self._reader.bodies.positions(scope)
 
@@ -113,22 +114,22 @@ class Declarations:
         `Generic[...]` or `Protocol[...]` list, else the type variables of its written bases
         in order, by the typing specification (`class_shape`). Each by name: a variable
         declared by `TypeVar(...)` elsewhere has a bound this file does not read."""
-        shape = self._reader.local_classes.get(owner)
+        shape = self._state.local_classes.get(owner)
         return [] if shape is None else [TypeParameter(name=name) for name in shape.parameters]
 
     def shape_or_none(self, symbol: str) -> ClassShape | None:
-        found = self._reader.local_classes.get(symbol)
-        headers = self._reader.context.index.headers
+        found = self._state.local_classes.get(symbol)
+        headers = self._state.context.index.headers
         if found is None and headers is not None:
             found = headers.shape_of(symbol)
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         if found is None and libraries is not None:
             found = libraries.shape_of(symbol)
         return found
 
     def _clinit(self, owner: str, start: int, end: int) -> str:
         descriptor = method_descriptor(owner, CLINIT, PY_SIGNATURE)
-        self.symbol(
+        self._state.symbol(
             descriptor,
             ConstructKind.METHOD,
             owner,
@@ -136,7 +137,7 @@ class Declarations:
             end,
             modifiers={"abstract": False, "static": True, "varargs": False},
         )
-        return self._reader.full(descriptor)
+        return self._state.full(descriptor)
 
     def class_(self, node: ast.ClassDef, scope: Scope) -> None:
         """A class. One defined inside a function is named after the function that holds
@@ -145,7 +146,7 @@ class Declarations:
         if scope.frame is not None:
             base = f"{base}.{scope.frame.prefix}" if base else scope.frame.prefix
         path = f"{base}.{node.name}" if base else node.name
-        owner = type_symbol(Target(self._reader.context.here, path))
+        owner = type_symbol(Target(self._state.context.here, path))
         generic = scope.types.with_type_parameters(node.type_params)
         unread = len(self.not_read)
         written, parents_unread, line = parents(node, generic)
@@ -177,16 +178,16 @@ class Declarations:
             value = self._reader.expressions.value(keyword.value, scope)
             if keyword.arg != "metaclass":
                 keywords.append(value.model_copy(update={"keyword": keyword.arg or "**"}))
-        self._reader.facts.append(
+        self._state.facts.append(
             SymbolFact(
-                document_id=self._reader.context.document_id,
-                symbol=self._reader.full(owner),
+                document_id=self._state.context.document_id,
+                symbol=self._state.full(owner),
                 construct_kind=kind,
-                enclosing=self._reader.full(scope.owner),
+                enclosing=self._state.full(scope.owner),
                 line_start=node.lineno,
                 line_end=node.end_lineno or node.lineno,
-                superclass=self._reader.full(written[0]) if written else None,
-                interfaces=[self._reader.full(parent) for parent in written[1:]],
+                superclass=self._state.full(written[0]) if written else None,
+                interfaces=[self._state.full(parent) for parent in written[1:]],
                 parents_unread=parents_unread,
                 type_parameters=type_parameters(node.type_params, generic)
                 or self._generic_parameters(owner),
@@ -202,9 +203,9 @@ class Declarations:
         )
         class_names = bind_names(
             node.body,
-            self._reader.context.here,
-            is_package=self._reader.context.is_package,
-            index=self._reader.context.index,
+            self._state.context.here,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
             owner=path,
         )
         types = replace(generic, class_names=class_names, self_type=owner)
@@ -212,7 +213,7 @@ class Declarations:
         body = Scope(
             owner,
             types,
-            self._reader.body(clinit),
+            self._state.body(clinit),
             path,
             protocol=kind == ConstructKind.PROTOCOL,
             # `class C(TypedDict, total=False)`: the keys it declares may be left out.
@@ -271,20 +272,20 @@ class Declarations:
                     self._reader.stores.store(part, CallArgument(kind="unresolved"), scope)
             for name in names(target):
                 descriptor = f"{scope.owner}{name}."
-                dead = id(node) in self._reader.never_runs
+                dead = id(node) in self._state.never_runs
                 if descriptor in self._dead_fields and not dead:
                     # Declared again where the code runs: a field after all.
                     at = self._dead_fields.pop(descriptor)
-                    declared = self._reader.facts[at]
+                    declared = self._state.facts[at]
                     assert isinstance(declared, SymbolFact)
                     kept = dict(declared.modifiers or {})
                     kept.pop("never_runs", None)
-                    self._reader.facts[at] = declared.model_copy(update={"modifiers": kept})
+                    self._state.facts[at] = declared.model_copy(update={"modifiers": kept})
                 if descriptor not in scope.fields:
                     scope.fields.add(descriptor)
                     if dead:
-                        self._dead_fields[descriptor] = len(self._reader.facts)
-                    self.symbol(
+                        self._dead_fields[descriptor] = len(self._state.facts)
+                    self._state.symbol(
                         descriptor,
                         ConstructKind.FIELD,
                         scope.owner,
@@ -315,9 +316,9 @@ class Declarations:
                 for arm, guards in arms(
                     value if named is not None else CallArgument(kind="unresolved"), scope.guards
                 ):
-                    self._reader.facts.append(
+                    self._state.facts.append(
                         FieldWriteFact(
-                            document_id=self._reader.context.document_id,
+                            document_id=self._state.context.document_id,
                             field=descriptor,
                             # One name takes the value; a name inside an unpacking takes a
                             # part of it this scanner does not split.
@@ -345,51 +346,24 @@ class Declarations:
         written = written_type(node.annotation, scope.types)
         name = target.attr
         descriptor = f"{scope.owner}{name}."
-        shape = self._reader.local_classes.get(scope.owner)
+        shape = self._state.local_classes.get(scope.owner)
         if (
             written is None
             or descriptor in self._method_fields
-            or self._reader.own_fields.get(descriptor) is None
+            or self._state.own_fields.get(descriptor) is None
             or (shape is not None and name in shape.members)
         ):
             return
         self._method_fields.add(descriptor)
-        self.symbol(
+        self._state.symbol(
             descriptor,
             ConstructKind.FIELD,
             # Declared in the method, not in the type's body (ruling R27): no wire field.
-            scope.body.caller.removeprefix(self._reader.context.prefix),
+            scope.body.caller.removeprefix(self._state.context.prefix),
             node.lineno,
             node.end_lineno or node.lineno,
             signature=Signature(returns=wire_projected(written, scope.types)),
             modifiers={"static": False},
-        )
-
-    def symbol(
-        self,
-        descriptor: str,
-        kind: ConstructKind,
-        enclosing: str | None,
-        start: int,
-        end: int,
-        *,
-        signature: Signature | None = None,
-        modifiers: dict[str, bool] | None = None,
-        type_parameters: list[TypeParameter] | None = None,
-    ) -> None:
-        """Write one `symbol` fact."""
-        self._reader.facts.append(
-            SymbolFact(
-                document_id=self._reader.context.document_id,
-                symbol=self._reader.full(descriptor),
-                construct_kind=kind,
-                enclosing=None if enclosing is None else self._reader.full(enclosing),
-                signature=signature,
-                line_start=start,
-                line_end=end,
-                modifiers=modifiers or {},
-                type_parameters=type_parameters or [],
-            )
         )
 
 

@@ -38,6 +38,7 @@ class CallSites:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def decorators(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, scope: Scope
@@ -141,10 +142,10 @@ class CallSites:
         arguments' types where the scanner knows them, for the type the call gives."""
         constructs = callee.invoke_kind == "special" and callee.target.name == INIT
         result = None if constructs else scope.body.value_id()
-        scope.flow.site(scope.body.ordinal, len(self._reader.facts))
-        self._reader.facts.append(
+        scope.flow.site(scope.body.ordinal, len(self._state.facts))
+        self._state.facts.append(
             CallSiteFact(
-                document_id=self._reader.context.document_id,
+                document_id=self._state.context.document_id,
                 caller=scope.body.caller,
                 target=callee.target,
                 invoke_kind=callee.invoke_kind,
@@ -177,7 +178,7 @@ class CallSites:
                 if hinted is not None:
                     scope.body.declared[result] = hinted
             return CallArgument(kind="unresolved", source=result)
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         if callee.receiver is not None and libraries is not None and not unpacked:
             made = libraries.construct(str(callee.target.owner), arguments, types or [])
             if made is not None:

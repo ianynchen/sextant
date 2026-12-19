@@ -30,6 +30,7 @@ class Stores:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def capture(self, captured: list[tuple[str, CallArgument]], scope: Scope) -> None:
         """Write each name a `match` pattern captured."""
@@ -46,7 +47,7 @@ class Stores:
             if frame is None:
                 return
             if target.id in frame.global_names:
-                self.write_field(f"{self._reader.context.here}#{target.id}.", value, scope)
+                self.write_field(f"{self._state.context.here}#{target.id}.", value, scope)
                 return
             frame.local_names.add(target.id)
             frame.imported.pop(target.id, None)
@@ -97,9 +98,9 @@ class Stores:
         for arm, guards in arms(value, scope.guards):
             arm = self.in_order(written, arm, scope)
             parameter = arm.value if arm.kind == "parameter" else None
-            self._reader.facts.append(
+            self._state.facts.append(
                 FieldWriteFact(
-                    document_id=self._reader.context.document_id,
+                    document_id=self._state.context.document_id,
                     field=written,
                     from_parameter=parameter if isinstance(parameter, int) else None,
                     value=None if isinstance(parameter, int) else arm,
@@ -112,7 +113,7 @@ class Stores:
     def replaceable(self, written: str) -> bool | None:
         """`field_write.replaceable` of a write to the field `written`: true for a name of a
         module that a star import of that module can replace (ruling R10 of 2026-11-25)."""
-        headers, owner = self._reader.context.index.headers, owner_of(written)
+        headers, owner = self._state.context.index.headers, owner_of(written)
         if headers is None or owner is None:
             return None
         return headers.replaceable_field(owner, member_name(written)) or None
@@ -130,21 +131,21 @@ class Stores:
         if scope.frame is not None or scope.class_path is not None:
             return value
         if value.kind != "array" or value.symbol != LITERAL_CLASSES[ast.List]:
-            self._reader.lists.pop(written, None)
+            self._state.lists.pop(written, None)
             return value
         elements: list[CallArgument] = []
         for element in value.elements or []:
             other = element.keyword == UNPACKED_POSITIONAL and element.kind == "field"
             # A write under a test holds what it adds, never what a name held before it.
             held = (
-                self._reader.lists.get(str(element.symbol)) if other and not scope.guards else None
+                self._state.lists.get(str(element.symbol)) if other and not scope.guards else None
             )
             if held is not None:
                 elements.extend(held)
             else:
                 elements.append(element)
         straight = not scope.guards and not scope.flow.in_loop()
-        self._reader.lists[written] = elements if straight else None
+        self._state.lists[written] = elements if straight else None
         return value.model_copy(update={"elements": elements})
 
     def added(self, node: ast.Call, scope: Scope) -> bool:
@@ -160,7 +161,7 @@ class Stores:
             and not isinstance(node.args[0], ast.Starred)
             and scope.frame is None
             and scope.class_path is None
-            and f"{scope.owner}{func.value.id}." in self._reader.lists
+            and f"{scope.owner}{func.value.id}." in self._state.lists
         ):
             return False
         symbol = f"{scope.owner}{func.value.id}."

@@ -26,6 +26,7 @@ class ModuleTypes:
         self, reader: "BodyReader", rebound: set[str], module_types: dict[str, ModuleType] | None
     ) -> None:
         self._reader = reader
+        self._state = reader.state
         # The module-level names some statement binds to a value that is not read as a write
         # (a loop, an import, `global`): their writes are not all known, so they have no type.
         self._rebound = rebound
@@ -44,7 +45,7 @@ class ModuleTypes:
         """The type every write in this file gives the module-level name `target`, where
         it is one of this file's own names; None for any other target."""
         if (
-            target.module != self._reader.context.here
+            target.module != self._state.context.here
             or target.member is None
             or "." in target.member
             or target.kind not in ("variable", "function")
@@ -79,7 +80,7 @@ class ModuleTypes:
             typed = class_of(scope.body.declared.get(value.source))
         if typed is None and value.kind == "field" and value.symbol is not None:
             read = str(value.symbol)
-            if owner_of(read) == type_symbol(Target(self._reader.context.here)):
+            if owner_of(read) == type_symbol(Target(self._state.context.here)):
                 typed = self.module_answer(member_name(read))
         self._module_writes.setdefault(name, []).append(typed)
 

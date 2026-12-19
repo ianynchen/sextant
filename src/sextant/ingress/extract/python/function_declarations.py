@@ -48,13 +48,14 @@ class FunctionDeclarations:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def function(self, node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope) -> None:
         """Everything a `def` writes: its decorators' calls, its symbol, then its body."""
         nested = scope.frame is not None
         in_class = scope.class_path is not None and not nested
         decorators = [
-            binds_as(target, self._reader.context.index)
+            binds_as(target, self._state.context.index)
             for decorator in node.decorator_list
             for target in scope.types.lookup(decorator)
         ]
@@ -85,7 +86,7 @@ class FunctionDeclarations:
         applied = self._reader.calls.apply(callees, made_function, scope, function_type(written))
         self._reader.bodies.bind_nested(node.name, applied, scope)
         if not nested and holds_decorated_value(
-            node, scope.types.lookup, self._reader.context.index
+            node, scope.types.lookup, self._state.context.index
         ):
             # `f = dec(f)` (design 2026-11-06-reading-decorators §3e): the name is a field of
             # the module or the class, written from the outermost decorator's result.
@@ -93,7 +94,7 @@ class FunctionDeclarations:
         if not nested and not in_class:
             self._reader.module_types.module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
-        self._reader.declarations.symbol(
+        self._state.symbol(
             descriptor,
             kind,
             scope.owner,
@@ -134,7 +135,7 @@ class FunctionDeclarations:
             # (`functools/_lru_cache_wrapper[Session]`, U4): another file's call of the name
             # reads its `__call__`.
             held = known_type(applied, scope)
-            self._reader.declarations.symbol(
+            self._state.symbol(
                 descriptor,
                 ConstructKind.FIELD,
                 scope.owner,
@@ -145,9 +146,9 @@ class FunctionDeclarations:
                 else Signature(returns=wire_projected(held, scope.types)),
                 modifiers={"static": True},
             )
-        self._reader.facts.append(
+        self._state.facts.append(
             FieldWriteFact(
-                document_id=self._reader.context.document_id,
+                document_id=self._state.context.document_id,
                 field=descriptor,
                 value=applied,
                 written_by=scope.body.caller,

@@ -32,6 +32,7 @@ class Names:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def attribute_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
         """`request.args`: the attribute `args` of a value whose library class is known. A
@@ -39,7 +40,7 @@ class Names:
         class that DEFINES the attribute, named as the attribute, which gives that type — as
         a getter call is on the JVM, so a call made on the result has a receiver to follow.
         None where the value's class or the attribute's type is not known."""
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         if libraries is None or not isinstance(node.value, ast.Name | ast.Attribute):
             return None
         held = self.declared(node.value, scope)
@@ -69,8 +70,8 @@ class Names:
             defining_entry = next(
                 (
                     entry
-                    for entry in self._reader.hierarchy.order(held.symbol) or ()
-                    if node.attr in members(self._reader.hierarchy.shape_of(entry.symbol))
+                    for entry in self._state.hierarchy.order(held.symbol) or ()
+                    if node.attr in members(self._state.hierarchy.shape_of(entry.symbol))
                 ),
                 None,
             )
@@ -82,7 +83,7 @@ class Names:
         if found is None:
             return None
         defining, typed = found
-        if self._reader.rereading:
+        if self._state.rereading:
             # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
             return UNKNOWN
         callee = self._reader.callees.on_value(
@@ -105,7 +106,7 @@ class Names:
         call, which the resolver binds to that class. The value read is the call's result,
         of no known type, so a call made on it has that read as its receiver
         (`request.GET.get('q')`). None where no call is written."""
-        if self._reader.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
+        if self._state.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
             return None
         if self.targets(node.value, scope) is not None:
             return None
@@ -119,7 +120,7 @@ class Names:
     def library_member(self, owner: Target, name: str) -> Target | None:
         """`module.name` for a library module, as the library defines it: a re-export is
         its defining module's (`requests.get` is `requests.api.get`)."""
-        index = self._reader.context.index
+        index = self._state.context.index
         if owner.member is not None or index.libraries is None or index.owns(owner.module):
             return None
         found = index.libraries.member(owner, name)
@@ -209,7 +210,7 @@ class Names:
                 break
             if head.id in current.imported:
                 local = {head.id: Binding(current.imported[head.id])}
-                return resolve(node, local, self._reader.context.index)
+                return resolve(node, local, self._state.context.index)
             if head.id in current.local_names:
                 return None
             current = current.enclosing
@@ -223,7 +224,7 @@ class Names:
             target.member is None
             or target.kind == "class"
             or is_builtin_class(target)
-            or (target.kind is None and not self._reader.context.index.owns(target.module))
+            or (target.kind is None and not self._state.context.index.owns(target.module))
         )
 
     def declared(self, node: ast.expr, scope: Scope) -> TypeRef | None:
@@ -271,7 +272,7 @@ class Names:
 
     def library_class(self, target: Target) -> bool:
         """Whether `target` is a class a library defines."""
-        index = self._reader.context.index
+        index = self._state.context.index
         return (
             target.kind is None
             and target.member is not None
@@ -295,12 +296,12 @@ class Names:
         write in that file gives it a written `type[X]` (`project.ProjectHeaders`). A write
         in a third file is not seen (design 2026-11-06-reading-decorators §3b): the resolver
         follows the name's writes."""
-        headers = self._reader.context.index.headers
+        headers = self._state.context.index.headers
         if (
             headers is None
             or target.member is None
             or "." in target.member
-            or target.module == self._reader.context.here
+            or target.module == self._state.context.here
         ):
             return None
         return headers.class_object(target.module, target.member)
@@ -309,8 +310,8 @@ class Names:
         """The class a variable of a LIBRARY module is written to hold, as its own file writes
         it (R16): the question `ModuleTypes.module_type` answers for this file's names, answered
         for another module's from that module's text."""
-        libraries = self._reader.context.index.libraries
-        if libraries is None or self._reader.context.index.owns(target.module):
+        libraries = self._state.context.index.libraries
+        if libraries is None or self._state.context.index.owns(target.module):
             return None
         return libraries.variable_type(target)
 
@@ -318,12 +319,12 @@ class Names:
         """The class a module-level name of ANOTHER file of the module holds, where that file
         writes it from one construction of one class (`settings = Settings()`, ruling R23):
         the question `_library_variable` answers for a library's names."""
-        headers = self._reader.context.index.headers
+        headers = self._state.context.index.headers
         if (
             headers is None
             or target.member is None
             or "." in target.member
-            or target.module == self._reader.context.here
+            or target.module == self._state.context.here
             or target.kind not in (None, "variable")
         ):
             return None

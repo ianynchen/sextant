@@ -35,6 +35,7 @@ class Statements:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def read(self, body: Iterable[ast.stmt], scope: Scope) -> None:
         """Read one block's statements in order."""
@@ -97,7 +98,7 @@ class Statements:
             scope.flow.jump("break" if isinstance(node, ast.Break) else "continue")
         elif isinstance(node, ast.If):
             value_of(node.test, scope)
-            live = live_arm(node, self._reader.context.index, self._reader.context.here)
+            live = live_arm(node, self._state.context.index, self._state.context.here)
             runs = (
                 self._reader.guards.runs(node.test, scope)
                 if scope.class_path is not None and frame is None
@@ -111,7 +112,7 @@ class Statements:
                 dead_arm = node.orelse if runs else node.body
                 for dead in ast.walk(ast.Module(body=dead_arm, type_ignores=[])):
                     if isinstance(dead, ast.stmt):
-                        self._reader.never_runs.add(id(dead))
+                        self._state.never_runs.add(id(dead))
             if live is not None:
                 # A library read for a known Python runs one arm of a version test.
                 self._reader.branches.branch([live], scope)
@@ -235,7 +236,7 @@ class Statements:
             )
             parts = [target.value, *(b for b in bounds if b is not None)]
         for piece in parts:
-            self._reader.read_once[id(piece)] = self._reader.expressions.value(piece, scope)
+            self._state.read_once[id(piece)] = self._reader.expressions.value(piece, scope)
         loaded = _as_load(target)
         value = self._reader.expressions.value(
             ast.BinOp(left=loaded, op=node.op, right=node.value), scope
@@ -245,7 +246,7 @@ class Statements:
         else:
             self._reader.stores.store(target, value, scope, evaluate=False)
         for piece in parts:
-            self._reader.read_once.pop(id(piece), None)
+            self._state.read_once.pop(id(piece), None)
 
 
 def _deleted(targets: list[ast.expr]) -> list[ast.expr]:

@@ -17,14 +17,15 @@ class Awaits:
 
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
+        self._state = reader.state
 
     def awaited_call(self, result: int, written: int, scope: Scope) -> None:
         """`await f()` (U8): the call that gave `result` is marked `awaited` (D00 §5), and the
         value has the awaited type (`await_type`)."""
-        for at in range(len(self._reader.facts) - 1, written - 1, -1):
-            site = self._reader.facts[at]
+        for at in range(len(self._state.facts) - 1, written - 1, -1):
+            site = self._state.facts[at]
             if isinstance(site, CallSiteFact) and site.result == result:
-                self._reader.facts[at] = site.model_copy(update={"awaited": True})
+                self._state.facts[at] = site.model_copy(update={"awaited": True})
                 self.await_type(result, scope)
                 return
 
@@ -34,16 +35,16 @@ class Awaits:
         `awaited`; its result is the value read through `await`, typed by `await_type`. The
         name itself keeps its value (`t.cancel()`)."""
         typed = self._reader.names.typed(node, value, scope)
-        written = len(self._reader.facts)
+        written = len(self._state.facts)
         result = self._reader.calls.invoke(
             self._reader.callees.on_value(value, AWAIT, scope, declared=typed), [], scope
         )
         if result.source is None:
             return result
-        for at in range(len(self._reader.facts) - 1, written - 1, -1):
-            site = self._reader.facts[at]
+        for at in range(len(self._state.facts) - 1, written - 1, -1):
+            site = self._state.facts[at]
             if isinstance(site, CallSiteFact) and site.result == result.source:
-                self._reader.facts[at] = site.model_copy(update={"awaited": True})
+                self._state.facts[at] = site.model_copy(update={"awaited": True})
                 break
         scope.body.returned.pop(result.source, None)
         if typed is not None:
@@ -71,11 +72,9 @@ class Awaits:
         if typed.symbol in AWAITABLES:
             awaited = typed.arguments[-1] if typed.arguments else None
         else:
-            order = self._reader.hierarchy.order(typed.symbol)
+            order = self._state.hierarchy.order(typed.symbol)
             shapes = (
-                None
-                if order is None
-                else [self._reader.hierarchy.shape_of(e.symbol) for e in order]
+                None if order is None else [self._state.hierarchy.shape_of(e.symbol) for e in order]
             )
             if step and (shapes is None or not all(shapes)):
                 awaited = None
