@@ -330,8 +330,7 @@ class Declared:
 
 
 def declared_of(catalog: Catalog) -> Declared:
-    matches = catalog.matches
-    return Declared(labelled="class_label" in matches, through=matches.get("supertype") is not None)
+    return Declared("class_label" in catalog.matches, catalog.matches.get("supertype") is not None)
 
 
 def roots_of(
