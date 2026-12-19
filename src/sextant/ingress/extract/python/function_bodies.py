@@ -28,6 +28,7 @@ from sextant.ingress.extract.python.scope_nodes import (
     reads_within,
     rebound_nonlocal,
 )
+from sextant.ingress.extract.python.signatures import signature
 from sextant.ingress.extract.python.type_refs import ANY
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref
 
@@ -330,9 +331,7 @@ class FunctionBodies:
             scope.owner,
             node.lineno,
             node.end_lineno or node.lineno,
-            signature=self._reader.declarations.functions.signature(
-                node, scope.types, skip_first=False, values=values
-            ),
+            signature=signature(node, scope.types, skip_first=False, values=values),
             modifiers={"abstract": False, "static": True, "varargs": node.args.vararg is not None},
         )
         made = self.closure(node, descriptor, scope)

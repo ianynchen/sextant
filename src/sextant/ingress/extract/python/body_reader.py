@@ -25,6 +25,7 @@ from sextant.ingress.extract.python.declarations import Declarations
 from sextant.ingress.extract.python.expressions import Expressions
 from sextant.ingress.extract.python.frames import ModuleType, Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
+from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
 from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names
@@ -48,6 +49,7 @@ class BodyReader:
     ) -> None:
         self.state = FileState(context)
         self.declarations = Declarations(self)
+        self.functions = FunctionDeclarations(self)
         self.state.hierarchy = Hierarchy(self.declarations.shape_or_none)
         self.module_types = ModuleTypes(self, rebound, module_types)
         self.returns = WrittenReturns(self)

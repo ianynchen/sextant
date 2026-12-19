@@ -13,6 +13,9 @@ CLINIT = "<clinit>"
 CALL = "__call__"
 # The `dynamic` site an f-string or a string `+` is: its template is a `str.format` text.
 STRING = "builtins/str#"
+# `"...".format(...)`, and the hole of each value in a template (D00 §5 `concat`).
+FORMAT = "format"
+HOLE = "{}"
 # A positional argument unpacked from a sequence (`f(*args)`), by its `keyword`.
 UNPACKED_POSITIONAL = "*"
 

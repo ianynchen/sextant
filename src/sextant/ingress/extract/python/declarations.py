@@ -40,7 +40,6 @@ from sextant.ingress.extract.python.class_heads import (
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
-from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
 from sextant.ingress.extract.python.imports import ProjectNames, Target, bind_names
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.module_names import names
@@ -66,7 +65,6 @@ class Declarations:
     def __init__(self, reader: "BodyReader") -> None:
         self._reader = reader
         self._state = reader.state
-        self.functions = FunctionDeclarations(reader)
         # One line per class whose parents stop early (`FileFacts.not_read`).
         self.not_read: list[str] = []
         # The fields only a statement that never runs declared (`BodyReader.never_runs`), to

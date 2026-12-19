@@ -10,10 +10,20 @@ unpacked sequence among them marked `keyword: "*"`, then each keyword one with i
 """
 
 import ast
+import string
 from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallSiteFact, TypeRef
-from sextant.ingress.extract.python.calls import CALL, INIT, UNPACKED_POSITIONAL, Callee
+from sextant.ingress.extract.python.calls import (
+    CALL,
+    FORMAT,
+    HOLE,
+    INIT,
+    STRING,
+    UNPACKED_POSITIONAL,
+    Callee,
+    target,
+)
 from sextant.ingress.extract.python.class_objects import class_object_form
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope, known_type
 from sextant.ingress.extract.python.imports import CallableType
@@ -73,7 +83,7 @@ class CallSites:
         """A call expression: its target, then its arguments as written, then its value."""
         if self._reader.stores.added(node, scope):
             return CallArgument(kind="null")
-        formatted = self._reader.expressions.format(node, scope)
+        formatted = self.format(node, scope)
         if formatted is not None:
             return formatted
         if self._names_a_new_type(node.func, scope) and len(node.args) == 1 and not node.keywords:
@@ -193,3 +203,65 @@ class CallSites:
             return False
         targets = self._reader.names.targets(func, scope)
         return bool(targets) and all(target.kind == "new_type" for target in targets or ())
+
+    def format(self, node: ast.Call, scope: Scope) -> CallArgument | None:
+        """`"...".format(...)` on a string literal: the template its text makes, each
+        replacement field a `{}` filled by its argument, by position, by number or by name
+        (D00 §5 `concat`, as `_concat` writes it). None, the call unread as before, where a
+        field has a conversion, a format spec, an attribute or an index, where automatic and
+        numbered fields are mixed, where an argument is unpacked, or where a field has no
+        argument: Python raises for the last two of those, and the others make text this
+        reader does not model. So is a text that holds `{}` (`{{}}`) beside a field: the
+        template cannot tell it from a hole (OI-519)."""
+        func = node.func
+        if not (
+            isinstance(func, ast.Attribute)
+            and func.attr == FORMAT
+            and isinstance(func.value, ast.Constant)
+            and isinstance(func.value.value, str)
+            and not any(isinstance(a, ast.Starred) for a in node.args)
+            and all(k.arg is not None for k in node.keywords)
+        ):
+            return None
+        named = {str(k.arg): k.value for k in node.keywords}
+        try:
+            fields = list(string.Formatter().parse(func.value.value))
+        except ValueError:
+            return None
+        template: list[str] = []
+        holes: list[ast.expr] = []
+        automatic, numbered = 0, False
+        filled: ast.expr | None
+        for literal, name, spec, conversion in fields:
+            template.append(literal)
+            if name is None:
+                continue
+            if spec or conversion is not None:
+                return None
+            if name == "":
+                filled = node.args[automatic] if automatic < len(node.args) else None
+                automatic += 1
+            elif name.isdigit():
+                numbered = True
+                filled = node.args[int(name)] if int(name) < len(node.args) else None
+            elif name.isidentifier():
+                filled = named.get(name)
+            else:
+                return None
+            if filled is None or (automatic > 0 and numbered):
+                return None
+            holes.append(filled)
+            template.append(HOLE)
+        if "".join(template).count(HOLE) != len(holes):
+            # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
+            return None
+        # Python evaluates every argument, in the order written, before it formats.
+        values = {
+            id(a): self._reader.expressions.value(a, scope) for a in [*node.args, *named.values()]
+        }
+        text = "".join(template)
+        if not holes:
+            return CallArgument(kind="string", value=text)
+        site = Callee(target(STRING, FORMAT), "dynamic")
+        produced = self.invoke(site, [values[id(h)] for h in holes], scope)
+        return CallArgument(kind="concat", value=text, source=produced.source)

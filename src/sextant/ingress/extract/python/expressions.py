@@ -10,11 +10,17 @@ Values are D00 §5's argument grammar:
 """
 
 import ast
-import string
 from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallGuard, CallSiteFact, TypeRef
-from sextant.ingress.extract.python.calls import STRING, UNPACKED_POSITIONAL, Callee, target
+from sextant.ingress.extract.python.calls import (
+    FORMAT,
+    HOLE,
+    STRING,
+    UNPACKED_POSITIONAL,
+    Callee,
+    target,
+)
 from sextant.ingress.extract.python.containers import LITERAL_CLASSES
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, part
 from sextant.ingress.extract.python.imports import Target
@@ -28,8 +34,6 @@ if TYPE_CHECKING:
 
 # `...`: the builtin constant it is (N2), the existing `field` kind.
 _ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
-_FORMAT = "format"
-_HOLE = "{}"
 
 
 class Expressions:
@@ -80,7 +84,7 @@ class Expressions:
         if isinstance(node, ast.Attribute) and self._reader.names.is_self(node.value, scope):
             return CallArgument(kind="field", symbol=f"{scope.owner}{node.attr}.")
         if isinstance(node, ast.Attribute):
-            attribute = self._reader.names.attribute_read(node, scope)
+            attribute = self._reader.callees.attribute_read(node, scope)
             if attribute is not None:
                 return attribute
         if isinstance(node, ast.Name | ast.Attribute) and is_dotted(node):
@@ -97,7 +101,7 @@ class Expressions:
             held = self._reader.names.typed(node.value, base, scope) or hinted(base, scope)
             defining = None if held is None else self._reader.returns.member_field(held, node.attr)
             if defining is None:
-                opened = self._reader.names.parameter_read(node, scope) or UNKNOWN
+                opened = self._reader.callees.parameter_read(node, scope) or UNKNOWN
                 # The name read on a value of no known class, for a reader that counts reads (D2).
                 return (
                     opened.model_copy(update={"attribute": node.attr})
@@ -248,75 +252,15 @@ class Expressions:
                     continue
                 written = piece.value if isinstance(piece, ast.FormattedValue) else piece
                 operands.append(self.value(written, scope))
-                template.append(_HOLE)
+                template.append(HOLE)
         text = "".join(template)
         if not operands:
             return CallArgument(kind="string", value=text)
-        if text.count(_HOLE) != len(operands):
+        if text.count(HOLE) != len(operands):
             # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
             return UNKNOWN
-        site = Callee(target(STRING, _FORMAT), "dynamic")
+        site = Callee(target(STRING, FORMAT), "dynamic")
         produced = self._reader.calls.invoke(site, operands, scope)
-        return CallArgument(kind="concat", value=text, source=produced.source)
-
-    def format(self, node: ast.Call, scope: Scope) -> CallArgument | None:
-        """`"...".format(...)` on a string literal: the template its text makes, each
-        replacement field a `{}` filled by its argument, by position, by number or by name
-        (D00 §5 `concat`, as `_concat` writes it). None, the call unread as before, where a
-        field has a conversion, a format spec, an attribute or an index, where automatic and
-        numbered fields are mixed, where an argument is unpacked, or where a field has no
-        argument: Python raises for the last two of those, and the others make text this
-        reader does not model. So is a text that holds `{}` (`{{}}`) beside a field: the
-        template cannot tell it from a hole (OI-519)."""
-        func = node.func
-        if not (
-            isinstance(func, ast.Attribute)
-            and func.attr == _FORMAT
-            and isinstance(func.value, ast.Constant)
-            and isinstance(func.value.value, str)
-            and not any(isinstance(a, ast.Starred) for a in node.args)
-            and all(k.arg is not None for k in node.keywords)
-        ):
-            return None
-        named = {str(k.arg): k.value for k in node.keywords}
-        try:
-            fields = list(string.Formatter().parse(func.value.value))
-        except ValueError:
-            return None
-        template: list[str] = []
-        holes: list[ast.expr] = []
-        automatic, numbered = 0, False
-        filled: ast.expr | None
-        for literal, name, spec, conversion in fields:
-            template.append(literal)
-            if name is None:
-                continue
-            if spec or conversion is not None:
-                return None
-            if name == "":
-                filled = node.args[automatic] if automatic < len(node.args) else None
-                automatic += 1
-            elif name.isdigit():
-                numbered = True
-                filled = node.args[int(name)] if int(name) < len(node.args) else None
-            elif name.isidentifier():
-                filled = named.get(name)
-            else:
-                return None
-            if filled is None or (automatic > 0 and numbered):
-                return None
-            holes.append(filled)
-            template.append(_HOLE)
-        if "".join(template).count(_HOLE) != len(holes):
-            # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
-            return None
-        # Python evaluates every argument, in the order written, before it formats.
-        values = {id(a): self.value(a, scope) for a in [*node.args, *named.values()]}
-        text = "".join(template)
-        if not holes:
-            return CallArgument(kind="string", value=text)
-        site = Callee(target(STRING, _FORMAT), "dynamic")
-        produced = self._reader.calls.invoke(site, [values[id(h)] for h in holes], scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
 

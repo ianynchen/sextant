@@ -60,7 +60,7 @@ class Statements:
         if not _raises_nothing(node):
             scope.flow.statement()
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            self._reader.declarations.functions.function(node, scope)
+            self._reader.functions.function(node, scope)
         elif isinstance(node, ast.ClassDef):
             self._reader.declarations.class_(node, scope)
         elif isinstance(node, ast.Assign | ast.AnnAssign):
