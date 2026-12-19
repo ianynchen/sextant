@@ -10,7 +10,6 @@ is no value here. An `@overload` stub, and an abstract or `Protocol` method whos
 """
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import CallArgument, MethodReturnFact, TypeRef
@@ -19,8 +18,10 @@ from sextant.ingress.extract.python.calls import CLINIT, INIT, Callee, Parameter
 from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, Frame, Scope
 from sextant.ingress.extract.python.imports import Binding, bind_names, is_typing
 from sextant.ingress.extract.python.merging import arms
-from sextant.ingress.extract.python.names import reference
+from sextant.ingress.extract.python.names import Names, reference
+from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reachability import falls_through, is_stub_body
+from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.scope_nodes import (
     assigned,
     held,
@@ -29,11 +30,9 @@ from sextant.ingress.extract.python.scope_nodes import (
     rebound_nonlocal,
 )
 from sextant.ingress.extract.python.signatures import signature
+from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import ANY
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 _FUNCTION = "types/FunctionType#"
 # The name prefix javac gives a lambda body in a static initializer and in a constructor.
@@ -43,9 +42,14 @@ _PREFIXES = {CLINIT: "static", INIT: "new"}
 class FunctionBodies:
     """Reads each function and `lambda` of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(
+        self, state: FileState, reading: Reading, names: Names, protocols: Protocols, stores: Stores
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._names = names
+        self._protocols = protocols
+        self._stores = stores
         # The names each nested function or `lambda` captured, by the id of its node.
         self._closures: dict[int, list[str]] = {}
 
@@ -76,7 +80,7 @@ class FunctionBodies:
             frame=frame,
             super_owner=scope.super_owner if receiver_taken else None,
         )
-        self._reader.statements.read(node.body, inner)
+        self._reading.read(node.body, inner)
         if frame.generator:
             self.write_return(UNKNOWN, inner)
         elif self._state.context.stub and is_stub_body(node.body):
@@ -182,9 +186,9 @@ class FunctionBodies:
                 frame.last_write.get(name, 0) > node.lineno
                 or any(name in jumps.written for jumps in frame.jumps)
             )
-            held.append(UNKNOWN if late else self._reader.names.local(name, scope.frame) or UNKNOWN)
+            held.append(UNKNOWN if late else self._names.local(name, scope.frame) or UNKNOWN)
         self._closures[id(node)] = names
-        produced = self._reader.calls.invoke(
+        produced = self._reading.invoke(
             Callee(target(_FUNCTION, INIT), "dynamic", implementation=descriptor), held, scope
         )
         return CallArgument(
@@ -237,7 +241,7 @@ class FunctionBodies:
     def bind_nested(self, name: str, value: CallArgument, scope: Scope) -> None:
         """A `def` or `class` inside a function binds its name there."""
         if scope.frame is not None:
-            self._reader.stores.store(ast.Name(id=name, ctx=ast.Store()), value, scope)
+            self._stores.store(ast.Name(id=name, ctx=ast.Store()), value, scope)
 
     def method_known(self, descriptor: str, owner: str, name: str) -> None:
         """Keep the owner and name of a nested function or a `lambda`, for a call of it."""
@@ -270,10 +274,10 @@ class FunctionBodies:
         for argument, default in zip(
             positional[len(positional) - len(written.defaults) :], written.defaults, strict=True
         ):
-            defaults[argument.arg] = self._reader.expressions.value(default, scope)
+            defaults[argument.arg] = self._reading.value(default, scope)
         for keyword, given in zip(written.kwonlyargs, written.kw_defaults, strict=True):
             if given is not None:
-                defaults[keyword.arg] = self._reader.expressions.value(given, scope)
+                defaults[keyword.arg] = self._reading.value(given, scope)
         annotated: dict[str, CallArgument] = {}
         everyone = [*positional, written.vararg, *written.kwonlyargs, written.kwarg]
         for parameter in everyone:
@@ -291,13 +295,13 @@ class FunctionBodies:
         if isinstance(annotation, ast.Subscript) and isinstance(
             annotation.value, ast.Name | ast.Attribute
         ):
-            targets = self._reader.names.targets(annotation.value, scope)
+            targets = self._names.targets(annotation.value, scope)
             if targets is not None and len(targets) == 1 and is_typing(targets[0], "Annotated"):
-                return self._reader.protocols.type_form(annotation, scope)
+                return self._protocols.type_form(annotation, scope)
             return None
         if not isinstance(annotation, ast.Name | ast.Attribute):
             return None
-        targets = self._reader.names.targets(annotation, scope)
+        targets = self._names.targets(annotation, scope)
         if targets is None or len(targets) != 1:
             return None
         target = targets[0]
@@ -344,7 +348,7 @@ class FunctionBodies:
             class_path=scope.class_path,
             frame=frame,
         )
-        self.write_return(self._reader.expressions.value(node.body, inner), inner)
+        self.write_return(self._reading.value(node.body, inner), inner)
         self.positions(inner)
         return made
 

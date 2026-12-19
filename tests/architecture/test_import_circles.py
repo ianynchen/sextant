@@ -18,22 +18,8 @@ sys.modules["import_graph"] = import_graph
 _spec.loader.exec_module(import_graph)
 
 # Each circle, with the part of docs/superpowers/specs/2026-12-16-coupling-design.md that opens it.
-CIRCLES: list[frozenset[str]] = [
-    # The Python body reader (part 6 of the design opens it).
-    frozenset(
-        {
-            f"sextant.ingress.extract.python.{name}"
-            for name in (
-                "body_reader",
-                "declarations",
-                "expressions",
-                "function_bodies",
-                "function_declarations",
-                "statements",
-            )
-        }
-    ),
-]
+# Empty since part 6 opened the Python body reader's.
+CIRCLES: list[frozenset[str]] = []
 
 
 def test_the_import_circles_are_the_listed_ones():

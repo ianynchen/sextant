@@ -9,17 +9,24 @@ Each call's place in its body's control flow (D00 §5 rule 9) is read by `flow.p
 
 import ast
 from collections.abc import Iterable
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
 
 from sextant.domain.facts import CallArgument
+from sextant.ingress.extract.python.body_imports import BodyImports
+from sextant.ingress.extract.python.branches import Branches
+from sextant.ingress.extract.python.callees import Callees
+from sextant.ingress.extract.python.declarations import Declarations
 from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, Scope
+from sextant.ingress.extract.python.function_bodies import FunctionBodies
+from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
+from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.merging import join
-from sextant.ingress.extract.python.narrowing import kept, narrowed
+from sextant.ingress.extract.python.narrowing import Narrowing, kept, narrowed
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.scope_nodes import captures
+from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.version_tests import live_arm
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 # What `with x as y` binds `y` to: `type(x).__enter__(x)`.
 _ENTER = "__enter__"
@@ -30,19 +37,36 @@ _DELITEM = "__delitem__"
 _MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
 
 
+@dataclass(frozen=True, slots=True)
+class StatementJobs:
+    """The jobs a statement's reading hands it to."""
+
+    callees: Callees
+    protocols: Protocols
+    stores: Stores
+    guards: Guards
+    branches: Branches
+    imports: BodyImports
+    bodies: FunctionBodies
+    functions: FunctionDeclarations
+    declarations: Declarations
+    narrowing: Narrowing
+
+
 class Statements:
     """Dispatches each statement of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(self, state: FileState, reading: Reading, jobs: StatementJobs) -> None:
+        self._state = state
+        self._reading = reading
+        self._jobs = jobs
 
     def read(self, body: Iterable[ast.stmt], scope: Scope) -> None:
         """Read one block's statements in order."""
         held = scope.guards
         for node in body:
             self._statement(node, scope)
-            after = self._reader.guards.guard_after(node, scope)
+            after = self._jobs.guards.guard_after(node, scope)
             if after is not None:
                 # What follows an arm that always leaves runs only where its test went the
                 # other way (an early `return` or `raise`): guarded to the end of this block.
@@ -51,7 +75,7 @@ class Statements:
 
     def _statement(self, node: ast.stmt, scope: Scope) -> None:
         frame = scope.frame
-        value_of = self._reader.expressions.value
+        value_of = self._reading.value
         if isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
             # `type X = v` is read as `X = v` (ruling R6): the same calls, and a write of the
             # result to `X`. Python evaluates `v` when it is first asked for (`__value__`, as
@@ -60,21 +84,21 @@ class Statements:
         if not _raises_nothing(node):
             scope.flow.statement()
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            self._reader.functions.function(node, scope)
+            self._jobs.functions.function(node, scope)
         elif isinstance(node, ast.ClassDef):
-            self._reader.declarations.class_(node, scope)
+            self._jobs.declarations.class_(node, scope)
         elif isinstance(node, ast.Assign | ast.AnnAssign):
             if frame is None:
-                self._reader.declarations.assignment(node, scope)
+                self._jobs.declarations.assignment(node, scope)
             elif node.value is not None:
                 value = value_of(node.value, scope)
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 for target in targets:
-                    self._reader.stores.store(target, value, scope)
+                    self._jobs.stores.store(target, value, scope)
                     if isinstance(node.value, _MUTABLE) and isinstance(target, ast.Name):
                         frame.mutable.add(target.id)
             if frame is not None and isinstance(node, ast.AnnAssign):
-                self._reader.declarations.method_field(node, scope)
+                self._jobs.declarations.method_field(node, scope)
             if _only_a_call(node):
                 scope.flow.quiet()
         elif isinstance(node, ast.AugAssign):
@@ -86,7 +110,7 @@ class Statements:
         elif isinstance(node, ast.Return):
             value = CallArgument(kind="null") if node.value is None else value_of(node.value, scope)
             if frame is not None and not frame.generator:
-                self._reader.bodies.write_return(value, scope)
+                self._jobs.bodies.write_return(value, scope)
             if _only_a_call(node):
                 scope.flow.quiet()
             scope.flow.jump("return")
@@ -100,7 +124,7 @@ class Statements:
             value_of(node.test, scope)
             live = live_arm(node, self._state.context.index, self._state.context.here)
             runs = (
-                self._reader.guards.runs(node.test, scope)
+                self._jobs.guards.runs(node.test, scope)
                 if scope.class_path is not None and frame is None
                 else None
             )
@@ -115,18 +139,18 @@ class Statements:
                         self._state.never_runs.add(id(dead))
             if live is not None:
                 # A library read for a known Python runs one arm of a version test.
-                self._reader.branches.branch([live], scope)
+                self._jobs.branches.branch([live], scope)
             else:
-                self._reader.branches.branch(
+                self._jobs.branches.branch(
                     [node.body, node.orelse],
                     scope,
-                    narrows=self._reader.narrowing.of(node.test, scope),
-                    guards=self._reader.guards.arm_guards(node, scope),
+                    narrows=self._jobs.narrowing.of(node.test, scope),
+                    guards=self._jobs.guards.arm_guards(node, scope),
                 )
         elif isinstance(node, ast.For | ast.AsyncFor):
             asynchronous = isinstance(node, ast.AsyncFor)
-            iterator = self._reader.protocols.iterate(node.iter, scope, asynchronous=asynchronous)
-            self._reader.branches.loop(
+            iterator = self._jobs.protocols.iterate(node.iter, scope, asynchronous=asynchronous)
+            self._jobs.branches.loop(
                 node.body,
                 node.orelse,
                 scope,
@@ -135,23 +159,23 @@ class Statements:
                 asynchronous=asynchronous,
             )
         elif isinstance(node, ast.While):
-            self._reader.branches.loop(node.body, node.orelse, scope, test=node.test)
+            self._jobs.branches.loop(node.body, node.orelse, scope, test=node.test)
         elif isinstance(node, ast.With | ast.AsyncWith):
             enter = _ASYNC_ENTER if isinstance(node, ast.AsyncWith) else _ENTER
             managers = []
-            before = self._reader.branches.protect(scope)
+            before = self._jobs.branches.protect(scope)
             fields_before = {} if frame is None else dict(frame.fields)
             for item in node.items:
                 manager = value_of(item.context_expr, scope)
-                entering = self._reader.callees.on_value(manager, enter, scope)
-                entered = self._reader.calls.invoke(entering, [], scope)
+                entering = self._jobs.callees.on_value(manager, enter, scope)
+                entered = self._reading.invoke(entering, [], scope)
                 if item.optional_vars is not None:
-                    self._reader.stores.store(item.optional_vars, entered, scope)
+                    self._jobs.stores.store(item.optional_vars, entered, scope)
                 managers.append(scope.flow.with_block())
             self.read(node.body, scope)
             # A manager may swallow what the block raised, and the code after the block
             # then runs with any value the block gave a name before it raised.
-            swallowed = self._reader.branches.raised(before, scope)
+            swallowed = self._jobs.branches.raised(before, scope)
             for exit_point in reversed(managers):
                 scope.flow.with_end(exit_point)
             if frame is not None and swallowed is not None:
@@ -159,7 +183,7 @@ class Statements:
                 frame.values = join([swallowed, *ended])
                 frame.fields = kept(frame, fields_before)
         elif isinstance(node, ast.Try | ast.TryStar):
-            self._reader.branches.try_(node, scope)
+            self._jobs.branches.try_(node, scope)
         elif isinstance(node, ast.Match):
             subject = value_of(node.subject, scope)
             # A case's guard runs where its pattern matched; where the pattern or the guard
@@ -173,7 +197,7 @@ class Statements:
                 flow.at(untried)
                 if case.guard is not None:
                     held = None if frame is None else dict(frame.values)
-                    self._reader.stores.capture(captured, scope)
+                    self._jobs.stores.capture(captured, scope)
                     value_of(case.guard, scope)
                     if frame is not None and held is not None:
                         frame.values = held
@@ -185,7 +209,7 @@ class Statements:
                         flow.here() if case.guard is not None else None,
                     ]
                 )
-            self._reader.branches.branch(
+            self._jobs.branches.branch(
                 [case.body for case in node.cases] + [[]],
                 scope,
                 [*starts, untried],
@@ -206,7 +230,7 @@ class Statements:
             scope.flow.raises()
             scope.flow.join([skipped, passed])
             # Past it the test held (`if not t: raise`); `python -O` drops only the check.
-            narrows = self._reader.narrowing.of(node.test, scope)
+            narrows = self._jobs.narrowing.of(node.test, scope)
             if narrows and frame is not None:
                 for name, typed in narrows[0].items():
                     local = frame.values.get(name)
@@ -217,11 +241,11 @@ class Statements:
         elif isinstance(node, ast.Delete):
             for target in _deleted(node.targets):
                 if isinstance(target, ast.Subscript):
-                    self._reader.protocols.subscript(target, scope, _DELITEM)
+                    self._jobs.protocols.subscript(target, scope, _DELITEM)
                 else:
-                    self._reader.stores.store(target, UNKNOWN, scope)
+                    self._jobs.stores.store(target, UNKNOWN, scope)
         elif isinstance(node, ast.Import | ast.ImportFrom):
-            self._reader.imports.bind(node, scope)
+            self._jobs.imports.bind(node, scope)
 
     def _augmented(self, node: ast.AugAssign, scope: Scope) -> None:
         """`x += v` is `x = x + v`, with the target's object read once. A module or class
@@ -236,15 +260,13 @@ class Statements:
             )
             parts = [target.value, *(b for b in bounds if b is not None)]
         for piece in parts:
-            self._state.read_once[id(piece)] = self._reader.expressions.value(piece, scope)
+            self._state.read_once[id(piece)] = self._reading.value(piece, scope)
         loaded = _as_load(target)
-        value = self._reader.expressions.value(
-            ast.BinOp(left=loaded, op=node.op, right=node.value), scope
-        )
+        value = self._reading.value(ast.BinOp(left=loaded, op=node.op, right=node.value), scope)
         if scope.frame is None and isinstance(target, ast.Name):
-            self._reader.stores.write_field(f"{scope.owner}{target.id}.", value, scope)
+            self._jobs.stores.write_field(f"{scope.owner}{target.id}.", value, scope)
         else:
-            self._reader.stores.store(target, value, scope, evaluate=False)
+            self._jobs.stores.store(target, value, scope, evaluate=False)
         for piece in parts:
             self._state.read_once.pop(id(piece), None)
 

@@ -18,7 +18,6 @@ control-flow fields are read by a later part of this scanner.
 
 import ast
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
@@ -30,6 +29,7 @@ from sextant.domain.facts import (
     TypeRef,
 )
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
+from sextant.ingress.extract.python.call_sites import CallSites
 from sextant.ingress.extract.python.calls import CLINIT
 from sextant.ingress.extract.python.class_heads import (
     class_kind,
@@ -40,9 +40,14 @@ from sextant.ingress.extract.python.class_heads import (
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
+from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.imports import ProjectNames, Target, bind_names
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.module_names import names
+from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -54,17 +59,28 @@ from sextant.ingress.extract.python.typing_rules import (
     written_type,
 )
 
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
-
 
 class Declarations:
     """Writes the symbol facts of the module, the classes and the names of one file's
     reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        module_types: ModuleTypes,
+        protocols: Protocols,
+        stores: Stores,
+        calls: CallSites,
+        bodies: FunctionBodies,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._module_types = module_types
+        self._protocols = protocols
+        self._stores = stores
+        self._calls = calls
+        self._bodies = bodies
         # One line per class whose parents stop early (`FileFacts.not_read`).
         self.not_read: list[str] = []
         # The fields only a statement that never runs declared (`BodyReader.never_runs`), to
@@ -104,8 +120,8 @@ class Declarations:
         self._state.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
         scope = Scope(owner, types, self._state.body(clinit))
-        self._reader.statements.read(tree.body, scope)
-        self._reader.bodies.positions(scope)
+        self._reading.read(tree.body, scope)
+        self._bodies.positions(scope)
 
     def _generic_parameters(self, owner: str) -> list[TypeParameter]:
         """A class's type parameters where it declares them without PEP 695's list: its
@@ -167,13 +183,13 @@ class Declarations:
             next((typed for typed in subscripted if typed.symbol == parent), None)
             for parent in written
         ]
-        callees = self._reader.calls.decorators(node, scope)
+        callees = self._calls.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
-            self._reader.protocols.type_form(written_base, scope)
+            self._protocols.type_form(written_base, scope)
         keywords: list[CallArgument] = []
         for keyword in node.keywords:
-            value = self._reader.expressions.value(keyword.value, scope)
+            value = self._reading.value(keyword.value, scope)
             if keyword.arg != "metaclass":
                 keywords.append(value.model_copy(update={"keyword": keyword.arg or "**"}))
         self._state.facts.append(
@@ -227,12 +243,12 @@ class Declarations:
             if written
             else (None if len(self.not_read) > unread else type_symbol(Target(BUILTINS, "object"))),
         )
-        self._reader.statements.read(node.body, body)
-        self._reader.bodies.positions(body)
-        applied = self._reader.calls.apply(callees, CallArgument(kind="class", symbol=owner), scope)
-        self._reader.bodies.bind_nested(node.name, applied, scope)
+        self._reading.read(node.body, body)
+        self._bodies.positions(body)
+        applied = self._calls.apply(callees, CallArgument(kind="class", symbol=owner), scope)
+        self._bodies.bind_nested(node.name, applied, scope)
         if scope.frame is None and scope.class_path is None:
-            self._reader.module_types.module_write(node.name, applied, scope)
+            self._module_types.module_write(node.name, applied, scope)
 
     # -- module and class names ----------------------------------------------------------
 
@@ -244,7 +260,7 @@ class Declarations:
             # A class body's dict display with text keys is the `dict(key=...)` it builds
             # (task 9c): written so, a reader of a class's configuration reads it as a call.
             held = _dict_construction(held)
-        value = None if held is None else self._reader.expressions.value(held, scope)
+        value = None if held is None else self._reading.value(held, scope)
         written = None
         instance = False
         annotated = None
@@ -256,18 +272,18 @@ class Declarations:
                 # A class body evaluates a field's annotation after its value (PEP 526), so
                 # an `Annotated[T, Field(...)]`'s calls are the class body's; the field keeps
                 # the annotation's value where it is not a plain type, as a parameter does.
-                annotated = self._reader.bodies.annotation_value(node.annotation, scope)
+                annotated = self._bodies.annotation_value(node.annotation, scope)
                 optional_key = is_not_required(node.annotation, scope.types, total=scope.total)
         for target in targets:
             if value is not None and isinstance(target, ast.Attribute | ast.Subscript):
-                self._reader.stores.store(target, value, scope)
+                self._stores.store(target, value, scope)
                 continue
             named = target if isinstance(target, ast.Name) else None
             if value is not None:
                 # An element or an attribute inside an unpacking takes a part of the value
                 # this scanner does not split, stored as a target of its own is (OI-515).
                 for part in _parts_stored(target):
-                    self._reader.stores.store(part, CallArgument(kind="unresolved"), scope)
+                    self._stores.store(part, CallArgument(kind="unresolved"), scope)
             for name in names(target):
                 descriptor = f"{scope.owner}{name}."
                 dead = id(node) in self._state.never_runs
@@ -308,7 +324,7 @@ class Declarations:
                 if value is None:
                     continue
                 if scope.class_path is None:
-                    self._reader.module_types.module_write(
+                    self._module_types.module_write(
                         name, value if named is not None else CallArgument(kind="unresolved"), scope
                     )
                 for arm, guards in arms(
@@ -320,10 +336,10 @@ class Declarations:
                             field=descriptor,
                             # One name takes the value; a name inside an unpacking takes a
                             # part of it this scanner does not split.
-                            value=self._reader.stores.in_order(descriptor, arm, scope),
+                            value=self._stores.in_order(descriptor, arm, scope),
                             written_by=scope.body.caller,
                             guards=list(guards) or None,
-                            replaceable=self._reader.stores.replaceable(descriptor),
+                            replaceable=self._stores.replaceable(descriptor),
                         )
                     )
 

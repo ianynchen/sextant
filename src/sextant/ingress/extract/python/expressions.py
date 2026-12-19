@@ -10,9 +10,12 @@ Values are D00 §5's argument grammar:
 """
 
 import ast
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
 
 from sextant.domain.facts import CallArgument, CallGuard, CallSiteFact, TypeRef
+from sextant.ingress.extract.python.awaits import Awaits
+from sextant.ingress.extract.python.call_sites import CallSites
+from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.calls import (
     FORMAT,
     HOLE,
@@ -21,26 +24,48 @@ from sextant.ingress.extract.python.calls import (
     Callee,
     target,
 )
+from sextant.ingress.extract.python.containers import Containers
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, part
+from sextant.ingress.extract.python.function_bodies import FunctionBodies
+from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.merging import merge, under
-from sextant.ingress.extract.python.names import is_dotted, reference
+from sextant.ingress.extract.python.names import Names, is_dotted, reference
+from sextant.ingress.extract.python.narrowing import Narrowing
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.scope_nodes import COMPREHENSIONS
+from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 # `...`: the builtin constant it is (N2), the existing `field` kind.
 _ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
 
 
+@dataclass(frozen=True, slots=True)
+class ExpressionJobs:
+    """The jobs an expression's reading hands its parts to."""
+
+    returns: WrittenReturns
+    names: Names
+    callees: Callees
+    awaits: Awaits
+    protocols: Protocols
+    stores: Stores
+    containers: Containers
+    guards: Guards
+    calls: CallSites
+    bodies: FunctionBodies
+    narrowing: Narrowing
+
+
 class Expressions:
     """Reads each expression of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(self, state: FileState, jobs: ExpressionJobs) -> None:
+        self._state = state
+        self._jobs = jobs
 
     def value(self, node: ast.expr, scope: Scope) -> CallArgument:
         """One value as D00 §5's argument grammar, writing every call in it."""
@@ -54,20 +79,20 @@ class Expressions:
             and len(node.args) == 1
             and not node.keywords
             and not isinstance(node.args[0], ast.Starred)
-            and self._reader.names.targets(node.func, scope) == (Target(BUILTINS, "list"),)
+            and self._jobs.names.targets(node.func, scope) == (Target(BUILTINS, "list"),)
         ):
             # `list(x)` makes a new list of `x`'s elements: `[*x]` (ruled 2026-11-23).
             star = ast.copy_location(ast.Starred(value=node.args[0], ctx=ast.Load()), node)
             return self.value(ast.copy_location(ast.List(elts=[star], ctx=ast.Load()), node), scope)
         if isinstance(node, ast.Call):
-            return self._reader.calls.call(node, scope)
+            return self._jobs.calls.call(node, scope)
         if isinstance(node, ast.JoinedStr):
             return self._concat([node], scope)
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             parts = _added(node)
             if any(_is_text(term) for term in parts):
                 return self._concat(parts, scope)
-            return self._reader.containers.sum(parts, scope)
+            return self._jobs.containers.sum(parts, scope)
         if (
             isinstance(node, ast.UnaryOp)
             and isinstance(node.op, ast.USub)
@@ -76,18 +101,18 @@ class Expressions:
         ):
             return CallArgument(kind="int", value=-node.operand.value)
         if isinstance(node, ast.Name):
-            if self._reader.names.is_self(node, scope):
+            if self._jobs.names.is_self(node, scope):
                 return UNKNOWN
-            if self._reader.names.targets(node, scope) is None:
-                return self._reader.names.local(node.id, scope.frame) or UNKNOWN
-        if isinstance(node, ast.Attribute) and self._reader.names.is_self(node.value, scope):
+            if self._jobs.names.targets(node, scope) is None:
+                return self._jobs.names.local(node.id, scope.frame) or UNKNOWN
+        if isinstance(node, ast.Attribute) and self._jobs.names.is_self(node.value, scope):
             return CallArgument(kind="field", symbol=f"{scope.owner}{node.attr}.")
         if isinstance(node, ast.Attribute):
-            attribute = self._reader.callees.attribute_read(node, scope)
+            attribute = self._jobs.callees.attribute_read(node, scope)
             if attribute is not None:
                 return attribute
         if isinstance(node, ast.Name | ast.Attribute) and is_dotted(node):
-            targets = self._reader.names.targets(node, scope)
+            targets = self._jobs.names.targets(node, scope)
             if targets:
                 if len(targets) == 1:
                     return reference(targets[0])
@@ -97,10 +122,10 @@ class Expressions:
             # for it (`client: HttpClient` in its body, PEP 526), where the value's class is
             # known; else a value this scanner does not follow.
             base = self.value(node.value, scope)
-            held = self._reader.names.typed(node.value, base, scope) or hinted(base, scope)
-            defining = None if held is None else self._reader.returns.member_field(held, node.attr)
+            held = self._jobs.names.typed(node.value, base, scope) or hinted(base, scope)
+            defining = None if held is None else self._jobs.returns.member_field(held, node.attr)
             if defining is None:
-                opened = self._reader.callees.parameter_read(node, scope) or UNKNOWN
+                opened = self._jobs.callees.parameter_read(node, scope) or UNKNOWN
                 # The name read on a value of no known class, for a reader that counts reads (D2).
                 return (
                     opened.model_copy(update={"attribute": node.attr})
@@ -120,7 +145,7 @@ class Expressions:
                 else self.value(element, scope)
                 for element in node.elts
             ]
-            typed = self._reader.containers.literal_type(node, node.elts, elements, scope)
+            typed = self._jobs.containers.literal_type(node, node.elts, elements, scope)
             if isinstance(node, ast.Tuple) and any(
                 isinstance(element, ast.Starred) for element in node.elts
             ):
@@ -129,7 +154,7 @@ class Expressions:
             found._typed = typed
             return found
         if isinstance(node, ast.Dict | ast.Set):
-            containers = self._reader.containers
+            containers = self._jobs.containers
             children = [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.expr)]
             read = {id(child): self.value(child, scope) for child in children}
             if isinstance(node, ast.Set):
@@ -138,12 +163,12 @@ class Expressions:
             keys = [None if k is None else read[id(k)] for k in node.keys]
             return part(containers.dict_type(node, keys, [read[id(v)] for v in node.values], scope))
         if isinstance(node, ast.Lambda):
-            return self._reader.bodies.read_lambda(node, scope)
+            return self._jobs.bodies.read_lambda(node, scope)
         if isinstance(node, ast.IfExp):
             self.value(node.test, scope)
             tested = scope.flow.here()
             outside = scope.guards
-            arms = [self._reader.guards.guard(node.test, holds, scope) for holds in (True, False)]
+            arms = [self._jobs.guards.guard(node.test, holds, scope) for holds in (True, False)]
             scope.guards = outside if arms[0] is None else (*outside, arms[0])
             chosen = self.value(node.body, scope)
             ends = [scope.flow.here()]
@@ -166,23 +191,23 @@ class Expressions:
                 last = position == len(node.values) - 1
                 # The operand is the result where the ones before it did not decide, and it
                 # decided itself (not the last one, which is the result either way).
-                own = [] if last else [self._reader.guards.guard(operand, decides, scope)]
+                own = [] if last else [self._jobs.guards.guard(operand, decides, scope)]
                 value = under(value, *before, *own)
-                before.append(self._reader.guards.guard(operand, not decides, scope))
+                before.append(self._jobs.guards.guard(operand, not decides, scope))
                 values.append(value)
                 ends_at.append(scope.flow.here())
                 if not decides and not last:
-                    narrowed.extend(self._reader.narrowing.narrow_in(operand, scope))
-            self._reader.narrowing.unnarrow_after(narrowed, scope)
+                    narrowed.extend(self._jobs.narrowing.narrow_in(operand, scope))
+            self._jobs.narrowing.unnarrow_after(narrowed, scope)
             scope.flow.join(ends_at)
             return merge(values)
         if isinstance(node, ast.Await):
             written = len(self._state.facts)
             awaited = self.value(node.value, scope)
             if not isinstance(node.value, ast.Call):
-                return self._reader.awaits.await_value(node.value, awaited, scope)
+                return self._jobs.awaits.await_value(node.value, awaited, scope)
             if awaited.source is not None:
-                self._reader.awaits.awaited_call(awaited.source, written, scope)
+                self._jobs.awaits.awaited_call(awaited.source, written, scope)
             return awaited
         if isinstance(node, ast.Yield):
             # What the generator hands out (N10); the expression's own value is what the
@@ -191,16 +216,16 @@ class Expressions:
                 CallArgument(kind="null") if node.value is None else self.value(node.value, scope)
             )
             if scope.frame is not None and scope.frame.generator:
-                self._reader.bodies.write_return(yielded, scope, yielded=True)
+                self._jobs.bodies.write_return(yielded, scope, yielded=True)
             return UNKNOWN
         if isinstance(node, ast.NamedExpr):
             value = self.value(node.value, scope)
-            self._reader.stores.store(node.target, value, scope)
+            self._jobs.stores.store(node.target, value, scope)
             return value
         if isinstance(node, COMPREHENSIONS):
-            return self._reader.containers.comprehension(node, scope)
+            return self._jobs.containers.comprehension(node, scope)
         if isinstance(node, ast.Subscript):
-            return self._reader.protocols.subscript(node, scope)
+            return self._jobs.protocols.subscript(node, scope)
         if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute):
             texts = _compared_texts(node)
             written = len(self._state.facts)
@@ -259,7 +284,7 @@ class Expressions:
             # The text holds a `{}` (`{{}}`), which the template cannot tell from a hole.
             return UNKNOWN
         site = Callee(target(STRING, FORMAT), "dynamic")
-        produced = self._reader.calls.invoke(site, operands, scope)
+        produced = self._jobs.calls.invoke(site, operands, scope)
         return CallArgument(kind="concat", value=text, source=produced.source)
 
 

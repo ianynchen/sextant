@@ -22,7 +22,7 @@ from sextant.ingress.extract.python.calls import Callee, FileContext
 from sextant.ingress.extract.python.class_hierarchy import Hierarchy
 from sextant.ingress.extract.python.containers import Containers
 from sextant.ingress.extract.python.declarations import Declarations
-from sextant.ingress.extract.python.expressions import Expressions
+from sextant.ingress.extract.python.expressions import ExpressionJobs, Expressions
 from sextant.ingress.extract.python.frames import ModuleType, Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
@@ -32,7 +32,7 @@ from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState
-from sextant.ingress.extract.python.statements import Statements
+from sextant.ingress.extract.python.statements import StatementJobs, Statements
 from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
@@ -65,15 +65,49 @@ class BodyReader:
         )
         self.branches = Branches(self, self.protocols, self.stores)
         self.imports = BodyImports(state, self.stores)
-        self.bodies = FunctionBodies(self)
-        self.functions = FunctionDeclarations(self)
-        self.declarations = Declarations(self)
+        self.bodies = FunctionBodies(state, self, self.names, self.protocols, self.stores)
+        self.functions = FunctionDeclarations(
+            state, self.module_types, self.stores, self.calls, self.bodies
+        )
+        self.declarations = Declarations(
+            state, self, self.module_types, self.protocols, self.stores, self.calls, self.bodies
+        )
         state.hierarchy = Hierarchy(self.declarations.shape_or_none)
         self.narrowing = Narrowing(
             self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
         )
-        self.statements = Statements(self)
-        self.expressions = Expressions(self)
+        self.expressions = Expressions(
+            state,
+            ExpressionJobs(
+                self.returns,
+                self.names,
+                self.callees,
+                self.awaits,
+                self.protocols,
+                self.stores,
+                self.containers,
+                self.guards,
+                self.calls,
+                self.bodies,
+                self.narrowing,
+            ),
+        )
+        self.statements = Statements(
+            state,
+            self,
+            StatementJobs(
+                self.callees,
+                self.protocols,
+                self.stores,
+                self.guards,
+                self.branches,
+                self.imports,
+                self.bodies,
+                self.functions,
+                self.declarations,
+                self.narrowing,
+            ),
+        )
 
     def value(self, node: ast.expr, scope: Scope) -> CallArgument:
         return self.expressions.value(node, scope)

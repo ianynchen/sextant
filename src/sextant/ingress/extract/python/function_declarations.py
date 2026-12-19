@@ -11,24 +11,28 @@
 
 import ast
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import CallArgument, FieldWriteFact, Signature
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
+from sextant.ingress.extract.python.call_sites import CallSites
 from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.class_heads import type_parameters
 from sextant.ingress.extract.python.class_objects import function_type
 from sextant.ingress.extract.python.declared_types import SETTER_SUFFIX, is_setter
 from sextant.ingress.extract.python.frames import Scope, known_type
+from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.imports import (
     Target,
     binds_as,
     holds_decorated_value,
     is_typing,
 )
+from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.reachability import is_stub_body
+from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.signatures import signature
+from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -36,17 +40,24 @@ from sextant.ingress.extract.python.typing_rules import (
     wire_projected,
 )
 
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
-
 
 class FunctionDeclarations:
     """Writes the symbol facts of what each `def` of one file's reading defines: its method, with
     the field its name is where that name holds a decorator's result (`_decorated_name`)."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self._state = reader.state
+    def __init__(
+        self,
+        state: FileState,
+        module_types: ModuleTypes,
+        stores: Stores,
+        calls: CallSites,
+        bodies: FunctionBodies,
+    ) -> None:
+        self._state = state
+        self._module_types = module_types
+        self._stores = stores
+        self._calls = calls
+        self._bodies = bodies
 
     def function(self, node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope) -> None:
         """Everything a `def` writes: its decorators' calls, its symbol, then its body."""
@@ -66,23 +77,23 @@ class FunctionDeclarations:
         name = node.name
         kind = ConstructKind.METHOD
         if nested:
-            name = self._reader.bodies.nested_name(node, scope)
+            name = self._bodies.nested_name(node, scope)
         elif in_class and name == "__init__":
             name, kind = INIT, ConstructKind.CONSTRUCTOR
         elif in_class and is_setter(node):
             name = name + SETTER_SUFFIX
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
-        callees = self._reader.calls.decorators(node, scope)
+        callees = self._calls.decorators(node, scope)
         # The defaults, then the annotations that are not a plain type, are read where the
         # function is defined, before it is decorated.
-        values = self._reader.bodies.parameter_values(node.args, scope)
+        values = self._bodies.parameter_values(node.args, scope)
         if nested:
-            self._reader.bodies.method_known(descriptor, scope.owner, name)
-        made_function = self._reader.bodies.closure(node, descriptor, scope)
+            self._bodies.method_known(descriptor, scope.owner, name)
+        made_function = self._bodies.closure(node, descriptor, scope)
         generic = scope.types.with_type_parameters(node.type_params)
         written = None if node.returns is None else own_return_type(node.returns, generic)
-        applied = self._reader.calls.apply(callees, made_function, scope, function_type(written))
-        self._reader.bodies.bind_nested(node.name, applied, scope)
+        applied = self._calls.apply(callees, made_function, scope, function_type(written))
+        self._bodies.bind_nested(node.name, applied, scope)
         if not nested and holds_decorated_value(
             node, scope.types.lookup, self._state.context.index
         ):
@@ -90,7 +101,7 @@ class FunctionDeclarations:
             # the module or the class, written from the outermost decorator's result.
             self._decorated_name(node, applied, scope)
         if not nested and not in_class:
-            self._reader.module_types.module_write(node.name, applied, scope)
+            self._module_types.module_write(node.name, applied, scope)
         receiver_taken = in_class and not is_static
         self._state.symbol(
             descriptor,
@@ -112,7 +123,7 @@ class FunctionDeclarations:
             },
         )
         # A method's body reads the module's names, not its class body's.
-        self._reader.bodies.read_function(
+        self._bodies.read_function(
             node,
             descriptor,
             scope,
@@ -151,7 +162,7 @@ class FunctionDeclarations:
                 value=applied,
                 written_by=scope.body.caller,
                 guards=list(scope.guards) or None,
-                replaceable=self._reader.stores.replaceable(descriptor),
+                replaceable=self._stores.replaceable(descriptor),
             )
         )
 
