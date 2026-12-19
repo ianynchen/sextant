@@ -50,8 +50,9 @@ class BodyReader:
         module_types: dict[str, ModuleType] | None,
     ) -> None:
         state = self.state = FileState(context)
-        # The jobs hold this reader weakly: a strong reference is a circle that keeps the
-        # whole reading in memory until the garbage collector next runs.
+        # The jobs hold this reader weakly, so a dropped reader is freed at once, not by the
+        # cycle collector. The jobs stay in one circle (`state.hierarchy` holds
+        # `declarations.shape_or_none`), which the collector frees, as before part 6.
         reading: Reading = proxy(self)
         # Each job is built after the jobs it takes, and takes this reader as its `Reading`.
         self.module_types = ModuleTypes(state, rebound, module_types)

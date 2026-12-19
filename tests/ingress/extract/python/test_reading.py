@@ -1,6 +1,9 @@
 """The shared state of one reading of a file (`reading.FileState`), which the jobs of the body
 reader write and read (SEXTANT-603, part 6)."""
 
+import ast
+from pathlib import Path
+
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import SymbolFact
 from sextant.ingress.extract.python.body_reader import BodyReader
@@ -59,29 +62,77 @@ _JOBS = (
 )
 
 
+def _keeps(one: ast.AST, constructor: bool) -> bool:
+    """An assignment of what a read replaces, in a constructor or to a field of `self`."""
+    return (
+        isinstance(one, ast.Assign)
+        and isinstance(one.value, ast.Attribute)
+        and one.value.attr in _REPLACED
+        and (constructor or any(_on_self(target) for target in one.targets))
+    )
+
+
+def _on_self(target: ast.expr) -> bool:
+    return isinstance(target, ast.Attribute) and ast.unparse(target.value) == "self"
+
+
+def _source(module: str) -> ast.Module:
+    import sextant.ingress.extract.python as package
+
+    return ast.parse((Path(package.__file__).parent / f"{module}.py").read_text("utf-8"))
+
+
 def test_no_job_keeps_what_a_read_replaces():
     """A job that keeps the hierarchy when it is built reads the one the reading started
     with: library classes are then ordered again in each file. Each job reads it from
     `FileState` each time."""
-    import ast
-    from pathlib import Path
-
-    import sextant.ingress.extract.python as package
-
     kept = []
     for job in _JOBS:
-        tree = ast.parse((Path(package.__file__).parent / f"{job}.py").read_text("utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == "__init__":
-                kept += [f"{job}: {a.arg}" for a in node.args.args if a.arg in _REPLACED]
+        for node in ast.walk(_source(job)):
+            if isinstance(node, ast.FunctionDef):
+                constructor = node.name == "__init__"
+                if constructor:
+                    kept += [f"{job}: {a.arg}" for a in node.args.args if a.arg in _REPLACED]
                 kept += [
                     f"{job}: {ast.unparse(one)}"
                     for one in ast.walk(node)
-                    if isinstance(one, ast.Assign)
-                    and isinstance(one.value, ast.Attribute)
-                    and one.value.attr in _REPLACED
+                    if _keeps(one, constructor)
                 ]
     assert kept == []
+
+
+def test_the_reader_hands_no_job_what_a_read_replaces():
+    """What the reader hands a job when it builds it is read once: only a `lambda` reads it
+    again at each use."""
+    tree = _source("body_reader")
+    late = {
+        id(one) for node in ast.walk(tree) if isinstance(node, ast.Lambda) for one in ast.walk(node)
+    }
+    handed = [
+        ast.unparse(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and node.attr in _REPLACED
+        and isinstance(node.ctx, ast.Load)
+        and id(node) not in late
+    ]
+    assert handed == []
+
+
+def test_each_form_goes_to_the_method_written_for_it():
+    """The tables are typed loosely, so the type checker does not see a form sent to a method
+    written for another one."""
+    import typing
+
+    from sextant.ingress.extract.python import expressions, statements
+
+    wrong = []
+    for table in (expressions._READS, statements._STATEMENTS):
+        for form, method in table.items():
+            written = typing.get_type_hints(method)["node"]
+            if form not in (typing.get_args(written) or (written,)):
+                wrong.append(f"{form.__name__} -> {method.__name__}")
+    assert wrong == []
 
 
 # Every form of an expression and of a statement the reader dispatches on, the nodes it
