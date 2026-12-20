@@ -29,10 +29,13 @@ from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
-from sextant.storage.duckdb import derived_queries, export_queries, fact_queries, named_sql
+from sextant.storage.duckdb import export_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
 from sextant.storage.duckdb.export_queries import EXPORTED_TABLES
 from sextant.storage.duckdb.read_only import READ_ONLY_TABLES, open_read_only
+from sextant.storage.duckdb.tables import SCHEMA, TABLES
+from sextant.storage.duckdb.tables.masks import PLAIN
+from sextant.storage.duckdb.tables.table import STORED, Column, Statement, Table
 from sextant.storage.duckdb.workspace import (
     _FACT_VIEWS,
     DuckDbWorkspace,
@@ -3045,11 +3048,117 @@ def test_the_cache_rule_holds_for_every_named_query_and_every_derivation():
             assert read <= _FACT_TABLES, f"{name} is cached but reads {read - _FACT_TABLES}"
         else:
             assert not read <= _FACT_TABLES, f"{name} reads only fact tables and is not cached"
-    for name, file in workspace_module._NAMED_DERIVATIONS.items():
-        sql = (derived_queries.SQL_DIR / file).read_text(encoding="utf-8")
+    for name in (name for table in TABLES for name in table.derivations):
+        sql, _ = SCHEMA.derivation(name)
         written = _tables_written(sql)
         assert written, f"{name}: writes no table?"
         assert not (written & _FACT_TABLES), f"{name} writes a fact table: {written}"
+
+
+# Every derivation name of f4c9b067, the commit before the tables owned their derivations.
+_DERIVATIONS_AT_F4C9B067 = (
+    "bean_conditions_insert",
+    "bean_conditions_reset",
+    "bind_request_shape",
+    "borrowed_endpoints_drop",
+    "borrowed_error_handlers_drop",
+    "bound_receivers_insert",
+    "bound_receivers_reset",
+    "call_edges_insert",
+    "call_edges_reset",
+    "call_endpoints",
+    "channel_bindings_insert",
+    "channel_bindings_reset",
+    "config_existence_insert",
+    "dispatch_registrations_insert",
+    "dispatch_registrations_reset",
+    "endpoint_candidates_address",
+    "endpoint_contracts",
+    "endpoint_existence_insert",
+    "endpoint_existence_reset",
+    "endpoint_metadata_insert",
+    "endpoint_metadata_reset",
+    "endpoint_rows_follow",
+    "endpoints",
+    "endpoints_insert",
+    "endpoints_reset",
+    "error_handlers_insert",
+    "error_handlers_reset",
+    "hops_insert",
+    "hops_reset",
+    "interface_beans_insert",
+    "links_insert",
+    "links_reset",
+    "method_resolution_insert",
+    "method_resolution_reset",
+    "open_questions_insert",
+    "open_questions_reset",
+    "participants_insert",
+    "participants_reset",
+    "prefix_endpoint_paths",
+    "prefix_question_paths",
+    "reachability",
+    "reachability_reset",
+    "reclassify_open_questions",
+    "reclassify_protocol",
+    "resolve_stamp_insert",
+    "resolve_stamp_reset",
+    "resolved_config_insert",
+    "resolved_config_reset",
+    "resolved_schedules_insert",
+    "resolved_schedules_reset",
+    "return_flows_insert",
+    "return_flows_reset",
+    "roots_insert",
+    "roots_reset",
+    "route_requirements_insert",
+    "route_requirements_reset",
+    "scan_reuse_insert",
+    "scan_reuse_reset",
+    "scheduled_work_insert",
+    "scheduled_work_reset",
+    "self_call_endpoints_drop",
+    "shape_fields",
+    "shapes",
+    "shapes_reset",
+    "stamp_declared_request",
+    "stamp_declared_response",
+    "stamp_format",
+    "stamp_media",
+    "type_hierarchy_insert",
+    "type_hierarchy_reset",
+    "value_resolutions_insert",
+    "value_resolutions_reset",
+)
+
+
+def test_each_derivation_is_owned_by_one_table():
+    """A derivation is found through the table that owns it, and no name was lost when the
+    names moved out of one map in `workspace.py` into the table modules. `Schema` refuses a
+    name two tables own, so one owner each is checked when `SCHEMA` is built."""
+    owned = [name for table in TABLES for name in table.derivations]
+    assert sorted(owned) == sorted(_DERIVATIONS_AT_F4C9B067)
+    for name in _DERIVATIONS_AT_F4C9B067:
+        sql, _ = SCHEMA.derivation(name)
+        assert sql.strip(), name
+
+
+def test_every_table_in_the_database_is_declared(analyzed_orders_service: Path):
+    """After a whole resolve, every table of the workspace file is a `Table` of `TABLES`, so
+    no statement makes a table the schema does not know of. The `fact_*` tables are the
+    materialized fact views, and the temp tables are not in the file."""
+    connection = duckdb.connect(str(analyzed_orders_service / "workspace.duckdb"), read_only=True)
+    try:
+        held = {
+            str(name)
+            for (name,) in connection.execute(
+                "SELECT table_name FROM duckdb_tables() WHERE database_name = current_database()"
+            ).fetchall()
+        }
+    finally:
+        connection.close()
+    declared = {table.name for table in TABLES}
+    assert {name for name in held if not name.startswith("fact_")} <= declared
 
 
 def test_decoded_columns_arrive_as_objects_and_a_json_null_as_none(tmp_path: Path):
@@ -3073,9 +3182,7 @@ def test_decoded_columns_arrive_as_objects_and_a_json_null_as_none(tmp_path: Pat
     workspace.close()
 
 
-def test_a_list_parameter_binds_as_one_json_value_and_reads_back_verbatim(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_a_list_parameter_binds_as_one_json_value_and_reads_back_verbatim(tmp_path: Path):
     """The rows a pass hands a derivation travel as one JSON value (`bound`), and every
     value comes back exactly as it went in — quotes, backslashes, non-ASCII text, NULL —
     including a struct key the row does not carry, which the statement's own type
@@ -3118,16 +3225,25 @@ def test_a_list_parameter_binds_as_one_json_value_and_reads_back_verbatim(
     ]
     # Only a conversion error is retried: a statement that fails to bind for any other
     # reason propagates from the first run, untouched and unrecorded. The statement lives
-    # under `tmp_path` — an absolute path, which `SQL_DIR / <path>` resolves to as is.
+    # under `tmp_path` — an absolute path, which `SQL_DIR / <path>` resolves to as is — and
+    # a table of its own owns it, the way every derivation is owned.
+    workspace.close()
     broken = tmp_path / "broken.sql"
     broken.write_text(
         "INSERT INTO call_edges SELECT r.* "
         "FROM (SELECT UNNEST($rows::STRUCT(no_such INTEGER)[]) AS r)"
     )
-    monkeypatch.setitem(workspace_module._NAMED_DERIVATIONS, "_broken", str(broken))
+    owner = Table(
+        name="broken",
+        columns=(Column("no_such", "INTEGER", PLAIN),),
+        order=("no_such",),
+        form=STORED,
+        derivations={"_broken": Statement(str(broken))},
+    )
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb", tables=(*TABLES, owner))
     with pytest.raises(duckdb.BinderException):
         workspace.derive("_broken", rows=[{"no_such": 1}])
-    assert workspace._per_value_retries == ["call_edges_insert"]
+    assert workspace._per_value_retries == []
     workspace.close()
 
 

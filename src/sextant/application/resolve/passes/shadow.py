@@ -498,7 +498,7 @@ def record_value_resolutions(resolve: Resolve) -> int:
     **The reset is unconditional and the insert is not.** A workspace analysed once with
     shadow mode and again without it must not keep the first run's rows — they would be a
     review list describing a walk this analysis did not run, which is the same defect
-    `reset_reachability.sql` records at length. Reset and insert both run from here, the
+    `reachability_reset` records at length. Reset and insert both run from here, the
     `resolve/passes/roots.py` precedent: this table has exactly one writer.
 
     Off, the pass costs one `DELETE` over an empty table and reads nothing at all — not

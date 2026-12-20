@@ -202,7 +202,7 @@ def resolve_config(workspace: Workspace, catalogs: Sequence[Catalog]) -> None:
     regardless of whether any catalog declares a model or any config file
     was read, so a config-less run leaves an empty table rather than a
     stale previous run's rows — the same `endpoints`/`shapes` degrade-
-    visibly discipline `reset_endpoints.sql`/`reset_shapes.sql` already
+    visibly discipline `endpoints_reset`/`shapes_reset` already
     keep."""
     workspace.derive("resolved_config_reset")
     declared = [catalog for catalog in catalogs if catalog.config_model]

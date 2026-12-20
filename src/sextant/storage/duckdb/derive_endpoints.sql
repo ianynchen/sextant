@@ -8,7 +8,7 @@
 -- and both produce endpoints. Rows already present for the same wire identity
 -- --- protocol, direction, method and path --- are the duplicates that section
 -- says merge, so they are not inserted twice. The table is emptied once per
--- resolve by reset_endpoints.sql, never once per catalog.
+-- resolve by endpoints_reset, never once per catalog.
 --
 -- THIS STATEMENT RUNS ONCE PER RESOLVE, OVER EVERY ANNOTATION-DRIVEN CATALOG
 -- AT ONCE (P-4). It used to run once per catalog, and what it cost was its
