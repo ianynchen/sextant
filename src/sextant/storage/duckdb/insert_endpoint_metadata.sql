@@ -29,9 +29,9 @@
 -- row, before the path prefix or a protocol reclassification has moved it. The entry's
 -- `caller` is the row's `handler` on an inbound row and its `caller` on an outbound one
 -- (the column's own comment in `tables/endpoint_metadata.py`). Where several rows match — two
--- outbound rows
--- of one caller to one path differing only in `peer` — the entry is one row per match, each
--- following its own; where none matches, `row_id` is NULL and the entry is written as before.
+-- outbound rows of one caller to one path differing only in `peer` — the entry is one row per
+-- match, each following its own; where none matches, `row_id` is NULL and the entry is written as
+-- before.
 -- The guard compares `row_id` too, so the same entry against two rows is two entries.
 INSERT INTO endpoint_metadata (
     row_id, protocol, direction, method, path, caller, kind, name, value, resolution, evidence,

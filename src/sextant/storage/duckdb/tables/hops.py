@@ -62,12 +62,11 @@ TABLE = Table(
     derivations={
         # Spec 2026-10-25 §3d, 2026-11-04 §3d item 7. Two writers, `resolve/passes/rpc_hops.py` and
         # `resolve/passes/dispatch_hops.py`, each running only the insert; the pipeline runs the
-        # reset
-        # once, before both.
+        # reset once, before both.
         #
         # Clears `hops` for one resolve (spec 2026-10-25 §3d; named `rpc_hops` until spec
-        # 2026-11-05). Runs from the PIPELINE, once,
-        # before both of the table's writers (spec 2026-11-04 §3d item 7):
+        # 2026-11-05). Runs from the PIPELINE, once, before both of the table's writers (spec
+        # 2026-11-04 §3d item 7):
         # `resolve/passes/rpc_hops.py` and
         # `resolve/passes/dispatch_hops.py` each only insert, so a reset in either would erase the
         # other's.

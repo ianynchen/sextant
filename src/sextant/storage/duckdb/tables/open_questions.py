@@ -41,9 +41,8 @@ TABLE = Table(
         # `registration_activation`, `self_exchange`, `routing_conflict`,
         # `routing_depth`, `web_stack`, `prefix_not_measured`,
         # `refused_registration`, `handler_pass_through`, `mount_prefix` and `not_read` - checked in
-        # `resolve/base/open_questions.py`, which
-        # owns the set (its `QUESTIONS`, with each kind's reason) and refuses
-        # anything outside it. This list is kept equal to that tuple.
+        # `resolve/base/open_questions.py`, which owns the set (its `QUESTIONS`, with each kind's
+        # reason) and refuses anything outside it. This list is kept equal to that tuple.
         Column("question", "TEXT", PLAIN),
         # The answers that were on the table, as a JSON array — each carrying
         # what it would have made the format or payload type, where it was seen,

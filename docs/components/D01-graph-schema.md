@@ -925,7 +925,7 @@ each member as certain as the profile activating it.
 ratchet ([D06](D06-bundle-format.md), "Nothing is dropped on export"). `symbol_beans` and
 `interface_beans` hold symbols only. The other four are masked on export: the outbound rows
 of `endpoint_conditions` carry the endpoint's `path`, which can hold an address with URL
-userinfo, so it masks through the address map `endpoints.path` uses (`REDACTED_ADDRESSES`);
+userinfo, so it masks through the address map `endpoints.path` uses (`ADDRESS`, `tables/masks.py`);
 `expression` quotes a condition's annotation arguments verbatim and passes through
 `redact_json`, as `annotations.args` does; `evidence`, free text repeating an expression or a
 placeholder's raw spelling, passes through `redact_text`.

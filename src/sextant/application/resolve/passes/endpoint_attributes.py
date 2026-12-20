@@ -73,8 +73,7 @@ from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 # no redactor reaches a resolve engine from the composition root (`OI-71`, stated there).
 #
 # It is here because `storage/duckdb/tables/endpoint_metadata.py`'s `value` column states the
-# invariant
-# that a metadata value is masked AT THE ORIGIN — nothing downstream masks one, and
+# invariant that a metadata value is masked AT THE ORIGIN — nothing downstream masks one, and
 # `endpoint_metadata` IS in the export map, so an unmasked value reaches `graph/*.parquet`
 # verbatim. This pass was writing it in the clear.
 #

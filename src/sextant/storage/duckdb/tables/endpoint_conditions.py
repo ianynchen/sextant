@@ -9,10 +9,10 @@ from sextant.storage.duckdb.tables.table import Column, Table, View
 # the documents, the system tier (which federates it by name) and the bundle read what they
 # read before, now for rows of every direction. A row's code is its handler, or its caller
 # where it has no handler (an outbound call); its bean is `symbol_beans`' answer for that
-# symbol. `via` tells two routes of one bean apart: two
-# mutually exclusive factories are two routes, each holding somewhere, and whether the row
-# EXISTS in an environment is `bean_presence`'s answer (OR across routes), never "every row
-# here holds". Condition-less route rows (`kind` NULL) are no condition and are left out.
+# symbol. `via` tells two routes of one bean apart: two mutually exclusive factories are two routes,
+# each holding somewhere, and whether the row EXISTS in an environment is `bean_presence`'s answer
+# (OR across routes), never "every row here holds". Condition-less route rows (`kind` NULL) are no
+# condition and are left out.
 # Last in this file because a view binds at creation, and `symbols` is defined above.
 #
 # **The bean is the code's own where the code is a bean, and otherwise the class SERVING

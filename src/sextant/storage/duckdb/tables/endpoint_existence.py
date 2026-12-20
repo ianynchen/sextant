@@ -16,8 +16,8 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Statement
 # the tests of one alternative, outermost first (a caller's before its callee's, an include's
 # before the routes under it). `via` is the method whose body holds the test. `kind` is
 # `test`; `expression` is JSON `{test, holds, reads}` — the test as the code writes it, the arm the
-# registration is in, the names it
-# reads (`call_site.guards`, D00 §5). `holds` is `unresolved` and `resolution` `unresolved`:
+# registration is in, the names it reads (`call_site.guards`, D00 §5). `holds` is `unresolved` and
+# `resolution` `unresolved`:
 # the test is not evaluated, and `evidence` says so, quoting the test. A `property` condition
 # on one key is `true` or `false` and `resolved` in an environment whose settings module
 # fixes the key (ruling R3 of 2026-11-25, D01). A row registered under no test has no entry
@@ -75,8 +75,7 @@ TABLE = Table(
         "endpoint_rows_follow": Statement("follow_endpoint_rows.sql"),
         # Replaced WHOLE per resolve (OI-368), the `endpoint_metadata` discipline: an entry states
         # where a row of this resolve exists, and one surviving from a previous resolve would state
-        # it
-        # about a row that is no longer there.
+        # it about a row that is no longer there.
         "endpoint_existence_reset": Reset("endpoint_existence"),
         "endpoint_existence_insert": Statement("insert_endpoint_existence.sql"),
     },

@@ -10,8 +10,8 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # this table: `first`, the first matching registration in its group, a predicated one never
 # shadowing a later one; `all` and `one`, every matching registration. One row per
 # registration. A derived TABLE because the reading is Python (the chain walk); replaced
-# whole per resolve through dispatch_registrations_reset +
-# dispatch_registrations_insert, both run by that one writing pass, the `hops` pairing.
+# whole per resolve through dispatch_registrations_reset + dispatch_registrations_insert, both run
+# by that one writing pass, the `hops` pairing.
 #
 # In a bundle:
 # Spec 2026-11-05 §3. Symbols, an integer, booleans and a closed-set word: a class, a
@@ -81,9 +81,9 @@ TABLE = Table(
         # than the previous run's rows.
         "dispatch_registrations_reset": Reset("dispatch_registrations"),
         # `resolve/passes/dispatch_registrations.py`'s rows (spec 2026-11-05 §3). Every decision —
-        # which
-        # calls make one group, each registration's place in it, what each argument means, the match
-        # rule — is made in the pass; this file is handed the finished rows and only inserts them.
+        # which calls make one group, each registration's place in it, what each argument means, the
+        # match rule — is made in the pass; this file is handed the finished rows and only inserts
+        # them.
         # The hops_insert precedent for a Python-built derivation.
         #
         # Parameters:

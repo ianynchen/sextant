@@ -21,8 +21,8 @@ TABLE = Table(
     form=STORED,
     derivations={
         # The conditions pass's interface beans (`resolve/passes/bean_conditions.py`, CP-46): each
-        # interface
-        # the framework implements, once per type it is assignable to — a SET, as `bean_conditions`.
+        # interface the framework implements, once per type it is assignable to — a SET, as
+        # `bean_conditions`.
         "interface_beans_insert": Rows(distinct=True),
     },
 )

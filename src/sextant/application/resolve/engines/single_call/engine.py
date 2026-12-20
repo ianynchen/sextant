@@ -45,8 +45,7 @@ from sextant.domain.redaction import Redactor
 # reaches a resolve engine from the composition root (`OI-71`).
 #
 # `tables/endpoint_metadata.py`'s `value` column states the invariant — a metadata value is masked
-# AT THE
-# ORIGIN, because nothing downstream masks one and `endpoint_metadata` is exported whole.
+# AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is exported whole.
 # This engine became a fourth origin with `OI-151`'s query parameters and had no redactor;
 # `test_every_origin_writing_endpoint_metadata_holds_a_redactor` is what said so, and it said
 # so because the first draft built the row in a shared helper, which would have satisfied
@@ -469,8 +468,7 @@ def _write_rows(
         # Below the dedup `continue`: a row the key already saw writes no second copy
         # of its own query parameters either. **Masked HERE, where the value is read**,
         # which is `tables/endpoint_metadata.py`'s invariant and the reason `query_entries` hands
-        # back
-        # pairs rather than rows — `?access_token=sk-live-…` is an ordinary way to write
+        # back pairs rather than rows — `?access_token=sk-live-…` is an ordinary way to write
         # an outbound call, the redactor keys on the parameter's own name, and this table
         # is exported whole.
         for name, value in query:

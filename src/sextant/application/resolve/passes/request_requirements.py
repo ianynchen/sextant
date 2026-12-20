@@ -52,8 +52,7 @@ from sextant.domain.symbols import bare_descriptor
 # stated on `fluent`).
 #
 # `storage/duckdb/tables/endpoint_metadata.py`'s `value` column states the invariant — a metadata
-# value is
-# masked AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is in
+# value is masked AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is in
 # the bundle, which exports `value` unmasked on exactly that stated ground
 # (`tables/endpoint_metadata.py`).
 # `insert_endpoint_metadata.sql`'s own header repeats the claim. This pass was violating

@@ -62,9 +62,8 @@ TABLE = Table(
         # query still succeeds on a module with no call left to bind, which is every JVM module.
         "bound_receivers_reset": Reset("bound_receivers"),
         # `resolve/passes/receiver_binding.py`'s rows (spec 2026-11-06 §3b): every decision — what
-        # the
-        # walk reached each receiver as, on which path, and the reason where it reached no type — is
-        # made in the pass; this file is handed the finished rows and only inserts them, the
+        # the walk reached each receiver as, on which path, and the reason where it reached no type
+        # — is made in the pass; this file is handed the finished rows and only inserts them, the
         # resolved_schedules_insert precedent for a Python-built derivation.
         #
         # Parameters:

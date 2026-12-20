@@ -6,7 +6,7 @@ import duckdb
 
 from sextant.domain.factfile import redact_config_entry_line
 from sextant.domain.redaction import Redactor
-from sextant.storage.duckdb.tables.masks import PAYLOAD
+from sextant.storage.duckdb.tables.masks import MASKS, PAYLOAD
 from sextant.storage.duckdb.tables.schema import Schema
 
 
@@ -38,9 +38,9 @@ class BundleExporter:
         # export (`Schema.stage`, `Schema.export`). `raw_facts` exports here as well as
         # through `export_facts`, and both join the same payload map — so it is staged for
         # both rather than owned by either.
-        staged = self._schema.stage(self._connection, redactor)
-        self._stage_fact_redactions(redactor)
         try:
+            self._schema.stage(self._connection, redactor)
+            self._stage_fact_redactions(redactor)
             for table in self._schema.exported:
                 self._connection.execute(
                     f"COPY ({self._schema.export(table.name)}) TO ? "
@@ -48,7 +48,7 @@ class BundleExporter:
                     [str(graph / f"{table.name}.parquet")],
                 )
         finally:
-            self._drop_staged(*staged, PAYLOAD.staged_as)
+            self._drop_staged(*(mask.staged_as for mask in MASKS), PAYLOAD.staged_as)
         return [table.name for table in self._schema.exported]
 
     def _drop_staged(self, *names: str) -> None:

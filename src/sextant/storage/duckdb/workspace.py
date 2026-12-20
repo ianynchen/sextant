@@ -33,10 +33,10 @@ def _fact_table(view: str) -> str:
 
 
 # Rows per execute for a chunked derivation (`Rows(chunked=True)`, its table's module). One
-# JSON value for a whole list is a single
-# string allocation that grows with the list: memray on a cold py-polar analyze put
-# `call_edges_insert` (83k rows), `bound_receivers_insert` (163k) and `reachability` (42k)
-# among the allocations over 70MB, the largest 536MB, on a run whose peak was 2.7GB.
+# JSON value for a whole list is a single string allocation that grows with the list: memray on a
+# cold py-polar analyze put `call_edges_insert` (83k rows), `bound_receivers_insert` (163k) and
+# `reachability` (42k) among the allocations over 70MB, the largest 536MB, on a run whose peak was
+# 2.7GB.
 # These three are plain row-by-row inserts (`UNNEST($rows)` into a table, no guard that
 # looks across rows), so the same statement run once per slice writes the same rows.
 _CHUNK_ROWS = 10_000
