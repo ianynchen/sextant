@@ -3390,7 +3390,7 @@ GUARDS: dict[str, Guard] = {
         "endpoint of it would be published as served in no environment at all",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/schema.sql",
+                path="sextant/storage/duckdb/tables/bean_presence.py",
                 find="SELECT bean, environment,\n       CASE WHEN bool_or(holds = 'true') THEN 'true'\n            WHEN bool_and(holds = 'false') THEN 'false'\n",
                 replace="SELECT bean, environment,\n       CASE WHEN bool_and(holds = 'true') THEN 'true'\n            WHEN bool_and(holds = 'false') THEN 'false'\n",
             ),
@@ -6143,7 +6143,7 @@ GUARDS: dict[str, Guard] = {
         "of a conditional controller took the base's condition, absent where it is served",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/schema.sql",
+                path="sextant/storage/duckdb/tables/endpoint_conditions.py",
                 find="    JOIN beans served ON served.bean = coalesce(e.served_by, s.enclosing)\n",
                 replace="    JOIN beans served ON served.bean = s.enclosing  -- guard disabled\n",
             ),

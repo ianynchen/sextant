@@ -52,7 +52,17 @@ class View:
 
 @dataclass(frozen=True)
 class FactView:
-    """A view over `raw_facts` that `load_facts` materializes into `fact_<name>`."""
+    """A view over `raw_facts` that `load_facts` materializes into `fact_<name>`.
+
+    Measured on `mall-admin` (648 documents, 75,614 facts), a view is re-evaluated on EVERY
+    query — the JSON extraction and the selection subquery both — and `derive_endpoint_shapes`
+    ran `annotations_of` 629 times at 32ms each to fetch 369 rows. So each fact view is
+    materialized into a `fact_<view>` table once per load (`_materialize_facts`), and the view
+    is re-pointed at that table: the named queries and the derivations stay exactly as
+    written. `documents` comes first, `selected_documents` reads it, and every fact view after
+    those filters on `selected_documents`. A view over derived tables
+    (`call_edges_by_callee`, `roots_by_address`) is a `View`: it reads no JSON.
+    """
 
     select: str
 

@@ -47,8 +47,7 @@ def code_words(path: Path) -> set[str]:
     Docstrings and comments are left out — see the module docstring.
     """
     if path.suffix == ".sql":
-        stripped = re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8"))
-        return _words(stripped)
+        return _words(_without_sql_comments(path.read_text(encoding="utf-8")))
 
     tree = ast.parse(path.read_text(encoding="utf-8"))
     docstrings = {
@@ -65,7 +64,10 @@ def code_words(path: Path) -> set[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if node not in docstrings:
-                words |= _words(node.value)
+                # A string of several lines is SQL (a table's SELECT, a named query) and its
+                # `--` comments are comments, as in a `.sql` file.
+                text = node.value
+                words |= _words(_without_sql_comments(text) if "\n" in text else text)
         elif isinstance(node, ast.Name):
             words |= _split(node.id)
         elif isinstance(node, ast.Attribute):
@@ -81,6 +83,10 @@ def code_words(path: Path) -> set[str]:
         elif isinstance(node, ast.ImportFrom) and node.module:
             words |= _split(node.module.replace(".", "_"))
     return words
+
+
+def _without_sql_comments(text: str) -> str:
+    return re.sub(r"--[^\n]*", "", text)
 
 
 def _words(text: str) -> set[str]:

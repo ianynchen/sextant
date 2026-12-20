@@ -37,10 +37,11 @@ from sextant.storage.duckdb.tables import SCHEMA, TABLES
 from sextant.storage.duckdb.tables.masks import PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Statement, Table
 from sextant.storage.duckdb.workspace import (
-    _FACT_VIEWS,
     DuckDbWorkspace,
     StaleParticipantError,
 )
+
+_FACT_VIEWS = tuple(view.name for view in SCHEMA.fact_views)
 
 
 def _fixture_facts(root: Path) -> None:
@@ -2751,7 +2752,7 @@ def test_every_fact_view_is_materialized_on_load_and_answers_exactly_as_its_json
     re-extracted JSON from `raw_facts` on every query, and one pass ran one of
     them 629 times; `load_facts` now builds a `fact_<view>` table per view and
     points the view at it. The JSON-form SELECT is captured from an EMPTY
-    workspace — `schema.sql`'s own definition, before anything was loaded —
+    workspace — the view module's own definition, before anything was loaded —
     and re-run against the loaded workspace beside each materialized view, so
     a table that drifted from the definition by one column or one row fails
     here. The multi-release fixture is used because its selection actually
@@ -3130,6 +3131,24 @@ _DERIVATIONS_AT_F4C9B067 = (
     "value_resolutions_insert",
     "value_resolutions_reset",
 )
+
+
+def test_no_sql_file_creates_a_table_of_the_schema():
+    """A table or a view of the workspace is made from its module in `tables/` and from nowhere
+    else, so a column added there is the whole of adding it. The one statement that makes a
+    table is the endpoints derivation's working table, which no module declares: its columns
+    are its SELECT's."""
+    made = {
+        f"{path.name}: {name}"
+        for path in sorted(Path(workspace_module.__file__).parent.glob("*.sql"))
+        for name in re.findall(
+            r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:TEMP\s+|TEMPORARY\s+)?(?:TABLE|VIEW)"
+            r"(?:\s+IF\s+NOT\s+EXISTS)?\s+(\w+)",
+            re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8")),
+        )
+        if name != "endpoint_candidates"
+    }
+    assert made == set()
 
 
 def test_each_derivation_is_owned_by_one_table():

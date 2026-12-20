@@ -328,13 +328,11 @@ def test_a_plain_app_made_in_the_main_block_is_served(tmp_path: Path, libraries)
 
 def test_the_evidence_prefix_is_the_one_the_bean_presence_view_states(tmp_path: Path):
     """Review Minor 11: the text a not-evaluated condition's evidence starts with is one
-    constant, and `bean_presence`'s reason in `schema.sql` spells the same words."""
-    import sextant
+    constant, and `bean_presence`'s reason in its select spells the same words."""
     from sextant.application.resolve.rules.registration_conditions import NOT_EVALUATED
+    from sextant.storage.duckdb.tables import bean_presence
 
-    root = Path(sextant.__file__).parent
-    schema = (root / "storage" / "duckdb" / "schema.sql").read_text(encoding="utf-8")
-    assert f"'{NOT_EVALUATED}'" in schema
+    assert f"'{NOT_EVALUATED}'" in bean_presence.SELECT
 
 
 def test_a_helper_called_with_two_prefixes_takes_each_calls_own_test(tmp_path: Path, libraries):

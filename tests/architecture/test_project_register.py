@@ -37,7 +37,7 @@ SRC = REPO / "src" / "sextant"
 # merely mentions it, which is how `overlay` and `sync` read as present in a grep.
 _EVIDENCE = {
     "D00": SRC / "domain" / "facts.py",
-    "D01": SRC / "storage" / "duckdb" / "schema.sql",
+    "D01": SRC / "storage" / "duckdb" / "tables" / "__init__.py",
     "D02": SRC / "ingress" / "catalogs" / "yaml_source.py",
     "D03": SRC / "application" / "overlay",
     "D04": SRC / "domain" / "redaction.py",

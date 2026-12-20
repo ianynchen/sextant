@@ -8,7 +8,6 @@ import duckdb
 
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.bundle_export import BundleExporter
-from sextant.storage.duckdb.derived_queries import SQL_DIR
 from sextant.storage.duckdb.export_queries import (
     REDACTED_ADDRESSES,
     REDACTED_CANDIDATES,
@@ -23,32 +22,11 @@ from sextant.storage.duckdb.fact_queries import FACT_ONLY
 from sextant.storage.duckdb.named_sql import bound, run_named, sql_string
 from sextant.storage.duckdb.tables import TABLES
 from sextant.storage.duckdb.tables.schema import Schema
-from sextant.storage.duckdb.tables.table import Table
+from sextant.storage.duckdb.tables.table import FactView, Table
 
 T = TypeVar("T")
 
 
-# The fact "tables" `schema.sql` defines as VIEWS over `raw_facts`, in dependency
-# order: `documents` first, `selected_documents` reads it, and every view after
-# those filters on `selected_documents`. Measured on `mall-admin` (648 documents,
-# 75,614 facts), a view is re-evaluated on EVERY query — the JSON extraction and
-# the selection subquery both — and `derive_endpoint_shapes` ran `annotations_of`
-# 629 times at 32ms each to fetch 369 rows. Each of these is materialized into a
-# `fact_<view>` table once per load (`_materialize_facts`), and the view is
-# re-pointed at that table, so the named queries and the derivations stay exactly
-# as written. `call_edges_by_callee` and `roots_by_address` are not here: they
-# are orderings of derived tables, and read no JSON.
-_FACT_VIEWS = (
-    "documents",
-    "selected_documents",
-    "symbols",
-    "annotations",
-    "config_entries",
-    "call_sites",
-    "method_returns",
-    "constants",
-    "field_writes",
-)
 # No index on any of them, which was measured rather than assumed: with
 # `annotations(target)`, `symbols(symbol)`, `symbols(enclosing)`,
 # `call_sites(caller)` and `method_returns(method)` all built, no pass moved on
@@ -101,7 +79,7 @@ _FEDERATED_VIEWS: tuple[tuple[str, str, str], ...] = (
     ("system_endpoint_metadata", "endpoint_metadata", "*"),
 )
 
-# Names `schema.sql` once declared as a TABLE and now declares as a VIEW (spec
+# Names the schema once declared as a TABLE and now declares as a VIEW (spec
 # 2026-10-22-conditional-beans: `endpoint_conditions`). `CREATE OR REPLACE VIEW` refuses to
 # replace a table, so a workspace file an earlier build wrote is dropped of the table first
 # — `_add_columns_the_schema_has_gained`'s reasoning: it is derived, and the next resolve
@@ -124,11 +102,8 @@ class DuckDbWorkspace:
             self._connection = duckdb.connect(
                 str(path), config={"memory_limit": f"{memory_limit_mb}MiB"}
             )
-        # The tables' own statements, then the views `schema.sql` still holds.
         self._schema = Schema(tables)
-        schema = (
-            self._schema.create_sql + "\n" + (SQL_DIR / "schema.sql").read_text(encoding="utf-8")
-        )
+        schema = self._schema.create_sql
         self._drop_tables_the_schema_made_views()
         # BEFORE the schema runs, not after: the schema's views select the tables'
         # columns, and `CREATE OR REPLACE VIEW` binds at creation — a view naming a
@@ -136,12 +111,6 @@ class DuckDbWorkspace:
         # `endpoints.served_by`) refused to be created at all.
         self._add_columns_the_schema_has_gained(schema)
         self._connection.execute(schema)
-        # Read HERE, while every fact view is still the form `schema.sql` just gave
-        # it: once `_materialize_facts` has re-pointed a view at its table, the
-        # catalog holds `SELECT * FROM fact_<view>` and the defining SELECT is gone
-        # from it until the next open. `schema.sql` stays the single source — this
-        # is DuckDB's own parse of it, never a copy kept beside it.
-        self._fact_view_definitions = self._fact_view_definitions_from_catalog()
         self._reuse_or_drop_materialized_facts()
         # `FACT_ONLY` rows already read since the last `load_facts`, keyed by the query
         # name and its bound values in order — the order `?` placeholders bind in.
@@ -159,7 +128,7 @@ class DuckDbWorkspace:
         self._exporter = BundleExporter(self._connection)
 
     def _drop_tables_the_schema_made_views(self) -> None:
-        """Drops an existing TABLE `schema.sql` now declares as a view (`_TABLES_NOW_VIEWS`),
+        """Drops an existing TABLE the schema now declares as a view (`_TABLES_NOW_VIEWS`),
         so the schema's `CREATE OR REPLACE VIEW` can run on a workspace file an earlier build
         wrote — `module analyze` reopens that file rather than starting a new one, and is the
         command every stale-workspace refusal tells the reader to run."""
@@ -173,10 +142,10 @@ class DuckDbWorkspace:
             self._connection.execute(f"DROP TABLE {table}")
 
     def _add_columns_the_schema_has_gained(self, schema: str) -> None:
-        """Adds any column `schema.sql` declares that an EXISTING workspace file does
+        """Adds any column the schema declares that an EXISTING workspace file does
         not have.
 
-        `schema.sql` is all `CREATE TABLE IF NOT EXISTS`, which does exactly nothing to
+        the schema is all `CREATE TABLE IF NOT EXISTS`, which does exactly nothing to
         a table that already exists — so every column added to it since a workspace file
         was written is missing from that file, and the first statement to select it dies
         with `Binder Error: Table "shapes" does not have a column with name
@@ -194,7 +163,7 @@ class DuckDbWorkspace:
 
         The expected shape comes from DuckDB's own parse of the same text, in a throwaway
         in-memory database, rather than from a regex over the DDL or a list maintained
-        beside it — the two ways this could disagree with `schema.sql` while looking
+        beside it — the two ways this could disagree with the schema while looking
         right.
         """
         reference = duckdb.connect(":memory:")
@@ -254,41 +223,30 @@ class DuckDbWorkspace:
         self._materialize_facts()
         return int(row[0])
 
-    def _fact_view_definitions_from_catalog(self) -> dict[str, str]:
-        """Each fact view's defining SELECT, as DuckDB stores it: `CREATE VIEW <name>
-        AS <select>;`, normalized and stripped of comments, so the text after the
-        first ` AS ` is the SELECT itself."""
-        rows = self._connection.execute(
-            "SELECT view_name, sql FROM duckdb_views() WHERE view_name IN "
-            f"({', '.join('?' for _ in _FACT_VIEWS)})",
-            list(_FACT_VIEWS),
-        ).fetchall()
-        return {str(name): str(sql).split(" AS ", 1)[1] for name, sql in rows}
-
     def _materialize_facts(self) -> None:
         """Each fact view becomes a `fact_<view>` table holding the view's rows, and
         the view is re-pointed at it, so no query re-extracts JSON from `raw_facts`.
 
         Called at the end of `load_facts` and nowhere else, which is what makes the
         tables stale-proof: `raw_facts` has exactly one writer, and this runs after
-        it. In `_FACT_VIEWS` order, so a definition that reads `selected_documents`
+        it. In `TABLES` order, so a definition that reads `selected_documents`
         reads the table just built for it rather than the JSON form. Measured on
         `mall-admin`: 0.4s to build; `derive_endpoint_shapes` went from 39.8s to 5.4s
         and `derive_endpoints` from 44.1s to 27.7s. On `fixtures/orders-service` it
         costs 20ms and the same two passes go from 5.1s to 2.8s.
         """
-        for view in _FACT_VIEWS:
-            table = _fact_table(view)
-            self._connection.execute(
-                f"CREATE OR REPLACE TABLE {table} AS {self._fact_view_definitions[view]}"
-            )
-            self._connection.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM {table}")
+        for view in self._schema.fact_views:
+            if not isinstance(view.form, FactView):
+                raise TypeError(view.name)
+            table = _fact_table(view.name)
+            self._connection.execute(f"CREATE OR REPLACE TABLE {table} AS {view.form.select}")
+            self._connection.execute(f"CREATE OR REPLACE VIEW {view.name} AS SELECT * FROM {table}")
 
     def _reuse_or_drop_materialized_facts(self) -> None:
         """A REOPENED workspace keeps its `fact_*` tables only while they still match
         the schema; otherwise they are dropped and the next `load_facts` rebuilds them.
 
-        `__init__` has just run `schema.sql`, which re-issues every fact view in its
+        `__init__` has just run the schema, which re-issues every fact view in its
         JSON form — so without this, every command that opens an analyzed workspace
         (render, export, every test that reopens the file) would run the slow views
         while the tables sat unused. The rule: the views are re-pointed at the tables
@@ -297,18 +255,19 @@ class DuckDbWorkspace:
         since the tables were written must not be masked by a stale table, and a
         table that lost one must not answer for a view that still declares it.
         """
+        views = [view.name for view in self._schema.fact_views]
         held = {
             str(name)
             for (name,) in self._connection.execute(
                 "SELECT table_name FROM duckdb_tables() WHERE table_name IN "
-                f"({', '.join('?' for _ in _FACT_VIEWS)})",
-                [_fact_table(view) for view in _FACT_VIEWS],
+                f"({', '.join('?' for _ in views)})",
+                [_fact_table(view) for view in views],
             ).fetchall()
         }
-        if all(_fact_table(view) in held for view in _FACT_VIEWS) and all(
-            self._columns_of(view) == self._columns_of(_fact_table(view)) for view in _FACT_VIEWS
+        if all(_fact_table(view) in held for view in views) and all(
+            self._columns_of(view) == self._columns_of(_fact_table(view)) for view in views
         ):
-            for view in _FACT_VIEWS:
+            for view in views:
                 self._connection.execute(
                     f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM {_fact_table(view)}"
                 )
@@ -409,7 +368,7 @@ class DuckDbWorkspace:
         return self._exporter.export_tables(destination, redactor)
 
     def schema_objects(self) -> list[str]:
-        """Every table and view `schema.sql` created, from DuckDB's own
+        """Every table and view the schema created, from DuckDB's own
         catalog rather than from a list beside it — a list would be the very
         thing the export ratchet exists to stop being hand-maintained.
 
@@ -438,13 +397,13 @@ class DuckDbWorkspace:
                 REDACTED_PAYLOADS,
                 REDACTED_EVIDENCE,
                 REDACTED_SCHEDULE_VALUES,
-                # D01's two SYSTEM-scope tables. They are in `schema.sql` because one
+                # D01's two SYSTEM-scope tables. They are in the schema because one
                 # class opens both kinds of workspace, and they are not in a module
                 # bundle because a bundle is a MODULE artifact (D06 describes no bundle
                 # for the system workspace). A module bundle carrying an empty `links`
                 # would state that this module has no links, which is not a fact about
                 # the module — linking is a tier above it. This is the only exclusion
-                # here that is about SCOPE rather than about a table `schema.sql` did
+                # here that is about SCOPE rather than about a table the schema did
                 # not create, which is why it is spelled out rather than listed.
                 "participants",
                 "links",
@@ -456,10 +415,10 @@ class DuckDbWorkspace:
             ],
         ).fetchall()
         # The `fact_*` tables are excluded for the same reason the staged tables are:
-        # not objects `schema.sql` created. Each holds the rows of one fact view, and
+        # not objects the schema created. Each holds the rows of one fact view, and
         # that view exports under its own name, so nothing is dropped — a second
         # export of the same rows would be the copy that could fall out of step.
-        materialized = {_fact_table(view) for view in _FACT_VIEWS}
+        materialized = {_fact_table(view.name) for view in self._schema.fact_views}
         return [str(name) for (name,) in rows if str(name) not in materialized]
 
     def export_facts(self, destination: Path, redactor: Redactor) -> int:
