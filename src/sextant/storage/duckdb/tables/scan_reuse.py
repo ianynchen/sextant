@@ -21,6 +21,8 @@ TABLE = Table(
         Column("key", "TEXT", OMITTED),
         Column("detail", "TEXT", OMITTED),
     ),
+    # OI-325: what the previous run recorded, for the next analyze alone. Total by `target`,
+    # one row per fact file.
     order=("target", "key"),
     form=STORED,
     derivations={

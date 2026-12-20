@@ -35,6 +35,9 @@ TABLE = Table(
         # `unresolved`: no `value`. Set by the insert from the two columns above.
         Column("resolution", "TEXT", PLAIN),
     ),
+    # `resolved_config`'s own export/read shape (D01): ordered by
+    # `environment, key` so "unresolved for prod, resolved for dev" reads as
+    # two adjacent rows rather than an arbitrary interleaving (NFR-1).
     order=("environment", "key"),
     form=STORED,
     derivations={

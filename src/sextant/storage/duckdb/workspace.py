@@ -8,6 +8,7 @@ import duckdb
 
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.bundle_export import BundleExporter
+from sextant.storage.duckdb.derived_queries import DERIVED_QUERIES
 from sextant.storage.duckdb.export_queries import (
     REDACTED_ADDRESSES,
     REDACTED_CANDIDATES,
@@ -18,7 +19,7 @@ from sextant.storage.duckdb.export_queries import (
     REDACTED_PAYLOADS,
     REDACTED_SCHEDULE_VALUES,
 )
-from sextant.storage.duckdb.fact_queries import FACT_ONLY
+from sextant.storage.duckdb.fact_queries import FACT_QUERIES
 from sextant.storage.duckdb.named_sql import bound, run_named, sql_string
 from sextant.storage.duckdb.tables import TABLES
 from sextant.storage.duckdb.tables.schema import Schema
@@ -103,6 +104,9 @@ class DuckDbWorkspace:
                 str(path), config={"memory_limit": f"{memory_limit_mb}MiB"}
             )
         self._schema = Schema(tables)
+        # Every read by name, the tables' own last, and which of them read facts alone.
+        self._queries = {**FACT_QUERIES, **DERIVED_QUERIES, **self._schema.reads}
+        self._fact_only = frozenset(FACT_QUERIES) | self._schema.fact_reads
         schema = self._schema.create_sql
         self._drop_tables_the_schema_made_views()
         # BEFORE the schema runs, not after: the schema's views select the tables'
@@ -112,7 +116,7 @@ class DuckDbWorkspace:
         self._add_columns_the_schema_has_gained(schema)
         self._connection.execute(schema)
         self._reuse_or_drop_materialized_facts()
-        # `FACT_ONLY` rows already read since the last `load_facts`, keyed by the query
+        # `_fact_only` rows already read since the last `load_facts`, keyed by the query
         # name and its bound values in order — the order `?` placeholders bind in.
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
         # What `once` built since the last `load_facts`, keyed by the builder (the
@@ -335,7 +339,7 @@ class DuckDbWorkspace:
             self._connection.execute(sql, params or None)
 
     def query(self, name: str, **params: object) -> list[dict[str, object]]:
-        if name not in FACT_ONLY:
+        if name not in self._fact_only:
             if self._folding is not None:
                 raise ValueError(
                     f"{self._folding!r} reads `{name}`, which is not a query over facts "
@@ -362,7 +366,7 @@ class DuckDbWorkspace:
         return value
 
     def _read(self, name: str, params: dict[str, object]) -> list[dict[str, object]]:
-        return run_named(self._connection, name, params)
+        return run_named(self._connection, name, params, self._queries)
 
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
         return self._exporter.export_tables(destination, redactor)

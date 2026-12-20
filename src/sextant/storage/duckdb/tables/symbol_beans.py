@@ -34,6 +34,9 @@ TABLE = Table(
         Column("symbol", "VARCHAR", PLAIN),
         Column("bean", "VARCHAR", PLAIN),
     ),
+    # The bean each code symbol belongs to — the one rule (own symbol, then owner class) the
+    # `endpoint_conditions` view and the documents both read (Task 5, ruling 1). One row per
+    # symbol whose bean is conditional.
     order=("symbol", "bean"),
     form=View(SELECT),
     derivations={},

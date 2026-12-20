@@ -36,6 +36,12 @@ TABLE = Table(
         # thing it stopped at; this says only that it did.
         Column("terminal", "BOOLEAN", PLAIN),
     ),
+    # F8 §9.4's reachability (W37). The pass that WRITES this table has no need to read it
+    # back, so it shipped with an export query and no named one — which meant nothing
+    # in-process could see it and every check on its content had to open the parquet.
+    # Ordered `root, depth, symbol` rather than the pass's own `root, symbol`: depth is
+    # what a reader slices on ("what does this handler call directly"), and it is total
+    # with `symbol` behind it because one (root, symbol) is one row by construction.
     order=("root", "depth", "symbol"),
     form=STORED,
     derivations={

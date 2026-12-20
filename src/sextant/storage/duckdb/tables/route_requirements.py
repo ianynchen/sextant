@@ -25,6 +25,10 @@ TABLE = Table(
         Column("resolution", "TEXT", OMITTED),
         Column("evidence", "TEXT", OMITTED),
     ),
+    # Spec 2026-09-19 §4d/§5a. The combinator's stash of per-route requirements, read once
+    # per resolve by the requirements pass. Ordered on the whole row for the reason the
+    # query above is: two selectors under one route are two rows that tie on every
+    # route column.
     order=(
         "caller",
         "handler",

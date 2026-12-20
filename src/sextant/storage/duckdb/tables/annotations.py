@@ -21,6 +21,25 @@ FROM raw_facts WHERE kind = 'annotation'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
 
+# Every annotation in the workspace, regardless of target — what a scope
+# rule (D02 §2e) needs: the class or package it was declared on is not the
+# field it claims, so `annotations_of`'s per-field lookup cannot find it.
+# `args` rides along for Task 6's effective-annotations pre-pass
+# (`resolve/rules/effective_annotations.py`), which needs a composing type's
+# own declared attributes and not just which annotation it carries.
+# Ordered so two fields under the same scope read its claim the same way.
+# The ORDER BY must uniquely determine row order: the parallel parquet
+# writer preserves only what the sort fixes, so tied rows land in
+# nondeterministic order. (target, annotation) ties are real — 6 of 11
+# field-checked workspaces carry them (review audit, 2026-09-04) — so
+# this widening is genuine hardening. It is NOT the identified cause of
+# the byte-identity e2e's two observed flakes: that fixture has zero
+# tied groups, and the flake's cause remains unidentified and open.
+READ = """
+        SELECT target, annotation, args, type_path FROM annotations
+        ORDER BY target, annotation, type_path, args
+    """
+
 TABLE = Table(
     name="annotations",
     columns=(
@@ -32,6 +51,7 @@ TABLE = Table(
         Column("retention", "VARCHAR", PLAIN),
     ),
     order=("target", "annotation", "type_path", "args"),
+    read=READ,
     form=FactView(SELECT),
     derivations={},
 )

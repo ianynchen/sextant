@@ -45,6 +45,11 @@ TABLE = Table(
         # Text for a person, from the same lookup. NULL exactly when `unresolved_reason` is.
         Column("unresolved_detail", "TEXT", PLAIN),
     ),
+    # Spec 2026-10-23-configured-schedules §3b: a placeholder job's value per environment,
+    # read as `scheduled_work` is — the job's own (handler, trigger, name, expression) leads —
+    # and then by environment, so one job's environments read as adjacent rows. Total
+    # (NFR-1): a job has one row per environment, and two schedules of one kind on one
+    # method (`@Schedules`) differ in `expression`, two named triggers in `name`.
     order=("handler", "trigger", "name", "expression", "environment"),
     form=STORED,
     derivations={

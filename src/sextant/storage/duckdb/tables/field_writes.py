@@ -39,6 +39,23 @@ FROM raw_facts WHERE kind = 'field_write'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
 
+# D00 §5's field_write: constructors only, direct traces only — the field
+# resolution ladder's (2F) second rung, joining a `field`-kind argument's
+# symbol back to the parameter it was assigned from. Ordered by `field`
+# so a field written by more than one constructor overload reads its
+# candidates together, `from_parameter` breaking the tie (NFR-1).
+# `value` beside them since 2026-10-18 (`OI-138` cause 2): a write from a CONSTANT
+# carries the constant and no parameter, so `from_parameter` is NULL on those rows and
+# the ladder's own reader skips them. NULLS LAST keeps the parameter writes — the rung
+# that reads this — ahead of the constant ones in the tie-break order (NFR-1).
+READ = (
+    "SELECT field, from_parameter, value, written_by, guards, replaceable FROM field_writes "
+    # `value` is in the key as well: one method can write one field from several
+    # constants, and the other three columns are equal on those rows, so without it the
+    # order between them is whatever the engine happens to produce (NFR-1).
+    "ORDER BY field, from_parameter NULLS LAST, value::VARCHAR, written_by, guards"
+)
+
 TABLE = Table(
     name="field_writes",
     columns=(
@@ -58,6 +75,7 @@ TABLE = Table(
         "written_by",
         "guards",
     ),
+    read=READ,
     form=FactView(SELECT),
     derivations={},
 )

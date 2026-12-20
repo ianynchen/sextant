@@ -27,6 +27,8 @@ TABLE = Table(
         Column("symbol", "VARCHAR", PLAIN),
         Column("value", "JSON", GRAMMAR),
     ),
+    # D00 §5's `constant` (W4), which had no producer until `ConstantValue` was
+    # read. Ordered on the symbol, which is unique per field.
     order=("symbol",),
     form=FactView(SELECT),
     derivations={},

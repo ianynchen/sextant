@@ -15,6 +15,8 @@ TABLE = Table(
         Column("bean", "TEXT", PLAIN),
         Column("type", "TEXT", PLAIN),
     ),
+    # Every interface the framework registers and implements at run time, with each type it
+    # is assignable to (CP-46) — what `candidate_presence` matches a call site's named type on.
     order=("bean", "type"),
     form=STORED,
     derivations={

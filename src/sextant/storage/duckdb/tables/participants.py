@@ -47,6 +47,8 @@ TABLE = Table(
         Column("present", "BOOLEAN", OMITTED),
         Column("absent_reason", "TEXT", OMITTED),
     ),
+    # D01's system scope. The two native tables, ordered for NFR-1 exactly as every
+    # other query here is: a tie left to insert order is not an ordering.
     order=("name", "module_id"),
     form=STORED,
     derivations={

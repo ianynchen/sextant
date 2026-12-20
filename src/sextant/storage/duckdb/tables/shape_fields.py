@@ -28,6 +28,8 @@ TABLE = Table(
         # array of records (D01 §3 Contracts).
         Column("item", "JSON", PLAIN),
     ),
+    # `ordinal` alone would tie across shapes; `shape_id` first is what makes
+    # the ordering total rather than merely stable within one shape (NFR-1).
     order=("shape_id", "ordinal"),
     form=STORED,
     derivations={

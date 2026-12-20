@@ -84,6 +84,8 @@ TABLE = Table(
         Column("resolution", "VARCHAR", PLAIN),
         Column("evidence", "VARCHAR", EVIDENCE),
     ),
+    # Where each conditional bean exists, per environment — the view folding the rows above
+    # (OR across routes, AND within one; ruled 2026-10-22).
     order=("bean", "environment"),
     form=View(SELECT),
     derivations={},

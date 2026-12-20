@@ -29,6 +29,21 @@ FROM raw_facts WHERE kind = 'method_return'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
 
+# D00 §5's `method_return` (capability 9.18): what each method hands back,
+# one row per return instruction. 2Q's `G3` — cross-method return
+# propagation — is its consumer, and the first one: OI-15 recorded the
+# gap between the fact shipping and a reader existing, and this query is
+# half of closing it.
+#
+# `value` stays JSON and is parsed by the caller, exactly as
+# `call_sites.arguments` is: it is an entry of D00 §5's argument grammar,
+# and a void return's explicit JSON `null` says something a
+# `{"kind":"unresolved"}` does not. Ordered by `method, ordinal` so a
+# method with two `return` statements reads its two answers in
+# instruction order, twice (NFR-1) — the same total ordering
+# `call_sites` takes for the same reason.
+READ = "SELECT method, ordinal, value, guards FROM method_returns ORDER BY method, ordinal"
+
 TABLE = Table(
     name="method_returns",
     columns=(
@@ -39,6 +54,7 @@ TABLE = Table(
         Column("guards", "VARCHAR", GRAMMAR),
     ),
     order=("document_id", "method", "ordinal"),
+    read=READ,
     form=FactView(SELECT),
     derivations={},
 )

@@ -44,6 +44,9 @@ TABLE = Table(
         # `dispatch.mechanism`, D02 §2m).
         Column("mechanism", "TEXT", PLAIN),
     ),
+    # Spec 2026-11-05 §3: each group's registrations, in the order the group tries them.
+    # Every column orders it (NFR-1): two ends of one root share a group id and may each put
+    # a different registration at one position, so (group, position) alone is not total.
     order=(
         '"group"',
         "position",

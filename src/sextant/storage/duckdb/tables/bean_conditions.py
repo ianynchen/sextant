@@ -119,6 +119,9 @@ TABLE = Table(
         Column("resolution", "TEXT", PLAIN),
         Column("evidence", "TEXT", EVIDENCE),
     ),
+    # Spec 2026-10-22-conditional-beans §2: the conditions every bean carries, keyed by the
+    # bean. Ordered on the whole row — one bean may be reached by several routes, each a
+    # (bean_kind, via), and several conditions per route.
     order=(
         "bean",
         "bean_kind",

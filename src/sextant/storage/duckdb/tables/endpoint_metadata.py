@@ -56,6 +56,9 @@ TABLE = Table(
         # read in a handler body says only that the handler READS the value (A3).
         Column("requirement", "TEXT", PLAIN),
     ),
+    # DISTINCT because `row_id` is left out: one entry bound to two rows that share an
+    # identity (two outbound rows differing only in `peer`) is two rows in the table, one
+    # per row it follows, and one entry to a reader who joins on the identity columns.
     order=(
         "protocol",
         "direction",

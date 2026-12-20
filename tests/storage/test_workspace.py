@@ -29,7 +29,7 @@ from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
-from sextant.storage.duckdb import export_queries, fact_queries, named_sql
+from sextant.storage.duckdb import derived_queries, export_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
 from sextant.storage.duckdb.export_queries import EXPORTED_TABLES
 from sextant.storage.duckdb.read_only import READ_ONLY_TABLES, open_read_only
@@ -3149,6 +3149,15 @@ def test_no_sql_file_creates_a_table_of_the_schema():
         if name != "endpoint_candidates"
     }
     assert made == set()
+
+
+def test_a_read_with_the_name_of_a_table_is_that_tables():
+    """`query("<table>")` is the table's own read (`Table.ordered_read`): its order, its
+    exported columns, or the `read` its module states. A second read under the same name in
+    the query modules would be the copy that falls out of step when a column is added."""
+    tables = {table.name for table in TABLES}
+    assert tables & set(fact_queries.FACT_QUERIES) == set()
+    assert tables & set(derived_queries.DERIVED_QUERIES) == set()
 
 
 def test_each_derivation_is_owned_by_one_table():

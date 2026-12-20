@@ -52,6 +52,10 @@ TABLE = Table(
         Column("evidence", "TEXT", PLAIN),
         Column("catalog_id", "TEXT", PLAIN),
     ),
+    # `scope` is cast to text in the ORDER BY for the reason `open_questions`
+    # casts `candidates`: it is a JSON document, DuckDB has no ordering for
+    # one, and it is the column that differs between two rows agreeing on
+    # everything to its left.
     order=(
         "advice",
         "handler",

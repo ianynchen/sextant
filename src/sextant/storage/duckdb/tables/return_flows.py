@@ -70,6 +70,10 @@ TABLE = Table(
         # class files.
         Column("evidence", "TEXT", PLAIN),
     ),
+    # 2Q `G3`'s own derived table. Ordered so a site's candidate callees and
+    # each callee's several returns read in one fixed order (NFR-1); `caller,
+    # ordinal` alone is not total, since a site whose dispatch narrowed to
+    # two implementations contributes a row per implementation.
     order=("caller", "ordinal", "callee", "return_ordinal"),
     form=STORED,
     derivations={

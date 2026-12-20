@@ -60,6 +60,20 @@ TABLE = Table(
         Column("method_kind", "TEXT", PLAIN),
         Column("path_kind", "TEXT", PLAIN),
     ),
+    # The 2K hand-off ledger (2G design §6). Ordered by the wire identity the
+    # row carries, `question` breaking a tie where one endpoint raises both
+    # kinds — "rows are ordered by wire identity for NFR-1 determinism", and
+    # an ordering with ties is one that can change between runs.
+    #
+    # Wire identity plus `question` is NOT total, which is why the row's own
+    # content closes it: two listeners on one destination are two rows sharing
+    # every one of those four columns (`endpoints` itself orders by
+    # `handler, caller` for exactly this reason), and their order would
+    # otherwise be the insert order rather than an ordering. `candidates` is
+    # cast to text because it is the answer that differs between two such
+    # rows, and `evidence` then the two markers are the last tie-breaks — two
+    # rows agreeing on all eight are the same question asked twice and may
+    # appear in either order without changing a byte.
     order=(
         "protocol",
         "method",

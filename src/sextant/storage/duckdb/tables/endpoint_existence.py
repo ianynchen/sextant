@@ -22,6 +22,14 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Statement
 # on one key is `true` or `false` and `resolved` in an environment whose settings module
 # fixes the key (ruling R3 of 2026-11-25, D01). A row registered under no test has no entry
 # here. Replaced whole per resolve.
+# OI-368: where each registered row exists, by the row; the identity columns and every
+# condition column complete the order (NFR-1). `row_id` is kept here (the documents key on
+# it, as on `endpoints`) and left out of the export.
+READ = """
+        SELECT * FROM endpoint_existence
+        ORDER BY row_id, route, position, via, kind, expression, environment
+    """
+
 TABLE = Table(
     name="endpoint_existence",
     columns=(
@@ -55,6 +63,7 @@ TABLE = Table(
         "expression",
         "environment",
     ),
+    read=READ,
     form=STORED,
     derivations={
         # Follow-the-object, Ruling 7: the entries bound to a row's `row_id` brought back into

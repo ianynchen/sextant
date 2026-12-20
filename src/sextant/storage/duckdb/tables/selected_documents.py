@@ -94,6 +94,9 @@ WHERE class_name = '' OR rank = 1
 TABLE = Table(
     name="selected_documents",
     columns=(Column("document_id", "VARCHAR", PLAIN),),
+    # Which documents survived multi-release selection (W3c). Its own named
+    # query so the export and any reader ask the same question, ordered so the
+    # answer is stable between runs (NFR-1).
     order=("document_id",),
     form=FactView(SELECT),
     derivations={},

@@ -85,6 +85,14 @@ TABLE = Table(
         Column("method_kind", "TEXT", PLAIN),
         Column("path_kind", "TEXT", PLAIN),
     ),
+    # 2Q `I1`'s root set — the methods a trace starts at, with the kind of
+    # thing that starts it and the wire address that reaches it. Ordered on the
+    # whole row because that is all there is: `handler` alone is not total (one
+    # method can be both the target of a request and the target of a clock,
+    # which is two rows and two different answers, and one handler can serve
+    # three addresses, which is three rows `roots_of` collapses back into one
+    # root), and an ordering with ties is one that can change between runs
+    # (NFR-1) — the `scheduled_work` reasoning, one table on.
     order=("handler", "root_kind", "protocol", "method", "path", "method_kind", "path_kind"),
     form=STORED,
     derivations={

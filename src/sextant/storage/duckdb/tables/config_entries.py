@@ -28,6 +28,11 @@ TABLE = Table(
         Column("doc_index", "INTEGER", PLAIN),
         Column("seq", "BIGINT", PLAIN),
     ),
+    # `resolve/rules/config.py`'s own input: every config_entry, in declaration
+    # order within its document (`config_entries.seq`, D00 §5c) and its
+    # document ahead of that (`document_id`) so a multi-document file's own
+    # documents are read together, `doc_index` breaking the tie between them
+    # — the same NFR-1 ordering role `call_sites`'s `caller, ordinal` plays.
     order=("document_id", "doc_index", "seq"),
     form=FactView(SELECT),
     derivations={},

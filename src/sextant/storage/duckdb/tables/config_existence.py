@@ -25,6 +25,7 @@ TABLE = Table(
         Column("resolution", "TEXT", PLAIN),
         Column("evidence", "TEXT", EVIDENCE),
     ),
+    # Where a config row exists (ruled 2026-11-27), by the row, every column in the order.
     order=("environment", "key", "route", "position", "via", "kind", "expression"),
     form=STORED,
     derivations={

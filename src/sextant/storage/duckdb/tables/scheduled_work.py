@@ -81,6 +81,14 @@ TABLE = Table(
         # refused row's handler is NOT a root: the job never runs on this schedule.
         Column("refused", "TEXT", PLAIN),
     ),
+    # The two NON-WIRE tables (2O design §4). Ordered on their whole content
+    # rather than on a key, for the reason `open_questions` above states: these
+    # rows carry no wire identity to order by, and an ordering with ties is one
+    # that can change between runs (NFR-1). Two `@Scheduled` methods sharing a
+    # trigger and an expression are two real rows — nothing but the handler
+    # tells them apart — so the handler leads, then the trigger and its `name`
+    # (two Quartz triggers of one kind differ only there), and `catalog_id` closes the tie
+    # a second catalog claiming the same annotation would otherwise leave open.
     order=(
         "handler",
         "trigger",

@@ -85,6 +85,9 @@ TABLE = Table(
         Column("resolution", "VARCHAR", PLAIN),
         Column("evidence", "VARCHAR", carried("bean_presence", "evidence")),
     ),
+    # Which candidates of each narrowed call site exist in each environment (spec §3; Task 5,
+    # ruling 3): every candidate of a site with a conditional one, per environment. Ordered on
+    # the site, then the candidate, then the environment — the order a trace block reads it.
     order=("caller", "ordinal", "callee NULLS LAST", "bean", "environment"),
     form=View(SELECT),
     derivations={},

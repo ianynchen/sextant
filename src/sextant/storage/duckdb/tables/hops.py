@@ -45,6 +45,10 @@ TABLE = Table(
         # site is a compiler fact, and a class not read is said by `path` and `handler` NULL.
         Column("evidence", "TEXT", PLAIN),
     ),
+    # Spec 2026-10-25 §3d: a stub call to a served RPC, and the handler it lands on. Total
+    # (NFR-1): one (caller, ordinal) names one wire path, and a path with several handlers
+    # is one row per handler.
+    # Named `rpc_hops` until spec 2026-11-05, which made it every hop's table.
     order=("caller", "ordinal", "handler"),
     form=STORED,
     derivations={

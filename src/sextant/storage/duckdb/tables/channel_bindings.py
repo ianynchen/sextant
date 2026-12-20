@@ -19,6 +19,10 @@ TABLE = Table(
         Column("catalog_id", "TEXT", OMITTED),
         Column("resolution", "TEXT", OMITTED),
     ),
+    # Spec 2026-09-21 §3b. The channel edge — `fed_by`/`read_by`/`sends_to` rows several
+    # engines write — read once per resolve by the join pass and once by `config_join.gaps`.
+    # Ordered on the whole row for the reason the two above are: one channel may be read
+    # by several handlers and fed by several adapters, so nothing shorter is total.
     order=(
         "channel",
         "role",

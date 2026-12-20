@@ -93,6 +93,9 @@ TABLE = Table(
         Column("narrowed_exact", "VARCHAR", PLAIN),
         Column("awaited", "BOOLEAN", PLAIN),
     ),
+    # `ordinal` alone would tie across callers; `caller` first is what makes
+    # the ordering total, the same reason `shape_fields` orders by
+    # `shape_id, ordinal` rather than `ordinal` alone (NFR-1).
     order=("caller", "ordinal"),
     form=FactView(SELECT),
     derivations={},

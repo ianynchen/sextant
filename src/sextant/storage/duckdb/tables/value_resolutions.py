@@ -87,6 +87,15 @@ TABLE = Table(
         # vocabulary is recorded; without it §1d is decoration.
         Column("reason", "TEXT", PLAIN),
     ),
+    # Spec 2026-09-22 §3d/§7a's shadow review list. Empty on every analysis that
+    # did not ask for shadow mode, which is what an ordinary run should answer.
+    #
+    # The ordering is what a REVIEWER reads it in: one catalog's questions
+    # together, then position, then path — because the review is per catalog
+    # (Tasks 7-9 migrate one engine at a time and read their own rows first),
+    # and because a position answered on several paths is several rows that
+    # belong beside one another. Total by construction: (catalog, caller,
+    # ordinal, slot, path) is the row's identity, so no tie survives it.
     order=("catalog", "caller", "ordinal", "slot", "path"),
     form=STORED,
     derivations={

@@ -1,13 +1,16 @@
 """Runs a named query on a DuckDB connection."""
 
 import json
+from collections.abc import Mapping
 
 import duckdb
 
 from sextant.storage.duckdb.derived_queries import DERIVED_QUERIES
 from sextant.storage.duckdb.fact_queries import FACT_QUERIES
+from sextant.storage.duckdb.tables import SCHEMA
 
-NAMED_QUERIES = {**FACT_QUERIES, **DERIVED_QUERIES}
+# The tables' own reads last: a table's name is its read (`Table.ordered_read`).
+NAMED_QUERIES = {**FACT_QUERIES, **DERIVED_QUERIES, **SCHEMA.reads}
 
 
 # JSON columns a named query hands over DECODED — Python objects, not the JSON text
@@ -77,9 +80,12 @@ def bound(params: dict[str, object]) -> dict[str, object]:
 
 
 def run_named(
-    connection: duckdb.DuckDBPyConnection, name: str, params: dict[str, object]
+    connection: duckdb.DuckDBPyConnection,
+    name: str,
+    params: dict[str, object],
+    queries: Mapping[str, str] = NAMED_QUERIES,
 ) -> list[dict[str, object]]:
-    cursor = connection.execute(NAMED_QUERIES[name], list(bound(params).values()) or None)
+    cursor = connection.execute(queries[name], list(bound(params).values()) or None)
     columns = [column[0] for column in cursor.description]
     rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
     for column in _DECODED_COLUMNS.get(name, ()):

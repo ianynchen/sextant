@@ -65,6 +65,16 @@ TABLE = Table(
         Column("bean_kind", "VARCHAR", PLAIN),
         Column("bean", "VARCHAR", PLAIN),
     ),
+    # F5 §6.2 (W29). Ordered on the whole row because nothing shorter is total: one call
+    # may carry several headers, and two callers may reach one address with different ones
+    # — so the endpoint columns alone tie, and `kind, name` ties for a repeated header
+    # name, which is legal HTTP. A tie is an order that can change between runs (NFR-1).
+    # Spec 2026-10-21-conditional-controllers (ruled 2026-10-22), read since spec
+    # 2026-10-22-conditional-beans through the VIEW of that name: the conditions an endpoint
+    # row's bean carries, one row per environment, in the order a reader compares them —
+    # endpoint, then environment. `caller`, `via` and `bean_kind` last, the view's own order;
+    # they join the ORDER BY so an outbound row (no handler) and two routes of one bean are as
+    # total an order as one inbound row (NFR-1).
     order=(
         "protocol",
         "direction",
