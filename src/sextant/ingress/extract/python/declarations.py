@@ -18,7 +18,6 @@ control-flow fields are read by a later part of this scanner.
 
 import ast
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
@@ -30,6 +29,7 @@ from sextant.domain.facts import (
     TypeRef,
 )
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
+from sextant.ingress.extract.python.call_sites import CallSites
 from sextant.ingress.extract.python.calls import CLINIT
 from sextant.ingress.extract.python.class_heads import (
     class_kind,
@@ -40,10 +40,14 @@ from sextant.ingress.extract.python.class_heads import (
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
-from sextant.ingress.extract.python.function_declarations import FunctionDeclarations
+from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.imports import ProjectNames, Target, bind_names
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.module_names import names
+from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -55,20 +59,31 @@ from sextant.ingress.extract.python.typing_rules import (
     written_type,
 )
 
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
-
 
 class Declarations:
     """Writes the symbol facts of the module, the classes and the names of one file's
     reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-        self.functions = FunctionDeclarations(reader)
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        module_types: ModuleTypes,
+        protocols: Protocols,
+        stores: Stores,
+        calls: CallSites,
+        bodies: FunctionBodies,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._module_types = module_types
+        self._protocols = protocols
+        self._stores = stores
+        self._calls = calls
+        self._bodies = bodies
         # One line per class whose parents stop early (`FileFacts.not_read`).
         self.not_read: list[str] = []
-        # The fields only a statement that never runs declared (`BodyReader.never_runs`), to
+        # The fields only a statement that never runs declared (`FileState.never_runs`), to
         # the index of their fact.
         self._dead_fields: dict[str, int] = {}
         # The attributes a method declares (`self.client: HttpClient = ...`) whose field
@@ -79,56 +94,56 @@ class Declarations:
 
     def module(self, tree: ast.Module, last_line: int) -> None:
         """The module's own symbol, then everything its body declares."""
-        here = self._reader.context.here
+        here = self._state.context.here
         owner = f"{here}#"
         names = bind_names(
             tree.body,
             here,
-            is_package=self._reader.context.is_package,
-            index=self._reader.context.index,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
         )
-        types = TypeScope(names=names, here=here, index=self._reader.context.index)
-        self._reader.local_classes = class_shapes(tree.body, here, names, types)
-        self._reader.own_returns, self._reader.own_fields = declared_types(
+        types = TypeScope(names=names, here=here, index=self._state.context.index)
+        self._state.local_classes = class_shapes(tree.body, here, names, types)
+        self._state.own_returns, self._state.own_fields = declared_types(
             tree.body,
             here,
             types,
-            is_package=self._reader.context.is_package,
-            index=self._reader.context.index,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
         )
-        libraries = self._reader.context.index.libraries
-        self._reader.hierarchy = Hierarchy(
+        libraries = self._state.context.index.libraries
+        self._state.hierarchy = Hierarchy(
             self.shape_or_none,
             None if libraries is None else libraries.hierarchy,
-            _ModuleClasses(self._reader.local_classes, self._reader.context.index.headers),
+            _ModuleClasses(self._state.local_classes, self._state.context.index.headers),
         )
-        self.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
+        self._state.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
-        scope = Scope(owner, types, self._reader.body(clinit))
-        self._reader.statements.read(tree.body, scope)
-        self._reader.bodies.positions(scope)
+        scope = Scope(owner, types, self._state.body(clinit))
+        self._reading.read(tree.body, scope)
+        self._bodies.positions(scope)
 
     def _generic_parameters(self, owner: str) -> list[TypeParameter]:
         """A class's type parameters where it declares them without PEP 695's list: its
         `Generic[...]` or `Protocol[...]` list, else the type variables of its written bases
         in order, by the typing specification (`class_shape`). Each by name: a variable
         declared by `TypeVar(...)` elsewhere has a bound this file does not read."""
-        shape = self._reader.local_classes.get(owner)
+        shape = self._state.local_classes.get(owner)
         return [] if shape is None else [TypeParameter(name=name) for name in shape.parameters]
 
     def shape_or_none(self, symbol: str) -> ClassShape | None:
-        found = self._reader.local_classes.get(symbol)
-        headers = self._reader.context.index.headers
+        found = self._state.local_classes.get(symbol)
+        headers = self._state.context.index.headers
         if found is None and headers is not None:
             found = headers.shape_of(symbol)
-        libraries = self._reader.context.index.libraries
+        libraries = self._state.context.index.libraries
         if found is None and libraries is not None:
             found = libraries.shape_of(symbol)
         return found
 
     def _clinit(self, owner: str, start: int, end: int) -> str:
         descriptor = method_descriptor(owner, CLINIT, PY_SIGNATURE)
-        self.symbol(
+        self._state.symbol(
             descriptor,
             ConstructKind.METHOD,
             owner,
@@ -136,7 +151,7 @@ class Declarations:
             end,
             modifiers={"abstract": False, "static": True, "varargs": False},
         )
-        return self._reader.full(descriptor)
+        return self._state.full(descriptor)
 
     def class_(self, node: ast.ClassDef, scope: Scope) -> None:
         """A class. One defined inside a function is named after the function that holds
@@ -145,7 +160,7 @@ class Declarations:
         if scope.frame is not None:
             base = f"{base}.{scope.frame.prefix}" if base else scope.frame.prefix
         path = f"{base}.{node.name}" if base else node.name
-        owner = type_symbol(Target(self._reader.context.here, path))
+        owner = type_symbol(Target(self._state.context.here, path))
         generic = scope.types.with_type_parameters(node.type_params)
         unread = len(self.not_read)
         written, parents_unread, line = parents(node, generic)
@@ -168,25 +183,25 @@ class Declarations:
             next((typed for typed in subscripted if typed.symbol == parent), None)
             for parent in written
         ]
-        callees = self._reader.calls.decorators(node, scope)
+        callees = self._calls.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
-            self._reader.protocols.type_form(written_base, scope)
+            self._protocols.type_form(written_base, scope)
         keywords: list[CallArgument] = []
         for keyword in node.keywords:
-            value = self._reader.expressions.value(keyword.value, scope)
+            value = self._reading.value(keyword.value, scope)
             if keyword.arg != "metaclass":
                 keywords.append(value.model_copy(update={"keyword": keyword.arg or "**"}))
-        self._reader.facts.append(
+        self._state.facts.append(
             SymbolFact(
-                document_id=self._reader.context.document_id,
-                symbol=self._reader.full(owner),
+                document_id=self._state.context.document_id,
+                symbol=self._state.full(owner),
                 construct_kind=kind,
-                enclosing=self._reader.full(scope.owner),
+                enclosing=self._state.full(scope.owner),
                 line_start=node.lineno,
                 line_end=node.end_lineno or node.lineno,
-                superclass=self._reader.full(written[0]) if written else None,
-                interfaces=[self._reader.full(parent) for parent in written[1:]],
+                superclass=self._state.full(written[0]) if written else None,
+                interfaces=[self._state.full(parent) for parent in written[1:]],
                 parents_unread=parents_unread,
                 type_parameters=type_parameters(node.type_params, generic)
                 or self._generic_parameters(owner),
@@ -202,9 +217,9 @@ class Declarations:
         )
         class_names = bind_names(
             node.body,
-            self._reader.context.here,
-            is_package=self._reader.context.is_package,
-            index=self._reader.context.index,
+            self._state.context.here,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
             owner=path,
         )
         types = replace(generic, class_names=class_names, self_type=owner)
@@ -212,7 +227,7 @@ class Declarations:
         body = Scope(
             owner,
             types,
-            self._reader.body(clinit),
+            self._state.body(clinit),
             path,
             protocol=kind == ConstructKind.PROTOCOL,
             # `class C(TypedDict, total=False)`: the keys it declares may be left out.
@@ -228,12 +243,12 @@ class Declarations:
             if written
             else (None if len(self.not_read) > unread else type_symbol(Target(BUILTINS, "object"))),
         )
-        self._reader.statements.read(node.body, body)
-        self._reader.bodies.positions(body)
-        applied = self._reader.calls.apply(callees, CallArgument(kind="class", symbol=owner), scope)
-        self._reader.bodies.bind_nested(node.name, applied, scope)
+        self._reading.read(node.body, body)
+        self._bodies.positions(body)
+        applied = self._calls.apply(callees, CallArgument(kind="class", symbol=owner), scope)
+        self._bodies.bind_nested(node.name, applied, scope)
         if scope.frame is None and scope.class_path is None:
-            self._reader.module_types.module_write(node.name, applied, scope)
+            self._module_types.module_write(node.name, applied, scope)
 
     # -- module and class names ----------------------------------------------------------
 
@@ -245,7 +260,7 @@ class Declarations:
             # A class body's dict display with text keys is the `dict(key=...)` it builds
             # (task 9c): written so, a reader of a class's configuration reads it as a call.
             held = _dict_construction(held)
-        value = None if held is None else self._reader.expressions.value(held, scope)
+        value = None if held is None else self._reading.value(held, scope)
         written = None
         instance = False
         annotated = None
@@ -257,34 +272,34 @@ class Declarations:
                 # A class body evaluates a field's annotation after its value (PEP 526), so
                 # an `Annotated[T, Field(...)]`'s calls are the class body's; the field keeps
                 # the annotation's value where it is not a plain type, as a parameter does.
-                annotated = self._reader.bodies.annotation_value(node.annotation, scope)
+                annotated = self._bodies.annotation_value(node.annotation, scope)
                 optional_key = is_not_required(node.annotation, scope.types, total=scope.total)
         for target in targets:
             if value is not None and isinstance(target, ast.Attribute | ast.Subscript):
-                self._reader.stores.store(target, value, scope)
+                self._stores.store(target, value, scope)
                 continue
             named = target if isinstance(target, ast.Name) else None
             if value is not None:
                 # An element or an attribute inside an unpacking takes a part of the value
                 # this scanner does not split, stored as a target of its own is (OI-515).
                 for part in _parts_stored(target):
-                    self._reader.stores.store(part, CallArgument(kind="unresolved"), scope)
+                    self._stores.store(part, CallArgument(kind="unresolved"), scope)
             for name in names(target):
                 descriptor = f"{scope.owner}{name}."
-                dead = id(node) in self._reader.never_runs
+                dead = id(node) in self._state.never_runs
                 if descriptor in self._dead_fields and not dead:
                     # Declared again where the code runs: a field after all.
                     at = self._dead_fields.pop(descriptor)
-                    declared = self._reader.facts[at]
+                    declared = self._state.facts[at]
                     assert isinstance(declared, SymbolFact)
                     kept = dict(declared.modifiers or {})
                     kept.pop("never_runs", None)
-                    self._reader.facts[at] = declared.model_copy(update={"modifiers": kept})
+                    self._state.facts[at] = declared.model_copy(update={"modifiers": kept})
                 if descriptor not in scope.fields:
                     scope.fields.add(descriptor)
                     if dead:
-                        self._dead_fields[descriptor] = len(self._reader.facts)
-                    self.symbol(
+                        self._dead_fields[descriptor] = len(self._state.facts)
+                    self._state.symbol(
                         descriptor,
                         ConstructKind.FIELD,
                         scope.owner,
@@ -309,22 +324,22 @@ class Declarations:
                 if value is None:
                     continue
                 if scope.class_path is None:
-                    self._reader.module_types.module_write(
+                    self._module_types.module_write(
                         name, value if named is not None else CallArgument(kind="unresolved"), scope
                     )
                 for arm, guards in arms(
                     value if named is not None else CallArgument(kind="unresolved"), scope.guards
                 ):
-                    self._reader.facts.append(
+                    self._state.facts.append(
                         FieldWriteFact(
-                            document_id=self._reader.context.document_id,
+                            document_id=self._state.context.document_id,
                             field=descriptor,
                             # One name takes the value; a name inside an unpacking takes a
                             # part of it this scanner does not split.
-                            value=self._reader.stores.in_order(descriptor, arm, scope),
+                            value=self._stores.in_order(descriptor, arm, scope),
                             written_by=scope.body.caller,
                             guards=list(guards) or None,
-                            replaceable=self._reader.stores.replaceable(descriptor),
+                            replaceable=self._stores.replaceable(descriptor),
                         )
                     )
 
@@ -345,51 +360,24 @@ class Declarations:
         written = written_type(node.annotation, scope.types)
         name = target.attr
         descriptor = f"{scope.owner}{name}."
-        shape = self._reader.local_classes.get(scope.owner)
+        shape = self._state.local_classes.get(scope.owner)
         if (
             written is None
             or descriptor in self._method_fields
-            or self._reader.own_fields.get(descriptor) is None
+            or self._state.own_fields.get(descriptor) is None
             or (shape is not None and name in shape.members)
         ):
             return
         self._method_fields.add(descriptor)
-        self.symbol(
+        self._state.symbol(
             descriptor,
             ConstructKind.FIELD,
             # Declared in the method, not in the type's body (ruling R27): no wire field.
-            scope.body.caller.removeprefix(self._reader.context.prefix),
+            scope.body.caller.removeprefix(self._state.context.prefix),
             node.lineno,
             node.end_lineno or node.lineno,
             signature=Signature(returns=wire_projected(written, scope.types)),
             modifiers={"static": False},
-        )
-
-    def symbol(
-        self,
-        descriptor: str,
-        kind: ConstructKind,
-        enclosing: str | None,
-        start: int,
-        end: int,
-        *,
-        signature: Signature | None = None,
-        modifiers: dict[str, bool] | None = None,
-        type_parameters: list[TypeParameter] | None = None,
-    ) -> None:
-        """Write one `symbol` fact."""
-        self._reader.facts.append(
-            SymbolFact(
-                document_id=self._reader.context.document_id,
-                symbol=self._reader.full(descriptor),
-                construct_kind=kind,
-                enclosing=None if enclosing is None else self._reader.full(enclosing),
-                signature=signature,
-                line_start=start,
-                line_end=end,
-                modifiers=modifiers or {},
-                type_parameters=type_parameters or [],
-            )
         )
 
 

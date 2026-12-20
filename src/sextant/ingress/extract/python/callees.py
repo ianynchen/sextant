@@ -11,7 +11,7 @@ A call's owner is the type the code writes for its receiver (design
 """
 
 import ast
-from typing import TYPE_CHECKING
+from dataclasses import replace
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import member_name
@@ -19,27 +19,38 @@ from sextant.ingress.extract.python.calls import CALL, INIT, STRING, Callee, tar
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_object_held, class_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope, hinted, known_type
 from sextant.ingress.extract.python.imports import CallableType, Target
-from sextant.ingress.extract.python.names import is_builtin_class, is_dotted, split
+from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.names import Names, is_builtin_class, is_dotted, split
 from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, unnarrow
-from sextant.ingress.extract.python.type_refs import BUILTINS
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
 from sextant.ingress.extract.python.typing_rules import type_symbol
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.written_returns import WrittenReturns, members
 
 
 class Callees:
     """Names the target of each call of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        module_types: ModuleTypes,
+        returns: WrittenReturns,
+        names: Names,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._module_types = module_types
+        self._returns = returns
+        self._names = names
 
     def callee(self, func: ast.expr, scope: Scope) -> Callee:
         """What `func(...)` calls. A name this file binds to a class is that class's
         `<init>`; to a function, or to a member of another module, a static call on its
         module type — whether that member is a class is in a file this scanner does not
         read, so the resolver decides. A call on a value names its receiver."""
-        reader, names = self._reader, self._reader.names
+        names, methods = self._names, self._state.methods
         if isinstance(func, ast.Attribute):
             if _is_super(func.value, scope):
                 unnarrow(scope)
@@ -50,7 +61,7 @@ class Callees:
                 unnarrow(scope)
                 return Callee(target(scope.owner, attr), "virtual")
             if isinstance(func.value, ast.Attribute):
-                read = names.attribute_read(func.value, scope)
+                read = self.attribute_read(func.value, scope)
                 if read is not None:
                     return self.on_value(read, attr, scope)
             owners = names.targets(func.value, scope) if is_dotted(func.value) else None
@@ -86,7 +97,7 @@ class Callees:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func.value, scope),
                 )
-            value = reader.expressions.value(func.value, scope)
+            value = self._reading.value(func.value, scope)
             on_self = isinstance(func.value, ast.Attribute) and names.is_self(
                 func.value.value, scope
             )
@@ -113,8 +124,8 @@ class Callees:
             targets = names.targets(func, scope)
             if targets is None:
                 local = names.local(func.id, scope.frame)
-                if local is not None and local.kind == "lambda" and local.symbol in reader.methods:
-                    method_owner, method_name = reader.methods[str(local.symbol)]
+                if local is not None and local.kind == "lambda" and local.symbol in methods:
+                    method_owner, method_name = methods[str(local.symbol)]
                     return Callee(target(method_owner, method_name), "static")
                 if local is not None and local.kind == "class" and local.symbol is not None:
                     return Callee(target(local.symbol, INIT), "special", scope.body.value_id())
@@ -128,7 +139,7 @@ class Callees:
                         target(type_symbol(named), INIT), "special", scope.body.value_id()
                     )
                 if named.kind == "variable":
-                    typed = reader.module_types.module_type(named)
+                    typed = self._module_types.module_type(named)
                     receiver = scope.body.value_id()
                     if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
                         # The name holds an instance of a generic class: its `__call__`,
@@ -178,7 +189,7 @@ class Callees:
                     scope.body.value_id(),
                     receiver_field=self._closed_list_field(func, scope),
                 )
-        return self.on_value(reader.expressions.value(func, scope), CALL, scope)
+        return self.on_value(self._reading.value(func, scope), CALL, scope)
 
     def _super(self, name: str, scope: Scope) -> Callee:
         """`super().m()` from a method: `special` on the class's first written parent, as
@@ -234,7 +245,7 @@ class Callees:
             if declared is None and value.kind == "field" and on_self and value.symbol:
                 # `self.client`: what the class declares the attribute holds. Its writes, which
                 # the resolver follows (ruling R33), are what the object holds.
-                declared = self._reader.returns.declared_field_on(
+                declared = self._returns.declared_field_on(
                     TypeRef(symbol=scope.owner), member_name(str(value.symbol))
                 )
             by_hint = declared is not None
@@ -295,9 +306,90 @@ class Callees:
         if (
             isinstance(node, ast.Name)
             and scope.types.names.get(node.id) is not None
-            and (scope.frame is None or self._reader.names.local(node.id, scope.frame) is None)
+            and (scope.frame is None or self._names.local(node.id, scope.frame) is None)
         ):
-            return f"{self._reader.context.here}#{node.id}."
+            return f"{self._state.context.here}#{node.id}."
+        return None
+
+    def attribute_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
+        """`request.args`: the attribute `args` of a value whose library class is known. A
+        class's file writes its type (`Libraries.attribute_type`); the read is a call on the
+        class that DEFINES the attribute, named as the attribute, which gives that type — as
+        a getter call is on the JVM, so a call made on the result has a receiver to follow.
+        None where the value's class or the attribute's type is not known."""
+        libraries = self._state.context.index.libraries
+        if libraries is None or not isinstance(node.value, ast.Name | ast.Attribute):
+            return None
+        held = self._names.declared(node.value, scope)
+        if (
+            held is None
+            and isinstance(node.value, ast.Name)
+            and scope.frame is not None
+            and node.value.id in scope.frame.local_names
+        ):
+            # A local name with no written type holds the class of what this body made for it
+            # (`sub = web.Application()`), as a call made on the name has that owner.
+            made = scope.frame.values.get(node.value.id)
+            held = None if made is None else known_type(made, scope)
+        if held is None and is_dotted(node.value):
+            targets = self._names.targets(node.value, scope)
+            if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
+                # A library's variable, or a name another file of the module writes from one
+                # construction (`router = DefaultRouter()`, R23).
+                held = self._names.library_variable(targets[0]) or self._names.project_variable(
+                    targets[0]
+                )
+        if held is None or class_of(held) is None or held.symbol == UNION:
+            return None
+        found = libraries.attribute_type(held, node.attr)
+        if found is None and self._returns.project_shape(held.symbol) is not None:
+            # A class of the module that takes the attribute from a library base
+            # (`class R(DefaultRouter)`, `R().urls`): the first class of its lookup order that
+            # declares the name answers, where that is a library class.
+            defining_entry = next(
+                (
+                    entry
+                    for entry in self._state.hierarchy.order(held.symbol) or ()
+                    if node.attr in members(self._state.hierarchy.shape_of(entry.symbol))
+                ),
+                None,
+            )
+            if (
+                defining_entry is not None
+                and self._returns.project_shape(defining_entry.symbol) is None
+            ):
+                found = libraries.attribute_type(defining_entry, node.attr)
+        if found is None:
+            return None
+        defining, typed = found
+        if self._state.rereading:
+            # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
+            return UNKNOWN
+        callee = self.on_value(
+            self._reading.value(node.value, scope), node.attr, scope, declared=held
+        )
+        made = self._reading.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
+        if made.source is not None and typed is not None:
+            scope.body.returned[made.source] = typed
+        return made
+
+    def parameter_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
+        """`request.method` where `request` is a parameter whose class is not known (approved
+        2026-11-23, spec 2026-11-23-python-django-redesign §2 item 13): the read
+        `attribute_read` writes for a known class, a call named as the attribute on the value,
+        with no owner and no arguments; the resolver names the owner where it can, as it does
+        for a method call on such a value. A parameter whose written class neither declares the
+        attribute (R23's field) nor has its type written (`attribute_read`) gets the same
+        call, which the resolver binds to that class. The value read is the call's result,
+        of no known type, so a call made on it has that read as its receiver
+        (`request.GET.get('q')`). None where no call is written."""
+        if self._state.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
+            return None
+        if self._names.targets(node.value, scope) is not None:
+            return None
+        held = self._names.local(node.value.id, scope.frame)
+        if held is not None and held.kind == "parameter":
+            return self._reading.invoke(self.on_value(held, node.attr, scope), [], scope)
         return None
 
 

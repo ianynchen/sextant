@@ -36,7 +36,7 @@ def file_facts(tree: ast.Module, context: FileContext, last_line: int) -> FileFa
     reader = BodyReader(context, rebound, None)
     reader.declarations.module(tree, last_line)
     if reader.module_types.agrees(reader.module_types.collect()):
-        return FileFacts(reader.facts, reader.declarations.not_read)
+        return FileFacts(reader.state.facts, reader.declarations.not_read)
     known: dict[str, ModuleType] = {}
     # Each reading that does not end adds a type to at least one name.
     limit = len(reader.module_types.written_names()) + 1
@@ -45,7 +45,7 @@ def file_facts(tree: ast.Module, context: FileContext, last_line: int) -> FileFa
         reader.declarations.module(tree, last_line)
         found = reader.module_types.collect()
         if reader.module_types.agrees(found):
-            return FileFacts(reader.facts, reader.declarations.not_read)
+            return FileFacts(reader.state.facts, reader.declarations.not_read)
         known = found
     # A defect in the rule (it only ever adds a type): the file keeps a reading with no
     # module-level types at all, which claims nothing, and a note names it.
@@ -55,4 +55,4 @@ def file_facts(tree: ast.Module, context: FileContext, last_line: int) -> FileFa
         f"the types of its module-level names did not settle in {limit} readings, "
         "so none is written"
     )
-    return FileFacts(reader.facts, reader.declarations.not_read, [note])
+    return FileFacts(reader.state.facts, reader.declarations.not_read, [note])

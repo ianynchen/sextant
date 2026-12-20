@@ -8,23 +8,24 @@ leave a `try` or a swallowing `with` with.
 """
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallGuard, TypeRef
 from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, LoopJumps, Scope
 from sextant.ingress.extract.python.merging import join, one_of
 from sextant.ingress.extract.python.narrowing import kept, narrowed, unended
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import Reading
 from sextant.ingress.extract.python.scope_nodes import assigned, own_nodes
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.stores import Stores
 
 
 class Branches:
     """Reads the bodies of each branching statement of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
+    def __init__(self, reading: Reading, protocols: Protocols, stores: Stores) -> None:
+        self._reading = reading
+        self._protocols = protocols
+        self._stores = stores
 
     def branch(
         self,
@@ -63,8 +64,8 @@ class Branches:
             ):
                 flow.at(start)
                 enter(position)
-                self._reader.stores.capture(captured, scope)
-                self._reader.statements.read(body, scope)
+                self._stores.capture(captured, scope)
+                self._reading.read(body, scope)
                 points.append(flow.here())
             scope.guards = outside
             flow.join(points)
@@ -89,8 +90,8 @@ class Branches:
                 elif held is not None and held is not RECEIVER:
                     frame.values[name] = narrowed(held, typed)
                     typed_names.append((name, frame.values[name], held))
-            self._reader.stores.capture(captured, scope)
-            self._reader.statements.read(body, scope)
+            self._stores.capture(captured, scope)
+            self._reading.read(body, scope)
             points.append(flow.here())
             if flow.here() is not None:
                 ends.append(frame.values)
@@ -150,22 +151,20 @@ class Branches:
             fields_before = dict(frame.fields)
         loop = flow.loop()
         if test is not None:
-            self._reader.expressions.value(test, scope)
+            self._reading.value(test, scope)
         element = (
-            UNKNOWN
-            if iterator is None
-            else self._reader.protocols.step(iterator, scope, asynchronous)
+            UNKNOWN if iterator is None else self._protocols.step(iterator, scope, asynchronous)
         )
         flow.loop_tested(loop, endless=isinstance(test, ast.Constant) and bool(test.value))
         if target is not None:
-            self._reader.stores.store(target, element, scope)
-        self._reader.statements.read(body, scope)
+            self._stores.store(target, element, scope)
+        self._reading.read(body, scope)
         if frame is not None:
             frame.jumps.pop()
             ended = [frame.values] if flow.here() is not None else []
             frame.values = join([before, *jumps.continues, *ended])
         flow.loop_body_end(loop)
-        self._reader.statements.read(orelse, scope)
+        self._reading.read(orelse, scope)
         if frame is not None:
             ended = [frame.values] if flow.here() is not None else []
             if jumps.breaks or ended:
@@ -182,11 +181,11 @@ class Branches:
         fields_before = {} if frame is None else dict(frame.fields)
         jumped = [(len(j.breaks), len(j.continues)) for j in frame.jumps] if frame else []
         attempt = flow.try_body(has_finally=bool(node.finalbody))
-        self._reader.statements.read(node.body, scope)
+        self._reading.read(node.body, scope)
         # A handler starts from any point of the body.
         handled = self.raised(before, scope, keep=True)
         flow.try_else(attempt)
-        self._reader.statements.read(node.orelse, scope)
+        self._reading.read(node.orelse, scope)
         flow.try_handlers(attempt)
         ends = [frame.values] if frame is not None and flow.here() is not None else []
         for handler in node.handlers:
@@ -195,13 +194,11 @@ class Branches:
                 frame.values = dict(handled)
                 frame.fields = kept(frame, fields_before)
             if handler.type is not None:
-                self._reader.expressions.value(handler.type, scope)
+                self._reading.value(handler.type, scope)
             flow.handler_matched(attempt, catches_all=handler.type is None)
             if handler.name is not None:
-                self._reader.stores.store(
-                    ast.Name(id=handler.name, ctx=ast.Store()), UNKNOWN, scope
-                )
-            self._reader.statements.read(handler.body, scope)
+                self._stores.store(ast.Name(id=handler.name, ctx=ast.Store()), UNKNOWN, scope)
+            self._reading.read(handler.body, scope)
             if frame is not None and flow.here() is not None:
                 ends.append(frame.values)
             flow.handler_end(attempt)
@@ -216,7 +213,7 @@ class Branches:
             else:
                 frame.values = normal
         flow.try_finally(attempt)
-        self._reader.statements.read(node.finalbody, scope)
+        self._reading.read(node.finalbody, scope)
         flow.try_end(attempt)
         if frame is not None and before is not None and node.finalbody:
             # After it, only the normal way out goes on; the names the `finally` sets have

@@ -6,26 +6,22 @@ list, and a write whose type is not known (a loop, an import, `global`) gives no
 owner is then left to the resolver. A write from another file is not seen.
 """
 
-from typing import TYPE_CHECKING
-
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_of, type_of
 from sextant.ingress.extract.python.frames import ModuleType, Scope, known_type
 from sextant.ingress.extract.python.imports import Target
+from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.typing_rules import type_symbol
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 
 class ModuleTypes:
     """Keeps the type of each module-level name one reading of a file writes."""
 
     def __init__(
-        self, reader: "BodyReader", rebound: set[str], module_types: dict[str, ModuleType] | None
+        self, state: FileState, rebound: set[str], module_types: dict[str, ModuleType] | None
     ) -> None:
-        self._reader = reader
+        self._state = state
         # The module-level names some statement binds to a value that is not read as a write
         # (a loop, an import, `global`): their writes are not all known, so they have no type.
         self._rebound = rebound
@@ -44,7 +40,7 @@ class ModuleTypes:
         """The type every write in this file gives the module-level name `target`, where
         it is one of this file's own names; None for any other target."""
         if (
-            target.module != self._reader.context.here
+            target.module != self._state.context.here
             or target.member is None
             or "." in target.member
             or target.kind not in ("variable", "function")
@@ -79,7 +75,7 @@ class ModuleTypes:
             typed = class_of(scope.body.declared.get(value.source))
         if typed is None and value.kind == "field" and value.symbol is not None:
             read = str(value.symbol)
-            if owner_of(read) == type_symbol(Target(self._reader.context.here)):
+            if owner_of(read) == type_symbol(Target(self._state.context.here)):
                 typed = self.module_answer(member_name(read))
         self._module_writes.setdefault(name, []).append(typed)
 

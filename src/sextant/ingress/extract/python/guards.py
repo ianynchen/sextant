@@ -1,17 +1,14 @@
 """Puts a test's guard on the calls it decides."""
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallGuard, GuardWhen
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope
 from sextant.ingress.extract.python.imports import is_typing
-from sextant.ingress.extract.python.names import is_dotted
+from sextant.ingress.extract.python.names import Names, is_dotted
 from sextant.ingress.extract.python.reachability import always_raises, falls_through
+from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.version_tests import live_arm
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 # What makes a test true (`CallGuard.when`), and what makes its negation true.
 _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
@@ -20,8 +17,10 @@ _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
 class Guards:
     """Reads each test of one file's reading as the guard it is."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
+    def __init__(self, state: FileState, reading: Reading, names: Names) -> None:
+        self._state = state
+        self._reading = reading
+        self._names = names
         # What each test read (`_tested`), by the id of its node.
         self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
 
@@ -35,7 +34,7 @@ class Guards:
         if isinstance(test, ast.Constant):
             return bool(test.value)
         if isinstance(test, ast.Name | ast.Attribute):
-            targets = self._reader.names.targets(test, scope)
+            targets = self._names.targets(test, scope)
             if targets is not None and len(targets) == 1 and is_typing(targets[0], "TYPE_CHECKING"):
                 return False
         return None
@@ -65,7 +64,7 @@ class Guards:
         operand, member = test, True
         while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
             operand, member = operand.operand, not member
-        compares = self._reader.compared.get(id(operand))
+        compares = self._state.compared.get(id(operand))
         decided = compares is not None
         if compares is not None and isinstance(operand, ast.Compare):
             member = member == isinstance(operand.ops[0], ast.Eq | ast.In)
@@ -73,9 +72,9 @@ class Guards:
             # A comparison that is one part of the test: the test reads it, not decided.
             compares = next(
                 (
-                    self._reader.compared[id(part)]
+                    self._state.compared[id(part)]
                     for part in ast.walk(test)
-                    if id(part) in self._reader.compared
+                    if id(part) in self._state.compared
                 ),
                 None,
             )
@@ -112,11 +111,11 @@ class Guards:
             operand, when = operand.left, "null" if is_none else "not_null"
         found: tuple[CallArgument | None, GuardWhen | None] = (None, None)
         if is_dotted(operand):
-            self._reader.rereading, held = True, self._reader.rereading
+            self._state.rereading, held = True, self._state.rereading
             try:
-                value = self._reader.expressions.value(operand, scope)
+                value = self._reading.value(operand, scope)
             finally:
-                self._reader.rereading = held
+                self._state.rereading = held
             if value.kind != UNKNOWN.kind:
                 found = (value, when)
         self._tests[id(test)] = found
@@ -127,16 +126,16 @@ class Guards:
         same text would be as a call argument (`Expressions.value`, R23; ruling R27). A read it
         cannot type is left out. A dotted name holds no call, so reading it writes none."""
         found: dict[str, str] = {}
-        self._reader.rereading = True
+        self._state.rereading = True
         try:
             for text in reads:
                 node = ast.parse(text, mode="eval").body
                 if isinstance(node, ast.Attribute):
-                    value = self._reader.expressions.value(node, scope)
+                    value = self._reading.value(node, scope)
                     if value.kind == "field" and value.symbol:
                         found[text] = value.symbol
         finally:
-            self._reader.rereading = False
+            self._state.rereading = False
         return found
 
     def guard_after(self, node: ast.stmt, scope: Scope) -> CallGuard | None:
@@ -150,7 +149,7 @@ class Guards:
         body, orelse = falls_through(node.body), falls_through(node.orelse)
         if (
             body == orelse
-            or live_arm(node, self._reader.context.index, self._reader.context.here) is not None
+            or live_arm(node, self._state.context.index, self._state.context.here) is not None
         ):
             return None
         if always_raises(node.orelse if body else node.body):

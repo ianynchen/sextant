@@ -1,7 +1,6 @@
 """Types the containers a literal or a comprehension builds."""
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import member_name, owner_of
@@ -9,20 +8,16 @@ from sextant.ingress.extract.python.calls import STRING, UNPACKED_POSITIONAL
 from sextant.ingress.extract.python.class_objects import TYPE_OF, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, part
 from sextant.ingress.extract.python.imports import Target
-from sextant.ingress.extract.python.type_refs import BUILTINS, TUPLE, union_of
+from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.protocols import Protocols
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES, union_of
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
-
 _NONE = "builtins/None#"
-# The class a literal or a comprehension builds (OI-324 part 2).
-LITERAL_CLASSES: dict[type[ast.expr], str] = {
-    ast.List: "builtins/list#",
-    ast.Tuple: TUPLE,
-    ast.Set: "builtins/set#",
-    ast.Dict: "builtins/dict#",
-}
+# The class a comprehension builds (OI-324 part 2).
 _COMPREHENSION_CLASSES: dict[type[ast.expr], str] = {
     ast.ListComp: "builtins/list#",
     ast.SetComp: "builtins/set#",
@@ -33,8 +28,21 @@ _COMPREHENSION_CLASSES: dict[type[ast.expr], str] = {
 class Containers:
     """Types each list, tuple, set and dict one file's reading builds."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        module_types: ModuleTypes,
+        names: Names,
+        protocols: Protocols,
+        stores: Stores,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._module_types = module_types
+        self._names = names
+        self._protocols = protocols
+        self._stores = stores
 
     def sum(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
         """`a + b` with no text in it. Where one operand is known to be a list (written as
@@ -43,7 +51,7 @@ class Containers:
         is: `list.__add__` takes a list alone, so code where one is not raises. The value is
         then the list it makes (D00 §5 `array`): a written list's elements in place, each
         other operand as its own entry marked `*`, unpacked there. Any other sum is unread."""
-        values = [self._reader.expressions.value(term, scope) for term in parts]
+        values = [self._reading.value(term, scope) for term in parts]
         if not any(self._is_list(value, scope) for value in values):
             return UNKNOWN
         elements: list[CallArgument] = []
@@ -60,11 +68,11 @@ class Containers:
         typed = type_of(value, scope)
         if typed is None and value.kind == "field" and value.symbol is not None:
             read = str(value.symbol)
-            if read in self._reader.lists:
+            if read in self._state.lists:
                 # The module-level name was last written as a list in this body.
                 return True
-            if owner_of(read) == type_symbol(Target(self._reader.context.here)):
-                typed = self._reader.module_types.module_answer(member_name(read))
+            if owner_of(read) == type_symbol(Target(self._state.context.here)):
+                typed = self._module_types.module_answer(member_name(read))
         if isinstance(typed, TypeRef) and typed.symbol != TYPE_OF:
             typed = typed.symbol
         return typed == LITERAL_CLASSES[ast.List]
@@ -83,25 +91,23 @@ class Containers:
         loops = []
         for generator in node.generators:
             asynchronous = bool(generator.is_async)
-            iterator = self._reader.protocols.iterate(
-                generator.iter, scope, asynchronous=asynchronous
-            )
+            iterator = self._protocols.iterate(generator.iter, scope, asynchronous=asynchronous)
             loops.append(flow.loop())
             if lazy and len(loops) == 1:
                 # Its `iter()` runs now; every `next()` runs when it is consumed, so none
                 # of them is on this body's way to its end.
                 flow.loop_tested(loops[-1])
                 flow.defer(True)
-                element = self._reader.protocols.step(iterator, scope, asynchronous)
+                element = self._protocols.step(iterator, scope, asynchronous)
             else:
-                element = self._reader.protocols.step(iterator, scope, asynchronous)
+                element = self._protocols.step(iterator, scope, asynchronous)
                 flow.loop_tested(loops[-1])
-            self._reader.stores.store(generator.target, element, scope, evaluate=False)
+            self._stores.store(generator.target, element, scope, evaluate=False)
             for condition in generator.ifs:
-                self._reader.expressions.value(condition, scope)
+                self._reading.value(condition, scope)
                 flow.loop_test(loops[-1])
         written = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
-        made = [(one, self._reader.expressions.value(one, scope)) for one in written]
+        made = [(one, self._reading.value(one, scope)) for one in written]
         typed = [self._element_type(one, value, scope) for one, value in made]
         if lazy:
             flow.defer(False)
@@ -179,4 +185,4 @@ class Containers:
             return None
         if value.kind in ("string", "concat"):
             return TypeRef(symbol=STRING)
-        return self._reader.names.typed(node, value, scope)
+        return self._names.typed(node, value, scope)

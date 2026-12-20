@@ -1,30 +1,40 @@
 """Gives the type an `await` reads off a value."""
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, CallSiteFact, TypeRef
 from sextant.domain.type_solving import AWAIT, AWAITABLES, GENERATOR
+from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.frames import Scope
-from sextant.ingress.extract.python.written_returns import members
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.written_returns import WrittenReturns, members
 
 
 class Awaits:
     """Reads each `await` of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
+    def __init__(
+        self,
+        state: FileState,
+        reading: Reading,
+        returns: WrittenReturns,
+        names: Names,
+        callees: Callees,
+    ) -> None:
+        self._state = state
+        self._reading = reading
+        self._returns = returns
+        self._names = names
+        self._callees = callees
 
     def awaited_call(self, result: int, written: int, scope: Scope) -> None:
         """`await f()` (U8): the call that gave `result` is marked `awaited` (D00 §5), and the
         value has the awaited type (`await_type`)."""
-        for at in range(len(self._reader.facts) - 1, written - 1, -1):
-            site = self._reader.facts[at]
+        for at in range(len(self._state.facts) - 1, written - 1, -1):
+            site = self._state.facts[at]
             if isinstance(site, CallSiteFact) and site.result == result:
-                self._reader.facts[at] = site.model_copy(update={"awaited": True})
+                self._state.facts[at] = site.model_copy(update={"awaited": True})
                 self.await_type(result, scope)
                 return
 
@@ -33,17 +43,17 @@ class Awaits:
         `__await__`, written as that protocol call (as `async for` writes `__anext__`), marked
         `awaited`; its result is the value read through `await`, typed by `await_type`. The
         name itself keeps its value (`t.cancel()`)."""
-        typed = self._reader.names.typed(node, value, scope)
-        written = len(self._reader.facts)
-        result = self._reader.calls.invoke(
-            self._reader.callees.on_value(value, AWAIT, scope, declared=typed), [], scope
+        typed = self._names.typed(node, value, scope)
+        written = len(self._state.facts)
+        result = self._reading.invoke(
+            self._callees.on_value(value, AWAIT, scope, declared=typed), [], scope
         )
         if result.source is None:
             return result
-        for at in range(len(self._reader.facts) - 1, written - 1, -1):
-            site = self._reader.facts[at]
+        for at in range(len(self._state.facts) - 1, written - 1, -1):
+            site = self._state.facts[at]
             if isinstance(site, CallSiteFact) and site.result == result.source:
-                self._reader.facts[at] = site.model_copy(update={"awaited": True})
+                self._state.facts[at] = site.model_copy(update={"awaited": True})
                 break
         scope.body.returned.pop(result.source, None)
         if typed is not None:
@@ -71,16 +81,14 @@ class Awaits:
         if typed.symbol in AWAITABLES:
             awaited = typed.arguments[-1] if typed.arguments else None
         else:
-            order = self._reader.hierarchy.order(typed.symbol)
+            order = self._state.hierarchy.order(typed.symbol)
             shapes = (
-                None
-                if order is None
-                else [self._reader.hierarchy.shape_of(e.symbol) for e in order]
+                None if order is None else [self._state.hierarchy.shape_of(e.symbol) for e in order]
             )
             if step and (shapes is None or not all(shapes)):
                 awaited = None
             elif shapes is not None and all(shapes) and any(AWAIT in members(s) for s in shapes):
-                found = self._reader.returns.returns_on(typed, AWAIT, [], [], unpacked=False)
+                found = self._returns.returns_on(typed, AWAIT, [], [], unpacked=False)
                 awaited = (
                     found.arguments[-1]
                     if isinstance(found, TypeRef)

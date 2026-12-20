@@ -395,6 +395,11 @@ here would restate those documents rather than add anything.
   one `Reader`; a part starts a walk inside its walk with `walk.inside(...)`, which hands on the
   asker's reads. The 16 modules of the walk no longer import one another in a circle. No row
   changes.
+- **The Python body reader without a circle** (SEXTANT-603, part 6 of 8): each job takes the
+  shared `FileState`, the `Reading` (`value`, `read`, `invoke`) and, by name, the jobs it uses;
+  none holds the reader. The 18 modules no longer import one another in a circle, and a
+  statement or an expression is read through a table from its node type to one method. No fact
+  changes.
 - **One reader for each shared catalog word** (OI-632): `roots`, `terminal`, `supertype`,
   `class_label` and `mount` are read only by the module that owns them; the others take its
   record. No row changes. A route catalog with `path_fallback: null` on a root is no longer

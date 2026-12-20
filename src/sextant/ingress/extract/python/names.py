@@ -2,12 +2,9 @@
 
 import ast
 import builtins
-from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
-from sextant.ingress.extract.python.calls import target
 from sextant.ingress.extract.python.class_objects import class_of, function_type
 from sextant.ingress.extract.python.frames import (
     RECEIVER,
@@ -19,107 +16,27 @@ from sextant.ingress.extract.python.frames import (
     part,
 )
 from sextant.ingress.extract.python.imports import Binding, Target, resolve
-from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
+from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.reading import FileState
+from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import type_symbol
-from sextant.ingress.extract.python.written_returns import members
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
+from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 
 class Names:
     """Answers for each written name of one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
-
-    def attribute_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
-        """`request.args`: the attribute `args` of a value whose library class is known. A
-        class's file writes its type (`Libraries.attribute_type`); the read is a call on the
-        class that DEFINES the attribute, named as the attribute, which gives that type — as
-        a getter call is on the JVM, so a call made on the result has a receiver to follow.
-        None where the value's class or the attribute's type is not known."""
-        libraries = self._reader.context.index.libraries
-        if libraries is None or not isinstance(node.value, ast.Name | ast.Attribute):
-            return None
-        held = self.declared(node.value, scope)
-        if (
-            held is None
-            and isinstance(node.value, ast.Name)
-            and scope.frame is not None
-            and node.value.id in scope.frame.local_names
-        ):
-            # A local name with no written type holds the class of what this body made for it
-            # (`sub = web.Application()`), as a call made on the name has that owner.
-            made = scope.frame.values.get(node.value.id)
-            held = None if made is None else known_type(made, scope)
-        if held is None and is_dotted(node.value):
-            targets = self.targets(node.value, scope)
-            if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
-                # A library's variable, or a name another file of the module writes from one
-                # construction (`router = DefaultRouter()`, R23).
-                held = self._library_variable(targets[0]) or self._project_variable(targets[0])
-        if held is None or class_of(held) is None or held.symbol == UNION:
-            return None
-        found = libraries.attribute_type(held, node.attr)
-        if found is None and self._reader.returns.project_shape(held.symbol) is not None:
-            # A class of the module that takes the attribute from a library base
-            # (`class R(DefaultRouter)`, `R().urls`): the first class of its lookup order that
-            # declares the name answers, where that is a library class.
-            defining_entry = next(
-                (
-                    entry
-                    for entry in self._reader.hierarchy.order(held.symbol) or ()
-                    if node.attr in members(self._reader.hierarchy.shape_of(entry.symbol))
-                ),
-                None,
-            )
-            if (
-                defining_entry is not None
-                and self._reader.returns.project_shape(defining_entry.symbol) is None
-            ):
-                found = libraries.attribute_type(defining_entry, node.attr)
-        if found is None:
-            return None
-        defining, typed = found
-        if self._reader.rereading:
-            # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
-            return UNKNOWN
-        callee = self._reader.callees.on_value(
-            self._reader.expressions.value(node.value, scope), node.attr, scope, declared=held
-        )
-        made = self._reader.calls.invoke(
-            replace(callee, target=target(defining, node.attr)), [], scope
-        )
-        if made.source is not None and typed is not None:
-            scope.body.returned[made.source] = typed
-        return made
-
-    def parameter_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
-        """`request.method` where `request` is a parameter whose class is not known (approved
-        2026-11-23, spec 2026-11-23-python-django-redesign §2 item 13): the read
-        `attribute_read` writes for a known class, a call named as the attribute on the value,
-        with no owner and no arguments; the resolver names the owner where it can, as it does
-        for a method call on such a value. A parameter whose written class neither declares the
-        attribute (R23's field) nor has its type written (`attribute_read`) gets the same
-        call, which the resolver binds to that class. The value read is the call's result,
-        of no known type, so a call made on it has that read as its receiver
-        (`request.GET.get('q')`). None where no call is written."""
-        if self._reader.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
-            return None
-        if self.targets(node.value, scope) is not None:
-            return None
-        held = self.local(node.value.id, scope.frame)
-        if held is not None and held.kind == "parameter":
-            return self._reader.calls.invoke(
-                self._reader.callees.on_value(held, node.attr, scope), [], scope
-            )
-        return None
+    def __init__(
+        self, state: FileState, module_types: ModuleTypes, returns: WrittenReturns
+    ) -> None:
+        self._state = state
+        self._module_types = module_types
+        self._returns = returns
 
     def library_member(self, owner: Target, name: str) -> Target | None:
         """`module.name` for a library module, as the library defines it: a re-export is
         its defining module's (`requests.get` is `requests.api.get`)."""
-        index = self._reader.context.index
+        index = self._state.context.index
         if owner.member is not None or index.libraries is None or index.owns(owner.module):
             return None
         found = index.libraries.member(owner, name)
@@ -209,7 +126,7 @@ class Names:
                 break
             if head.id in current.imported:
                 local = {head.id: Binding(current.imported[head.id])}
-                return resolve(node, local, self._reader.context.index)
+                return resolve(node, local, self._state.context.index)
             if head.id in current.local_names:
                 return None
             current = current.enclosing
@@ -223,7 +140,7 @@ class Names:
             target.member is None
             or target.kind == "class"
             or is_builtin_class(target)
-            or (target.kind is None and not self._reader.context.index.owns(target.module))
+            or (target.kind is None and not self._state.context.index.owns(target.module))
         )
 
     def declared(self, node: ast.expr, scope: Scope) -> TypeRef | None:
@@ -246,17 +163,17 @@ class Names:
         if isinstance(node, ast.Name):
             targets = self.targets(node, scope)
             if targets is not None and len(targets) == 1:
-                typed = self._reader.module_types.module_type(targets[0])
+                typed = self._module_types.module_type(targets[0])
                 if isinstance(typed, TypeRef):
                     return typed
                 if isinstance(typed, str):
                     return TypeRef(symbol=typed)
-                return self._project_variable(targets[0])
+                return self.project_variable(targets[0])
         if isinstance(node, ast.Attribute) and is_dotted(node):
             # `os.environ[...]`: a variable of a library module, typed by its own file.
             targets = self.targets(node, scope)
             if targets is not None and len(targets) == 1 and targets[0].kind in (None, "variable"):
-                return self._library_variable(targets[0])
+                return self.library_variable(targets[0])
         return None
 
     def typed(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
@@ -266,12 +183,12 @@ class Names:
         found = declared or known_type(value, scope)
         if found is None and value.kind == "lambda" and value.symbol is not None:
             # A function of the module, as the callable it is (`type_solving`).
-            return function_type(self._reader.returns.project_return(str(value.symbol)))
+            return function_type(self._returns.project_return(str(value.symbol)))
         return found
 
     def library_class(self, target: Target) -> bool:
         """Whether `target` is a class a library defines."""
-        index = self._reader.context.index
+        index = self._state.context.index
         return (
             target.kind is None
             and target.member is not None
@@ -283,9 +200,9 @@ class Names:
     def module_class(self, target: Target) -> str | None:
         """The class whose instance (or, for a class object, whose class) a module-level
         name of this file holds: the owner of a call made on the name."""
-        typed = self._reader.module_types.module_type(target)
+        typed = self._module_types.module_type(target)
         if typed is None:
-            typed = self._library_variable(target)
+            typed = self.library_variable(target)
         if isinstance(typed, TypeRef):
             return class_of(typed)
         return typed if isinstance(typed, str) else None
@@ -295,35 +212,35 @@ class Names:
         write in that file gives it a written `type[X]` (`project.ProjectHeaders`). A write
         in a third file is not seen (design 2026-11-06-reading-decorators §3b): the resolver
         follows the name's writes."""
-        headers = self._reader.context.index.headers
+        headers = self._state.context.index.headers
         if (
             headers is None
             or target.member is None
             or "." in target.member
-            or target.module == self._reader.context.here
+            or target.module == self._state.context.here
         ):
             return None
         return headers.class_object(target.module, target.member)
 
-    def _library_variable(self, target: Target) -> TypeRef | None:
+    def library_variable(self, target: Target) -> TypeRef | None:
         """The class a variable of a LIBRARY module is written to hold, as its own file writes
         it (R16): the question `ModuleTypes.module_type` answers for this file's names, answered
         for another module's from that module's text."""
-        libraries = self._reader.context.index.libraries
-        if libraries is None or self._reader.context.index.owns(target.module):
+        libraries = self._state.context.index.libraries
+        if libraries is None or self._state.context.index.owns(target.module):
             return None
         return libraries.variable_type(target)
 
-    def _project_variable(self, target: Target) -> TypeRef | None:
+    def project_variable(self, target: Target) -> TypeRef | None:
         """The class a module-level name of ANOTHER file of the module holds, where that file
         writes it from one construction of one class (`settings = Settings()`, ruling R23):
-        the question `_library_variable` answers for a library's names."""
-        headers = self._reader.context.index.headers
+        the question `library_variable` answers for a library's names."""
+        headers = self._state.context.index.headers
         if (
             headers is None
             or target.member is None
             or "." in target.member
-            or target.module == self._reader.context.here
+            or target.module == self._state.context.here
             or target.kind not in (None, "variable")
         ):
             return None

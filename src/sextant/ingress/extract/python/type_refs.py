@@ -1,5 +1,7 @@
 """The type references the typing rules build: a known type, a union, and the builtins' symbols."""
 
+import ast
+
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import ANY_TYPE, UNION_TYPE
 
@@ -8,6 +10,13 @@ UNION = UNION_TYPE
 ANY = ANY_TYPE
 NONE = "builtins/None#"
 TUPLE = "builtins/tuple#"
+# The class a literal builds (OI-324 part 2).
+LITERAL_CLASSES: dict[type[ast.expr], str] = {
+    ast.List: "builtins/list#",
+    ast.Tuple: TUPLE,
+    ast.Set: "builtins/set#",
+    ast.Dict: "builtins/dict#",
+}
 # The type a Python value has where no type is written: the typing specification's own
 # rule for an unannotated parameter.
 UNANNOTATED = TypeRef(symbol=ANY)

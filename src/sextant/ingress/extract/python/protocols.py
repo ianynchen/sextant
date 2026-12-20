@@ -8,17 +8,16 @@ read: it is the static call `<form>#__class_getitem__`.
 """
 
 import ast
-from typing import TYPE_CHECKING
 
 from sextant.domain.facts import CallArgument, TypeRef
+from sextant.ingress.extract.python.awaits import Awaits
+from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.calls import Callee, target
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope
-from sextant.ingress.extract.python.names import is_builtin_class
+from sextant.ingress.extract.python.names import Names, is_builtin_class
+from sextant.ingress.extract.python.reading import Reading
 from sextant.ingress.extract.python.type_refs import TUPLE
 from sextant.ingress.extract.python.typing_rules import type_symbol
-
-if TYPE_CHECKING:
-    from sextant.ingress.extract.python.body_reader import BodyReader
 
 # What `for` calls: `type(xs).__iter__(xs)`, then `__next__` on the iterator per pass; and
 # what a subscript calls, `type(xs).__getitem__(xs, i)`.
@@ -37,24 +36,25 @@ _TYPING_MODULES = frozenset({"typing", "typing_extensions"})
 class Protocols:
     """Writes the calls the language's own syntax makes, in one file's reading."""
 
-    def __init__(self, reader: "BodyReader") -> None:
-        self._reader = reader
+    def __init__(self, reading: Reading, names: Names, callees: Callees, awaits: Awaits) -> None:
+        self._reading = reading
+        self._names = names
+        self._callees = callees
+        self._awaits = awaits
 
     def iterate(self, iterable: ast.expr, scope: Scope, *, asynchronous: bool) -> CallArgument:
         """`iter(xs)`: the value, then `type(xs).__iter__(xs)`; the iterator it gives."""
-        value = self._reader.expressions.value(iterable, scope)
+        value = self._reading.value(iterable, scope)
         name = _ASYNC_ITER if asynchronous else _ITER
-        return self._reader.calls.invoke(self._protocol(value, name, iterable, scope), [], scope)
+        return self._reading.invoke(self._protocol(value, name, iterable, scope), [], scope)
 
     def step(self, iterator: CallArgument, scope: Scope, asynchronous: bool) -> CallArgument:
         """`next(it)`, at the head of each pass: the element. `async for` awaits what
         `__anext__` returns, so the element has the awaited type."""
         name = _ASYNC_NEXT if asynchronous else _NEXT
-        element = self._reader.calls.invoke(
-            self._reader.callees.on_value(iterator, name, scope), [], scope
-        )
+        element = self._reading.invoke(self._callees.on_value(iterator, name, scope), [], scope)
         if asynchronous and element.source is not None:
-            self._reader.awaits.await_type(element.source, scope, step=True)
+            self._awaits.await_type(element.source, scope, step=True)
         return element
 
     def _protocol(self, value: CallArgument, name: str, node: ast.expr, scope: Scope) -> Callee:
@@ -63,12 +63,12 @@ class Protocols:
         the resolver."""
         if value.kind == "class":
             return Callee(target(None, name), "virtual", scope.body.value_id())
-        on_self = isinstance(node, ast.Attribute) and self._reader.names.is_self(node.value, scope)
-        return self._reader.callees.on_value(
+        on_self = isinstance(node, ast.Attribute) and self._names.is_self(node.value, scope)
+        return self._callees.on_value(
             value,
             name,
             scope,
-            declared=self._reader.names.declared(node, scope),
+            declared=self._names.declared(node, scope),
             on_self=on_self,
             protocol=True,
         )
@@ -91,24 +91,24 @@ class Protocols:
             form = self._form(node.value, scope)
             if form is not None:
                 return self._class_getitem(form, node, scope)
-            self._reader.expressions.value(node.value, scope)
-            self._reader.expressions.value(node.slice, scope)
+            self._reading.value(node.value, scope)
+            self._reading.value(node.slice, scope)
             return UNKNOWN
-        container = self._reader.expressions.value(node.value, scope)
+        container = self._reading.value(node.value, scope)
         if name == _GETITEM and container.kind == "class" and container.symbol is not None:
             return self._class_getitem(container.symbol, node, scope)
         if isinstance(node.slice, ast.Slice):
             for bound in (node.slice.lower, node.slice.upper, node.slice.step):
                 if bound is not None:
-                    self._reader.expressions.value(bound, scope)
+                    self._reading.value(bound, scope)
             index: CallArgument = UNKNOWN
             index_type: TypeRef | None = _SLICE
         else:
-            index = self._reader.expressions.value(node.slice, scope)
-            index_type = self._reader.names.typed(node.slice, index, scope)
+            index = self._reading.value(node.slice, scope)
+            index_type = self._names.typed(node.slice, index, scope)
         callee = self._protocol(container, name, node.value, scope)
         arguments = [index] if stored is None else [index, stored]
-        result = self._reader.calls.invoke(callee, arguments, scope, types=[index_type])
+        result = self._reading.invoke(callee, arguments, scope, types=[index_type])
         held = callee.typed
         if (
             held is not None
@@ -141,7 +141,7 @@ class Protocols:
             for part in node.elts if isinstance(node, ast.Tuple) else [node.left, node.right]:
                 self.type_form(part, scope)
             return UNKNOWN
-        return self._reader.expressions.value(node, scope)
+        return self._reading.value(node, scope)
 
     def _class_getitem(self, form: str, node: ast.Subscript, scope: Scope) -> CallArgument:
         """`form[a, b]` evaluated: the static call `<form>#__class_getitem__` (plan 2026-11-08
@@ -150,7 +150,7 @@ class Protocols:
         result is the type form."""
         written = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
         arguments = [self.type_form(element, scope) for element in written]
-        return self._reader.calls.invoke(
+        return self._reading.invoke(
             Callee(target(form, _CLASS_GETITEM), "static"), arguments, scope
         )
 
@@ -160,7 +160,7 @@ class Protocols:
         them, or several: the form is not known, and no call is written for it."""
         if not self._names_a_type_form(node, scope):
             return None
-        targets = self._reader.names.targets(node, scope)
+        targets = self._names.targets(node, scope)
         return type_symbol(targets[0]) if targets is not None and len(targets) == 1 else None
 
     def _names_a_type_form(self, node: ast.expr, scope: Scope) -> bool:
@@ -170,11 +170,11 @@ class Protocols:
         resolver tells (ruling R37)."""
         if not isinstance(node, ast.Name | ast.Attribute):
             return False
-        targets = self._reader.names.targets(node, scope)
+        targets = self._names.targets(node, scope)
         return bool(targets) and all(
             t.kind == "class"
             or is_builtin_class(t)
             or t.module in _TYPING_MODULES
-            or self._reader.names.library_class(t)
+            or self._names.library_class(t)
             for t in targets or ()
         )
