@@ -50,6 +50,13 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # rather than the scheduled_work one, because there is exactly one writer.
 # Pre-declared empty like every table above it, so the "roots" query answers
 # with an empty result rather than an error on a module that exposes nothing.
+#
+# In a bundle:
+# Carries a whole address in `path` — copied column-for-column from the
+# `endpoints` row that named the handler — so it masks through the SAME
+# address map those columns and `open_questions.path` use. A root masked
+# differently from the endpoint it was carried from would name two
+# different things.
 TABLE = Table(
     name="roots",
     columns=(

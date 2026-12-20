@@ -27,6 +27,13 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # the trace stops there by ruling and a row would claim a body we cannot read.
 # Measured on `macrozheng/mall`'s `mall-admin`: 1,411 of 2,065 value-producing
 # call sites are exactly that.
+#
+# In a bundle:
+# `value` is an entry of the ARGUMENT grammar — the same JSON shape
+# `call_sites.arguments` carries, produced from the same string constants
+# in bytecode — so it takes the same `redact_json` pass, over userinfo in
+# every string leaf. Its rows are staged alongside the call-site and
+# annotation JSON in `Schema.stage`, one map for one grammar.
 TABLE = Table(
     name="return_flows",
     columns=(

@@ -29,13 +29,12 @@ from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
-from sextant.storage.duckdb import derived_queries, export_queries, fact_queries, named_sql
+from sextant.storage.duckdb import derived_queries, fact_queries, named_sql
 from sextant.storage.duckdb import workspace as workspace_module
-from sextant.storage.duckdb.export_queries import EXPORTED_TABLES
 from sextant.storage.duckdb.read_only import READ_ONLY_TABLES, open_read_only
-from sextant.storage.duckdb.tables import SCHEMA, TABLES
-from sextant.storage.duckdb.tables.masks import PLAIN
-from sextant.storage.duckdb.tables.table import STORED, Column, Statement, Table
+from sextant.storage.duckdb.tables import SCHEMA, TABLES, masks
+from sextant.storage.duckdb.tables.masks import PLAIN, Carried, Keyed, Mask
+from sextant.storage.duckdb.tables.table import STORED, Column, Rows, Statement, Stored, Table
 from sextant.storage.duckdb.workspace import (
     DuckDbWorkspace,
     StaleParticipantError,
@@ -931,9 +930,8 @@ def test_endpoint_metadata_insert_collapses_duplicates_within_one_batch(tmp_path
 def test_route_requirements_is_a_temp_stash_outside_the_schema(tmp_path: Path):
     """Spec 2026-09-19 §4d/§5a: the combinator's per-route requirements are stashed for
     the one resolve that reads them, re-created by the reset and read back in total order.
-    A TEMP table like `endpoint_candidates`, and excluded from `schema_objects` the same
-    way: it is working state, never a bundle table, so the export ratchet must not ask
-    for a query it has no business having."""
+    A TEMP table like `endpoint_candidates`, and never in a bundle: it is working state, so
+    each of its columns is `OMITTED`."""
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     workspace.derive("route_requirements_reset")
     stashed = {
@@ -954,7 +952,7 @@ def test_route_requirements_is_a_temp_stash_outside_the_schema(tmp_path: Path):
     assert [row["name"] for row in rows] == ["X-Api-Version", "X-Later"]
     # No `endpoints` row matches, so the stash binds none: `row_id` NULL (ruling 7).
     assert dict(rows[0]) == {"row_id": None, **stashed}
-    assert "route_requirements" not in workspace.schema_objects()
+    assert "route_requirements" not in {table.name for table in SCHEMA.exported}
     # The reset replaces the stash whole: a second resolve starts from nothing.
     workspace.derive("route_requirements_reset")
     assert workspace.query("route_requirements") == []
@@ -965,8 +963,8 @@ def test_channel_bindings_is_a_temp_stash_outside_the_schema(tmp_path: Path):
     """Spec 2026-09-21 §3b: the channel edge is stashed for the one resolve that joins it,
     re-created by the reset and read back in total order — ordered on EVERY column, since
     one channel may be read by several handlers and fed by several adapters (NFR-1). A
-    TEMP table like `route_requirements`, and excluded from `schema_objects` the same way:
-    working state, never a bundle table."""
+    TEMP table like `route_requirements`, and never in a bundle the same way: working state,
+    each of its columns `OMITTED`."""
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
     workspace.derive("channel_bindings_reset")
     reader = {
@@ -994,7 +992,7 @@ def test_channel_bindings_is_a_temp_stash_outside_the_schema(tmp_path: Path):
     assert [row["role"] for row in rows] == ["fed_by", "read_by"]
     assert dict(rows[0]) == feeder
     assert dict(rows[1]) == reader
-    assert "channel_bindings" not in workspace.schema_objects()
+    assert "channel_bindings" not in {table.name for table in SCHEMA.exported}
     # The reset replaces the stash whole: a second resolve starts from nothing.
     workspace.derive("channel_bindings_reset")
     assert workspace.query("channel_bindings") == []
@@ -1281,36 +1279,27 @@ def test_exported_tables_include_call_sites(tmp_path: Path):
 
 
 def test_every_table_and_view_in_the_schema_is_exported(tmp_path: Path):
-    """The export ratchet, running the direction that catches the defect (C10).
+    """The export ratchet (C10): the bundle holds one file for each table of the schema with a
+    column to ship, and no other. It used to compare the export with the database's own list
+    of objects, because seven tables were once dropped from every bundle for four phases with
+    the suite green; now a table is exported by being declared, so the list cannot be short.
 
-    It used to assert a hand-written list of eleven names, which is why the
-    seven it omitted — `raw_facts`, `call_edges`, `return_flows`, `roots` and
-    the three views — were dropped from every bundle for four phases with the
-    suite green. A list compared against a list agrees with itself; this
-    compares the export against the SCHEMA, so a new `CREATE TABLE` with no
-    export query fails here rather than shipping an incomplete bundle.
-
-    There is no exclusion class. `raw_facts` travels twice — as this table and
-    as the per-document `facts/*.parquet` stream — because those are two
-    shapes of one thing a reader wants for two different reasons, not an
-    exemption. The `fact_*` tables `load_facts` builds are not one either:
-    each is the storage behind one fact view, and that view exports under its
-    own name, so its rows travel exactly once.
-
-    **One exclusion exists and it is about SCOPE, added 2026-10-19.** `D01`'s
-    two system-scope tables, `participants` and `links`, live in `schema.sql`
-    because one class opens both kinds of workspace — and a bundle is a MODULE
-    artifact, which `D06` describes no system equivalent of. A module bundle
-    carrying an empty `links` would assert that the module has no links, and
-    linking is a tier above the module, so the rows are not the module's to
-    ship. `schema_objects` names them, so adding a third system table without
-    deciding this again still fails here.
-    """
+    A table is left out only because each of its columns is `OMITTED`: `participants` and
+    `links` (D01's system scope: a bundle is a MODULE artifact, and an empty `links` would
+    state the module has no links), `scan_reuse` and `resolve_stamp` (how the workspace was
+    built, never what the module is), and the two temporary tables of one resolve."""
     workspace = _workspace_with_an_endpoint(tmp_path)
     written = workspace.export_tables(tmp_path / "bundle", Redactor.from_rules())
-    assert sorted(written) == workspace.schema_objects()
-    for name in written:
-        assert (tmp_path / "bundle" / "graph" / f"{name}.parquet").exists(), name
+    assert written == [table.name for table in SCHEMA.exported]
+    assert sorted(path.stem for path in (tmp_path / "bundle" / "graph").iterdir()) == written
+    assert {table.name for table in TABLES if not table.exported_columns} == {
+        "participants",
+        "links",
+        "scan_reuse",
+        "resolve_stamp",
+        "route_requirements",
+        "channel_bindings",
+    }
     workspace.close()
 
 
@@ -1741,7 +1730,7 @@ def test_the_two_new_fact_shaped_exports_mask_what_the_fact_stream_masks(tmp_pat
     same argument that put the mask on the fact stream in the first place.
 
     Both go through the one rule: `raw_facts` joins the SAME
-    `REDACTED_PAYLOADS` map `export_facts` joins, and `config_entries` calls
+    `PAYLOAD` map `export_facts` joins, and `config_entries` calls
     the same `redact_value` keyed on the same `key_path`. So the three cannot
     disagree about one value. `soap.billing.uri` travels verbatim in both,
     which is what says this discriminates rather than blanks a column.
@@ -2362,6 +2351,191 @@ def test_no_exported_table_ships_a_credential_another_one_masks(tmp_path: Path):
     # The workspace keeps it verbatim — the analyst's own disk is not the
     # trust boundary, the bundle is.
     assert any("hunter2" in str(row.get("arguments")) for row in workspace.query("call_sites"))
+    workspace.close()
+
+
+_CREDENTIAL = "https://u:hunter2@h/x"
+_SECRET_HANDLER = "mod com/acme/A#go(sig_1)."
+# The value each column takes in the secret workspace, by name: the values the views join on.
+_JOINED = {
+    "handler": _SECRET_HANDLER,
+    "caller": _SECRET_HANDLER,
+    "callee": _SECRET_HANDLER,
+    "bean": _SECRET_HANDLER,
+    "symbol": _SECRET_HANDLER,
+    "target": "x/Client#post",
+    "type": "x/Client#",
+    "invoke_kind": "interface",
+    "resolution": "narrowed",
+    "holds": "unresolved",
+    "kind": "property",
+    "environment": "default",
+    "key": "password",
+    "keys": '["password"]',
+    "protocol": "http",
+    "direction": "inbound",
+    "method": "GET",
+}
+
+
+def _secret_cell(column: Column) -> object:
+    """A credential in every masked column, in the shape its mask reads; the joined value, or
+    nothing, in every other."""
+    mask = column.mask
+    if mask is masks.ADDRESS or mask is masks.EVIDENCE:
+        return _CREDENTIAL
+    if mask is masks.GRAMMAR:
+        return json.dumps([{"kind": "string", "value": _CREDENTIAL}])
+    if mask is masks.CANDIDATES:
+        return json.dumps([{"peer": _CREDENTIAL}])
+    if isinstance(mask, Keyed):
+        return "hunter2"
+    if column.type in ("INTEGER", "BIGINT"):
+        return 1 if column.name == "row_id" else 0
+    if column.type == "TEXT":
+        return _JOINED.get(column.name)
+    return None
+
+
+def _workspace_with_a_secret_everywhere(tmp_path: Path) -> DuckDbWorkspace:
+    """Every exported table and view holds a row, and every masked column of each holds a
+    credential: the derived tables through their own insert (a plain `INSERT` where only a
+    statement writes the table), the fact views through facts, the views through the joins
+    of the rows above."""
+    document = Document(
+        document_id="doc",
+        relative_path="com/acme/A.java",
+        module_id="com.acme:m",
+        language="java",
+        sextant_version="0.1.0",
+        fact_schema_version=5,
+        scanner_id="sextant-jvm-extractor",
+        class_name="com/acme/A.class",
+        content_hash="sha256:a",
+        origin_entry="target/classes",
+        origin_tier=OriginTier.MODULE_OUTPUT,
+        redaction_set_hash="sha256:none",
+    )
+    secret = CallArgument(kind="string", value=_CREDENTIAL)
+    guard = CallGuard(test=f"url == {_CREDENTIAL!r}", holds=True)
+    write_fact_file(
+        tmp_path / "facts" / "A.jsonl",
+        document,
+        [
+            SymbolFact(
+                document_id="doc", symbol=_SECRET_HANDLER, construct_kind=ConstructKind.METHOD
+            ),
+            AnnotationFact(
+                document_id="doc",
+                target=_SECRET_HANDLER,
+                use=AnnotationUse(annotation="Lx/Get;", args={"value": _CREDENTIAL}),
+                retention="RUNTIME",
+            ),
+            CallSiteFact(
+                document_id="doc",
+                caller=_SECRET_HANDLER,
+                target=CallTarget(owner="x/Client#", name="post", descriptor="()V"),
+                invoke_kind="interface",
+                ordinal=0,
+                arguments=[secret],
+                guards=[guard],
+            ),
+            MethodReturnFact(
+                document_id="doc", method=_SECRET_HANDLER, ordinal=0, value=secret, guards=[guard]
+            ),
+            ConstantFact(document_id="doc", symbol="mod com/acme/A#URL.", value=_CREDENTIAL),
+            FieldWriteFact(
+                document_id="doc",
+                field="mod com/acme/A#url.",
+                value=secret,
+                written_by=_SECRET_HANDLER,
+                guards=[guard],
+            ),
+            ConfigEntryFact(
+                document_id="doc", key_raw="password", key_path="password", value="hunter2"
+            ),
+        ],
+    )
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    workspace.load_facts(tmp_path / "facts")
+    for table in TABLES:
+        if not isinstance(table.form, Stored) or not table.exported_columns:
+            continue
+        row = {column.name: _secret_cell(column) for column in table.columns}
+        inserts = [
+            name
+            for name, derivation in table.derivations.items()
+            if isinstance(derivation, Rows) and name != f"{table.name}_reset"
+        ]
+        if inserts:
+            workspace.derive(inserts[0], rows=[row])
+        else:
+            workspace._connection.execute(
+                f"INSERT INTO {table.name} ({', '.join(column.quoted for column in table.columns)}) "
+                f"VALUES ({', '.join('?' for _ in table.columns)})",
+                list(row.values()),
+            )
+    return workspace
+
+
+def test_a_secret_in_each_masked_column_leaves_masked(tmp_path: Path):
+    """The export's one promise, over every column that holds a value from the module: a
+    credential written into each masked column of each table and view is in no file of the
+    bundle. Built from `TABLES`, so a table or a masked column added later is in it."""
+    workspace = _workspace_with_a_secret_everywhere(tmp_path)
+    for table in SCHEMA.exported:
+        held = workspace._connection.execute(f"SELECT count(*) FROM {table.name}").fetchone()
+        assert held is not None and held[0] > 0, f"{table.name} holds no row, so it proves nothing"
+    bundle = tmp_path / "bundle"
+    workspace.export_tables(bundle, Redactor.from_rules())
+    workspace.export_facts(bundle, Redactor.from_rules())
+    leaked = [
+        str(shipped.relative_to(bundle))
+        for shipped in sorted(bundle.rglob("*.parquet"))
+        if any(
+            "hunter2" in str(cell)
+            for row in duckdb.sql(f"SELECT * FROM read_parquet('{shipped}')").fetchall()
+            for cell in row
+        )
+    ]
+    assert leaked == []
+    workspace.close()
+
+
+def test_a_carried_column_holds_only_values_of_the_column_it_names(tmp_path: Path):
+    """A carried column is masked by the map of the column it names, which is staged from
+    that column alone: so each value of it the mask would change must be a value of that
+    column, or it would leave unmasked."""
+    workspace = _workspace_with_a_secret_everywhere(tmp_path)
+    redactor = Redactor.from_rules()
+    carried_columns = [
+        (table, column)
+        for table in TABLES
+        for column in table.columns
+        if isinstance(column.mask, Carried)
+    ]
+    assert carried_columns
+    for table, column in carried_columns:
+        mask = column.mask
+        assert isinstance(mask, Carried)
+        base = SCHEMA.table(mask.table).column(mask.column).mask
+        assert isinstance(base, Mask) and base.redact is not None
+        values = {
+            str(value)
+            for (value,) in workspace._connection.execute(
+                f"SELECT DISTINCT {column.quoted} FROM {table.name} "
+                f"WHERE {column.quoted} IS NOT NULL"
+            ).fetchall()
+        }
+        assert values, f"{table.name}.{column.name} holds no value, so it proves nothing"
+        named = {
+            str(value)
+            for (value,) in workspace._connection.execute(
+                f'SELECT DISTINCT "{mask.column}" FROM {mask.table}'
+            ).fetchall()
+        }
+        changed = {value for value in values if base.redact(redactor, value) != value}
+        assert changed <= named, f"{table.name}.{column.name}"
     workspace.close()
 
 
@@ -3603,7 +3777,7 @@ def test_the_edge_query_adds_no_database_object_and_moves_no_row(tmp_path: Path)
     nothing else. Three tables already hold these rows, and §3b's list of what a
     copy would cost includes schema growth — which a `CREATE VIEW` is, whatever
     it stores. It shipped as a view for one commit and the consequence was
-    immediate and unarguable: `schema_objects()` found it, the export ratchet
+    immediate and unarguable: the database's own list of objects found it, the export ratchet
     demanded a query for it (correctly — there is no exclusion class), and every
     bundle then carried 420 KB of derived rows beside the three tables they came
     from. So the assertion is the absence of the object, not its type."""
@@ -3615,10 +3789,8 @@ def test_the_edge_query_adds_no_database_object_and_moves_no_row(tmp_path: Path)
         "SELECT count(*) FROM information_schema.tables "
         "WHERE table_schema = 'main' AND table_name = 'value_edges'"
     ).fetchone() == (0,)
-    # The two ratchets that would have to be argued with if it were an object,
-    # asserted rather than left to the export test's own sorted comparison.
-    assert "value_edges" not in workspace.schema_objects()
-    assert "value_edges" not in export_queries.EXPORT_QUERIES
+    # Not a table of the schema either, so no bundle carries it.
+    assert "value_edges" not in {table.name for table in TABLES}
     workspace.close()
 
 
@@ -4173,7 +4345,7 @@ def test_a_read_only_graph_cannot_be_written(tmp_path: Path):
 
 
 def test_every_table_a_read_only_graph_presents_is_one_a_bundle_ships():
-    assert set(READ_ONLY_TABLES) <= set(EXPORTED_TABLES)
+    assert set(READ_ONLY_TABLES) <= {table.name for table in SCHEMA.exported}
 
 
 def test_a_graph_missing_a_table_the_queries_read_is_unreadable_by_name(tmp_path: Path):

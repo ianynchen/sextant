@@ -14,6 +14,11 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # the pipeline also runs the reset once before the first `call_edges` of a resolve, so a
 # reused workspace never reads the previous resolve's owners. A JVM module has no such call,
 # so its table is empty.
+#
+# In a bundle:
+# Spec 2026-11-06 §3b. Symbols, an integer, closed-set words, a path of symbols and
+# ordinals, and a detail naming them: no column holds a value the code was handed, so the
+# named query exports verbatim, the `call_edges` reasoning.
 TABLE = Table(
     name="bound_receivers",
     columns=(

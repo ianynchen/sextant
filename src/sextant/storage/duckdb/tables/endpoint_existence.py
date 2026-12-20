@@ -30,6 +30,10 @@ READ = """
         ORDER BY row_id, route, position, via, kind, expression, environment
     """
 
+# In a bundle:
+# OI-368: where each registered row exists. `path` is the row's own, so it masks by the
+# address map; `expression` and `evidence` quote the code's test, masked as a condition's
+# are (`redact_json`, `redact_condition_evidence`). `row_id` names nothing outside the run.
 TABLE = Table(
     name="endpoint_existence",
     columns=(

@@ -56,6 +56,13 @@ READ = (
     "ORDER BY field, from_parameter NULLS LAST, value::VARCHAR, written_by, guards"
 )
 
+# In a bundle:
+# `value` is an entry of the ARGUMENT grammar — the constant a field was written from —
+# so it takes the same `redact_json` pass `constants.value` and `call_sites.arguments`
+# take, by the same join. Exporting it clear while `raw_facts` ships the same literal
+# masked would put both spellings in one bundle, which is what review caught here:
+# `private String endpoint = "https://alice:s3cr3t@internal.example.com/orders"` reached
+# `field_writes.parquet` in the clear while `raw_facts.parquet` carried it masked.
 TABLE = Table(
     name="field_writes",
     columns=(

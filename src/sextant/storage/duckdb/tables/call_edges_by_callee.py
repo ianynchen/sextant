@@ -35,6 +35,13 @@ SELECT = """
 SELECT * FROM call_edges ORDER BY callee, caller, ordinal, target
 """
 
+# In a bundle:
+# Ordering is the named query's, which is total where `handler` alone is
+# not: one method can be both a request target and a clock target, and one
+# handler can serve three addresses.
+# F8 §9.4 (W37). The alternate orderings. Their masking is their base table's, applied
+# again here rather than referenced: `roots.path` is an address, and a second file of
+# the same rows that skipped the mask would be the leak the index bundle just had.
 TABLE = Table(
     name="call_edges_by_callee",
     columns=(

@@ -18,6 +18,12 @@ SELECT document_id,
 FROM raw_facts WHERE kind = 'config_entry'
 """
 
+# In a bundle:
+# The raw half of `resolved_config` — a configuration value as the file
+# declared it, before the resolver joined profiles and placeholders. It is
+# therefore exactly as disclosing as the resolved column beside it, and
+# exporting it in the clear beside a masked `resolved_config` would mask
+# nothing at all.
 TABLE = Table(
     name="config_entries",
     columns=(

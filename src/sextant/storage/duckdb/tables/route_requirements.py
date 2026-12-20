@@ -3,12 +3,11 @@
 from sextant.storage.duckdb.tables.masks import OMITTED
 from sextant.storage.duckdb.tables.table import TEMPORARY, Column, Reset, Statement, Table
 
-# A temp table a derivation stages (spec 2026-09-19 §4d/§5a): the combinator's per-route requirements,
-# written by `route_requirements_insert` per engine run and read once by the
-# requirements pass after every row's protocol is final. Temp because it
-# is working state of one resolve: every row it holds that names a live route is in `endpoint_metadata`
-# by the end of the resolve, and every row that does not named a route the
-# engine refused.
+# A temp table a derivation stages (spec 2026-09-19 §4d/§5a): the combinator's per-route
+# requirements, written by `route_requirements_insert` per engine run and read once by the
+# requirements pass after every row's protocol is final. Temp because it is working state of one
+# resolve: every row it holds that names a live route is in `endpoint_metadata` by the end of the
+# resolve, and every row that does not named a route the engine refused.
 TABLE = Table(
     name="route_requirements",
     columns=(
@@ -54,8 +53,8 @@ TABLE = Table(
         #
         # A TEMP table rather than a table `schema.sql` declares, for `endpoint_candidates`'
         # reason: it lives for the one resolve that reads it, is replaced by the next, and never
-        # reaches the workspace file or an export bundle (`DuckDbWorkspace.schema_objects` leaves
-        # it out by name). Replaced WHOLE, once per resolve, before `derive_endpoints`, beside
+        # reaches the workspace file or an export bundle (each of its
+        # columns is `OMITTED`). Replaced WHOLE, once per resolve, before `derive_endpoints`, beside
         # `endpoints_reset` — several catalogs write it, so a reset owned by the engine would
         # erase whichever ran first.
         #

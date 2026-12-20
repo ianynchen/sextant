@@ -47,8 +47,7 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # NOT DECLARED HERE, AND DOCUMENTED HERE SO THE OMISSION IS DELIBERATE: `channel_bindings`
 # (spec 2026-09-21 §3b), the channel edge as data, is a TEMP table
 # (`channel_bindings_reset`), like `route_requirements` and `endpoint_candidates`:
-# working state of one resolve, never a bundle table, left out of `schema_objects` by
-# name.
+# working state of one resolve, never a bundle table, each of its columns `OMITTED`.
 #
 #     channel_bindings(channel TEXT, role TEXT, symbol TEXT, protocol TEXT,
 #                      direction TEXT, destination TEXT, catalog_id TEXT, resolution TEXT)

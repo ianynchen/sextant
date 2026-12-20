@@ -19,6 +19,13 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Statement
 # part of the schema and never in a bundle — every row it holds that survives
 # its catalog's turn is in `endpoints`, and every row that does not was
 # refused by the earlier-catalog-wins rule.
+#
+# In a bundle:
+# `path` and `peer` are the columns that can carry a whole address (D01
+# §3, 2I's unsplit-expression ruling), so they carry URL userinfo too.
+# Ordered on the table's own columns — `e.path`, not the projected alias —
+# so masking a row cannot reorder the file (NFR-1). `row_id` is left out:
+# it names a row for one resolve and nothing outside it.
 TABLE = Table(
     name="endpoints",
     columns=(

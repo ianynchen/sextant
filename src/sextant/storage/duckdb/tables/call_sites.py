@@ -64,6 +64,14 @@ FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
 
+# In a bundle:
+# `arguments` and `args` carry JSON the analysis read out of code, and a
+# hardcoded `https://user:pass@host` literal lands in one whole. They pass
+# `redact_json` — userinfo stripping over every string leaf — and NOT the
+# key-based rule: a call argument is not a configuration key, and the path
+# and URL literals in one ARE the wire identities the linking tier matches
+# services on (2K Task 1 review, ruled). Joined on the column's own
+# canonical JSON text, which is what `Schema.stage` staged.
 TABLE = Table(
     name="call_sites",
     columns=(

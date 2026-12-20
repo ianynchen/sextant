@@ -22,6 +22,14 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # A derived TABLE because both rules are Python; replaced whole per resolve through ONE
 # hops_reset, run by the pipeline before both writers, each of which only runs
 # hops_insert (spec 2026-11-04 §3d item 7).
+#
+# In a bundle:
+# Spec 2026-10-25 §3e. Symbols, an integer and closed-set words (`evidence` is
+# `compiler` on every row, a dispatch send's included, spec 2026-11-04 §3c), plus
+# `path`: the wire path of the inbound row the hop lands on, so it masks by that
+# column's address map, as `roots.path` does for the same reason (D06 §3). A dispatch
+# send's `path` is a class or constant symbol, which no address matches. Ordered on the
+# table's own columns, the `endpoints` reasoning, so masking cannot reorder rows.
 TABLE = Table(
     name="hops",
     columns=(

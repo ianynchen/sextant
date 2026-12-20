@@ -1,33 +1,22 @@
 """Writes the workspace's tables to a bundle with the redactions applied."""
 
-import json
 from pathlib import Path
 
 import duckdb
 
-from sextant.application.resolve.passes.resolved_schedules import redact_schedule_value
-from sextant.application.resolve.rules.condition_evidence import redact_condition_evidence
 from sextant.domain.factfile import redact_config_entry_line
 from sextant.domain.redaction import Redactor
-from sextant.storage.duckdb.export_queries import (
-    EXPORT_QUERIES,
-    EXPORTED_TABLES,
-    REDACTED_ADDRESSES,
-    REDACTED_CANDIDATES,
-    REDACTED_CONFIG_VALUES,
-    REDACTED_ENTRY_VALUES,
-    REDACTED_EVIDENCE,
-    REDACTED_JSON,
-    REDACTED_PAYLOADS,
-    REDACTED_SCHEDULE_VALUES,
-)
+from sextant.storage.duckdb.tables.masks import PAYLOAD
+from sextant.storage.duckdb.tables.schema import Schema
 
 
 class BundleExporter:
-    """Exports the workspace's tables or facts, masking each payload once for both."""
+    """Exports the workspace's tables or facts, masking each payload once for both. The tables,
+    their columns, masks and order are the schema's (`tables/`)."""
 
-    def __init__(self, connection: duckdb.DuckDBPyConnection) -> None:
+    def __init__(self, connection: duckdb.DuckDBPyConnection, schema: Schema) -> None:
         self._connection = connection
+        self._schema = schema
         # The rows `_stage_fact_redactions` last computed, with the hash of the rule
         # set that computed them: `export_tables` and `export_facts` both stage the
         # same map over the same `raw_facts`, and computing it twice per export was
@@ -45,29 +34,22 @@ class BundleExporter:
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
         graph = destination / "graph"
         graph.mkdir(parents=True, exist_ok=True)
-        self._stage_redactions(redactor)
-        # `raw_facts` exports here as well as through `export_facts`, and both
-        # join the same payload map — so it is staged for both rather than
-        # owned by either.
+        # The masked values of every masked column, staged once and joined by each table's
+        # export (`Schema.stage`, `Schema.export`). `raw_facts` exports here as well as
+        # through `export_facts`, and both join the same payload map — so it is staged for
+        # both rather than owned by either.
+        staged = self._schema.stage(self._connection, redactor)
         self._stage_fact_redactions(redactor)
         try:
-            for name in EXPORTED_TABLES:
-                sql = EXPORT_QUERIES[name]
+            for table in self._schema.exported:
                 self._connection.execute(
-                    f"COPY ({sql}) TO ? (FORMAT parquet, COMPRESSION zstd)",
-                    [str(graph / f"{name}.parquet")],
+                    f"COPY ({self._schema.export(table.name)}) TO ? "
+                    "(FORMAT parquet, COMPRESSION zstd)",
+                    [str(graph / f"{table.name}.parquet")],
                 )
         finally:
-            self._drop_staged(
-                REDACTED_CONFIG_VALUES,
-                REDACTED_ADDRESSES,
-                REDACTED_JSON,
-                REDACTED_ENTRY_VALUES,
-                REDACTED_PAYLOADS,
-                REDACTED_EVIDENCE,
-                REDACTED_SCHEDULE_VALUES,
-            )
-        return list(EXPORTED_TABLES)
+            self._drop_staged(*staged, PAYLOAD.staged_as)
+        return [table.name for table in self._schema.exported]
 
     def _drop_staged(self, *names: str) -> None:
         """Dropped rather than left behind: these hold the very values the
@@ -85,181 +67,6 @@ class BundleExporter:
         if rows:
             placeholders = ", ".join("?" for _ in rows[0])
             self._connection.executemany(f"INSERT INTO {name} VALUES ({placeholders})", rows)
-
-    def _stage_redactions(self, redactor: Redactor) -> None:
-        """The masked strings the export projections join against — computed
-        in Python, through the one redactor, over the DISTINCT values the
-        masked columns hold (a value repeated across environments, or a JSON
-        argument list repeated across call sites, is redacted once, not once
-        per row)."""
-        config_rows = self._connection.execute(
-            "SELECT DISTINCT key, value FROM resolved_config WHERE value IS NOT NULL"
-        ).fetchall()
-        self._stage_map(
-            REDACTED_CONFIG_VALUES,
-            "key VARCHAR, value VARCHAR, masked VARCHAR",
-            [
-                (str(key), str(value), masked)
-                for key, value in config_rows
-                if (masked := redactor.redact_value(str(key), str(value))) != str(value)
-            ],
-        )
-
-        # `open_questions` is unioned in with the endpoint columns because it
-        # is keyed on a wire identity and carries the same `path` — one map,
-        # so a question and the row it asks about cannot mask differently.
-        # `roots` joins for the same reason and is not merely redundant: its
-        # `path` is CARRIED from the endpoint that named the handler, so the
-        # values overlap today, but a map built from endpoints alone would
-        # leave any future root address unmasked with nothing saying so.
-        # `endpoint_metadata` and `endpoint_conditions` join for `roots`'s reason:
-        # each carries its endpoint's `path` as the key it joins by (OI-169).
-        # `value_resolutions.value` joins the same map (spec 2026-09-22 §7a): a
-        # `would_resolve` row carries the string an engine WOULD publish as an
-        # endpoint's `path`, so it is the same value by a different name and one
-        # map is what keeps a shadow row and the row it anticipates spelled alike.
-        # Empty on every analysis but a `--shadow` one, which costs this UNION a
-        # scan of an empty table.
-        # A trigger's `name` joins for the same reason: it is a `withIdentity(name, group)`
-        # literal, which `call_sites.arguments` masks.
-        # A schedule's `expression` joins because it is the annotation literal
-        # `annotations.args` masks (spec 2026-10-23-configured-schedules, final review):
-        # one string, so `redact_text`'s map rather than the grammar's.
-        # `hops.path` joins for `roots`'s reason (spec 2026-10-25 §3e): it is the wire
-        # path of the inbound row a hop lands on, carried.
-        address_rows = self._connection.execute(
-            "SELECT DISTINCT path AS address FROM endpoints WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT peer FROM endpoints WHERE peer IS NOT NULL "
-            "UNION SELECT DISTINCT path FROM endpoint_metadata WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT path FROM endpoint_existence WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT path FROM endpoint_conditions WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT path FROM open_questions WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT path FROM roots WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT value FROM value_resolutions WHERE value IS NOT NULL "
-            "UNION SELECT DISTINCT path FROM hops WHERE path IS NOT NULL "
-            "UNION SELECT DISTINCT expression FROM scheduled_work WHERE expression IS NOT NULL "
-            "UNION SELECT DISTINCT expression FROM resolved_schedules "
-            "WHERE expression IS NOT NULL "
-            "UNION SELECT DISTINCT name FROM scheduled_work WHERE name IS NOT NULL "
-            "UNION SELECT DISTINCT name FROM resolved_schedules WHERE name IS NOT NULL"
-        ).fetchall()
-        self._stage_map(
-            REDACTED_ADDRESSES,
-            "address VARCHAR, masked VARCHAR",
-            [
-                (str(address), masked)
-                for (address,) in address_rows
-                if (masked := redactor.redact_text(str(address))) != str(address)
-            ],
-        )
-
-        # Keyed on (keys, value) and masked by `redact_schedule_value` — the one decision
-        # `resolved_schedules.value` takes at every exit (spec 2026-10-23-configured-
-        # schedules §3b): whole where a key names a secret, `redact_text` otherwise.
-        schedule_rows = self._connection.execute(
-            "SELECT DISTINCT keys, value FROM resolved_schedules WHERE value IS NOT NULL"
-        ).fetchall()
-        self._stage_map(
-            REDACTED_SCHEDULE_VALUES,
-            "keys VARCHAR, value VARCHAR, masked VARCHAR",
-            [
-                (str(keys), str(value), masked)
-                for keys, value in schedule_rows
-                if (masked := redact_schedule_value(redactor, json.loads(str(keys)), str(value)))
-                != str(value)
-            ],
-        )
-
-        candidate_rows = self._connection.execute(
-            "SELECT DISTINCT candidates::VARCHAR FROM open_questions WHERE candidates IS NOT NULL"
-        ).fetchall()
-        staged: list[tuple[str, ...]] = []
-        for (original,) in candidate_rows:
-            candidates = json.loads(str(original))
-            if (masked_candidates := redactor.redact_candidates(candidates)) != candidates:
-                staged.append((str(original), json.dumps(masked_candidates)))
-        self._stage_map(REDACTED_CANDIDATES, "original VARCHAR, masked VARCHAR", staged)
-
-        # One map for one GRAMMAR: `call_sites.arguments`, `annotations.args`,
-        # `return_flows.value`, `method_returns.value`, `constants.value` and
-        # `field_writes.value` are all entries of D00 §5's argument shape,
-        # built from the same string constants read out of bytecode — so one
-        # hardcoded `https://user:pass@host` reaches a bundle through any of
-        # the six, and all six take the same pass.
-        #
-        # **`field_writes.value` joined the grammar on 2026-10-18 and this
-        # union did not, which shipped a credential in the clear beside the
-        # same literal masked in `raw_facts`** — found by review, with the
-        # bundle dumped, before the change was committed. The lesson is the
-        # one `constants` already carried in its own export comment: a new
-        # column of this grammar is not added until it is in this list, and
-        # `tests/storage/test_workspace.py::test_the_three_unpinned_redaction_joins_actually_mask`
-        # carries a row per column so the next one cannot ship untested.
-        json_rows = self._connection.execute(
-            "SELECT DISTINCT arguments::VARCHAR AS original FROM call_sites "
-            "WHERE arguments IS NOT NULL "
-            "UNION SELECT DISTINCT args::VARCHAR FROM annotations WHERE args IS NOT NULL "
-            "UNION SELECT DISTINCT value::VARCHAR FROM return_flows WHERE value IS NOT NULL "
-            "UNION SELECT DISTINCT value::VARCHAR FROM method_returns WHERE value IS NOT NULL "
-            "UNION SELECT DISTINCT value::VARCHAR FROM constants WHERE value IS NOT NULL "
-            "UNION SELECT DISTINCT value::VARCHAR FROM field_writes WHERE value IS NOT NULL "
-            "UNION SELECT DISTINCT expression FROM bean_conditions WHERE expression IS NOT NULL "
-            # OI-368: a code test's text, quoted in a guard and in a row's existence entry.
-            "UNION SELECT DISTINCT guards FROM call_sites WHERE guards IS NOT NULL "
-            "UNION SELECT DISTINCT guards FROM field_writes WHERE guards IS NOT NULL "
-            "UNION SELECT DISTINCT guards FROM method_returns WHERE guards IS NOT NULL "
-            "UNION SELECT DISTINCT expression FROM endpoint_existence WHERE expression IS NOT NULL "
-            "UNION SELECT DISTINCT expression FROM config_existence WHERE expression IS NOT NULL"
-        ).fetchall()
-        self._stage_map(
-            REDACTED_JSON,
-            "original VARCHAR, masked VARCHAR",
-            [
-                (str(original), masked)
-                for (original,) in json_rows
-                if (masked := redactor.redact_json(str(original))) != str(original)
-            ],
-        )
-
-        # A condition's evidence, from the table and the view that composes it: the view's
-        # reasons are built from the table's expressions, so each composed string is staged
-        # as the view spells it rather than masked piecewise. `candidate_presence` carries
-        # `bean_presence`'s evidence or `compiler`, and `endpoint_conditions` the table's, so
-        # both are covered without evaluating either view a second time. Masked by
-        # `redact_condition_evidence`, the one owner of the evidence's format: a value a
-        # property condition quotes is masked by its KEY, which `redact_text` cannot see.
-        evidence_rows = self._connection.execute(
-            "SELECT DISTINCT evidence FROM bean_conditions WHERE evidence IS NOT NULL "
-            "UNION SELECT DISTINCT evidence FROM bean_presence WHERE evidence IS NOT NULL "
-            "UNION SELECT DISTINCT evidence FROM endpoint_existence WHERE evidence IS NOT NULL "
-            "UNION SELECT DISTINCT evidence FROM config_existence WHERE evidence IS NOT NULL"
-        ).fetchall()
-        self._stage_map(
-            REDACTED_EVIDENCE,
-            "original VARCHAR, masked VARCHAR",
-            [
-                (str(original), masked)
-                for (original,) in evidence_rows
-                if (masked := redact_condition_evidence(redactor, str(original))) != str(original)
-            ],
-        )
-
-        # Keyed on `key_path` and masked by `redact_value`, which is the SAME
-        # call `domain/factfile.redact_config_entry_line` makes on the same
-        # field of the same fact — not a second expression of the rule, the
-        # same one, reached from the column instead of from the payload text.
-        entry_rows = self._connection.execute(
-            "SELECT DISTINCT key_path, value FROM config_entries WHERE value IS NOT NULL"
-        ).fetchall()
-        self._stage_map(
-            REDACTED_ENTRY_VALUES,
-            "key_path VARCHAR, value VARCHAR, masked VARCHAR",
-            [
-                (str(key_path), str(value), masked)
-                for key_path, value in entry_rows
-                if (masked := redactor.redact_value(str(key_path), str(value))) != str(value)
-            ],
-        )
 
     def export_facts(self, destination: Path, redactor: Redactor) -> int:
         """The bundle's fact files, with `config_entry` payload VALUES masked
@@ -289,7 +96,7 @@ class BundleExporter:
                 self._connection.execute(
                     "COPY (SELECT f.kind, f.document_id, "
                     f"      coalesce(m.masked::JSON, f.payload) AS payload "
-                    f"FROM raw_facts f LEFT JOIN {REDACTED_PAYLOADS} m "
+                    f"FROM raw_facts f LEFT JOIN {PAYLOAD.staged_as} m "
                     "     ON m.original = f.payload::VARCHAR "
                     "WHERE f.document_id = $1 ORDER BY f.rowid) "
                     "TO $2 (FORMAT parquet, COMPRESSION zstd)",
@@ -297,7 +104,7 @@ class BundleExporter:
                 )
             return len(rows)
         finally:
-            self._drop_staged(REDACTED_PAYLOADS)
+            self._drop_staged(PAYLOAD.staged_as)
 
     def _stage_fact_redactions(self, redactor: Redactor) -> None:
         """Masked `config_entry` payloads, keyed by the payload text the export
@@ -336,7 +143,7 @@ class BundleExporter:
         # same hash mask every payload the same way.
         if self._staged_payloads is not None and self._staged_payloads[0] == redactor.rule_set_hash:
             self._stage_map(
-                REDACTED_PAYLOADS, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
+                PAYLOAD.staged_as, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
             )
             return
         #
@@ -382,5 +189,5 @@ class BundleExporter:
         ]
         self._staged_payloads = (redactor.rule_set_hash, staged + staged_grammar)
         self._stage_map(
-            REDACTED_PAYLOADS, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
+            PAYLOAD.staged_as, "original VARCHAR, masked VARCHAR", self._staged_payloads[1]
         )

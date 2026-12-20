@@ -6,7 +6,7 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # ==========================================================================
 # How this workspace was built (OI-325, D01 §7 "Reuse"). Not facts and not the
 # module's graph: what a re-run reads to keep what did not change. Neither is
-# exported (`DuckDbWorkspace.schema_objects`) or read by any other command.
+# exported (each column is `OMITTED`) or read by any other command.
 # ==========================================================================
 #
 # One row per document the module's own scan wrote or kept, as the scanner

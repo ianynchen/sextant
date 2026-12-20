@@ -3,6 +3,12 @@
 from sextant.storage.duckdb.tables.masks import PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Table
 
+# In a bundle:
+# No masked column, and stated rather than left to inference (the
+# `scheduled_work`/`error_handlers` precedent): every column here is
+# a symbol, a descriptor, a dispatch form, an integer or a closed-set
+# value. There is nowhere in it for an address, a config value or a string
+# constant out of bytecode to be.
 TABLE = Table(
     name="call_edges",
     columns=(

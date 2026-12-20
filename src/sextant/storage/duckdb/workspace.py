@@ -9,16 +9,6 @@ import duckdb
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.bundle_export import BundleExporter
 from sextant.storage.duckdb.derived_queries import DERIVED_QUERIES
-from sextant.storage.duckdb.export_queries import (
-    REDACTED_ADDRESSES,
-    REDACTED_CANDIDATES,
-    REDACTED_CONFIG_VALUES,
-    REDACTED_ENTRY_VALUES,
-    REDACTED_EVIDENCE,
-    REDACTED_JSON,
-    REDACTED_PAYLOADS,
-    REDACTED_SCHEDULE_VALUES,
-)
 from sextant.storage.duckdb.fact_queries import FACT_QUERIES
 from sextant.storage.duckdb.named_sql import bound, run_named, sql_string
 from sextant.storage.duckdb.tables import TABLES
@@ -129,7 +119,7 @@ class DuckDbWorkspace:
         # the slow route, counted so a whole pipeline can assert it took none
         # (`tests/application/test_pipeline.py`).
         self._per_value_retries: list[str] = []
-        self._exporter = BundleExporter(self._connection)
+        self._exporter = BundleExporter(self._connection, self._schema)
 
     def _drop_tables_the_schema_made_views(self) -> None:
         """Drops an existing TABLE the schema now declares as a view (`_TABLES_NOW_VIEWS`),
@@ -370,60 +360,6 @@ class DuckDbWorkspace:
 
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
         return self._exporter.export_tables(destination, redactor)
-
-    def schema_objects(self) -> list[str]:
-        """Every table and view the schema created, from DuckDB's own
-        catalog rather than from a list beside it — a list would be the very
-        thing the export ratchet exists to stop being hand-maintained.
-
-        Read by `tests/storage/test_workspace.py`, whose assertion runs the
-        direction that catches the defect: an object HERE with no export query
-        fails the build. Eleven names were hand-listed for four phases and the
-        seven they omitted left every bundle quietly incomplete.
-
-        Staged redaction tables are excluded by name — they are temp tables
-        `BundleExporter` creates and drops inside one export, never part of the
-        schema. So is every other temp table (the endpoint candidates, the route
-        requirements, the channel edges), for the same reason: only the tables of this
-        database's own catalog are read.
-        """
-        rows = self._connection.execute(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'main' AND table_catalog = current_database() "
-            "AND table_name NOT IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "ORDER BY table_name",
-            [
-                REDACTED_CONFIG_VALUES,
-                REDACTED_ADDRESSES,
-                REDACTED_CANDIDATES,
-                REDACTED_JSON,
-                REDACTED_ENTRY_VALUES,
-                REDACTED_PAYLOADS,
-                REDACTED_EVIDENCE,
-                REDACTED_SCHEDULE_VALUES,
-                # D01's two SYSTEM-scope tables. They are in the schema because one
-                # class opens both kinds of workspace, and they are not in a module
-                # bundle because a bundle is a MODULE artifact (D06 describes no bundle
-                # for the system workspace). A module bundle carrying an empty `links`
-                # would state that this module has no links, which is not a fact about
-                # the module — linking is a tier above it. This is the only exclusion
-                # here that is about SCOPE rather than about a table the schema did
-                # not create, which is why it is spelled out rather than listed.
-                "participants",
-                "links",
-                # How the workspace was built (OI-325), never what the module is: a bundle
-                # carrying them would ship one machine's file records and a stamp nothing
-                # off it can use.
-                "scan_reuse",
-                "resolve_stamp",
-            ],
-        ).fetchall()
-        # The `fact_*` tables are excluded for the same reason the staged tables are:
-        # not objects the schema created. Each holds the rows of one fact view, and
-        # that view exports under its own name, so nothing is dropped — a second
-        # export of the same rows would be the copy that could fall out of step.
-        materialized = {_fact_table(view.name) for view in self._schema.fact_views}
-        return [str(name) for (name,) in rows if str(name) not in materialized]
 
     def export_facts(self, destination: Path, redactor: Redactor) -> int:
         return self._exporter.export_facts(destination, redactor)

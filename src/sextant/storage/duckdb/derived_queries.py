@@ -306,7 +306,7 @@ DERIVED_QUERIES = {
     #
     # **Read, never executed as DDL.** §3b refuses a materialised copy of rows
     # three tables already hold, and a `CREATE VIEW` is still an object in the
-    # catalog — `schema_objects()` finds it, the export ratchet quite
+    # catalog — the database's own list of objects finds it, the export ratchet quite
     # correctly demands a query for it, and every bundle then carries a derived
     # copy beside the three tables it derives from. Measured while it was a
     # view: 420 KB on `mall-admin`, the second-largest file in the bundle.

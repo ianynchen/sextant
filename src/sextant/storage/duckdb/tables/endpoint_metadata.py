@@ -3,6 +3,19 @@
 from sextant.storage.duckdb.tables.masks import ADDRESS, OMITTED, PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Statement, Table
 
+# In a bundle:
+# F5 §6.2 (W29): exported WHOLE and unmasked here, which is the one place that reads
+# differently from every other value column in this map. `value` was already redacted
+# by the pass that wrote it — nothing in this system reads a metadata value, so there
+# is no analysis to break by masking early and no second chance to forget. A mask
+# applied here as well would be the redactor run twice over its own output.
+#
+# Its `path` is NOT that value, though: it is the endpoint's own identity column,
+# carried so the row joins its endpoint, and an outbound path may be a whole address
+# (`https://svc:s3cret@billing.internal/invoices`). Until 2026-10-23 it shipped verbatim
+# beside the masked `endpoints.path` (OI-169), which put the credential in the bundle
+# and broke the join a bundle reader makes on `path`. It masks by the address map, as
+# `roots.path` does for the same reason.
 TABLE = Table(
     name="endpoint_metadata",
     columns=(

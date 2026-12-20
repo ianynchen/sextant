@@ -3,6 +3,11 @@
 from sextant.storage.duckdb.tables.masks import PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Table
 
+# In a bundle:
+# F3 §4.2. Both carry only symbols, a closed-set value and an integer — no address,
+# config value or bytecode string — so redaction has nothing to reach here, the same
+# reason `call_edges` above is exported whole. W34's ratchet requires them: a table
+# in the schema and absent from the export is a test failure.
 TABLE = Table(
     name="type_hierarchy",
     columns=(

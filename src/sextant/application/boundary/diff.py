@@ -321,7 +321,7 @@ def _masked(
     evidence: `path`/`peer` and a schedule's `expression` through `redact_text`, a
     property's value through `redact_value`, each condition's `expression` through
     `redact_json` — the calls
-    `EXPORT_QUERIES` makes on the same columns. A condition entry is replaced, never
+    the export makes on the same columns (`tables/masks.py`). A condition entry is replaced, never
     edited: the source shares one entry between the kinds that carry it.
 
     From an analysis older than graph schema 5 (`userinfo_in_peers`, a stale side the caller

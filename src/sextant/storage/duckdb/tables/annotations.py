@@ -1,6 +1,6 @@
 """The `annotations` view: its columns, the mask of each, its order and its select."""
 
-from sextant.storage.duckdb.tables.masks import GRAMMAR, PLAIN
+from sextant.storage.duckdb.tables.masks import GRAMMAR, OMITTED, PLAIN
 from sextant.storage.duckdb.tables.table import Column, FactView, Table
 
 # Multi-release selection is APPLIED here, not merely computed (W3c). Tagging
@@ -43,7 +43,7 @@ READ = """
 TABLE = Table(
     name="annotations",
     columns=(
-        Column("document_id", "VARCHAR", PLAIN),
+        Column("document_id", "VARCHAR", OMITTED),
         Column("target", "VARCHAR", PLAIN),
         Column("annotation", "VARCHAR", PLAIN),
         Column("args", "JSON", GRAMMAR),

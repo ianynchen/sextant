@@ -46,6 +46,21 @@ JOIN bean_conditions b ON b.bean = e.bean
 WHERE b.kind IS NOT NULL
 """
 
+# In a bundle:
+# Structured for a machine (ruling 1, 2026-10-22): the conditions rows go out as they
+# are, the document being the one verbose rendering of them — the bean's own rows and the
+# view every endpoint row reads them through (spec 2026-10-22-conditional-beans), the
+# symbol-to-bean rule both views use, and the per-environment candidates of every narrowed
+# call site a trace block states. Three of their columns reach a value redaction exists
+# for, and each is masked by the map its value belongs to. `endpoint_conditions.path` is
+# the endpoint row's own `path` — an outbound row's address, URL userinfo and all — so it
+# masks by the address map `endpoints.path` uses. `expression` quotes a condition's
+# annotation arguments verbatim (a `havingValue` is a string out of bytecode), so it takes
+# the `redact_json` pass `annotations.args` takes. `evidence` is free text quoting that
+# expression, the raw spelling of a placeholder in the configuration, or a configured
+# value, so it takes `redact_condition_evidence` — `redact_text`'s strip, over text that is
+# not a JSON document, with each configured value it quotes masked by its key
+# (`EVIDENCE`). `symbol_beans` and `interface_beans` hold symbols only.
 TABLE = Table(
     name="endpoint_conditions",
     columns=(

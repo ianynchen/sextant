@@ -17,6 +17,12 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # another route is the `revisited` step that carries no subtree. Recording
 # every route instead would be the exponential tree D01 gives as its reason for
 # not storing traces at all.
+#
+# In a bundle:
+# F8 §9.4 (W37). No masked column: every value is a symbol, an integer or a boolean.
+# The ROOT here is a handler, not an address — `roots` carries the address, and this
+# table joins to it on the handler rather than repeating a column the redactor would
+# then have to reach in two places.
 TABLE = Table(
     name="reachability",
     columns=(

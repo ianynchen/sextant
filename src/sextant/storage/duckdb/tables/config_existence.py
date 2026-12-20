@@ -11,6 +11,10 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Rows, Table
 # `expression` is JSON `{test, holds, reads}` as in `endpoint_existence`. `holds` and
 # `resolution` are `unresolved`: the test is not evaluated, and `evidence` says so. A test
 # the code fixes is decided by the walk and gives no entry. Replaced whole per resolve.
+#
+# In a bundle:
+# Where a config row exists: `expression` and `evidence` quote the code's test, masked
+# as `endpoint_existence`'s are.
 TABLE = Table(
     name="config_existence",
     columns=(

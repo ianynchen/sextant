@@ -10,6 +10,13 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Sta
 #
 # Replaced WHOLE per resolve through error_handlers_reset +
 # error_handlers_insert, reset from the pipeline, exactly as above.
+#
+# In a bundle:
+# `error_handlers` exports through its named query verbatim, and the reason is that it
+# carries no masked column: a scope attribute is a package or a type, an exception and
+# a response shape are types, and a status is a status. Stated rather than left to
+# inference, because "this table is exported unmasked" is the claim a reviewer has to
+# be able to check.
 TABLE = Table(
     name="error_handlers",
     columns=(

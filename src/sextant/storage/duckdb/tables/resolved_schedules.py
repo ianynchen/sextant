@@ -17,6 +17,16 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # and a SQL copy of it would be a second placeholder rule. Replaced whole per resolve
 # through resolved_schedules_reset + resolved_schedules_insert, both run by
 # its one writing pass (`resolve/passes/resolved_schedules.py`), the `return_flows` pairing.
+#
+# In a bundle:
+# Spec 2026-10-23-configured-schedules §3b: a job's schedule as each environment's
+# configuration resolves it. `value` IS configuration read into the bundle, so it masks
+# as configuration does: WHOLE where a key it was read through names a secret — the
+# schedule of `${app.token.cleanup.cron}` is that key's value, which `resolved_config`
+# masks by the key — and otherwise by `redact_text`, the value patterns and URL userinfo
+# stripping (`redact_schedule_value`, the one decision the document makes too). `keys`
+# are configuration key NAMES, exported as `resolved_config.key` is. `expression` is
+# `scheduled_work.expression` carried, and masks by that column's map.
 TABLE = Table(
     name="resolved_schedules",
     columns=(

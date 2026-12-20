@@ -20,6 +20,11 @@ FROM raw_facts WHERE kind = 'constant'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
 
+# In a bundle:
+# A constant IS a string read out of bytecode, which is the exact
+# population `GRAMMAR`'s userinfo rule exists for — the same rule
+# `call_sites.arguments` takes. Exporting it clear while `raw_facts` ships
+# the same literal masked would put both spellings in one bundle.
 TABLE = Table(
     name="constants",
     columns=(

@@ -7,6 +7,7 @@ import pytest
 
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.named_sql import bound
+from sextant.storage.duckdb.tables import TABLES
 from sextant.storage.duckdb.tables.masks import (
     ADDRESS,
     CANDIDATES,
@@ -26,6 +27,7 @@ from sextant.storage.duckdb.tables.table import (
     Table,
     View,
 )
+from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 _SECRET = "https://u:hunter2@h/x"
 
@@ -248,3 +250,31 @@ def test_a_carried_column_must_name_a_masked_column():
 def test_a_column_states_its_mask():
     with pytest.raises(TypeError):
         Column("c", "TEXT")  # type: ignore[call-arg]
+
+
+def test_an_addition_is_one_place(tmp_path):
+    """A table added to the workspace is its module and nothing else: the workspace creates
+    it, `derive` fills it, `query` reads it and the bundle carries it with its masks — and no
+    file of `src` names it."""
+    extra = Table(
+        "visits",
+        (
+            Column("handler", "TEXT", PLAIN),
+            Column("path", "TEXT", ADDRESS),
+            Column("row_id", "BIGINT", OMITTED),
+        ),
+        ("handler", "path"),
+        STORED,
+        {"visits_insert": Rows(), "visits_reset": Reset("visits")},
+    )
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb", tables=(*TABLES, extra))
+    workspace.derive("visits_insert", rows=[{"handler": "h", "path": _SECRET, "row_id": 1}])
+    assert workspace.query("visits") == [{"handler": "h", "path": _SECRET, "row_id": 1}]
+    written = workspace.export_tables(tmp_path / "bundle", Redactor.from_rules())
+    assert "visits" in written
+    shipped = duckdb.sql(
+        f"SELECT * FROM read_parquet('{tmp_path / 'bundle' / 'graph' / 'visits.parquet'}')"
+    )
+    assert shipped.columns == ["handler", "path"]
+    assert shipped.fetchall() == [("h", "https://h/x")]
+    workspace.close()

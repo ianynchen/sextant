@@ -19,6 +19,13 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Sta
 # Programmatic passes never READ this table (2G design §6): it is a hand-off
 # to 2K's enrichment seat, not an input, and a pass that read its own
 # unanswered questions back would be answering them.
+#
+# In a bundle:
+# The ledger carries the SAME `path` an endpoint row does — it is keyed on
+# a wire identity — so it masks by the same map. Render and export must
+# agree about one address: a question rendered against a stripped address
+# and exported against a bare one names two different rows. Its
+# `candidates` mask by the call the document and the brief make on them.
 TABLE = Table(
     name="open_questions",
     columns=(

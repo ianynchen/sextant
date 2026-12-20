@@ -961,8 +961,8 @@ def test_a_predicate_value_is_redacted_at_the_origin_and_an_ordinary_one_passes_
     tmp_path: Path,
 ):
     """`schema.sql`'s invariant on the `value` column, at this pass's origin. The value is
-    masked HERE because nothing downstream masks one and `export_queries.py` exports
-    `endpoint_metadata` whole on exactly that stated ground — so a value written in the
+    masked HERE because nothing downstream masks one and the bundle exports
+    `endpoint_metadata.value` unmasked on exactly that stated ground — so a value written in the
     clear reaches `graph/*.parquet` in the clear. This pass was writing it in the clear,
     and `@GetMapping(headers = "X-Api-Key=…")` is ordinary Spring input, not a contrived
     shape: `spring-mvc.yml` and `spring-web.yml` both declare

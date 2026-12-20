@@ -91,6 +91,10 @@ FROM ranked
 WHERE class_name = '' OR rank = 1
 """
 
+# In a bundle:
+# Worth carrying rather than recomputable: without it a consumer sees the
+# tagged copies in `documents` and cannot tell which one the derived rows
+# were built from.
 TABLE = Table(
     name="selected_documents",
     columns=(Column("document_id", "VARCHAR", PLAIN),),

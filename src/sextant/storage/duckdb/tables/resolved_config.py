@@ -10,6 +10,13 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Statement
 # via resolved_config_reset.sql + insert_resolved_config.sql once per
 # resolve — unconditionally, so an empty resolve still leaves an empty
 # table rather than a stale previous run's rows.
+#
+# In a bundle:
+# The live exposure 2K closes: this table's `value` column exported
+# verbatim. Joined on (key, value) rather than key alone because one key
+# resolves to different values in different environments, and the mask a
+# key pattern produces is the same either way only by coincidence — a
+# value pattern's is not.
 TABLE = Table(
     name="resolved_config",
     columns=(

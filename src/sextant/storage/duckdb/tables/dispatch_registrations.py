@@ -12,6 +12,12 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # registration. A derived TABLE because the reading is Python (the chain walk); replaced
 # whole per resolve through dispatch_registrations_reset +
 # dispatch_registrations_insert, both run by that one writing pass, the `hops` pairing.
+#
+# In a bundle:
+# Spec 2026-11-05 §3. Symbols, an integer, booleans and a closed-set word: a class, a
+# constant, an object's producing call and a handler are each named by its symbol, so
+# there is nowhere in it for an address, a config value or a string constant out of
+# bytecode to be, the `call_edges` reason.
 TABLE = Table(
     name="dispatch_registrations",
     columns=(

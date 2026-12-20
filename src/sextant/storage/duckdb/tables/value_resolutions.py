@@ -29,6 +29,22 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # value_resolutions_insert, both run from the one pass that writes here
 # (`resolve/passes/shadow.py`) — the roots_reset discipline, since there is
 # exactly one writer.
+#
+# In a bundle:
+# Spec 2026-09-22 §3d/§7a's shadow review list, and its `value` column is masked by
+# the ADDRESS map rather than by the grammar one. That is the map's own rule applied
+# rather than a choice per table: a `would_resolve` row carries the string an engine
+# WOULD publish as `endpoints.path`, so it is the same value the address map already
+# masks one table along, and masking it by a different rule would spell one address
+# two ways in one bundle. `value_resolutions.value` is staged INTO that map beside
+# the four address columns (`Schema.stage`), for the reason the map's own
+# comment gives about `roots.path`: a map built from the columns that existed when it
+# was written leaves any later address unmasked with nothing saying so.
+#
+# Empty in every ordinary bundle — the table is filled only by `--shadow` — and
+# exported anyway, because there is no exclusion class (the export ratchet), and
+# because a shadow bundle is exactly the artefact a reviewer would hand to someone
+# else to read.
 TABLE = Table(
     name="value_resolutions",
     columns=(

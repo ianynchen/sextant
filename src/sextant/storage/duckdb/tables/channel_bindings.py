@@ -3,10 +3,11 @@
 from sextant.storage.duckdb.tables.masks import OMITTED
 from sextant.storage.duckdb.tables.table import TEMPORARY, Column, Reset, Rows, Table
 
-# A temp table a derivation stages (spec 2026-09-21 §3b): the channel edge, written by every engine that learns
-# one end of a named channel and joined once per resolve by `resolve/passes/channel_bindings.py`.
-# Temp because it is working state of one resolve: every edge that reaches a wire is in `endpoints` by the end
-# of the resolve, and every one that does not is a `channel_destination` question.
+# A temp table a derivation stages (spec 2026-09-21 §3b): the channel edge, written by every
+# engine that learns one end of a named channel and joined once per resolve by
+# `resolve/passes/channel_bindings.py`. Temp because it is working state of one resolve: every
+# edge that reaches a wire is in `endpoints` by the end of the resolve, and every one that does
+# not is a `channel_destination` question.
 TABLE = Table(
     name="channel_bindings",
     columns=(
@@ -49,8 +50,8 @@ TABLE = Table(
         #
         # A TEMP table rather than a table `schema.sql` declares, for `route_requirements`'
         # reason: it lives for the one resolve that reads it, is replaced by the next, and never
-        # reaches the workspace file or an export bundle (`DuckDbWorkspace.schema_objects` leaves
-        # it out by name). Replaced WHOLE, once per resolve, before `derive_endpoints`, beside
+        # reaches the workspace file or an export bundle (each of its
+        # columns is `OMITTED`). Replaced WHOLE, once per resolve, before `derive_endpoints`, beside
         # `endpoints_reset` — several catalogs write it, so a reset owned by one engine would
         # erase whichever ran first.
         "channel_bindings_reset": Reset("channel_bindings"),

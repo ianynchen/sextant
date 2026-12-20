@@ -20,6 +20,14 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Tab
 # reason (`resolve/passes/endpoints.py`): 2O design §4a promises "Quartz: later
 # catalog, same table", so more than one catalog will write here and a reset
 # owned by the engine would leave only whichever ran last.
+#
+# In a bundle:
+# A schedule's `expression` is the annotation's own literal, which `annotations.args`
+# carries and masks on the way out (the grammar map) — so it masks here too, or the
+# bundle hides a literal in one file and ships it in this one. Through the address map,
+# `redact_text`'s rule, since the column is one string rather than a JSON document;
+# `resolved_schedules.expression` takes the same map, being this column carried. Ordered
+# on the table's own columns, the `endpoints` reasoning, so masking cannot reorder rows.
 TABLE = Table(
     name="scheduled_work",
     columns=(
