@@ -134,7 +134,7 @@ TABLE = Table(
         # have moved. `reachability_reset` records what the missing reset cost
         # there; this one exists so it cannot happen here.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "value_resolutions" query and the export both answer with an empty result on
         # every ordinary analysis, which is what they should answer.
         "value_resolutions_reset": Reset("value_resolutions"),

@@ -75,7 +75,7 @@ TABLE = Table(
         # writer, `resolve/passes/dispatch_registrations.py`, so reset and insert belong together
         # there.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "dispatch_registrations" query still succeeds on a module that registers nothing.
         # Unconditional, so a resolve with no declaring catalog still leaves an empty table rather
         # than the previous run's rows.

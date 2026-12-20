@@ -344,7 +344,7 @@ def _but_protocol(rows: list[dict]) -> list[dict]:
 
 def test_a_reclassified_rows_open_questions_move_with_it(tmp_path: Path):
     """Review fix round 1. `open_questions.protocol` is a SNAPSHOT of a wire
-    identity, not a join into `endpoints` (schema.sql says why: the endpoint
+    identity, not a join into `endpoints` (`tables/open_questions.py` says why: the endpoint
     table is rebuilt every resolve). The parse-binding pass takes that snapshot
     BEFORE this one runs, so a reclassified row's `payload_binding` question
     would keep publishing the old protocol while the endpoint published the

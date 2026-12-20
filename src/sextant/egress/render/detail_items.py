@@ -47,7 +47,7 @@ def format_of(endpoint: dict[str, object]) -> str:
     (assumed)` at anything else, `unresolved` where the ladder left `format`
     NULL.
 
-    `format_resolution` is the authority on trust (schema.sql's own comment),
+    `format_resolution` is the authority on trust (`tables/endpoints.py`'s own comment),
     and this column is the ONLY place a reader sees it — the rendered
     document carries no separate trust column. So `resolved` is the only
     marker that ever prints unhedged; every other non-NULL marker hedges,

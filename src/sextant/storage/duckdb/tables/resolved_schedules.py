@@ -72,7 +72,7 @@ TABLE = Table(
         # return_flows_reset reasoning: the table has exactly one writer,
         # `resolve/passes/resolved_schedules.py`, so reset and insert belong together there.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "resolved_schedules" query still succeeds on a module that schedules nothing
         # from configuration. Unconditional, so a resolve with no placeholder job, no
         # config model or no resolved environment still leaves an empty table rather

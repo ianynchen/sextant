@@ -7284,7 +7284,7 @@ file. A `metadata_from` that is not a non-empty list is refused too — a catalo
 declares the key and names no attribute records nothing while reading as though it did.
 **`kind` is NOT checked against a closed set**, and that is the column's own rule rather
 than a gap: `endpoint_metadata.kind`'s comment — the one on the column itself, in
-`src/sextant/storage/duckdb/schema.sql:536`, not in D01 §3, which this paragraph cited until
+`src/sextant/storage/duckdb/tables/endpoint_metadata.py`, not in D01 §3, which this paragraph cited until
 Task 9 went looking for it — says the
 vocabulary is per protocol and the catalog names it, exactly as `semantics` on a wrapper is,
 so the six words the shipped catalogs use — `task_queue`, `consumer_group`, `selector`,

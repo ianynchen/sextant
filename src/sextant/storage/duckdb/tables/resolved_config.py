@@ -49,7 +49,7 @@ TABLE = Table(
     form=STORED,
     derivations={
         # Clears resolved_config for one resolve. Mirrors endpoints_reset /
-        # shapes_reset: the table itself is never dropped (schema.sql
+        # shapes_reset: the table itself is never dropped (the schema
         # pre-declares it), and this runs exactly once per resolve, unconditionally
         # before resolve_config's per-model inserts (`resolve/rules/config.py`) — so a
         # resolve with no declared config_model, or no config facts at all, still

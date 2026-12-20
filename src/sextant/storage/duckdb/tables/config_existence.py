@@ -33,8 +33,9 @@ TABLE = Table(
     order=("environment", "key", "route", "position", "via", "kind", "expression"),
     form=STORED,
     derivations={
-        # resolve/passes/settings_modules.py: where a `resolved_config` row exists (schema.sql,
-        # `config_existence`). The rows are finished in Python; this file only inserts them.
+        # resolve/passes/settings_modules.py: where a `resolved_config` row exists
+        # (`tables/config_existence.py`)
+        # . The rows are finished in Python; this file only inserts them.
         #
         # Parameters:
         #   $rows -- {key, environment, route, position, via, kind, expression, holds, resolution,

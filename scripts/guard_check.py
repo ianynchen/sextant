@@ -4056,7 +4056,8 @@ GUARDS: dict[str, Guard] = {
     "arguments.a-QUERY-parameters-value-is-masked-by-its-own-name": Guard(
         what="a query parameter's value is redacted at the ORIGIN, keyed on the parameter's "
         "own name, in each engine that writes the entry",
-        why="`schema.sql`'s `value` column states that a metadata value is masked at the "
+        why="`tables/endpoint_metadata.py`'s `value` column states that a metadata value is "
+        "masked at the "
         "origin, because nothing downstream masks one and `endpoint_metadata` is exported "
         "whole. `?access_token=sk-live-…` is an ordinary way to write an outbound call. "
         "`OI-151` made `single_call` a writer of this table for the first time, and the "

@@ -27,7 +27,7 @@ def _workspace_table(directory: pathlib.Path) -> None:
         " ELSE 'owner written: ' || invoke_kind END, count(*)"
         " FROM call_sites GROUP BY ALL ORDER BY 2 DESC"
     ).fetchall()
-    # A site's binding rows share one site-level `resolution` (schema.sql `bound_receivers`),
+    # A site's binding rows share one site-level `resolution` (`tables/bound_receivers.py`),
     # except a `partial` site, whose unbound paths are `unresolved` rows beside it.
     after = db.execute(
         f"""

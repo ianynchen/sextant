@@ -58,7 +58,7 @@ TABLE = Table(
         # `call_edges` of a resolve, which reads the table, so that read never meets the previous
         # resolve's owners.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the "bound_receivers"
+        # The table itself is never dropped: the schema pre-declares it so the "bound_receivers"
         # query still succeeds on a module with no call left to bind, which is every JVM module.
         "bound_receivers_reset": Reset("bound_receivers"),
         # `resolve/passes/receiver_binding.py`'s rows (spec 2026-11-06 §3b): every decision — what

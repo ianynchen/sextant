@@ -98,7 +98,7 @@ TABLE = Table(
         "prefix_question_paths": Statement("prefix_question_paths.sql"),
         "reclassify_open_questions": Statement("reclassify_open_questions.sql"),
         # Clears the 2K hand-off ledger for one resolve. Mirrors
-        # resolved_config_reset: the table itself is never dropped (schema.sql
+        # resolved_config_reset: the table itself is never dropped (the schema
         # pre-declares it), and this runs exactly once per resolve,
         # unconditionally — so a resolve in which every pass could answer every
         # question still leaves an empty table rather than the previous run's rows.

@@ -71,7 +71,7 @@ TABLE = Table(
         # go stale — and every consumer asking what a handler reaches would have
         # silently got twice the answer, then three times.
         #
-        # The table is never dropped: schema.sql pre-declares it so the export query
+        # The table is never dropped: the schema pre-declares it so the export query
         # still succeeds on a module with no roots at all. Unconditional, so a resolve
         # that walks nothing leaves an empty table rather than the previous run's rows.
         "reachability_reset": Reset("reachability"),

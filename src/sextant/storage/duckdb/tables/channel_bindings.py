@@ -48,7 +48,8 @@ TABLE = Table(
         # `config_join.gaps`,
         # which asks only about a channel nothing fed.
         #
-        # A TEMP table rather than a table `schema.sql` declares, for `route_requirements`'
+        # A TEMP table rather than a table of the schema (`tables/`) declares, for
+        # `route_requirements`'
         # reason: it lives for the one resolve that reads it, is replaced by the next, and never
         # reaches the workspace file or an export bundle (each of its
         # columns is `OMITTED`). Replaced WHOLE, once per resolve, before `derive_endpoints`, beside

@@ -469,7 +469,7 @@ def test_a_kind_outside_every_shipped_vocabulary_is_accepted(tmp_path: Path):
 def test_a_value_is_redacted_at_the_origin_and_an_ordinary_queue_passes_through(
     tmp_path: Path,
 ):
-    """`schema.sql`'s invariant on the `value` column, as a test rather than a comment:
+    """The `endpoint_metadata` invariant on the `value` column, as a test rather than a comment:
     the value is masked HERE because nothing downstream masks one and `endpoint_metadata`
     is in the export map, so an unmasked value reaches `graph/*.parquet` verbatim.
 

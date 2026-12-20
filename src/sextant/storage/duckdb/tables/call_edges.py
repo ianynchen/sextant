@@ -90,7 +90,7 @@ TABLE = Table(
         # non-wire tables need a pipeline-owned reset only because more than one
         # CATALOG contributes rows to each.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "call_edges" query still succeeds on a module whose facts carry no call site
         # at all. Unconditional, so a resolve that derives nothing leaves an empty
         # table rather than the previous run's rows.

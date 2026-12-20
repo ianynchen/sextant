@@ -40,7 +40,7 @@ TABLE = Table(
         # Fields first, then the shape rows: `shapes` is the key both halves test for
         # "already settled" (see derive_shape_fields.sql), so emptying it first would
         # leave a window in which the fields are orphaned rather than gone. The
-        # tables themselves are never dropped — schema.sql pre-declares them so the
+        # tables themselves are never dropped — the schema pre-declares them so the
         # "shapes"/"shape_fields" queries still answer when capability gating skips
         # every catalog and no derivation runs at all.
         "shapes_reset": Reset("shape_fields", "shapes"),

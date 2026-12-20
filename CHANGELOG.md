@@ -400,6 +400,12 @@ here would restate those documents rather than add anything.
   none holds the reader. The 18 modules no longer import one another in a circle, and a
   statement or an expression is read through a table from its node type to one method. No fact
   changes.
+- **A table owns all of itself** (SEXTANT-603, part 7 of 8): each table and view of the
+  workspace is one module in `storage/duckdb/tables/`, with its columns, the mask of each
+  column, its order, its form and the derivations that write it. The schema, the plain inserts
+  and resets, the reads named for a table and the bundle export are built from those modules.
+  `schema.sql`, the 47 plain insert and reset files and `export_queries.py` are gone, so a new
+  table or a new masked column is one place. No fact or bundle changes.
 - **One reader for each shared catalog word** (OI-632): `roots`, `terminal`, `supertype`,
   `class_label` and `mount` are read only by the module that owns them; the others take its
   record. No row changes. A route catalog with `path_fallback: null` on a root is no longer

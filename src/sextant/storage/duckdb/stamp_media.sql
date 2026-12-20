@@ -28,7 +28,7 @@
 --     rather than a leak: `spring-kafka-media.yml` derives no rows of its own
 --     and exists only to fill a column on rows other engines minted.
 --   * It CANNOT stamp another module's rows. `endpoints` carries no `module`
---     column (`schema.sql`), every module gets its own workspace
+--     column (`tables/endpoints.py`), every module gets its own workspace
 --     (`api/analysis.py::_analyze_reactor`), and `resolve()` runs once per module — so
 --     the cross-module over-stamp sweep 1 alleged has no path to exist. That
 --     half of the allegation is false.

@@ -214,7 +214,7 @@ def query_entries(path: str | None) -> tuple[str | None, tuple[tuple[str, str | 
 
     **This answers about the ADDRESS and nothing else — it builds no row and holds no
     redactor**, which is deliberate after a first version did both. A row's `value` must be
-    masked by whoever READ it (`schema.sql`'s own invariant, and
+    masked by whoever READ it (`tables/endpoint_metadata.py`'s own invariant, and
     `test_every_origin_writing_endpoint_metadata_holds_a_redactor` enforces it per origin);
     a shared builder here would have let `single_call` write values it never masked and made
     that rule vacuous for the next origin. So the ADDRESS rule is shared — one answer about

@@ -51,7 +51,8 @@ from sextant.domain.symbols import bare_descriptor
 # alone, because no redactor reaches a resolve pass from the composition root (`OI-71`,
 # stated on `fluent`).
 #
-# `storage/duckdb/schema.sql`'s `value` column states the invariant — a metadata value is
+# `storage/duckdb/tables/endpoint_metadata.py`'s `value` column states the invariant — a metadata
+# value is
 # masked AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is in
 # the bundle, which exports `value` unmasked on exactly that stated ground
 # (`tables/endpoint_metadata.py`).

@@ -100,7 +100,7 @@ TABLE = Table(
         # facts and no catalog at all; reset and insert belong together there, the
         # resolved_config_reset precedent.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "return_flows" query still succeeds on a module whose every call leaves for
         # a third party. Unconditional, so a resolve that links nothing still leaves
         # an empty table rather than the previous run's rows.

@@ -122,7 +122,7 @@ TABLE = Table(
         # once per catalog and leave only whichever ran last — `derive_endpoints`'s
         # own stated defect (`resolve/passes/endpoints.py`).
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "scheduled_work" query still succeeds on a module that schedules nothing.
         # Unconditional, so a resolve in which every catalog is skipped still leaves
         # an empty table rather than the previous run's rows.

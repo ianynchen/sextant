@@ -82,7 +82,7 @@ TABLE = Table(
         # describing another framework's advice mechanism writes to this same table,
         # and a reset owned by the engine would erase whichever catalog ran first.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the
+        # The table itself is never dropped: the schema pre-declares it so the
         # "error_handlers" query still succeeds on a module that handles nothing.
         "error_handlers_reset": Reset("error_handlers"),
         # The `error_advice` engine's rows (2O design §4b). The

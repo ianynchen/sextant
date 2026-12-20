@@ -251,7 +251,7 @@ def _module_sources() -> dict[str, str]:
 
 
 def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
-    """`schema.sql`'s `value` column, `insert_endpoint_metadata.sql`'s header and
+    """`tables/endpoint_metadata.py`'s `value` column, `insert_endpoint_metadata.sql`'s header and
     `tables/endpoint_metadata.py` all state one invariant: a metadata value is masked AT THE
     ORIGIN, because nothing downstream masks one and the table is exported whole. Three
     passes write that table, and nothing tied the invariant to any of them — two of the

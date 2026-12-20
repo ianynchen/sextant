@@ -115,7 +115,7 @@ TABLE = Table(
         # `record_roots` keeps them, so the pipeline's reset is what keeps an earlier
         # resolve's entry points out.
         #
-        # The table itself is never dropped: schema.sql pre-declares it so the "roots"
+        # The table itself is never dropped: the schema pre-declares it so the "roots"
         # query still succeeds on a module that exposes nothing and schedules nothing.
         # Unconditional, so a resolve that finds no root at all leaves an empty table
         # rather than the previous run's rows.

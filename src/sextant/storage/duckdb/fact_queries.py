@@ -605,7 +605,7 @@ FACT_QUERIES = {
     # symbol was declared in.
     #
     # Joined through the `documents` view, which projects `origin` for the
-    # bundle's sake anyway (schema.sql's own note): one projection, read by the
+    # bundle's sake anyway (`tables/documents.py`'s own note): one projection, read by the
     # renderer and exported, rather than a second extraction that could drift
     # from it. `origin` is absent — hence NULL here — on a module's own
     # document, so `IS NOT NULL` is the whole filter. Ordered by symbol for

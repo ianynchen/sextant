@@ -535,7 +535,7 @@ def test_a_query_string_leaves_the_address_and_becomes_an_entry(query_entry_rows
 
 @pytest.mark.pins("arguments.a-QUERY-parameters-value-is-masked-by-its-own-name")
 def test_a_credential_in_a_query_string_is_masked_at_the_origin(query_entry_rows):
-    """`schema.sql`'s `value` column: a metadata value is masked AT THE ORIGIN, because
+    """`endpoint_metadata.value`: a metadata value is masked AT THE ORIGIN, because
     nothing downstream masks one and `endpoint_metadata` is exported whole.
 
         .uri("http://visits-service/pets/visits?petId=" + petId + "&page=2&token=sk-live-xyz")

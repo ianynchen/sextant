@@ -2969,7 +2969,7 @@ def test_every_fact_view_is_materialized_on_load_and_answers_exactly_as_its_json
 
 
 def test_reopening_a_workspace_keeps_the_fact_views_on_their_tables(tmp_path: Path):
-    """`__init__` re-runs `schema.sql`, which re-issues every fact view in its
+    """`__init__` re-runs the schema, which re-issues every fact view in its
     JSON form — so without the reopen rule, every command that opens an
     analyzed workspace would run the slow views while the tables sat unused."""
     workspace = _multi_release_workspace(tmp_path, declared_release=21)
@@ -3795,7 +3795,7 @@ def test_the_edge_query_adds_no_database_object_and_moves_no_row(tmp_path: Path)
 
 
 def test_the_edge_query_is_empty_on_a_workspace_that_loaded_no_calls(tmp_path: Path):
-    """Pre-declared like every table in `schema.sql`: a module with nothing to
+    """Pre-declared like every table of the schema: a module with nothing to
     walk answers with an empty result rather than an error, which is what lets
     Task 3 call it unconditionally."""
     workspace = _loaded_workspace(tmp_path)
@@ -4022,7 +4022,7 @@ def test_reopening_a_workspace_holding_the_pre_view_table_replaces_it_with_the_v
     tmp_path: Path,
 ):
     """`module analyze` reopens the `.sextant/workspace.duckdb` an earlier build left, and
-    `schema.sql` cannot `CREATE OR REPLACE VIEW` over a TABLE of the same name — so without
+    The schema cannot `CREATE OR REPLACE VIEW` over a TABLE of the same name — so without
     this every developer workspace analysed before the view existed, and the very command
     the stale-participant refusal names, would fail on open. The table is derived and
     replaced whole on every resolve, so dropping it loses nothing a re-analysis does not

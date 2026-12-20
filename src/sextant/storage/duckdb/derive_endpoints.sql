@@ -328,7 +328,7 @@
 -- from the column list at the end and from `unioned`'s GROUP BY, so every row
 -- this engine writes starts at NULL and is answered later.
 --
--- A TEMP table rather than a table `schema.sql` declares: it lives for the
+-- A TEMP table rather than a table of the schema (`tables/`) declares: it lives for the
 -- one resolve that reads it, is replaced by the next, and never reaches the
 -- workspace file or an export bundle (`DuckDbWorkspace.schema_objects` leaves
 -- it out by name, the way it leaves out the redaction staging tables).

@@ -1627,7 +1627,7 @@ _BODY_THEN_CALLBACK = "(Ljava/lang/Object;Lcom/acme/messaging/Callback;)V"
 
 def test_a_row_declaring_a_descriptor_matches_only_the_overload_it_names(tmp_path: Path):
     """The positive half: `descriptor`'s parameter portion is compared against the call
-    site's own `target.descriptor` (`storage/duckdb/schema.sql:243`, read at
+    site's own `target.descriptor` (`storage/duckdb/tables/call_sites.py`, read at
     `single_call.words.matching_method`), so the row fires for the overload it names and the
     address it reads is that overload's own address argument."""
     matches = {

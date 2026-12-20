@@ -51,7 +51,8 @@ TABLE = Table(
         # Spec 2026-09-19 §4d/§5a: the combinator's per-route requirements, stashed at engine time
         # and joined to `endpoints` by the requirements pass once every row's protocol is final.
         #
-        # A TEMP table rather than a table `schema.sql` declares, for `endpoint_candidates`'
+        # A TEMP table rather than a table of the schema (`tables/`) declares, for
+        # `endpoint_candidates`'
         # reason: it lives for the one resolve that reads it, is replaced by the next, and never
         # reaches the workspace file or an export bundle (each of its
         # columns is `OMITTED`). Replaced WHOLE, once per resolve, before `derive_endpoints`, beside
