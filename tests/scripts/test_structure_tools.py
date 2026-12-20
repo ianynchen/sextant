@@ -340,6 +340,60 @@ def test_facts_diff_reads_rows_in_a_sorted_order_and_skips_the_code_digest(monke
     assert _compared_databases(monkeypatch, tmp_path, old, new) == ("same", [])
 
 
+def test_facts_diff_reports_a_view_whose_column_type_changed(monkeypatch, tmp_path):
+    """A view's shape is part of the workspace: the same name with another column type
+    differs, though a view's rows are not compared."""
+    old = ["CREATE VIEW v AS SELECT 1 AS c"]
+    new = ["CREATE VIEW v AS SELECT '1' AS c"]
+
+    outcome, found = _compared_databases(monkeypatch, tmp_path, old, new)
+
+    assert outcome == "differs"
+    assert [line for line in found if "workspace.duckdb/v differs at its columns" in line]
+
+
+def _bundle_file(path: Path, rows: list[tuple[str, int]]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t (k VARCHAR, n INTEGER)")
+        connection.executemany("INSERT INTO t VALUES (?, ?)", rows)
+        connection.execute(f"COPY (SELECT * FROM t ORDER BY rowid) TO '{path}' (FORMAT parquet)")
+    return path
+
+
+def test_facts_diff_reports_bundle_rows_in_another_order(monkeypatch, tmp_path):
+    """A bundle file's order is part of what it says (NFR-1): the same rows in another order
+    differ, naming the file and the first row out of place."""
+    name = "bundle/graph/t.parquet"
+    rows = [("a", 1), ("b", 2)]
+    sides = {
+        "old": (
+            {
+                "facts/a.jsonl": b"x",
+                _TABLE: b"r",
+                name: _bundle_file(tmp_path / "o" / "t.parquet", rows),
+            },
+            None,
+        ),
+        "new": (
+            {
+                "facts/a.jsonl": b"x",
+                _TABLE: b"r",
+                name: _bundle_file(tmp_path / "n" / "t.parquet", rows[::-1]),
+            },
+            None,
+        ),
+    }
+    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+
+    outcome, found = facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)
+
+    assert outcome == "differs"
+    assert found == [
+        f"{tmp_path}: {name} differs at a row\n    old: (1, 'a', 1)\n    new: (1, 'b', 2)"
+    ]
+
+
 def _guard_tree(tmp_path: Path, files: dict[str, str]) -> tuple[Path, Path]:
     src = tmp_path / "src"
     for name, text in files.items():
