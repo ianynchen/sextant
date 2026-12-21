@@ -83,7 +83,7 @@ here; each is either derived now or carries its gap by name:
 | Structure — contract class diagram | `shapes`/`shape_fields`; nodes are payload types with wire fields, edges are `shape_id` references | **built in 2B** (Mermaid `classDiagram`) |
 | Structure — full class diagram (inheritance) | `inherits`/`implements` edges — table does not exist | named gap; call-graph phase |
 | Inbound endpoints — contract field tables per endpoint | endpoints + descriptors + shapes | **built in 2B** |
-| Traces — one rendered trace and one sequence diagram per ROOT | `roots`, `call_edges`, `return_flows` through `application/query/trace.py`, handed to `assemble_module_document(traces=…)` | **built in 2Q** (`## Traces`; Mermaid `sequenceDiagram`). The gap `sequence_diagrams_pending_call_graph` retired by name, and so did `call_graph_not_implemented` |
+| Traces — one rendered trace and one sequence diagram per ROOT | `roots`, `call_edges`, `return_flows` through `application/query/trace.py`, handed in as `Document.traces` | **built in 2Q** (`## Traces`; Mermaid `sequenceDiagram`). The gap `sequence_diagrams_pending_call_graph` retired by name, and so did `call_graph_not_implemented` |
 | Outbound endpoints | 2B's rows | **built in 2B** |
 | Components, descriptions, algorithm design, extension guides | LLM-authored via overlay, `evidence: llm` | **delivered, 2K** — not via M01: `.sextant-enrichment.json` ([D04](D04-config-and-exclusion.md) §4b, [ARCHITECTURE.md](../ARCHITECTURE.md) DR-2's amendment), a closed, pydantic-validated claim schema `enrich` writes and this renderer's own assembly (`egress/render/document.py`, through `claim_interleave.py`) interleaves at fixed anchors, never through M01's `Overlay` port |
 
@@ -92,6 +92,22 @@ instead — the same NFR-7 corollary the rest of this document argues from: an e
 reads as *Sextant looked and found nothing*, which is a false claim when the underlying
 capability was never built. A gap says *not yet*; only an empty section is permitted to say
 *looked, found nothing*.
+
+### Where a section is declared, and how to add one
+
+A section of the module document is one module in `egress/render/sections/`. It binds a
+`SECTION`: a name, the tables it reads, and the function that builds its blocks out of a
+`Document` (`egress/render/section.py`). `SECTIONS`, in `sections/__init__.py`, is the order a
+reader meets them in.
+
+To add a section, write the module and its line in `SECTIONS`. Nothing else changes: the
+composition root loads the tables the sections name (`DOCUMENT_READS`), and
+`egress/render/document.py` joins the blocks. A table that a section reads and does not name is
+a `KeyError`, never a section that says *None found.* about a table nobody loaded. A test finds
+a module of the folder that has no line in `SECTIONS`.
+
+A section also says where a claim of the overlay can go (`Built.places`): it records the place
+while it builds, and `claim_interleave.py` puts the claims there.
 
 ### What the shipped trace section does, and the two designs below it that are NOT applied
 

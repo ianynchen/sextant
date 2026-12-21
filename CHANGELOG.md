@@ -406,6 +406,13 @@ here would restate those documents rather than add anything.
   and resets, the reads named for a table and the bundle export are built from those modules.
   `schema.sql`, the 47 plain insert and reset files and `export_queries.py` are gone, so a new
   table or a new masked column is one place. No fact or bundle changes.
+- **A document section owns what it reads** (SEXTANT-603, part 8 of 8): each section of the
+  module document is one module in `egress/render/sections/`, with the tables it reads, the
+  function that builds its blocks and the places where a claim of the overlay can go. The report
+  of a resolve holds counts, not rows, and the rows of a document are loaded in one place. The
+  analyze and enrich stages, the index and the manifest take records, so no function takes more
+  than 8 parameters. `api.enrich_outcome_of` takes an `EnrichOptions` (new, public) in place of
+  six flags; `enrich` and `enrich_async` are unchanged. No fact, document or bundle changes.
 - **One reader for each shared catalog word** (OI-632): `roots`, `terminal`, `supertype`,
   `class_label` and `mount` are read only by the module that owns them; the others take its
   record. No row changes. A route catalog with `path_fallback: null` on a root is no longer
