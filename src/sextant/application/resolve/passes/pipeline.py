@@ -96,46 +96,16 @@ def _timed(pass_name: str) -> Iterator[None]:
 
 @dataclass(frozen=True)
 class ResolveReport:
+    """What a resolve counted, and nothing it wrote: the rows are the workspace's, and each
+    reader of them states the tables it reads (SEXTANT-603)."""
+
     facts_loaded: int
-    endpoints: list[dict[str, object]] = field(default_factory=list)
+    endpoint_count: int = 0
     skipped_catalogs: list[SkippedCatalog] = field(default_factory=list)
     # How many catalogs that RAN feed each boundary kind (spec 2026-10-22 §4b); kinds with
     # none are absent. Written to `metadata.json` because a bundle's reader has no catalogs.
     catalogs_run: dict[str, int] = field(default_factory=dict)
     coverage: dict[str, object] = field(default_factory=dict)
-    shapes: list[dict[str, object]] = field(default_factory=list)
-    # The two NON-WIRE families (2O design §4): work the framework starts on a
-    # clock, and which exceptions the module answers. Carried on the report
-    # beside `endpoints` and `shapes` — never inside them — because the
-    # endpoint table is wire-true and neither of these has a wire identity at
-    # all. Empty lists for a module that schedules nothing and handles nothing,
-    # which is the same answer their pre-declared tables give.
-    scheduled_work: list[dict[str, object]] = field(default_factory=list)
-    # What the REPOSITORY configures for a placeholder schedule, per environment (spec
-    # 2026-10-23-configured-schedules §3b), beside `scheduled_work` and never inside it: the
-    # job keeps one row and stays `unresolved`, and the document states these values under it.
-    resolved_schedules: list[dict[str, object]] = field(default_factory=list)
-    error_handlers: list[dict[str, object]] = field(default_factory=list)
-    # The conditions every BEAN carries, one row per (bean, route, condition, environment)
-    # (spec 2026-10-22-conditional-beans §2): what every derived row finds through its own
-    # code's owner class, and the document's detail lines are derived from these rows and
-    # `bean_presence` below, and from nothing else (spec 2026-10-21-conditional-controllers).
-    bean_conditions: list[dict[str, object]] = field(default_factory=list)
-    # Where each conditional bean EXISTS, per environment — the one answer to "does this exist
-    # here" (OR across a bean's routes, AND within one), which "holds in N of M" is read from.
-    bean_presence: list[dict[str, object]] = field(default_factory=list)
-    # The bean each code symbol belongs to (own symbol, then owner class), from the workspace's
-    # one rule — the documents read it rather than re-deriving it (Task 5, ruling 1).
-    symbol_beans: list[dict[str, object]] = field(default_factory=list)
-    # Which candidates of each narrowed call site exist in each environment (spec §3), which a
-    # trace block states under the site.
-    candidate_presence: list[dict[str, object]] = field(default_factory=list)
-    # Where each registered row exists when the calls registering it run only under tests the
-    # analysis does not decide (OI-368), keyed by the row's `row_id`.
-    endpoint_existence: list[dict[str, object]] = field(default_factory=list)
-    # Where a config row exists when the write its value was read through runs under a test
-    # not decided (ruled 2026-11-27), by `(environment, key)`.
-    config_existence: list[dict[str, object]] = field(default_factory=list)
     # The types the expansion reached and could not open: no field facts and
     # no catalog entry describing them. Carried rather than counted, because a
     # count cannot be acted on and a catalog only grows from observation
@@ -233,25 +203,15 @@ def report_of(
     unexpanded_types: tuple[str, ...],
     value_resolutions: int,
 ) -> ResolveReport:
-    """A resolve's report: its rows read off the workspace's tables, and the rest as the
-    resolve that wrote those tables counted it. One function, so a re-run that keeps the
-    previous resolve (OI-325, `stages/analyze.py`) reports what that resolve reported."""
+    """A resolve's report: what its tables hold now, and the rest as the resolve that wrote
+    those tables counted it. One function, so a re-run that keeps the previous resolve
+    (OI-325, `stages/analyze.py`) and a render report what that resolve reported."""
     return ResolveReport(
         facts_loaded=facts_loaded,
         value_resolutions=value_resolutions,
-        endpoints=workspace.query("endpoints"),
+        endpoint_count=int(str(workspace.query("endpoint_count")[0]["endpoints"])),
         skipped_catalogs=skipped_catalogs,
         catalogs_run=catalogs_run,
         coverage=coverage_of(workspace),
-        shapes=workspace.query("shapes"),
-        scheduled_work=workspace.query("scheduled_work"),
-        resolved_schedules=workspace.query("resolved_schedules"),
-        error_handlers=workspace.query("error_handlers"),
-        bean_conditions=workspace.query("bean_conditions"),
-        bean_presence=workspace.query("bean_presence"),
-        symbol_beans=workspace.query("symbol_beans"),
-        candidate_presence=workspace.query("candidate_presence"),
-        endpoint_existence=workspace.query("endpoint_existence"),
-        config_existence=workspace.query("config_existence"),
         unexpanded_types=unexpanded_types,
     )

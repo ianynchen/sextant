@@ -528,9 +528,9 @@ def analyze(
                 key=_resolve_key(fact_root, capabilities, shadow, resolve_inputs),
                 report=_stamped_report(report),
             )
-        progress.finish("resolve", f"{len(report.endpoints)} endpoints")
+        progress.finish("resolve", f"{report.endpoint_count} endpoints")
     else:
-        progress.finish("resolve", f"{len(report.endpoints)} endpoints, nothing changed")
+        progress.finish("resolve", f"{report.endpoint_count} endpoints, nothing changed")
 
     # The detector always writes the module document, so it is always a
     # producer; the class scanner reports its own third-party libraries; the

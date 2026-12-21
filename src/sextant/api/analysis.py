@@ -18,6 +18,7 @@ from sextant.api.layout import (
 )
 from sextant.api.module_identity import catalog_hash, commit_of
 from sextant.api.results import AnalyzeOptions, AnalyzeResult, ModuleOutcome
+from sextant.api.rows import rows_of
 from sextant.application.ports.detector import (
     Detector,
     ModuleModel,
@@ -31,7 +32,7 @@ from sextant.application.ports.selection import NoAdapterError
 from sextant.application.stages.analyze import AnalyzeResult as _StageAnalyzeResult
 from sextant.application.stages.analyze import analyze as _analyze_stage
 from sextant.domain.facts import DeclaredShapeFact, EmbeddedDescriptorFact
-from sextant.egress.render.metadata import write_metadata
+from sextant.egress.render.metadata import METADATA_READS, write_metadata
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.detect.gradle import GradleDetector
 from sextant.ingress.detect.maven import MavenDetector
@@ -266,16 +267,9 @@ def _run_analyze(
             )
         write_metadata(
             workspace_dir / "metadata.json",
-            result.module,
-            result.report,
-            result.scanners,
+            result,
+            rows_of(workspace, METADATA_READS),
             commit_of(path),
-            result.uncovered,
-            resolved_config=workspace.query("resolved_config"),
-            schema_sources_not_compiled=result.schema_sources_not_compiled,
-            descriptors_not_interpreted=result.descriptors_not_interpreted,
-            libraries_not_scanned=result.libraries_not_scanned,
-            detect_notes=result.notes,
             # Recorded here, where the catalogs this run used are in hand; `export` copies it.
             catalog_hash=catalog_hash(catalogs_dir()),
         )
@@ -393,7 +387,7 @@ def _analyze_reactor(
             raise DetectionError(
                 f"{relative_dir} ({module.module_id}) failed to analyze: {failure}"
             ) from failure
-        endpoints = len(stage_result.report.endpoints)
+        endpoints = stage_result.report.endpoint_count
         if on_module is not None:
             # A reactor walk records shadow rows PER MODULE, into each module's own
             # workspace, so a single number on the `AnalyzeResult` could not name them —
@@ -499,7 +493,7 @@ def analyze_with_progress(
         kind=module.kind,
         analyzed=True,
         skip_reason=None,
-        endpoints=len(stage_result.report.endpoints),
+        endpoints=stage_result.report.endpoint_count,
     )
     return AnalyzeResult(
         modules=(outcome,), value_resolutions=stage_result.report.value_resolutions

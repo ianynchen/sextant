@@ -3,10 +3,11 @@ from pathlib import Path
 import pytest
 from fixture_module import write_fixture_module_fact
 
+from documents import Report, report_with_rows
 from fixture_build import compile_fixture
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
 from sextant.application.ports.scanner import ScanRequest
-from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
+from sextant.application.resolve.passes.pipeline import resolve
 from sextant.domain.factfile import config_fact_target, write_fact_file
 from sextant.domain.ignorefile import IgnoreRules
 from sextant.domain.resource_files import list_files
@@ -49,7 +50,7 @@ def fixture_facts(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="session")
 def resolved_fixture(
     tmp_path_factory: pytest.TempPathFactory,
-) -> tuple[DuckDbWorkspace, ResolveReport]:
+) -> tuple[DuckDbWorkspace, Report]:
     """Compile, scan and resolve the fixture once per test session, against
     the shipped catalogs — the same real-bytecode path `test_pipeline.py`'s
     own `_resolved_fixture` runs per test, shared read-only across every test
@@ -139,5 +140,5 @@ def resolved_fixture(
             "nested_annotation_args",
         },
     )
-    yield workspace, report
+    yield workspace, report_with_rows(workspace, report)
     workspace.close()

@@ -10,13 +10,12 @@ from pathlib import Path
 
 import pytest
 
+from documents import Report, render_module_document
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.application.resolve.passes.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
-from sextant.egress.render.document import render_module_document
 
 MODULE = ModuleModel(
     module_id="com.acme:orders-service",
@@ -95,7 +94,7 @@ def _belongs(symbol: str, bean: str) -> dict[str, object]:
 
 
 def _document(**tables: list[dict[str, object]]) -> str:
-    report = ResolveReport(facts_loaded=1, coverage={"documents": 1}, **tables)  # type: ignore[arg-type]
+    report = Report(facts_loaded=1, coverage={"documents": 1}, **tables)  # type: ignore[arg-type]
     return render_module_document(MODULE, report, "a3f91c")
 
 
@@ -623,7 +622,7 @@ def _candidate(
 
 
 def _traced(trace: Trace, **tables: list[dict[str, object]]) -> str:
-    report = ResolveReport(facts_loaded=1, coverage={"documents": 1}, **tables)  # type: ignore[arg-type]
+    report = Report(facts_loaded=1, coverage={"documents": 1}, **tables)  # type: ignore[arg-type]
     return render_module_document(MODULE, report, "a3f91c", traces=[trace])
 
 
@@ -1004,7 +1003,7 @@ def test_a_quoted_configured_value_is_masked_by_the_modules_own_rules_in_the_doc
         "`kept-quiet-7`"
     )
     expression = '{"having_value": "true", "keys": ["billing.enabled"], "match_if_missing": false}'
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         coverage={"documents": 1},
         endpoints=[_inbound(handler)],

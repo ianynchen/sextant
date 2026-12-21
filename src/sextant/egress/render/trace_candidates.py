@@ -4,25 +4,22 @@ from collections.abc import Mapping, Sequence
 from typing import Any, cast, overload
 
 from sextant.application.query.trace import Step, Trace
-from sextant.application.resolve.passes.pipeline import ResolveReport
-from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor, owner_of
 from sextant.egress.render.condition_words import masked_evidence, reason_words
 from sextant.egress.render.document_model import DetailEntry, runs_of
+from sextant.egress.render.section import Document
 from sextant.egress.render.trace_sequence import sequence_labels
 from sextant.egress.render.viewmodel import simple_name
 from sextant.egress.render.wire_cells import short_handler
 
 
-def candidate_sites(
-    report: ResolveReport, redactor: Redactor
-) -> dict[tuple[str, int], list[Mapping[str, object]]]:
+def candidate_sites(document: Document) -> dict[tuple[str, int], list[Mapping[str, object]]]:
     """`candidate_presence` grouped by call site, `(caller, ordinal)` — read once, each row's
-    evidence masked by `redactor` as it is read (`masked_evidence`)."""
+    evidence masked by the document's redactor as it is read (`masked_evidence`)."""
     sites: dict[tuple[str, int], list[Mapping[str, object]]] = {}
-    for row in report.candidate_presence:
+    for row in document.rows["candidate_presence"]:
         sites.setdefault((str(row["caller"]), cast(int, row["ordinal"])), []).append(
-            masked_evidence(row, redactor)
+            masked_evidence(row, document.redactor)
         )
     return sites
 

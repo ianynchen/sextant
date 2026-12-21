@@ -25,8 +25,8 @@ from pathlib import Path
 import pytest
 from fixture_module import write_fixture_module_fact
 
+from documents import Report
 from sextant.application.resolve.passes.call_edges import record_call_edges
-from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.closed_sets import ConstructKind, Evidence, OriginTier, Resolution
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import (
@@ -49,7 +49,7 @@ _DESCRIBE = _MODULE + _TRACE + "TraceProbe#describe(sig_99bf8bb7)."
 
 
 @pytest.fixture(scope="module")
-def edges(resolved_fixture: tuple[DuckDbWorkspace, ResolveReport]) -> list[dict[str, object]]:
+def edges(resolved_fixture: tuple[DuckDbWorkspace, Report]) -> list[dict[str, object]]:
     """`call_edges` as the resolve wrote it — the rows a `sextant module
     analyze` of this fixture leaves on disk, not something re-derived here."""
     workspace, _ = resolved_fixture
@@ -141,7 +141,7 @@ def test_a_lambda_site_names_the_body_it_creates_and_not_the_bootstrap(edges):
 
 
 def test_a_dynamic_site_that_creates_no_body_contributes_no_edge(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     edges: list[dict[str, object]],
 ):
     """The near-miss beside the test above, and a fabrication refusal. Not
@@ -165,7 +165,7 @@ def test_a_dynamic_site_that_creates_no_body_contributes_no_edge(
 
 
 def test_every_other_call_site_contributes_at_least_one_edge(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     edges: list[dict[str, object]],
 ):
     """The completeness claim, asserted rather than assumed: a trace that
@@ -190,7 +190,7 @@ def test_every_row_carries_the_compiler_as_its_evidence(edges):
 
 
 def test_the_table_is_replaced_whole_rather_than_appended_to(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The reset/insert discipline every derived table here keeps. Running the
     pass twice leaves the same rows, not twice as many."""

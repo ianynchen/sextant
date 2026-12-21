@@ -6696,9 +6696,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/egress/render/document.py",
-                find="scheduled_work_sections(report.scheduled_work, report.resolved_schedules, "
+                find='scheduled_work_sections(rows["scheduled_work"], rows["resolved_schedules"], '
                 "beans, redactor)",
-                replace="scheduled_work_sections(report.scheduled_work, [], beans, redactor)",
+                replace='scheduled_work_sections(rows["scheduled_work"], [], beans, redactor)',
             ),
         ),
     ),

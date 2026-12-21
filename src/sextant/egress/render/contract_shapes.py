@@ -31,7 +31,7 @@ def group_fields_by_shape(
 
 
 def contract_nodes(
-    shapes: list[dict[str, object]],
+    shapes: Sequence[dict[str, object]],
     shape_fields: Sequence[dict[str, object]],
     hierarchy: Sequence[dict[str, object]] = (),
 ) -> tuple[list[ClassNode], list[ClassEdge]]:

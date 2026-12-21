@@ -11,18 +11,20 @@ from sextant.api.layout import refuse_if_unanalyzed, results_name_of, workspace_
 from sextant.api.module_identity import commit_of
 from sextant.api.module_settings import redactor_for
 from sextant.api.results import RenderResult
+from sextant.api.rows import rows_of
 from sextant.application.enrich.validate import stale_claims
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import traces_of
 from sextant.application.resolve.base.run import SkippedCatalog
-from sextant.application.resolve.passes.pipeline import ResolveReport, coverage_of
+from sextant.application.resolve.passes.pipeline import ResolveReport, report_of
 from sextant.domain.enrichment import EnrichmentOverlay, enrichment_file, load_overlay
 from sextant.domain.redaction import Redactor
 from sextant.egress.render.claim_interleave import ClaimRedactionError
-from sextant.egress.render.document import assemble_module_document
+from sextant.egress.render.document import DOCUMENT_READS, assemble_module_document
 from sextant.egress.render.document_model import AssembledDocument
 from sextant.egress.render.html import html_document
 from sextant.egress.render.markdown_lines import markdown_document
+from sextant.egress.render.section import Document
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 
@@ -75,30 +77,15 @@ def _reconstructed_report(
         )
         for skipped in metadata.get("skipped_catalogs", [])
     ]
-    report = ResolveReport(
+    report = report_of(
+        workspace,
         facts_loaded=cast(int, workspace.query("facts")[0]["facts"]),
-        endpoints=workspace.query("endpoints"),
-        # F8 §9.5 (W38). The DISTRIBUTIONS too, not just the document counts: `render`
-        # reads the workspace back rather than re-resolving, so a summary composed only in
-        # `resolve/passes/pipeline.py` reached `metadata.json` and never the document a person
-        # opens — which is the reader the standing instrument exists for.
-        coverage=coverage_of(workspace),
         skipped_catalogs=skipped_catalogs,
-        shapes=workspace.query("shapes"),
-        # Read back off the workspace, exactly as `endpoints` and `shapes` are,
-        # so `render` shows the two non-wire sections without re-resolving
-        # (M00's "no analysis" rule). Not from `metadata.json`: these are rows,
-        # and the workspace is where rows live.
-        scheduled_work=workspace.query("scheduled_work"),
-        resolved_schedules=workspace.query("resolved_schedules"),
-        error_handlers=workspace.query("error_handlers"),
-        bean_conditions=workspace.query("bean_conditions"),
-        bean_presence=workspace.query("bean_presence"),
-        symbol_beans=workspace.query("symbol_beans"),
-        candidate_presence=workspace.query("candidate_presence"),
-        endpoint_existence=workspace.query("endpoint_existence"),
-        config_existence=workspace.query("config_existence"),
+        # Absent from a `metadata.json` written before 2026-10-22.
+        catalogs_run=metadata.get("catalogs_run", {}),
         unexpanded_types=tuple(metadata.get("shapes", {}).get("unexpanded_types", [])),
+        # What `--shadow` recorded belongs to the run that recorded it, and no document says it.
+        value_resolutions=0,
     )
     return reconstructed, report
 
@@ -121,34 +108,28 @@ def assembled_sections(
     is an arbitrary cut presented as a reduced document."""
     reconstructed, report = _reconstructed_report(path, workspace, metadata)
     sections = assemble_module_document(
-        reconstructed,
-        report,
-        commit_of(path),
-        tuple(metadata.get("uncovered", [])),
-        shape_fields=workspace.query("shape_fields"),
-        type_hierarchy=workspace.query("type_hierarchy"),
-        resolved_config=workspace.query("resolved_config"),
-        open_questions=workspace.query("open_questions"),
-        library_symbols=workspace.query("library_symbols"),
-        libraries_not_scanned=tuple(metadata.get("libraries_not_scanned", [])),
-        redactor=redactor,
-        overlay=overlay,
-        stale=stale,
-        # `G-74`'s join, read back rather than re-derived: `reachable_throws` is a
-        # `call_edges`/`reachability`-shaped answer, and deciding it a second time here
-        # would be the same derivation-in-egress `traces` below already refuses.
-        reachable_throws=workspace.query("reachable_throws"),
-        # The walk runs HERE, at the composition root, and its answer is
-        # handed to the renderer as data (2Q `G4`/`I3`). `traces_of` reads the
-        # workspace once for all roots — the three projections it builds are
-        # the expensive part and the walk itself is not — and `egress` never
-        # sees a workspace at all, which is what keeps "Egress is read-only"
-        # true of a section whose whole content is a graph traversal.
-        #
-        # Not "re-analysis" in M00's sense: `roots`, `call_edges` and
-        # `return_flows` are rows `analyze` already derived, and this reads
-        # them exactly as `endpoints` and `shapes` are read back above.
-        traces=traces_of(workspace),
+        Document(
+            module=reconstructed,
+            report=report,
+            commit=commit_of(path),
+            rows=rows_of(workspace, DOCUMENT_READS),
+            uncovered=tuple(metadata.get("uncovered", [])),
+            libraries_not_scanned=tuple(metadata.get("libraries_not_scanned", [])),
+            # The walk runs HERE, at the composition root, and its answer is
+            # handed to the renderer as data (2Q `G4`/`I3`). `traces_of` reads the
+            # workspace once for all roots — the three projections it builds are
+            # the expensive part and the walk itself is not — and `egress` never
+            # sees a workspace at all, which is what keeps "Egress is read-only"
+            # true of a section whose whole content is a graph traversal.
+            #
+            # Not "re-analysis" in M00's sense: `roots`, `call_edges` and
+            # `return_flows` are rows `analyze` already derived, and this reads
+            # them exactly as the sections' rows are read back above.
+            traces=traces_of(workspace),
+            redactor=redactor,
+            overlay=overlay,
+            stale=stale,
+        )
     )
     return sections, reconstructed.module_id
 

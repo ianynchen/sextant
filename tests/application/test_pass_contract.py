@@ -4,7 +4,7 @@ nothing else."""
 
 import ast
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 
 import pytest
@@ -200,5 +200,29 @@ def test_a_pass_defined_in_this_test_runs(
         workspace.close()
 
     assert seen == [(0, 0)]
-    assert report.endpoints
+    assert report.endpoint_count > 0
     assert "acme/Planted" in report.unexpanded_types
+
+
+def test_the_report_counts_the_endpoints_and_holds_no_row(tmp_path: Path, fixture_facts: Path):
+    """Rows are the workspace's. A section of the document, `metadata.json` and the index each
+    state the tables they read, so a new table changes no field of the report (SEXTANT-603)."""
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    try:
+        report = pipeline.resolve(
+            workspace,
+            fixture_facts,
+            YamlCatalogSource(catalogs_dir()),
+            set(AsmScanner(extractor_jar()).capabilities()),
+        )
+        endpoints = len(workspace.query("endpoints"))
+    finally:
+        workspace.close()
+
+    assert report.endpoint_count == endpoints > 0
+    held = {one.name: getattr(report, one.name) for one in fields(report)}
+    assert [
+        name
+        for name, value in held.items()
+        if isinstance(value, list) and any(isinstance(item, dict) for item in value)
+    ] == []

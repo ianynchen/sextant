@@ -4,13 +4,12 @@ regardless of whether anyone renders (M07): the file exists if and only if
 the workspace does, and it always describes the graph beside it."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from sextant.application.boundary.observability import observability_of
 from sextant.application.ports.detector import ModuleModel
-from sextant.application.ports.scanner import ScannerProvenance
-from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.application.stages.analyze import AnalyzeResult
 from sextant.domain.version import (
     BOUNDARY_VOCABULARY_VERSION,
     FACT_SCHEMA_VERSION,
@@ -77,22 +76,21 @@ def known_gaps_of(module: ModuleModel) -> list[str]:
     ]
 
 
+# The reads `write_metadata` counts, by the names the workspace gives them.
+METADATA_READS = ("endpoints", "resolved_config", "shapes")
+
+
 def write_metadata(
     path: Path,
-    module: ModuleModel,
-    report: ResolveReport,
-    scanners: Sequence[ScannerProvenance],
+    result: AnalyzeResult,
+    rows: Mapping[str, Sequence[dict[str, object]]],
     commit: str,
-    uncovered: tuple[str, ...] = (),
-    resolved_config: Sequence[dict[str, object]] = (),
-    schema_sources_not_compiled: tuple[str, ...] = (),
-    descriptors_not_interpreted: tuple[str, ...] = (),
-    libraries_not_scanned: tuple[str, ...] = (),
-    detect_notes: tuple[str, ...] = (),
     catalog_hash: str | None = None,
 ) -> None:
     """Written as the final act of analyze (D05 §3), so it exists whenever the
     workspace does and always describes the graph beside it."""
+    module, report = result.module, result.report
+    endpoints = rows["endpoints"]
     # A `both` row is a wire identity this module both exposes and calls, so it counts
     # on both sides — bucketing on direction alone would drop it from whichever side is
     # not its literal `direction` value. **No pass produces one today** (F5 §6.1, W27):
@@ -101,7 +99,7 @@ def write_metadata(
     # in D00 §4 for the linking tier, which is where the claim can be justified.
     inbound: dict[str, int] = {}
     outbound: dict[str, int] = {}
-    for endpoint in report.endpoints:
+    for endpoint in endpoints:
         protocol = str(endpoint["protocol"])
         direction = str(endpoint["direction"])
         if direction in ("inbound", "both"):
@@ -115,7 +113,7 @@ def write_metadata(
     # inflate the format share; the peer share is over the outbound side, where a `both` row
     # counts.
     inbound_rows = [
-        endpoint for endpoint in report.endpoints if endpoint["direction"] in ("inbound", "both")
+        endpoint for endpoint in endpoints if endpoint["direction"] in ("inbound", "both")
     ]
     coverage = dict(report.coverage)
     coverage["format_unresolved"] = sum(
@@ -123,7 +121,7 @@ def write_metadata(
     )
     coverage["inbound_total"] = len(inbound_rows)
     outbound_rows = [
-        endpoint for endpoint in report.endpoints if endpoint["direction"] in ("outbound", "both")
+        endpoint for endpoint in endpoints if endpoint["direction"] in ("outbound", "both")
     ]
     coverage["peer_unresolved"] = sum(
         1 for endpoint in outbound_rows if endpoint.get("peer") is None
@@ -200,7 +198,7 @@ def write_metadata(
             # removes.
             "scanners": [
                 {"id": one.id, **({"libraries": list(one.libraries)} if one.libraries else {})}
-                for one in scanners
+                for one in result.scanners
             ],
         },
         "coverage": coverage,
@@ -209,23 +207,23 @@ def write_metadata(
         # left in `resolved_config`'s own environment-then-key order: this
         # is a set of names, not a row sequence, and a sorted list is
         # deterministic without depending on the query's own ORDER BY.
-        "environments": sorted({str(row["environment"]) for row in resolved_config}),
+        "environments": sorted({str(row["environment"]) for row in rows["resolved_config"]}),
         "gaps": known_gaps_of(module),
         # Detect-time observations (2M design §1c) — build-system coexistence,
         # a wrapper fallback, a boundary refusal — sorted so the key is
         # deterministic regardless of what order the detector found them in.
         # Always present, empty where the detector had nothing to remark on:
         # the key never depends on whether this run produced a note.
-        "detect_notes": sorted(detect_notes),
+        "detect_notes": sorted(result.notes),
         # Which compiled sources the facts do not account for (FR-17). Listed
         # in full rather than counted: a count cannot be acted on.
-        "uncovered": list(uncovered),
+        "uncovered": list(result.uncovered),
         # Task 4's own two analyze-side gap fields, carried the same way
         # `uncovered` is (FR-17): named in full, never counted, so a `.proto`
         # root protoc refused to compile or an embedded schema the
         # interpreter could not turn into a shape can be acted on by name.
-        "schema_sources_not_compiled": list(schema_sources_not_compiled),
-        "descriptors_not_interpreted": list(descriptors_not_interpreted),
+        "schema_sources_not_compiled": list(result.schema_sources_not_compiled),
+        "descriptors_not_interpreted": list(result.descriptors_not_interpreted),
         # The libraries `.sextant.yml` asked for that never became facts (2I
         # design §5), named the same way and for the same FR-17 reason: a
         # library nobody could read is the difference between "this module
@@ -237,7 +235,7 @@ def write_metadata(
         # (declare the dependency, pin the version, install it), `_scanned` is
         # the scanner failing on an archive it did find (the file is corrupt).
         "libraries_not_resolved": list(module.libraries_not_resolved),
-        "libraries_not_scanned": list(libraries_not_scanned),
+        "libraries_not_scanned": list(result.libraries_not_scanned),
         # F1's own gap list, carried for the same FR-17 reason and read the
         # same way: a coordinate whose VERSION this analysis could not settle,
         # and every ancestor pom or imported BOM it could not open. It is what
@@ -253,7 +251,7 @@ def write_metadata(
         # whose every payload stopped at a third-party type — and only the
         # names can be acted on (FR-17, the same rule as `uncovered`).
         "shapes": {
-            "count": len(report.shapes),
+            "count": len(rows["shapes"]),
             "unexpanded_types": list(report.unexpanded_types),
         },
         "skipped_catalogs": [

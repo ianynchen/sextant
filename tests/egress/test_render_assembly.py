@@ -16,11 +16,11 @@ import pytest
 # half is untouched" is checked against the very bytes those tests assert on.
 from test_render import MODULE, REPORT
 
+from documents import Report, assemble_module_document, render_module_document
 from sextant.application.enrich.validate import stale_claims, validate_overlay
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import Step, Trace
 from sextant.application.resolve.base.run import SkippedCatalog
-from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.application.resolve.passes.roots import Root, RootIdentity
 from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
 from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_overlay
@@ -32,7 +32,6 @@ from sextant.egress.render.contract_shapes import (
     disambiguated_shape_names,
     shape_anchor_id,
 )
-from sextant.egress.render.document import assemble_module_document, render_module_document
 from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
@@ -324,7 +323,7 @@ GOLDEN_MODULE = ModuleModel(
     output_dirs=(),
     libraries_not_resolved=("com.example:absent: no archive resolved the coordinate",),
 )
-GOLDEN_REPORT = ResolveReport(
+GOLDEN_REPORT = Report(
     facts_loaded=7,
     endpoints=[
         {
@@ -603,7 +602,7 @@ def test_a_module_with_no_shapes_has_no_diagram_section_at_all():
     """ "None derived." is prose, not an empty diagram: a serializer handed an
     empty `MachineDiagram` would render an empty pan-zoom container where the
     document says there is nothing to draw."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     sections = assemble_module_document(MODULE, report, "a3f91c")
     assert not any(isinstance(section, MachineDiagram) for section in sections)
     assert "None derived." in markdown_document(sections)

@@ -7,6 +7,7 @@ import pytest
 from fixture_module import FIXTURE_CAPABILITIES, write_fixture_module_fact
 from shape_helpers import ORDER_REQUEST, ORDER_STATUS, shape_fields_of
 
+from documents import Report, report_with_rows
 from fixture_build import compile_fixture
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.application.ports.artifacts import ReadRequest, group_files_by_reader
@@ -14,7 +15,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogSource
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve.base.run import SkippedCatalog
 from sextant.application.resolve.engines import fluent, single_call
-from sextant.application.resolve.passes.pipeline import ResolveReport, resolve
+from sextant.application.resolve.passes.pipeline import resolve
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.rules import effective_uses
 from sextant.application.resolve.shapes import call_facts, expansion
@@ -50,7 +51,7 @@ class _Catalogs:
 
 def _resolved_fixture(
     tmp_path: Path, catalogs: CatalogSource | None = None
-) -> tuple[DuckDbWorkspace, ResolveReport]:
+) -> tuple[DuckDbWorkspace, Report]:
     """Compile, scan, READ and resolve the fixture — the whole path, on real
     bytecode and the fixture's own real configuration files. The workspace is
     handed back open: the rows the report points at are read from it, and
@@ -134,7 +135,7 @@ def _resolved_fixture(
     # the per-value route `derive` falls back to (`_per_value_retries`) — the 8.9s path
     # a single undeclared struct key would silently put a whole list back on.
     assert workspace._per_value_retries == []
-    return workspace, report
+    return workspace, report_with_rows(workspace, report)
 
 
 def _spring_web() -> Catalog:
@@ -142,7 +143,7 @@ def _spring_web() -> Catalog:
 
 
 def test_resolve_finds_every_fixture_endpoint_exactly_once_when_run_end_to_end(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     _, report = resolved_fixture
 
@@ -1413,7 +1414,7 @@ def test_resolve_finds_every_fixture_endpoint_exactly_once_when_run_end_to_end(
 # historical record of what this section was written against.
 
 
-def _graphql_rows(report: ResolveReport) -> dict[tuple[str | None, str | None], dict]:
+def _graphql_rows(report: Report) -> dict[tuple[str | None, str | None], dict]:
     """The graphql rows keyed by their D01 wire identity — `(method, path)`,
     where `method` is the OPERATION TYPE for a root operation and NULL for a
     resolver. One row per key: no two GraphQL declarations in the fixture
@@ -1425,7 +1426,7 @@ def _graphql_rows(report: ResolveReport) -> dict[tuple[str | None, str | None], 
 
 
 def test_the_graphql_surface_derives_its_eleven_operations(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """2H design §1, live: three catalogs, one `annotation_driven` engine,
     eleven rows — every one `resolved`/`compiler`, and each attributed to the
@@ -1497,7 +1498,7 @@ def test_the_graphql_surface_derives_its_eleven_operations(
 
 
 def test_a_class_level_scope_reaches_a_resolver_that_names_only_its_field(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """2H design §1's class-level bullet, live.
 
@@ -1518,7 +1519,7 @@ def test_a_class_level_scope_reaches_a_resolver_that_names_only_its_field(
 
 
 def test_a_resolver_whose_scope_no_annotation_states_derives_no_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`OrderGraphqlController#orphanField` carries
     `@SchemaMapping(field = "orphan")` with no `typeName`, on a class that
@@ -1542,7 +1543,7 @@ def test_a_resolver_whose_scope_no_annotation_states_derives_no_row(
 
 
 def test_dgs_and_microprofile_ride_the_shared_vocabulary_with_no_rules_of_their_own(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """2H design §1's AMENDED acceptance test.
 
@@ -1591,7 +1592,7 @@ def test_dgs_and_microprofile_ride_the_shared_vocabulary_with_no_rules_of_their_
 
 
 def test_an_absent_annotation_attribute_never_derives_an_empty_path(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The regression this task's two forms exist to make impossible.
 
@@ -1622,7 +1623,7 @@ def test_an_absent_annotation_attribute_never_derives_an_empty_path(
 # --- 2H Task 5: WebSocket/STOMP, end to end, on real bytecode ------------
 
 
-def _websocket_row(report: ResolveReport, direction: str, path: str | None) -> dict:
+def _websocket_row(report: Report, direction: str, path: str | None) -> dict:
     [row] = [
         e
         for e in report.endpoints
@@ -1632,7 +1633,7 @@ def _websocket_row(report: ResolveReport, direction: str, path: str | None) -> d
 
 
 def test_a_jakarta_websocket_frame_handler_derives_a_verbless_row_with_no_shapes_or_format(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`LiveEndpoint`'s class-level `@ServerEndpoint("/live")` + method-level
     `@OnMessage onFrame(String frame)` — checkpoint answer 5's `@KafkaHandler`
@@ -1660,7 +1661,7 @@ def test_a_jakarta_websocket_frame_handler_derives_a_verbless_row_with_no_shapes
 
 
 def test_a_stomp_class_level_prefix_composes_with_both_its_method_mappings(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`OrderStompController`'s class-level `@MessageMapping("/orders")`
     composes with `place`'s own `@MessageMapping("/place")` AND `board`'s
@@ -1692,7 +1693,7 @@ def test_a_stomp_class_level_prefix_composes_with_both_its_method_mappings(
 
 
 def test_a_stomp_handlers_sendto_reply_derives_a_resolved_outbound_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`place`'s own `@SendTo("/topic/order-placed")` — D02 §2's `reply`
     block, spring-kafka.yml's own precedent, now pointed at a second
@@ -1713,7 +1714,7 @@ def test_a_stomp_handlers_sendto_reply_derives_a_resolved_outbound_row(
 
 
 def test_a_value_returning_stomp_handler_with_no_sendto_derives_an_unresolved_reply_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`board`'s own `@SubscribeMapping` handler ALSO returns `OrderView` and
     declares no `@SendTo` at all — the SAME dynamic-reply shape kafka's own
@@ -1749,7 +1750,7 @@ def test_a_value_returning_stomp_handler_with_no_sendto_derives_an_unresolved_re
 # different protocol.
 
 
-def _soap_row(report: ResolveReport, path: str, direction: str = "inbound") -> dict:
+def _soap_row(report: Report, path: str, direction: str = "inbound") -> dict:
     """One SOAP row by identity AND direction.
 
     The direction became necessary with W27 (F5 §6.1): a QName the module both serves and
@@ -1765,7 +1766,7 @@ def _soap_row(report: ResolveReport, path: str, direction: str = "inbound") -> d
 
 
 def test_a_payload_root_derives_its_qname_identity_from_two_attributes_of_one_annotation(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """2I design §2, word 1, live. `OrderSoapEndpoint#placeOrder`'s
     `@PayloadRoot(namespace, localPart)` states BOTH halves of one QName on
@@ -1809,7 +1810,7 @@ def test_a_payload_root_derives_its_qname_identity_from_two_attributes_of_one_an
 
 
 def test_a_soap_action_derives_its_header_uri_verbatim_beside_the_qname_rows(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The SECOND identity form the same catalog carries, and the reason it
     needed no second mapping block: `@SoapAction` dispatches on the
@@ -1842,7 +1843,7 @@ def test_a_soap_action_derives_its_header_uri_verbatim_beside_the_qname_rows(
 
 
 def test_a_jax_ws_class_exposes_its_bare_public_method_beside_its_annotated_one(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """DR-6, live: `@WebMethod` CUSTOMIZES an operation, it does not create
     one, so `BillingWebService#refund` — which carries no annotation at all —
@@ -1884,7 +1885,7 @@ def test_a_jax_ws_class_exposes_its_bare_public_method_beside_its_annotated_one(
 
 
 def test_the_javax_spelling_derives_with_the_reversed_package_namespace_default(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """Two facts in one row, and neither is expressible without this task's
     vocabulary.
@@ -1913,7 +1914,7 @@ def test_the_javax_spelling_derives_with_the_reversed_package_namespace_default(
 
 
 def test_an_excluded_web_method_derives_nothing_under_any_spelling(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`@WebMethod(exclude = true)` is JAX-WS itself saying the method is NOT
     an operation, so the honest derivation is no row at all — not a row marked
@@ -1939,13 +1940,13 @@ def test_an_excluded_web_method_derives_nothing_under_any_spelling(
     assert not [e for e in report.endpoints if "internalAudit" in str(e["handler"])]
 
 
-def _route(report: ResolveReport, path: str) -> dict:
+def _route(report: Report, path: str) -> dict:
     [row] = [e for e in report.endpoints if e["path"] == path and e["handler"] is not None]
     return row
 
 
 def test_the_two_sse_routes_reclassify_one_by_each_evidence_kind(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """2H design §6, live. Both of `OrderEventsController`'s `@GetMapping`
     routes derive as ordinary HTTP rows — nothing in the annotation says SSE —
@@ -2000,7 +2001,7 @@ def test_the_two_sse_routes_reclassify_one_by_each_evidence_kind(
 
 
 def test_nothing_but_the_two_sse_routes_moves(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The pass's three promises, read off the whole live table rather than
     off the two rows it touched.
@@ -2128,7 +2129,7 @@ def test_nothing_but_the_two_sse_routes_moves(
 
 
 def test_the_websocket_frame_row_is_untouched_by_the_reclassification(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`/live` is the nearest neighbour this pass has — another streaming,
     long-lived, HTTP-adjacent channel — and it is out of reach: its protocol
@@ -2148,7 +2149,7 @@ def test_the_websocket_frame_row_is_untouched_by_the_reclassification(
 
 
 def test_an_sse_rows_format_is_assumed_never_read_off_the_envelope(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The format-honesty half of 2H design §6, live.
 
@@ -2186,7 +2187,7 @@ def test_an_sse_rows_format_is_assumed_never_read_off_the_envelope(
 
 
 def test_a_streams_per_event_payload_unwraps_through_the_sse_envelope(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """2H design §6's payload sentence, live: `Flux<ServerSentEvent<T>>`
     reaches `T` through the existing PTR/generic machinery.
@@ -2235,7 +2236,7 @@ def test_a_streams_per_event_payload_unwraps_through_the_sse_envelope(
 
 
 def _messaging_rows(
-    report: ResolveReport, protocol: str, path: str, direction: str | None = None
+    report: Report, protocol: str, path: str, direction: str | None = None
 ) -> list[dict]:
     """Rows on one messaging address, optionally on one side of it.
 
@@ -2254,7 +2255,7 @@ def _messaging_rows(
 
 
 def test_a_kafka_listeners_two_topics_derive_two_rows_off_one_handler(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`@KafkaListener(topics = {"order-events", "order-audit"})` on `onEvent`
     — a `String[]` in bytecode even though the fixture's own multi-topic
@@ -2277,7 +2278,7 @@ def test_a_kafka_listeners_two_topics_derive_two_rows_off_one_handler(
 
 
 def test_a_package_scope_makes_an_unannotated_field_not_null(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """D02 §2e's scope rule, exercised end to end at last (OI-48).
 
@@ -2322,7 +2323,7 @@ def test_a_package_scope_makes_an_unannotated_field_not_null(
 
 
 def test_a_batch_listeners_request_shape_is_an_array(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`onBatch(List<OrderEvent> events)`: `wire_type: array` carrying its
     element, which is the checkpoint's own expectation in full.
@@ -2372,7 +2373,7 @@ def test_a_kotlin_jaxrs_body_under_kotlincs_notnull_keeps_its_contract(resolved_
 
 
 def test_a_dead_letter_listeners_consumer_record_envelope_yields_no_request_shape(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`onDeadLetter(ConsumerRecord<String, OrderEvent> record)`: the declared
     `{type: ..., payload_arg: 1, semantics: envelope}` wrapper rule reaches the
@@ -2393,7 +2394,7 @@ def test_a_dead_letter_listeners_consumer_record_envelope_yields_no_request_shap
 
 
 def test_a_class_level_kafka_listener_derives_one_row_per_handler_sharing_the_topic(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`ClassLevelListener`'s class-level `@KafkaListener(topics =
     "order-polymorphic")` doubles as the `prefix_annotation`; each
@@ -2419,7 +2420,7 @@ def test_a_class_level_kafka_listener_derives_one_row_per_handler_sharing_the_to
 
 
 def test_a_kafka_listeners_sendto_reply_derives_a_resolved_outbound_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`onReturn`'s static `@SendTo("order-return-receipts")`: D02 §2's
     `reply` block derives a second, OUTBOUND row, `caller` the handler,
@@ -2455,7 +2456,7 @@ def test_a_kafka_listeners_sendto_reply_derives_a_resolved_outbound_row(
 
 
 def test_a_value_returning_listener_with_no_sendto_derives_an_unresolved_reply_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`escalate`: value-returning, no `@SendTo` at all — the reply
     destination is resolved at runtime (a `ReplyingKafkaTemplate` caller,
@@ -2491,7 +2492,7 @@ def test_a_value_returning_listener_with_no_sendto_derives_an_unresolved_reply_r
 
 
 def test_a_jms_listener_resolves_its_converted_payload(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`onAudit(OrderEvent event)`: `@JmsListener.destination` is genuinely
     scalar in bytecode (unlike Kafka's `topics`), and the sole bare
@@ -2509,7 +2510,7 @@ def test_a_jms_listener_resolves_its_converted_payload(
 
 
 def test_a_jms_listeners_raw_message_envelope_yields_no_request_shape(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`onRaw(Message message)`: unlike Kafka's generic `ConsumerRecord<K,
     V>`, a raw `jakarta.jms.Message` carries no compile-time-typed payload
@@ -2525,7 +2526,7 @@ def test_a_jms_listeners_raw_message_envelope_yields_no_request_shape(
 
 
 def test_an_sqs_listener_resolves_its_payload(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`onShipment(OrderEvent event)`: `@SqsListener.value` is always a
     `String[]` in bytecode, even for the fixture's own bare-string
@@ -2539,7 +2540,7 @@ def test_an_sqs_listener_resolves_its_payload(
 
 
 def test_a_bare_unannotated_http_parameter_is_never_claimed_by_a_messaging_catalog(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`LegacyOrderController#amend(long id)`: a bare, unannotated HTTP
     parameter that predates this task — `spring-mvc.yml` declares
@@ -2566,7 +2567,7 @@ def test_a_bare_unannotated_http_parameter_is_never_claimed_by_a_messaging_catal
 
 
 def test_two_producers_of_one_topic_stay_two_rows_beside_its_consumer(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`EventProducers#send` and `#sendKeyed` both publish to `order-events`, and
     `OrderEventsListener#onEvent` consumes it: **three rows, two outbound and one
@@ -2606,7 +2607,7 @@ def test_two_producers_of_one_topic_stay_two_rows_beside_its_consumer(
 
 
 def test_the_producer_records_channel_and_payload_come_from_its_own_constructor(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`kafkaTemplate.send(new ProducerRecord<>("order-audit", event))`: the
     `record_wrappers` one-hop reads the topic and payload off the
@@ -2624,7 +2625,7 @@ def test_the_producer_records_channel_and_payload_come_from_its_own_constructor(
 
 
 def test_the_raw_kafka_producer_derives_its_own_unmerged_outbound_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`rawProducer.send(new ProducerRecord<>("order-raw", key, event))`
     (`kafka-clients.yml`, owner `KafkaProducer` — a different owner type and
@@ -2659,7 +2660,7 @@ def test_the_raw_kafka_producer_derives_its_own_unmerged_outbound_row(
 
 
 def test_the_replying_kafka_templates_send_and_receive_merges_with_its_listener(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`replyingTemplate.sendAndReceive(new ProducerRecord<>("order-returns",
     event))` — `ReplyingKafkaTemplate` gets its own catalog file
@@ -2689,7 +2690,7 @@ def test_the_replying_kafka_templates_send_and_receive_merges_with_its_listener(
 
 
 def test_kafka_templates_send_default_derives_an_unresolved_null_path_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`kafkaTemplate.sendDefault(event)`: no channel argument at the call
     site at all — the topic is the template's own config-borne default,
@@ -2715,7 +2716,7 @@ def test_kafka_templates_send_default_derives_an_unresolved_null_path_row(
 
 
 def test_a_kafka_templates_message_send_derives_a_second_distinct_unresolved_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawKafkaMessageSender#send`'s `kafkaTemplate.send(MessageBuilder
     .withPayload(event).setHeader(KafkaHeaders.TOPIC, "raw-messages")
@@ -2756,7 +2757,7 @@ def test_a_kafka_templates_message_send_derives_a_second_distinct_unresolved_row
 
 
 def test_a_jms_templates_destination_no_longer_merges_once_its_listener_moves_to_a_placeholder(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`jmsTemplate.convertAndSend("audit.queue", event)` used to merge with
     Task 10's own `AuditJmsListener#onAudit` inbound row into `direction:
@@ -2787,7 +2788,7 @@ def test_a_jms_templates_destination_no_longer_merges_once_its_listener_moves_to
 
 
 def test_a_destination_less_jms_send_derives_an_unresolved_null_path_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`jmsTemplate.convertAndSend(event)`: the destination-less overload
     targets the template's own configured default destination — no
@@ -2805,7 +2806,7 @@ def test_a_destination_less_jms_send_derives_an_unresolved_null_path_row(
 
 
 def test_an_sqs_templates_send_derives_its_own_unmerged_outbound_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`sqsTemplate.send("shipments-outbound", event)`: no inbound listener
     targets this topic (`ShipmentsSqsListener` listens on the different
@@ -2831,7 +2832,7 @@ def test_an_sqs_templates_send_derives_its_own_unmerged_outbound_row(
 
 
 def test_the_sqs_builder_lambda_derives_the_queue_inside_it(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`OI-74`, closed in W57. `sqsTemplate.send(to -> to.queue("shipments-lambda")
     .payload(event))` derived an outbound SQS row with NO destination for four
@@ -2877,7 +2878,7 @@ def test_the_sqs_builder_lambda_derives_the_queue_inside_it(
 
 
 def test_pubsubs_publish_and_subscribe_share_one_file_and_merge_into_both(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """Pub/Sub's inbound and outbound rows ride the SAME `single_call` file
     (`spring-pubsub.yml`), unlike Kafka/JMS/SQS's separate listener/template
@@ -2962,7 +2963,7 @@ def test_a_catalogs_row_level_direction_override_is_still_owned_with_no_other_ca
 
 
 def test_a_raw_jms_producer_registration_derives_a_resolved_outbound_row_with_no_payload(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawJmsBridge#createAuditProducer`'s `session.createProducer(
     session.createQueue("raw-audit"))`: `jakarta-jms.yml`'s `channel_via`
@@ -2984,7 +2985,7 @@ def test_a_raw_jms_producer_registration_derives_a_resolved_outbound_row_with_no
 
 
 def test_a_raw_jms_consumer_registration_derives_a_resolved_inbound_row_with_no_payload(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawJmsBridge#createIntakeConsumer`'s `session.createConsumer(
     session.createQueue("raw-intake"))` — the SAME `channel_via` form as the
@@ -3003,7 +3004,7 @@ def test_a_raw_jms_consumer_registration_derives_a_resolved_inbound_row_with_no_
 
 
 def test_a_raw_kafka_consumers_topic_list_derives_two_rows_off_one_subscribe_call(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawKafkaConsumers#subscribeToTopics`'s `consumer.subscribe(List.of(
     "raw-t1", "raw-t2"))`: `kafka-consumer.yml`'s `channel_via` reads the
@@ -3026,7 +3027,7 @@ def test_a_raw_kafka_consumers_topic_list_derives_two_rows_off_one_subscribe_cal
 
 
 def test_a_raw_kafka_consumers_pattern_subscribe_lands_the_pattern_on_path_verbatim(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawKafkaConsumers#subscribeToPattern`'s `consumer.subscribe(
     Pattern.compile("raw-.*"))`: the `channel_via` form tried in this case is
@@ -3044,7 +3045,7 @@ def test_a_raw_kafka_consumers_pattern_subscribe_lands_the_pattern_on_path_verba
 
 
 def test_the_raw_sqs_sdk_builder_chain_splits_its_absolute_queue_url_but_reads_unresolved(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawSqsClientSender#send`'s `SendMessageRequest.builder().queueUrl(
     "https://sqs.us-east-1.amazonaws.com/123456789012/raw-queue")
@@ -3089,7 +3090,7 @@ def test_the_raw_sqs_sdk_builder_chain_splits_its_absolute_queue_url_but_reads_u
 
 
 def test_the_co_located_pubsub_publisher_chain_resolves_via_the_channel_ladder(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`RawPubSubPublishers#publishToNewTopic`'s `Publisher.newBuilder(
     TopicName.of(project, "raw-events")).build().publish(message)`:
@@ -3126,7 +3127,7 @@ def test_the_co_located_pubsub_publisher_chain_resolves_via_the_channel_ladder(
 
 
 def test_the_field_held_publisher_derives_two_honest_unresolved_duplicate_rows(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`google-pubsub-client.yml` declares NO channel at all for `publish` —
     spec §4's ruling: without this row, a config-built `Publisher` field
@@ -3172,7 +3173,7 @@ def test_the_field_held_publisher_derives_two_honest_unresolved_duplicate_rows(
 
 
 def test_a_named_messagereceiver_and_a_lambda_receiver_each_derive_their_own_handler(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`google-pubsub-subscriber.yml`, D02 §2's `interface_implementation`
     style's own worked example against the real fixture:
@@ -3213,7 +3214,7 @@ def test_a_named_messagereceiver_and_a_lambda_receiver_each_derive_their_own_han
 
 
 def test_the_messagebuilder_kafka_chain_resolves_its_topic_but_not_its_bare_payload(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`spring-kafka-message.yml`: `RawKafkaMessageSender#send`'s
     `kafkaTemplate.send(MessageBuilder.withPayload(event).setHeader(
@@ -3289,12 +3290,12 @@ ORDER_EVENT_PAYLOAD = {
 }
 
 
-def _binding_rows(report: ResolveReport) -> list[dict]:
+def _binding_rows(report: Report) -> list[dict]:
     return [e for e in report.endpoints if e["catalog_id"] == "spring-cloud-stream"]
 
 
 def test_a_consumer_bean_binds_inbound_to_the_destination_its_key_names(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`@Bean Consumer<OrderEvent> handleOrder()` — the style's whole point in
     one row: nothing in the bytecode names a destination at all. The bean's
@@ -3330,7 +3331,7 @@ def test_a_consumer_bean_binds_inbound_to_the_destination_its_key_names(
 
 
 def test_a_supplier_bean_binds_outbound_with_its_bean_method_as_the_caller(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`@Bean Supplier<OrderEvent> auditTap()` — the same mechanism through
     the other suffix rule: `-out-0`, `outbound`, and therefore `caller` set
@@ -3349,7 +3350,7 @@ def test_a_supplier_bean_binds_outbound_with_its_bean_method_as_the_caller(
 
 
 def test_a_selected_bean_whose_binding_key_is_never_declared_still_derives_a_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`orphanConsumer` is selected and its facts are identical to
     `handleOrder`'s, but `application.yml` declares no
@@ -3378,7 +3379,7 @@ def test_a_selected_bean_whose_binding_key_is_never_declared_still_derives_a_row
 
 
 def test_a_composed_definition_entry_derives_one_row_naming_nobody(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`pipeA|pipeB` — the composition degrade (D02 §2d: the vocabulary
     "records the whole expression rather than guessing which function
@@ -3403,7 +3404,7 @@ def test_a_composed_definition_entry_derives_one_row_naming_nobody(
 
 
 def test_a_bean_the_definition_does_not_select_derives_no_row_at_all(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`unselectedBean`'s facts are byte-identical in shape to
     `handleOrder`'s — same annotation, same `Consumer<OrderEvent>` return
@@ -3422,7 +3423,7 @@ def test_a_bean_the_definition_does_not_select_derives_no_row_at_all(
 
 
 def test_the_configured_serializer_stamps_media_on_every_matching_kafka_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`media_from_config`, live and whole. Both serializer keys resolve to
     one class in BOTH environments (the agreement the stamp requires); the
@@ -3538,7 +3539,7 @@ def test_the_configured_serializer_stamps_media_on_every_matching_kafka_row(
 
 
 def test_an_outbound_payload_handed_through_from_a_parameter_carries_its_contract(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`OI-77`, found while checking W43's new STOMP rows against their siblings.
 
@@ -3620,7 +3621,7 @@ def test_an_outbound_payload_handed_through_from_a_parameter_carries_its_contrac
 
 
 def test_the_format_ladder_answers_every_live_row(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The six-rung ladder (2G design §5), live and whole, against the
     shipped catalogs' own vocabulary and real bytecode.
@@ -3990,7 +3991,7 @@ def test_the_format_ladder_answers_every_live_row(
 BILLING_CLIENTS = "com/acme/orders/config/BillingClients#"
 
 
-def _billing_row(report: ResolveReport, method: str) -> dict:
+def _billing_row(report: Report, method: str) -> dict:
     [row] = [
         e
         for e in report.endpoints
@@ -4000,7 +4001,7 @@ def _billing_row(report: ResolveReport, method: str) -> dict:
 
 
 def test_each_ladder_rung_composes_the_same_base_expression_off_a_different_fact_path(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The three real `BillingClients` chains, one per rung — every one of
     them feeding `WebClient.builder().baseUrl(...)` a value no literal at the
@@ -4038,7 +4039,7 @@ def test_each_ladder_rung_composes_the_same_base_expression_off_a_different_fact
 
 
 def test_a_computed_base_poisons_its_row_rather_than_reporting_the_path_alone(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`computedBaseInvoice`'s base is `this.fieldUrl + "/v2"` — a
     concatenation whose argument reaches the call site as `unresolved` with
@@ -4061,7 +4062,7 @@ def test_a_computed_base_poisons_its_row_rather_than_reporting_the_path_alone(
 
 
 def test_the_peer_join_answers_every_client_row_per_environment(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`resolved_peers` — job 3, a join and never a write. Two environments
     resolve in this fixture, so every client-side row (outbound and `both`)
@@ -4098,7 +4099,7 @@ def test_the_peer_join_answers_every_client_row_per_environment(
 
 
 def test_an_endpoint_carries_the_request_and_response_shapes_it_declares(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     workspace, report = resolved_fixture
     endpoint = next(
@@ -4121,7 +4122,7 @@ def test_an_endpoint_carries_the_request_and_response_shapes_it_declares(
 
 
 def test_the_shipped_json_model_reads_an_interfaces_wire_contract_from_its_accessors(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """W26's shipped rule, end to end through `shape-models/json.yml` — which nothing
     checked until its review measured it: the whole `accessors:` block could be DELETED
@@ -4154,7 +4155,7 @@ def test_the_shipped_json_model_reads_an_interfaces_wire_contract_from_its_acces
 
 
 def test_an_endpoint_whose_response_is_a_collection_records_its_element_shape(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """List<OrderResult> was 2A's parked gap: the endpoint said nothing at
     all. The descriptor keeps the array-ness — it IS the wire contract — and
@@ -4170,7 +4171,7 @@ def test_an_endpoint_whose_response_is_a_collection_records_its_element_shape(
 
 
 def test_an_outbound_endpoints_collection_response_resolves_to_the_real_client_interface(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """BillingClient's `List<OrderView> ...` is Phase 2B's outbound payoff:
     the Feign catalog derives the *route* — on real bytecode, no other
@@ -4195,7 +4196,7 @@ def test_an_outbound_endpoints_collection_response_resolves_to_the_real_client_i
 
 
 def test_the_resttemplate_exchange_row_carries_the_http_entity_and_ptr_descriptors(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`single_call` (Task 9), on real bytecode: `exchange`'s verb is an
     `enum` argument, never a string (D00 §5), its body is built inline as
@@ -4221,7 +4222,7 @@ def test_the_resttemplate_exchange_row_carries_the_http_entity_and_ptr_descripto
 
 
 def test_every_resttemplate_route_carries_its_own_resolution_and_descriptors(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """Task 9 review, Finding I3: `/billing/batch` was the only RestTemplate
     row with an asserted descriptor; the other three routes' live-run
@@ -4292,7 +4293,7 @@ def test_every_resttemplate_route_carries_its_own_resolution_and_descriptors(
 
 
 def test_a_scalar_response_is_recorded_rather_than_dropped(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """A server-rendered view name has no field list to compare, but NULL is
     reserved for exactly one meaning — no payload — so a scalar response is a
@@ -4306,7 +4307,7 @@ def test_a_scalar_response_is_recorded_rather_than_dropped(
 
 
 def test_only_the_fixtures_payload_fields_reach_the_request_contract(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """On real bytecode, the whole way through. Every field of the fixture's
     request class is public and typed; what separates a contract term from a
@@ -4334,7 +4335,7 @@ def test_only_the_fixtures_payload_fields_reach_the_request_contract(
 
 
 def test_an_enumeration_typed_field_is_mapped_rather_than_expanded(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`OrderStatus` is scanned like any other contract type, and expanding it
     structurally would put `NEW` and `DONE` on the wire as payload fields.
@@ -4353,7 +4354,7 @@ def test_an_enumeration_typed_field_is_mapped_rather_than_expanded(
 
 
 def test_the_report_names_the_types_expansion_could_not_open(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """A catalog grows from observation, so a type nothing could expand is
     reported by name (FR-17) — a count cannot be acted on."""
@@ -4469,7 +4470,9 @@ def test_resolve_reports_the_skip_instead_of_crashing_when_no_catalog_is_satisfi
     )
     write_fact_file(facts / "OrderController.jsonl", document, [])
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
-    report = resolve(workspace, facts, YamlCatalogSource(CATALOGS), {"typed_signatures"})
+    report = report_with_rows(
+        workspace, resolve(workspace, facts, YamlCatalogSource(CATALOGS), {"typed_signatures"})
+    )
     workspace.close()
 
     assert report.endpoints == []
@@ -4530,7 +4533,7 @@ def test_config_documents_with_colliding_basenames_both_survive_to_the_workspace
 
 
 def test_the_reachability_table_is_written_by_the_pipeline(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """F8 §9.4 (W37). Every test of the pass calls `record_reachability` DIRECTLY, so
     deleting the call from `resolve()` left the whole suite green — 2,631 passed, the exact
@@ -4733,7 +4736,7 @@ def test_every_resolve_pass_logs_its_seconds_at_info(
 
 
 def test_the_report_counts_the_catalogs_that_ran_per_kind_and_names_what_each_skipped_one_feeds(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The observability map (spec 2026-10-22 §4b) is a function of two recorded facts: how
     many catalogs that RAN feed each kind, and what each SKIPPED catalog would have fed. The

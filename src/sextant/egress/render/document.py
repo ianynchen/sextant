@@ -1,5 +1,5 @@
 """The module architecture document (M07). Adds no information: every row
-comes from `report`, and every omission — the call graph, a Maven POM the
+comes from the workspace's tables, and every omission — the call graph, a Maven POM the
 detector could not read correctly, a payload type nothing could expand, or a
 catalog skipped by capability gating — is named rather than silently absent
 (NFR-7).
@@ -21,19 +21,9 @@ byte-identical to what this renderer produced before any of this existed.
 """
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
-from sextant.application.ports.detector import ModuleModel
-
-# The walk's own answer, carried in as data (2Q `G4`/`I3`). `egress` reads a
-# report and renders it; the composition root calls `traces_of` and hands the
-# result here, exactly as it already hands `shape_fields` and `open_questions`
-# — this module never reaches for a workspace, which is the import-linter
-# contract "Egress is read-only" in one line.
-from sextant.application.query.trace import Trace
-from sextant.application.resolve.passes.pipeline import ResolveReport
-from sextant.domain.enrichment import EnrichmentOverlay, open_question_identity
-from sextant.domain.redaction import Redactor
+from sextant.domain.enrichment import open_question_identity
 from sextant.domain.symbols import bare_descriptor
 from sextant.egress.render.claim_interleave import Anchors, interleave
 from sextant.egress.render.condition_words import (
@@ -86,9 +76,9 @@ from sextant.egress.render.document_model import (
     text_run,
 )
 from sextant.egress.render.error_sections import error_handler_sections
-from sextant.egress.render.markdown_lines import markdown_document
 from sextant.egress.render.metadata import KNOWN_GAPS, known_gaps_of
 from sextant.egress.render.schedule_sections import scheduled_work_sections
+from sextant.egress.render.section import Document
 from sextant.egress.render.trace_candidates import candidate_sites
 from sextant.egress.render.trace_tables import trace_sections
 from sextant.egress.render.wire_cells import (
@@ -100,99 +90,29 @@ from sextant.egress.render.wire_cells import (
     wire_identity,
 )
 
-# Redaction is DEFAULT-ON at this exit (2K design §1): a caller that names no
-# redactor still gets the built-in set, so the failure mode of forgetting to
-# wire one is a masked document, never a leaked one. The composition root
-# passes the module's own redactor, widened by its `.sextant.yml`.
-_DEFAULT_REDACTOR = Redactor.from_rules()
+# Every table the sections read, by the names the workspace gives them.
+DOCUMENT_READS = (
+    "bean_conditions",
+    "bean_presence",
+    "candidate_presence",
+    "config_existence",
+    "endpoint_existence",
+    "endpoints",
+    "error_handlers",
+    "library_symbols",
+    "open_questions",
+    "reachable_throws",
+    "resolved_config",
+    "resolved_schedules",
+    "scheduled_work",
+    "shape_fields",
+    "shapes",
+    "symbol_beans",
+    "type_hierarchy",
+)
 
 
-def render_module_document(
-    module: ModuleModel,
-    report: ResolveReport,
-    commit: str,
-    uncovered: tuple[str, ...] = (),
-    shape_fields: Sequence[dict[str, object]] = (),
-    type_hierarchy: Sequence[dict[str, object]] = (),
-    resolved_config: Sequence[dict[str, object]] = (),
-    open_questions: Sequence[dict[str, object]] = (),
-    library_symbols: Sequence[dict[str, object]] = (),
-    libraries_not_scanned: tuple[str, ...] = (),
-    redactor: Redactor = _DEFAULT_REDACTOR,
-    overlay: EnrichmentOverlay | None = None,
-    stale: frozenset[int] = frozenset(),
-    traces: Sequence[Trace] = (),
-    reachable_throws: Sequence[dict[str, object]] = (),
-) -> str:
-    """`architecture.md` — the markdown serialization of the assembled
-    document. Kept as its own entry point because it is what every caller of
-    this renderer has always asked for; the assembly it composes is
-    `assemble_module_document`, and the HTML emitter serializes that same
-    list rather than re-reading these bytes."""
-    return markdown_document(
-        assemble_module_document(
-            module,
-            report,
-            commit,
-            uncovered,
-            shape_fields=shape_fields,
-            type_hierarchy=type_hierarchy,
-            resolved_config=resolved_config,
-            open_questions=open_questions,
-            library_symbols=library_symbols,
-            libraries_not_scanned=libraries_not_scanned,
-            redactor=redactor,
-            overlay=overlay,
-            stale=stale,
-            traces=traces,
-            reachable_throws=reachable_throws,
-        )
-    )
-
-
-def assemble_module_document(
-    module: ModuleModel,
-    report: ResolveReport,
-    commit: str,
-    uncovered: tuple[str, ...] = (),
-    shape_fields: Sequence[dict[str, object]] = (),
-    type_hierarchy: Sequence[dict[str, object]] = (),
-    resolved_config: Sequence[dict[str, object]] = (),
-    open_questions: Sequence[dict[str, object]] = (),
-    library_symbols: Sequence[dict[str, object]] = (),
-    # Carried in rather than read off `module`, unlike `libraries_not_resolved`:
-    # resolution is a property of the module the detector described, while a
-    # scan failing is something that happened during one analysis of it.
-    libraries_not_scanned: tuple[str, ...] = (),
-    # The render EXIT's redactor (2K design §1). Defaulted rather than
-    # required so redaction is on for every caller, including one written
-    # before this existed — see `_DEFAULT_REDACTOR`.
-    redactor: Redactor = _DEFAULT_REDACTOR,
-    # The overlay, already schema-validated, or `None` for the ordinary module
-    # with no enrichment at all — which assembles to one machine section and
-    # therefore to exactly the document this renderer produced before 2K.
-    overlay: EnrichmentOverlay | None = None,
-    # The positions in `overlay.claims` whose referents no longer exist
-    # (`application/enrich/stale_claims`). Excluded from the document and
-    # counted in a visible notice; the overlay file keeps them. Indices rather
-    # than claims because the overlay is a list written wholesale, and a
-    # position is what locates one in the file a reader would go and look at.
-    stale: frozenset[int] = frozenset(),
-    # One walk per row of `roots`, already performed by
-    # `application/query/trace.py` and handed in by the composition root.
-    # Carried like every other table this renderer shows and NOT re-derived
-    # here: `egress` reads and renders, and a renderer reaching for a
-    # workspace to walk a graph is derivation hiding in presentation — the
-    # thing the "Egress is read-only" import contract exists to forbid. Empty
-    # for a module that exposes nothing and schedules nothing, which renders
-    # `None found.` the way the two non-wire sections above it do.
-    traces: Sequence[Trace] = (),
-    # `G-74`'s own join, carried in the same way: `storage/duckdb/derived_queries.py`'s
-    # `reachable_throws` query joins `reachability` to `call_sites` at the composition
-    # root, and this renders the answer rather than re-deriving it — one row per (root,
-    # caller, ordinal), `target` the thrown type or NULL for an unread rethrow (`G-52`).
-    reachable_throws: Sequence[dict[str, object]] = (),
-) -> AssembledDocument:
+def assemble_module_document(document: Document) -> AssembledDocument:
     """Adds no information. Every row comes from the graph, and every omission
     is stated (M07). Rendering the same report twice is byte-identical
     (NFR-1): nothing here reads a clock, and endpoint and shape order is
@@ -209,9 +129,16 @@ def assemble_module_document(
     the expression a row carries and the KEYS pass 2 could not resolve, never
     the values behind them, so the resolved-config exposure this redactor
     closes is the export exit's (`storage/duckdb/bundle_export.py`)."""
+    module, report, redactor, rows = (
+        document.module,
+        document.report,
+        document.redactor,
+        document.rows,
+    )
+    shapes, shape_fields = rows["shapes"], rows["shape_fields"]
     fields_by_shape = group_fields_by_shape(shape_fields)
-    origin_by_symbol = {str(row["symbol"]): str(row["origin"]) for row in library_symbols}
-    throws_by_root = group_throws_by_root(reachable_throws)
+    origin_by_symbol = {str(row["symbol"]): str(row["origin"]) for row in rows["library_symbols"]}
+    throws_by_root = group_throws_by_root(rows["reachable_throws"])
     # Wire identities already carrying a library attribution, so the outbound
     # section does not repeat one the inbound section stated (a `both` row is
     # listed in both).
@@ -223,7 +150,7 @@ def assemble_module_document(
     # appended directly where the fence used to be spliced in.
     sections: list[Section] = [
         MachineHeading(1, module.module_id),
-        MachineParagraph(runs_of(f"Generated from commit `{commit}`.")),
+        MachineParagraph(runs_of(f"Generated from commit `{document.commit}`.")),
         MachineHeading(2, "Coverage"),
     ]
     coverage_items = [
@@ -233,8 +160,10 @@ def assemble_module_document(
     ]
     coverage_items += type_header_items(report.coverage, module)
     coverage_items += understanding_items(report.coverage)
-    coverage_items += config_coverage_items(resolved_config, redactor, report.config_existence)
-    coverage_items += unresolved_derivation_items(report.endpoints)
+    coverage_items += config_coverage_items(
+        rows["resolved_config"], redactor, rows["config_existence"]
+    )
+    coverage_items += unresolved_derivation_items(rows["endpoints"])
     # Per-environment peer AUTHORITIES — one substituted address per
     # environment for a resolved outbound row — are the system-scope
     # document's material (M06 stitcher, M07 system scope): this module
@@ -256,8 +185,8 @@ def assemble_module_document(
     config_end = len(sections)
 
     sections.append(MachineHeading(2, "Structure"))
-    if report.shapes:
-        nodes, edges = contract_nodes(report.shapes, shape_fields, type_hierarchy)
+    if shapes:
+        nodes, edges = contract_nodes(shapes, shape_fields, rows["type_hierarchy"])
         mermaid = class_diagram(nodes, edges).rstrip("\n")
         sections.append(MachineDiagram(mermaid))
     else:
@@ -270,13 +199,13 @@ def assemble_module_document(
     structure_end = len(sections)
 
     # Read once, by every section below that states where a derived row exists.
-    beans = bean_conditions(report, redactor)
+    beans = document.kept(bean_conditions)
     # Where each registered row exists, by the row (OI-368), read once.
     existence: dict[object, list[Mapping[str, object]]] = {}
-    for row in report.endpoint_existence:
+    for row in rows["endpoint_existence"]:
         existence.setdefault(row["row_id"], []).append(row)
     sections.append(MachineHeading(2, "Inbound endpoints"))
-    inbound = [e for e in report.endpoints if str(e["direction"]) in ("inbound", "both")]
+    inbound = [e for e in rows["endpoints"] if str(e["direction"]) in ("inbound", "both")]
     if inbound:
         # Two passes (fix round 1, MEDIUM 2): a citation needs the shape's
         # FINAL display name, and two different shapes sharing one simple
@@ -290,10 +219,10 @@ def assemble_module_document(
         shape_names = disambiguated_shape_names(cited_shapes)
 
         headers = ("Endpoint", "Handler", "Media", "Format", "Resolution")
-        rows = []
+        lines = []
         for endpoint in inbound:
             media = f"{media_of(endpoint.get('consumes'))} → {media_of(endpoint.get('produces'))}"
-            rows.append(
+            lines.append(
                 (
                     code_run(wire_identity(endpoint, redactor)),
                     handler_cell(endpoint),
@@ -302,7 +231,7 @@ def assemble_module_document(
                     text_run(str(endpoint["resolution"])),
                 )
             )
-        sections.append(MachineTable(headers, tuple(rows)))
+        sections.append(MachineTable(headers, tuple(lines)))
         sections.append(MachineParagraph(runs_of(MEDIA_LEGEND)))
         # Every inbound endpoint now gets a detail block, not only the ones
         # with a `Via`/`Request`/`Response` line to hang under it (2M design
@@ -383,10 +312,10 @@ def assemble_module_document(
     # An empty section is now a real statement rather than a stand-in for
     # "not implemented" — outbound derivation exists (NFR-7).
     sections.append(MachineHeading(2, "Outbound endpoints"))
-    outbound = [e for e in report.endpoints if str(e["direction"]) in ("outbound", "both")]
+    outbound = [e for e in rows["endpoints"] if str(e["direction"]) in ("outbound", "both")]
     if outbound:
         headers = ("Endpoint", "Peer", "Caller", "Format", "Resolution")
-        rows = []
+        lines = []
         for endpoint in outbound:
             # `handler_fallback`'s discriminator, applied to the column that did not
             # have it: a NULL on a RESOLVED row is evidence with no symbol to give, not
@@ -402,7 +331,7 @@ def assemble_module_document(
                 if caller_value is not None
                 else text_run(handler_fallback(endpoint))
             )
-            rows.append(
+            lines.append(
                 (
                     code_run(wire_identity(endpoint, redactor)),
                     text_run(peer_cell(endpoint, redactor)),
@@ -411,7 +340,7 @@ def assemble_module_document(
                     text_run(str(endpoint["resolution"])),
                 )
             )
-        sections.append(MachineTable(headers, tuple(rows)))
+        sections.append(MachineTable(headers, tuple(lines)))
         # The outbound half has no request/response detail to hang under, so
         # this is its whole detail block — written only where there is
         # something to say, which is the same rule the inbound one keeps.
@@ -459,10 +388,10 @@ def assemble_module_document(
     # side of that trade.
     sections.append(MachineHeading(2, "Scheduled work"))
     sections.extend(
-        scheduled_work_sections(report.scheduled_work, report.resolved_schedules, beans, redactor)
+        scheduled_work_sections(rows["scheduled_work"], rows["resolved_schedules"], beans, redactor)
     )
     sections.append(MachineHeading(2, "Error handling"))
-    sections.extend(error_handler_sections(report.error_handlers, beans))
+    sections.extend(error_handler_sections(rows["error_handlers"], beans))
 
     # BELOW both non-wire sections, and for the reason they sit where they do:
     # a trace starts from a ROOT, and a root is an inbound endpoint OR a
@@ -476,16 +405,16 @@ def assemble_module_document(
     # module starts any work" is a finding; a section that disappears leaves a
     # reader unable to tell it from a Sextant that never walked (FR-17).
     sections.append(MachineHeading(2, "Traces"))
-    sections.extend(trace_sections(traces, redactor, candidate_sites(report, redactor)))
+    sections.extend(trace_sections(document.traces, redactor, candidate_sites(document)))
 
     # Rendered only when the ledger holds rows (2G design §8): a run with
     # nothing to ask leaves the section absent, the `## Catalogs skipped`
     # precedent below rather than the NFR-7 "looked and found nothing" one —
     # this is a hand-off inbox for 2K, and an empty inbox is not a finding.
     beside_question: list[tuple[tuple[str | None, ...], int]] = []
-    if open_questions:
+    if rows["open_questions"]:
         sections.append(MachineHeading(2, "Open questions"))
-        for row in open_questions:
+        for row in rows["open_questions"]:
             question = str(row["question"])
             candidates = redactor.redact_candidates(json.loads(str(row["candidates"])))
             rendered = "; ".join(candidate_line(question, c) for c in candidates)
@@ -522,7 +451,8 @@ def assemble_module_document(
     # a reader can act on: it says which part of the module this document is
     # silent about (FR-17, M03).
     gap_items += [
-        runs_of(f"Not read, so nothing above accounts for it: `{source}`.") for source in uncovered
+        runs_of(f"Not read, so nothing above accounts for it: `{source}`.")
+        for source in document.uncovered
     ]
     # Named one by one for the same reason: a payload type nothing could open
     # is the gap between "this shape is the contract" and "this shape is as
@@ -552,7 +482,9 @@ def assemble_module_document(
     gap_items += [
         library_gap_item("Not resolved", entry) for entry in module.libraries_not_resolved
     ]
-    gap_items += [library_gap_item("Not scanned", entry) for entry in libraries_not_scanned]
+    gap_items += [
+        library_gap_item("Not scanned", entry) for entry in document.libraries_not_scanned
+    ]
     sections.append(MachineList(tuple(gap_items)))
 
     if report.skipped_catalogs:
@@ -573,7 +505,7 @@ def assemble_module_document(
             config_end,
             len(sections),
         ),
-        overlay,
-        stale,
+        document.overlay,
+        document.stale,
         redactor,
     )

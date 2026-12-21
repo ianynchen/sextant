@@ -24,8 +24,9 @@ import pytest
 from fixture_module import write_fixture_module_fact
 from resolving import derive_endpoints
 
+from documents import Report
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.passes.pipeline import PASSES, ResolveReport
+from sextant.application.resolve.passes.pipeline import PASSES
 from sextant.application.resolve.passes.roots import Root, RootIdentity, record_roots, roots_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier, Protocol, RootKind
 from sextant.domain.factfile import write_fact_file
@@ -48,7 +49,7 @@ _ON_MESSAGE_SYMBOL = "com/acme/OnMessage#"
 
 
 @pytest.fixture(scope="module")
-def roots(resolved_fixture: tuple[DuckDbWorkspace, ResolveReport]) -> list[dict[str, object]]:
+def roots(resolved_fixture: tuple[DuckDbWorkspace, Report]) -> list[dict[str, object]]:
     """`roots` as the resolve wrote it — the rows a `sextant module analyze`
     of this fixture leaves on disk, not something re-derived here."""
     workspace, _ = resolved_fixture
@@ -75,7 +76,7 @@ def _scheduled_row() -> dict[str, object]:
 
 
 def test_every_inbound_endpoint_handler_is_a_root(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     roots: list[dict[str, object]],
 ):
     """`CONTEXT.md`: "every inbound endpoint is the root of a trace". The
@@ -93,7 +94,7 @@ def test_every_inbound_endpoint_handler_is_a_root(
 
 
 def test_a_handler_serving_several_addresses_is_one_root_not_several(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     roots: list[dict[str, object]],
 ):
     """A root is a place a walk STARTS, not an address. The trace from a
@@ -120,7 +121,7 @@ def test_a_handler_serving_several_addresses_is_one_root_not_several(
 
 
 def test_a_root_carries_the_wire_address_of_the_row_that_named_it(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """**Defect 1's whole point, against a real scan.** A trace named by a
     handler descriptor alone cannot be found by a reader who knows only their
@@ -147,7 +148,7 @@ def test_a_root_carries_the_wire_address_of_the_row_that_named_it(
 
 
 def test_a_reclassified_protocol_reaches_the_root_and_not_the_one_it_replaced(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """**The near-miss for the pass's POSITION in the pipeline**, which became
     load-bearing the day a root started carrying an address (2Q close, defect
@@ -191,7 +192,7 @@ def test_the_root_pass_runs_below_the_reclassification_it_copies_from():
 
 
 def test_an_outbound_row_contributes_no_root(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     roots: list[dict[str, object]],
 ):
     """The near-miss, with its positive control beside it. An outbound row is
@@ -215,7 +216,7 @@ def test_an_outbound_row_contributes_no_root(
 
 
 def test_no_pass_writes_a_both_row_any_more(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """F5 §6.1 (W27). Six of this fixture's rows used to merge into `direction: both`, and
     the merge that made them is gone: a wire identity the module both serves and calls is
@@ -267,7 +268,7 @@ def test_no_root_is_recorded_for_a_kind_nothing_produces(roots: list[dict[str, o
 
 
 def test_the_table_is_replaced_whole_rather_than_appended_to(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The reset/insert discipline every derived table here keeps. Running the
     pass twice leaves the same rows, not twice as many."""
@@ -278,7 +279,7 @@ def test_the_table_is_replaced_whole_rather_than_appended_to(
 
 
 def test_roots_of_reads_the_table_as_typed_pairs(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     roots: list[dict[str, object]],
 ):
     """The reader a traversal uses. It answers in the closed set's own type so

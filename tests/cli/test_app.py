@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from documents import report_with_rows, write_metadata
 from fixture_build import compile_fixture
 from sextant import api
 from sextant.api import analysis, layout
@@ -18,7 +19,6 @@ from sextant.cli.app import cli
 from sextant.domain.factfile import read_fact_tree
 from sextant.domain.symbols import bare_descriptor, owner_of
 from sextant.domain.version import FACT_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, SEXTANT_VERSION
-from sextant.egress.render.metadata import write_metadata
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.detect.maven import MavenDetector
 from sextant.ingress.extract.jvm.scanner import AsmScanner, _java
@@ -579,7 +579,7 @@ def test_render_names_the_catalog_and_capability_analyze_skipped(tmp_path: Path)
         write_metadata(
             tmp_path / "metadata.json",
             result.module,
-            result.report,
+            report_with_rows(workspace, result.report),
             SCANNERS,
             "deadbeef",
         )

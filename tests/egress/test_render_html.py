@@ -31,9 +31,8 @@ from test_render_assembly import (
     _verdict,
 )
 
-from sextant.application.resolve.passes.pipeline import ResolveReport
+from documents import Report, assemble_module_document
 from sextant.egress.render.asset_pins import MERMAID_SHA256, MERMAID_VERSION
-from sextant.egress.render.document import assemble_module_document
 from sextant.egress.render.document_model import (
     DetailEntry,
     EnrichmentSection,
@@ -348,7 +347,7 @@ def test_an_endpoint_detail_renders_as_a_definition_block_with_a_nested_table():
     the shape's own entry under `### Shapes`, where the real `<table>` now
     lives exactly once (`test_a_named_shape_is_linked_from_its_endpoint_and_
     declared_once_under_shapes` below pins that block directly)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -404,7 +403,7 @@ def test_a_named_shape_is_linked_from_its_endpoint_and_declared_once_under_shape
     a `shaperef` link targets, and the field table renders exactly once,
     under `<h3>Shapes</h3>` — never re-nested under the endpoint's own
     `Request`/`Response` entry (2M design §5c)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -463,7 +462,7 @@ def test_two_shapes_sharing_a_simple_name_get_distinct_anchors_and_links():
     descriptor_b = json.dumps(
         {"wire_type": "object", "wire_format": "", "nullable": False, "shape_id": "com/b/Order#"}
     )
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             {
@@ -550,7 +549,7 @@ def test_qname_shapes_colliding_only_after_sanitizing_get_distinct_anchors_too()
             "shape_id": "{uri}order-request",
         }
     )
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             {
