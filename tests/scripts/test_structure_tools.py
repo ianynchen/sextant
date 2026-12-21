@@ -394,6 +394,42 @@ def test_facts_diff_reports_bundle_rows_in_another_order(monkeypatch, tmp_path):
     ]
 
 
+def test_facts_diff_reports_a_metadata_file_that_differs(monkeypatch, tmp_path):
+    """`metadata.json` says what a module is, and no table holds it."""
+    sides = {}
+    for name, count in (("old", 1), ("new", 2)):
+        root = _workspace(tmp_path / name, ["CREATE TABLE t (k VARCHAR)"])
+        (root / "metadata.json").write_text(f'{{"shapes": {count}}}\n')
+        sides[name] = (facts_diff._results(root), None)
+    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+
+    outcome, found = facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)
+
+    assert outcome == "differs"
+    assert len(found) == 1 and "metadata.json differs at line 1" in found[0]
+
+
+def test_facts_diff_exports_a_bundle_after_it_renders_the_documents(monkeypatch, tmp_path):
+    """A bundle ships the documents where `render` ran before `export`, so they are compared
+    with every other file of it. A render that fails is a difference, as a failed export is."""
+    _workspace(tmp_path / "workspace", ["CREATE TABLE t (k VARCHAR)"])
+    asked = []
+
+    def run(command, **_kwargs):
+        verb, workspace = command[4], command[command.index("--workspace") + 1]
+        asked.append((verb, workspace))
+        failed = verb == "render"
+        return subprocess.CompletedProcess(command, int(failed), "", "no document" * failed)
+
+    monkeypatch.setattr(facts_diff.subprocess, "run", run)
+
+    found = facts_diff._bundles(Path("src"), tmp_path / "repo", tmp_path)
+
+    workspace = str(tmp_path / "workspace")
+    assert asked == [("render", workspace), ("export", workspace)]
+    assert found == {"bundle/render failed": b"no document"}
+
+
 def _guard_tree(tmp_path: Path, files: dict[str, str]) -> tuple[Path, Path]:
     src = tmp_path / "src"
     for name, text in files.items():
