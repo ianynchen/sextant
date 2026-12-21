@@ -4502,13 +4502,15 @@ def test_a_statement_that_runs_out_of_memory_runs_again_with_more(
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb", 16, tables=(*TABLES, wide))
     given = _limits_given(monkeypatch)
     workspace.derive("_wide", count=500_000)
-    counted = workspace._connection.execute("SELECT count(*), count(DISTINCT i) FROM wide")
-    assert counted.fetchone() == (500_000, 500_000)
     # The larger limit is that statement's alone: DuckDB fills what it is allowed.
     assert given[0] == "32MiB" and given[-1] == "16MiB"
     assert _setting(workspace, "memory_limit") == "16.0 MiB"
     workspace.close()
     assert sorted(path.name for path in tmp_path.iterdir()) == ["w.duckdb", "wide.sql"]
+    # Counted without the share, which a count of its own may need more than.
+    with duckdb.connect(str(tmp_path / "w.duckdb"), read_only=True) as plain:
+        counted = plain.execute("SELECT count(*), count(DISTINCT i) FROM wide").fetchone()
+    assert counted == (500_000, 500_000)
 
 
 def test_a_slice_that_runs_out_of_memory_writes_each_row_once(
