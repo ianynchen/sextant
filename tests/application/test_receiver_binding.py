@@ -8,8 +8,10 @@ path the walk reached the receiver by) and `call_edges` (one edge per bound owne
 
 import ast
 import json
+import weakref
 from functools import partial
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -767,6 +769,50 @@ def test_the_rounds_rewalk_only_what_a_new_edge_can_change(tmp_path: Path):
         workspace.close()
     assert len(tables[0][0]) == 8
     assert tables[0] == tables[1]
+
+
+def test_the_index_is_free_before_the_edges_are_written_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The walk's index and the call edges are the two largest things a resolve holds, and
+    drawing the edges again reads nothing of the index: they are never held together."""
+    facts = _facts(
+        tmp_path,
+        {
+            "a.py": _A + "class Runner:\n    def run(self, s):\n        s.get('/r')\n",
+            "b.py": "from app.a import Runner, Session\ndef main():\n    Runner().run(Session())\n",
+        },
+    )
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb")
+    workspace.load_facts(facts)
+    workspace.derive("bound_receivers_reset")
+    record_return_flows(workspace)
+    record_call_edges(workspace)
+    indexes: list[weakref.ref[object]] = []
+    alive: list[object] = []
+    first, after_a_round = receiver_binding.value_index, receiver_binding._with_new_callers
+
+    def recorded_first(resolve: Resolve) -> object:
+        index = first(resolve)
+        indexes.append(weakref.ref(index))
+        return index
+
+    def recorded_after(*args: Any) -> object:
+        found = after_a_round(*args)
+        indexes.append(weakref.ref(found[0]))
+        return found
+
+    def drawn(*args: Any) -> None:
+        alive.extend(index() for index in indexes)
+        record_call_edges(*args)
+
+    monkeypatch.setattr(receiver_binding, "value_index", recorded_first)
+    monkeypatch.setattr(receiver_binding, "_with_new_callers", recorded_after)
+    monkeypatch.setattr(receiver_binding, "record_call_edges", drawn)
+    assert len(bind_until_settled(Resolve(workspace))) > 1
+    assert len(indexes) > 1
+    assert alive == [None] * len(indexes)
+    workspace.close()
 
 
 def test_a_constructor_fills_its_init_parameters_by_name(tmp_path: Path):

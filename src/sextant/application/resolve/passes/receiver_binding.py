@@ -49,7 +49,7 @@ round not run.
 
 import logging
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import VIRTUAL
@@ -95,6 +95,22 @@ def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[i
     proved against; the table it leaves is the same."""
     if not incremental:
         return _every_round_whole(resolve)
+    # The index and the walks end with the rounds: with them, the edges below are the largest
+    # thing a resolve holds, and they need only the function bodies.
+    counts, functions = _bound_in_rounds(resolve)
+    if any(counts):
+        started = time.perf_counter()
+        record_call_edges(resolve.workspace, resolve.catalogs, functions)
+        _log.info("record_call_edges after binding  %.1fs", time.perf_counter() - started)
+    # Every index a later pass asks for is built from the edges as they now stand.
+    resolve.bindings_changed()
+    return tuple(counts)
+
+
+def _bound_in_rounds(
+    resolve: Resolve,
+) -> tuple[list[int], dict[tuple[str, int], FunctionCalls]]:
+    """Writes `bound_receivers`; each round's count, and the sites that run a function value."""
     started = time.perf_counter()
     index = value_index(resolve)
     context = context_of(resolve, index)
@@ -121,13 +137,7 @@ def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[i
             break
         index, changed = _with_new_callers(index, newly, before, walked)
     _write(resolve, index, walked, capped)
-    if any(counts):
-        started = time.perf_counter()
-        record_call_edges(resolve.workspace, resolve.catalogs, _functions(walked))
-        _log.info("record_call_edges after binding  %.1fs", time.perf_counter() - started)
-    # Every index a later pass asks for is built from the edges as they now stand.
-    resolve.bindings_changed()
-    return tuple(counts)
+    return counts, _functions(walked)
 
 
 def _every_round_whole(resolve: Resolve) -> tuple[int, ...]:
@@ -265,9 +275,18 @@ def _write(
     walked: Mapping[tuple[str, int], Walked],
     capped: bool,
 ) -> None:
-    """`bound_receivers`, whole. `capped`: the last round still bound something, so a round
-    not run might bind what it left, and no reason the walk gave a path is known to hold."""
-    rows: list[dict[str, object]] = []
+    """`bound_receivers`, whole."""
+    resolve.workspace.derive("bound_receivers_reset")
+    resolve.workspace.derive("bound_receivers_insert", rows=_rows(index, walked, capped))
+    resolve.bindings_changed()
+
+
+def _rows(
+    index: ValueIndex, walked: Mapping[tuple[str, int], Walked], capped: bool
+) -> Iterator[dict[str, object]]:
+    """Every site's rows, built as they are written. `capped`: the last round still bound
+    something, so a round not run might bind what it left, and no reason the walk gave a path
+    is known to hold."""
     for (caller, ordinal), one in sorted(walked.items()):
         found = list(one.found)
         if capped:
@@ -283,11 +302,7 @@ def _write(
                 )
                 for end in found
             ]
-        rows.extend(site_rows_of(caller, ordinal, list(dict.fromkeys(found)), one.functions))
-    resolve.workspace.derive("bound_receivers_reset")
-    if rows:
-        resolve.workspace.derive("bound_receivers_insert", rows=rows)
-    resolve.bindings_changed()
+        yield from site_rows_of(caller, ordinal, list(dict.fromkeys(found)), one.functions)
 
 
 def _bind(resolve: Resolve) -> None:

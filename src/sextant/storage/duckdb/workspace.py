@@ -1,6 +1,7 @@
 """The Workspace port on DuckDB."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from itertools import batched
 from pathlib import Path
 from typing import TypeVar, cast
 
@@ -38,7 +39,8 @@ def _fact_table(view: str) -> str:
 # `reachability` (42k) among the allocations over 70MB, the largest 536MB, on a run whose peak was
 # 2.7GB.
 # These three are plain row-by-row inserts (`UNNEST($rows)` into a table, no guard that
-# looks across rows), so the same statement run once per slice writes the same rows.
+# looks across rows), so the same statement run once per slice writes the same rows — and the
+# rows of the next slice need not exist yet.
 _CHUNK_ROWS = 10_000
 
 
@@ -285,31 +287,18 @@ class DuckDbWorkspace:
     def derive(self, name: str, **params: object) -> None:
         sql, chunked = self._schema.derivation(name)
         rows = params.get("rows")
-        if chunked and isinstance(rows, list) and len(rows) > _CHUNK_ROWS:
-            # One transaction, so a failed slice leaves the table as it was.
-            self._connection.execute("BEGIN")
-            try:
-                for start in range(0, len(rows), _CHUNK_ROWS):
-                    self._derive_once(name, sql, False, rows=rows[start : start + _CHUNK_ROWS])
-            except duckdb.ConversionException:
-                # The per-value route (`_derive_once`) cannot run inside the aborted
-                # transaction, so the slices are undone and the whole list is redone
-                # unchunked, the way it was always written.
-                self._connection.execute("ROLLBACK")
-            except BaseException:
-                self._connection.execute("ROLLBACK")
-                raise
-            else:
-                self._connection.execute("COMMIT")
-                return
-        self._derive_once(name, sql, True, **params)
+        if not chunked or not isinstance(rows, Iterable):
+            self._derive_once(name, sql, **params)
+            return
+        # Each slice commits by itself. A run that stops between two leaves a part of the table,
+        # as it leaves the tables after it unwritten: `resolve_stamp` says it did not finish.
+        for part in batched(rows, _CHUNK_ROWS):
+            self._derive_once(name, sql, rows=part)
 
-    def _derive_once(self, name: str, sql: str, retry: bool, **params: object) -> None:
+    def _derive_once(self, name: str, sql: str, **params: object) -> None:
         try:
             self._connection.execute(sql, bound(params) or None)
         except duckdb.ConversionException:
-            if not retry:
-                raise
             # Where the JSON route refuses and the Python route did not (`bound`):
             # a struct key the statement declares and a bound row does not carry
             # (NULL by the Python route), a key the row carries and the struct does
@@ -325,7 +314,7 @@ class DuckDbWorkspace:
             # error (a binder error, say) propagates from the first run untouched.
             # Every production row builder fills exactly the declared keys, which is
             # what keeps this the slow route nobody takes — and because one
-            # undeclared key would put a whole list back on the 8.9s path, each
+            # undeclared key would put its rows back on the 8.9s path, each
             # retry is recorded by name and the pipeline test asserts there were
             # none.
             self._per_value_retries.append(name)

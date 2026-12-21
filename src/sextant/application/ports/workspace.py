@@ -26,7 +26,11 @@ class Workspace(Protocol):
         """Run one named derivation, rebuilding its tables whole. `params`
         are bound into the derivation's SQL by name — this is how a generic
         engine (D02) passes catalog data in without the SQL ever containing
-        the catalog's literals."""
+        the catalog's literals.
+
+        `rows` of a large table (`call_edges`, `bound_receivers`, `reachability`) may be any
+        iterable: it is read a slice at a time, so a caller that builds its rows as they are
+        asked for never holds them all."""
 
     def query(self, name: str, **params: object) -> list[dict[str, object]]:
         """Run one named query. Unknown names raise KeyError.

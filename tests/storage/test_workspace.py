@@ -1,6 +1,7 @@
 import json
 import re
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import duckdb
@@ -3496,23 +3497,65 @@ def test_chunked_params_write_identical_rows(
     chunked.close()
 
 
-def test_an_undeclared_key_in_a_chunked_list_takes_the_unchunked_route(
+def test_an_undeclared_key_sends_its_slice_alone_to_the_per_value_route(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """A row with a key the statement does not declare fails the JSON cast in a later
-    chunk; the chunks already written are undone and the whole list is written by the
-    per-value route, the rows the unchunked path writes — none twice, none missing."""
+    """A row with a key the statement does not declare fails the JSON cast; the slice that
+    holds it is written by the per-value route — no row twice, none missing."""
     rows = [
         {"caller": f"c{index}#", "ordinal": index, "invoke_kind": "static", "target": "t#"}
         for index in range(23)
     ]
+    declared = dict.fromkeys(
+        ("callee", "result", "resolution", "evidence", "terminal_kind", "target_kind")
+    )
+    rows = [{**row, **declared} for row in rows]
     rows[20]["undeclared"] = 1
     monkeypatch.setattr(workspace_module, "_CHUNK_ROWS", 7)
     workspace = _loaded_workspace(tmp_path)
-    workspace.derive("call_edges_insert", rows=rows)
+    workspace.derive("call_edges_insert", rows=iter(rows))
     assert workspace._per_value_retries == ["call_edges_insert"]
     read = workspace.query("call_edges")
     assert sorted(row["ordinal"] for row in read) == list(range(23))
+    workspace.close()
+
+
+def test_a_chunked_derivation_reads_an_iterable_one_slice_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The rows of one slice are written before the next are built, so a caller that builds
+    them as they are asked for never holds the whole table."""
+    built = 0
+
+    def rows() -> Iterator[dict[str, object]]:
+        nonlocal built
+        for index in range(25_000):
+            built += 1
+            yield {
+                "caller": "c#",
+                "ordinal": index,
+                "invoke_kind": "static",
+                "target": "t#",
+                "callee": None,
+                "result": None,
+                "resolution": "resolved",
+                "evidence": None,
+                "terminal_kind": None,
+                "target_kind": "method",
+            }
+
+    workspace = _loaded_workspace(tmp_path)
+    written_at: list[int] = []
+    derive_once = workspace._derive_once
+
+    def recorded(*args: object, **params: object) -> None:
+        written_at.append(built)
+        derive_once(*args, **params)
+
+    monkeypatch.setattr(workspace, "_derive_once", recorded)
+    workspace.derive("call_edges_insert", rows=rows())
+    assert written_at == [10_000, 20_000, 25_000]
+    assert sorted(row["ordinal"] for row in workspace.query("call_edges")) == list(range(25_000))
     workspace.close()
 
 
