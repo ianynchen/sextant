@@ -278,9 +278,30 @@ def test_compare_moves_reports_a_method_deleted_beside_an_identical_twin_as_miss
 )
 def test_facts_diff_outcomes(monkeypatch, tmp_path, old, new, outcome):
     sides = {"old": old, "new": new}
-    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+    monkeypatch.setattr(
+        facts_diff, "_one_side", lambda src, repo, scratch, options=(): sides[src.name]
+    )
 
     assert facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)[0] == outcome
+
+
+def test_facts_diff_gives_an_option_to_the_new_side_alone(monkeypatch, tmp_path):
+    """One tree against itself, with a flag and without it: what the flag changes."""
+    source = tmp_path / "src"
+    (source / facts_diff._JAR).parent.mkdir(parents=True)
+    (source / facts_diff._JAR).write_bytes(b"")
+    given = []
+
+    def analysed(src, verb, module, *options):
+        given.append(options[2:])
+        return "the same failure"
+
+    monkeypatch.setattr(facts_diff, "_fixtures", lambda: [tmp_path])
+    monkeypatch.setattr(facts_diff, "_run", analysed)
+
+    facts_diff.main([str(source), str(source), "--new-option=--memory-limit=2048"])
+
+    assert given == [(), ("--memory-limit=2048",)]
 
 
 def _workspace(root: Path, statements: list[str]) -> Path:
@@ -298,7 +319,9 @@ def _compared_databases(monkeypatch, tmp_path, old: list[str], new: list[str]):
         "old": (facts_diff._results(_workspace(tmp_path / "old", old)), None),
         "new": (facts_diff._results(_workspace(tmp_path / "new", new)), None),
     }
-    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+    monkeypatch.setattr(
+        facts_diff, "_one_side", lambda src, repo, scratch, options=(): sides[src.name]
+    )
     return facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)
 
 
@@ -384,7 +407,9 @@ def test_facts_diff_reports_bundle_rows_in_another_order(monkeypatch, tmp_path):
             None,
         ),
     }
-    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+    monkeypatch.setattr(
+        facts_diff, "_one_side", lambda src, repo, scratch, options=(): sides[src.name]
+    )
 
     outcome, found = facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)
 
@@ -401,7 +426,9 @@ def test_facts_diff_reports_a_metadata_file_that_differs(monkeypatch, tmp_path):
         root = _workspace(tmp_path / name, ["CREATE TABLE t (k VARCHAR)"])
         (root / "metadata.json").write_text(f'{{"shapes": {count}}}\n')
         sides[name] = (facts_diff._results(root), None)
-    monkeypatch.setattr(facts_diff, "_one_side", lambda src, repo, scratch: sides[src.name])
+    monkeypatch.setattr(
+        facts_diff, "_one_side", lambda src, repo, scratch, options=(): sides[src.name]
+    )
 
     outcome, found = facts_diff._compare(Path("old"), Path("new"), tmp_path, tmp_path)
 

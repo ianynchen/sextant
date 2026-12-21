@@ -77,7 +77,7 @@ visited set in `resolve/base/dispatch.py`. Bounded traversal OVER these rows is
 `application/query/trace.py`'s, and is where a cycle costs something.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog
@@ -150,16 +150,16 @@ def record_call_edges(
     # sites as each of their owners makes them. Empty on every JVM module.
     bound = _bound_owners(workspace)
     called = functions or {}
-    rows: list[dict[str, object]] = []
-    for site in sites:
-        rows.extend(_site_rows(site, dispatch, rules, bound, called))
-    if rows:
-        workspace.derive("call_edges_insert", rows=rows)
+    # Built as they are written: Home Assistant has 595,429 of these rows (1.5GB in one list).
+    workspace.derive(
+        "call_edges_insert",
+        rows=(row for site in sites for row in _site_rows(site, dispatch, rules, bound, called)),
+    )
     # F3 §4.2's two tables, written from the SAME pass and the same `Dispatch` — "which
     # method can this site run" is answered once (this module's own docstring), and a
     # second pass would be a second answer that could disagree with the edges above.
     _record_hierarchy(workspace, dispatch)
-    _record_resolution(workspace, dispatch, [one for site in sites for one in _owned(site, bound)])
+    _record_resolution(workspace, dispatch, (one for site in sites for one in _owned(site, bound)))
 
 
 # A bound site's owners, in the order `bound_receivers` lists them, and the site's tier.
@@ -299,7 +299,7 @@ def _record_hierarchy(workspace: Workspace, dispatch: Dispatch) -> None:
 
 
 def _record_resolution(
-    workspace: Workspace, dispatch: Dispatch, sites: list[dict[str, object]]
+    workspace: Workspace, dispatch: Dispatch, sites: Iterable[dict[str, object]]
 ) -> None:
     """`method_resolution` — one row per distinct (class, name, descriptor) an EFFECTIVE
     call site names, with the declaring type. A found body has no reason; any other

@@ -84,11 +84,15 @@ def _truncated(text: str, width: int) -> str:
 @click.option(
     "--memory-limit",
     "memory_limit_mb",
-    type=click.IntRange(min=64),
+    # The value where the flag is written alone. `api` refuses a smaller one.
+    is_flag=False,
+    flag_value=2048,
+    type=click.IntRange(min=2048),
     default=None,
     help=(
-        "Set the extractor's maximum heap to half of this many MiB and DuckDB's memory limit to "
-        "a quarter (at least 768 MiB). The Python scan itself is not capped."
+        "Keep the whole run inside this many MiB; 2048, the least, where no value is written "
+        "(then write the flag after PATH). A run takes longer under it. One that needs more "
+        "finishes with the same result, and says so."
     ),
 )
 def module_analyze(
@@ -111,6 +115,8 @@ def module_analyze(
     except api.SextantError as refused:
         raise click.ClickException(str(refused)) from refused
 
+    if result.memory_warning is not None:
+        click.echo(result.memory_warning, err=True)
     if not multi_module:
         # The shadow count rides on this line ONLY under `--shadow`, so the ordinary
         # line is what it has always been. It is there because the failure mode of a

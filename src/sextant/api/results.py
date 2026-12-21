@@ -15,7 +15,9 @@ class AnalyzeOptions:
     `docs/superpowers/specs/2026-11-21-memory-limit-flag-design.md`). `allow_resolve` lets
     detection ask the build tool online once (`--allow-resolve`); `shadow` records the candidate value conversions (`--shadow`);
     `workspace_dir` puts a single module's workspace there instead of `<path>/.sextant`
-    (`--workspace`), and is refused for a multi-module root as the CLI refuses it."""
+    (`--workspace`), and is refused for a multi-module root as the CLI refuses it.
+    `memory_limit_mb` keeps the whole run inside that many MiB, 2048 at least
+    (`--memory-limit`); one that needs more finishes, and `AnalyzeResult.memory_warning` says so."""
 
     allow_resolve: bool = False
     shadow: bool = False
@@ -76,10 +78,14 @@ class AnalyzeResult:
     module records into its OWN workspace, and those counts go to `on_module`
     instead, one line per module. Deliberately NOT on `ModuleOutcome`: that
     dataclass is what `modules.json` records, and a published inventory is
-    exactly what shadow mode must not move."""
+    exactly what shadow mode must not move.
+
+    `memory_warning` is what a run that needed more than `memory_limit_mb` says: the measured
+    peak, and the module and step that first went over. The result is complete all the same."""
 
     modules: tuple[ModuleOutcome, ...]
     value_resolutions: int | None = None
+    memory_warning: str | None = None
 
 
 @dataclass(frozen=True)

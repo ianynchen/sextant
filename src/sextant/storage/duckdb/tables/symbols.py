@@ -79,7 +79,8 @@ TABLE = Table(
         Column("line_start", "INTEGER", PLAIN),
         Column("line_end", "INTEGER", PLAIN),
     ),
-    order=("symbol",),
+    # Stub overloads share one symbol, so `seq`, their order in the file, closes the tie (OI-633).
+    order=("symbol", "seq"),
     form=FactView(SELECT),
     derivations={},
 )

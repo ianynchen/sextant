@@ -164,6 +164,16 @@ here would restate those documents rather than add anything.
   `Binder Error`. The lambdas are written in the syntax that DuckDB 1.5 and 2.0 accept. The
   dependency floor is `duckdb>=1.5`: it said 1.1, and the export and the read gate fail on 1.4
   and earlier.
+- **A bundle's rows have one order** (OI-633). Rows alike in every column their table was ordered by
+  (the overloads of one stub method, two paths of one receiver, two peers of one call) came in an
+  order that could change from run to run, and with it the line the index gives an overloaded
+  symbol. `symbols`, `bound_receivers`, `endpoints` and the index's read of the symbols now order
+  them completely. No row changes.
+- **`module analyze` needs less memory without a flag too.** Rows read from DuckDB share their keys
+  and equal texts, and the call edges, bindings and return flows are written in slices: Home
+  Assistant's peak is 6152 MiB, 9063 before, with the same rows and no more work (25.11 T
+  instructions, 25.14 T before).
+- `click` 8.3.0 and 8.3.1 are refused: they misread an option whose value may be left out.
 - **An index of the value walk that is dropped is free at once.** Each walk and its parts held one
   another, so an index that a round of the receiver binding dropped stayed in memory until the
   garbage collector ran, and `analyze` raises the thresholds of the collector.
@@ -535,20 +545,17 @@ here would restate those documents rather than add anything.
   each and the test that proves it, as the reference for every language reader; with the
   shapes that have no rule and the user's rulings on them.
 
-- **`--memory-limit <MiB>` on `module analyze`** (OI-493, minimum 64): caps the extractor JVM
-  (`-Xmx` half the limit) and DuckDB (`memory_limit`, a quarter of the limit but never under
-  768 MiB: polar's fact load fails at 608 and completes at 640). The flag's value is the
-  ceiling it puts on those two, whose defaults are 80% of the host's memory (DuckDB) and 25%
-  (JVM). It does not lower the Python peak. Measured 2026-11-21, cold, largest-process RSS
-  (`/usr/bin/time -l`): py-polar-server uncapped 2613 MB (39.3 s), `--memory-limit 2048`
-  2621 MB (39.1 s), `--memory-limit 256` 2625 MB (38.9 s). On the JVM corpora the runs
-  complete at `--memory-limit` 64 (`-Xmx32m`) and 256 and write fact files byte-identical to
-  the uncapped run: spring-petclinic-rest 426 MB uncapped, 416 MB at 64, 414 MB at 256;
-  apollo-portal 737 MB uncapped, 692 MB at 64, 704 MB at 256. A DuckDB out-of-memory under
-  the flag is reported as an error naming `--memory-limit`.
-  The bounded library-AST cache was built and measured, then left unplugged: fed at 2048 it
-  raised the peak to 2847 MB (46.4 s), so `_scanners` does not feed it. The peak sits in the
-  Python scan and resolve, which no lever here reaches.
+- **`--memory-limit [MiB]` on `module analyze`** (OI-493): the whole run stays inside a number of
+  MiB, or finishes and says that it could not. With no value it is 2048; more is allowed, less is
+  refused. Without the flag nothing is limited. The Python scan, the JVM scan and the load of the
+  facts each run in a process that ends and gives its memory back; DuckDB gets a small share,
+  spills to disk, and takes more for a statement that needs more; query results are kept up to a
+  bound. The rows and the files are the same with the flag and without it (48 fixtures, 16 field
+  projects, Home Assistant's tables). Measured 2026-12-21 (Apple M4, all processes together):
+  Home Assistant 6152 MiB without the flag and 3702 with it, in the same time (1244 s, 1252 s);
+  py-zulip 2941 and 1462; py-polar 3657 and 2403. A run over its limit exits 0 and says so on
+  standard error. A build tool that the detector starts is not counted. On Windows nothing is
+  measured, so there is no warning.
 
 - **Flask inbound is read, and checked against Flask itself** (OI-208 plan 5, OI-478). `flask.yml`
   reads routes, blueprints (including one built in a module and imported by another, and

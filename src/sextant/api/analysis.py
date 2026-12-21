@@ -9,6 +9,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
+from sextant.api.child_process import ScannedInChild, in_child
 from sextant.api.errors import ConfigurationError, DetectionError, SextantError
 from sextant.api.layout import (
     modules_json_path,
@@ -16,6 +17,7 @@ from sextant.api.layout import (
     remove_other_layout,
     workspace_dir_of,
 )
+from sextant.api.memory import MemoryCap
 from sextant.api.module_identity import catalog_hash, commit_of
 from sextant.api.results import AnalyzeOptions, AnalyzeResult, ModuleOutcome
 from sextant.api.rows import rows_of
@@ -45,7 +47,7 @@ from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.ingress.interpret.descriptors import interpret_descriptors
 from sextant.ingress.read.registry import READERS
 from sextant.resources import catalogs_dir, code_identity, extractor_jar
-from sextant.storage.duckdb.workspace import DuckDbOutOfMemory, DuckDbWorkspace
+from sextant.storage.duckdb.workspace import DuckDbOutOfMemory, DuckDbWorkspace, load_into
 
 
 class FirstAccepting:
@@ -130,23 +132,28 @@ def _skip_reason(module: ModuleModel) -> str | None:
     return None
 
 
-# OI-493: the one split, measured 2026-11-20 — extraction (JVM) and the resolve peak do not
-# overlap; the AST-cache share converts at the measured ~0.5 MiB mean parsed module (not fed, see `_scanners`). DuckDB
-# gets at least 768 MiB: polar's `load_facts` fails below ~640 (608 fails, 640 completes,
-# 2026-11-21) and a capped run must complete, so a small limit overshoots rather than errors.
-def _memory_shares(limit_mb: int) -> tuple[int, int, int]:
-    """(jvm_xmx_mb, duckdb_mb, ast_cache_entries)"""
-    return limit_mb // 2, max(768, limit_mb // 4), max(32, (limit_mb // 4) * 2)
-
-
-def _scanners(memory_limit_mb: int | None = None) -> list[Scanner]:
+def _scanners(cap: MemoryCap | None = None) -> list[Scanner]:
     """The one scanner registry: what the scan stage chooses from, and what `_skip_reason`
     asks before a module is analysed, so the two can never disagree."""
-    if memory_limit_mb is None:
+    if cap is None:
         return [AsmScanner(extractor_jar), PythonScanner()]
-    jvm_mb = _memory_shares(memory_limit_mb)[0]
-    # The cache share is not fed: it moved no peak on polar (2026-11-21, OI-493).
-    return [AsmScanner(extractor_jar, jvm_mb), PythonScanner()]
+    return [
+        ScannedInChild(one, cap.child)
+        for one in (AsmScanner(extractor_jar, cap.shares.extractor_heap_mb), PythonScanner())
+    ]
+
+
+def _workspace(path: Path, cap: MemoryCap | None) -> DuckDbWorkspace:
+    if cap is None:
+        return DuckDbWorkspace(path)
+    return DuckDbWorkspace(
+        path,
+        cap.shares.resolve_mb,
+        load=lambda file, fact_root: in_child(
+            cap.child, load_into, file, fact_root, cap.shares.load_mb
+        ),
+        cached_rows=cap.shares.cached_rows,
+    )
 
 
 def _module_json_row(outcome: ModuleOutcome) -> dict[str, object]:
@@ -226,6 +233,7 @@ def _run_analyze(
     workspace_dir: Path,
     options: AnalyzeOptions,
     progress_factory: Callable[[], AbstractContextManager[Progress]] | None,
+    cap: MemoryCap | None,
     ignore_root: Path | None = None,
 ) -> _StageAnalyzeResult:
     """One module, analyzed into one workspace (`workspace_dir`, whatever
@@ -248,10 +256,9 @@ def _run_analyze(
     # half-rewritten one the first run's surviving stamp would pass off as current.
     (workspace_dir / "metadata.json").unlink(missing_ok=True)
     factory = progress_factory or (lambda: nullcontext(NullProgress()))
-    workspace = DuckDbWorkspace(
-        workspace_dir / "workspace.duckdb",
-        None if options.memory_limit_mb is None else _memory_shares(options.memory_limit_mb)[1],
-    )
+    if cap is not None:
+        factory = cap.watching(module.module_id, factory)
+    workspace = _workspace(workspace_dir / "workspace.duckdb", cap)
     try:
         with factory() as progress, _fewer_collections():
             result = _analyzed(
@@ -260,6 +267,7 @@ def _run_analyze(
                 workspace_dir,
                 progress,
                 [_KnownModuleDetector(module, notes)],
+                _scanners(cap),
                 options,
                 ignore_root or path,
             )
@@ -273,6 +281,8 @@ def _run_analyze(
         )
     finally:
         workspace.close()
+    if cap is not None:
+        cap.look(module.module_id, "metadata")
     return result
 
 
@@ -282,20 +292,20 @@ def _analyzed(
     workspace_dir: Path,
     progress: Progress,
     detectors: Sequence[Detector],
+    scanners: Sequence[Scanner],
     options: AnalyzeOptions,
     ignore_root: Path,
 ) -> _StageAnalyzeResult:
     """`analyze`, with the one failure a USER caused turned into the message
     a user reads: a malformed `.sextant.yml` is Sextant's own input written
     wrong (D04 §2a's refusal)."""
-    memory_limit_mb = options.memory_limit_mb
     try:
         return _analyze_stage(
             path=path,
             workspace=workspace,
             adapters=Adapters(
                 detectors=detectors,
-                scanners=_scanners(memory_limit_mb),
+                scanners=scanners,
                 catalogs=YamlCatalogSource(catalogs_dir()),
                 readers=READERS,
                 interpret=_JvmDescriptorInterpreter(),
@@ -314,11 +324,11 @@ def _analyzed(
     except SextantConfigError as refused:
         raise ConfigurationError(str(refused)) from refused
     except DuckDbOutOfMemory as exhausted:
-        if memory_limit_mb is None:
+        if options.memory_limit_mb is None:
             raise
         raise SextantError(
-            f"DuckDB ran out of memory under --memory-limit {memory_limit_mb} (its share is "
-            f"{_memory_shares(memory_limit_mb)[1]} MiB). A larger --memory-limit avoids this."
+            f"DuckDB ran out of memory under --memory-limit {options.memory_limit_mb}. "
+            "A larger --memory-limit avoids this."
         ) from exhausted
 
 
@@ -328,6 +338,7 @@ def _analyze_reactor(
     options: AnalyzeOptions,
     progress_factory: Callable[[], AbstractContextManager[Progress]] | None,
     on_module: Callable[[str], None] | None,
+    cap: MemoryCap | None = None,
 ) -> tuple[ModuleOutcome, ...]:
     """Every module a just-walked reactor named that is not KNOWN not to be
     a service, each analyzed into its own `<module-dir>/.sextant` workspace
@@ -369,6 +380,7 @@ def _analyze_reactor(
                 workspace_dir,
                 options,
                 progress_factory,
+                cap,
                 # `A-M16`: the reactor root, not the submodule's. D04 §3 is
                 # emphatic — "One file, at the repository root, and every
                 # pattern in it is matched against a path made relative to
@@ -423,7 +435,7 @@ def analyze_with_progress(
     # nowhere else. It adds one pass that writes one table nothing reads, and
     # moves no row in `endpoints`, `endpoint_metadata` or `shapes`.
     shadow: bool = False,
-    # OI-493: the CLI's `--memory-limit`, split once by `_memory_shares` where each lever is built.
+    # OI-493: the CLI's `--memory-limit`, split once by `shares_of` where each lever is built.
     memory_limit_mb: int | None = None,
 ) -> tuple[AnalyzeResult, bool]:
     """`analyze`'s own composition, shared by the public `analyze()` and
@@ -443,6 +455,8 @@ def analyze_with_progress(
         workspace_dir=workspace_dir,
         memory_limit_mb=memory_limit_mb,
     )
+    # Before anything runs: it refuses a limit that is too small.
+    cap = None if memory_limit_mb is None else MemoryCap(memory_limit_mb)
     # Detection runs FIRST, before anything below creates so much as a
     # directory (2M design §2): a refused detection must be discovered
     # ahead of any workspace write, or a repository Sextant cannot analyze
@@ -466,8 +480,10 @@ def analyze_with_progress(
             options,
             progress_factory,
             on_module,
+            cap,
         )
-        return AnalyzeResult(modules=modules), True
+        warning = None if cap is None else cap.warning()
+        return AnalyzeResult(modules=modules, memory_warning=warning), True
 
     module = model.modules[0]
     # The reactor's skip, stated for a single module too (OI-273 fix rounds 2 and 3): there
@@ -487,6 +503,7 @@ def analyze_with_progress(
         resolved_workspace_dir,
         options,
         progress_factory,
+        cap,
     )
     outcome = ModuleOutcome(
         dir=_root_relative(path, module.root),
@@ -497,7 +514,9 @@ def analyze_with_progress(
         endpoints=stage_result.report.endpoint_count,
     )
     return AnalyzeResult(
-        modules=(outcome,), value_resolutions=stage_result.report.value_resolutions
+        modules=(outcome,),
+        value_resolutions=stage_result.report.value_resolutions,
+        memory_warning=None if cap is None else cap.warning(),
     ), False
 
 

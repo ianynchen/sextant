@@ -1,7 +1,9 @@
 import json
 import re
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
@@ -38,6 +40,7 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Rows, Statement,
 from sextant.storage.duckdb.workspace import (
     DuckDbWorkspace,
     StaleParticipantError,
+    load_into,
 )
 
 _FACT_VIEWS = tuple(view.name for view in SCHEMA.fact_views)
@@ -3496,23 +3499,65 @@ def test_chunked_params_write_identical_rows(
     chunked.close()
 
 
-def test_an_undeclared_key_in_a_chunked_list_takes_the_unchunked_route(
+def test_an_undeclared_key_sends_its_slice_alone_to_the_per_value_route(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """A row with a key the statement does not declare fails the JSON cast in a later
-    chunk; the chunks already written are undone and the whole list is written by the
-    per-value route, the rows the unchunked path writes — none twice, none missing."""
+    """A row with a key the statement does not declare fails the JSON cast; the slice that
+    holds it is written by the per-value route — no row twice, none missing."""
     rows = [
         {"caller": f"c{index}#", "ordinal": index, "invoke_kind": "static", "target": "t#"}
         for index in range(23)
     ]
+    declared = dict.fromkeys(
+        ("callee", "result", "resolution", "evidence", "terminal_kind", "target_kind")
+    )
+    rows = [{**row, **declared} for row in rows]
     rows[20]["undeclared"] = 1
     monkeypatch.setattr(workspace_module, "_CHUNK_ROWS", 7)
     workspace = _loaded_workspace(tmp_path)
-    workspace.derive("call_edges_insert", rows=rows)
+    workspace.derive("call_edges_insert", rows=iter(rows))
     assert workspace._per_value_retries == ["call_edges_insert"]
     read = workspace.query("call_edges")
     assert sorted(row["ordinal"] for row in read) == list(range(23))
+    workspace.close()
+
+
+def test_a_chunked_derivation_reads_an_iterable_one_slice_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The rows of one slice are written before the next are built, so a caller that builds
+    them as they are asked for never holds the whole table."""
+    built = 0
+
+    def rows() -> Iterator[dict[str, object]]:
+        nonlocal built
+        for index in range(25_000):
+            built += 1
+            yield {
+                "caller": "c#",
+                "ordinal": index,
+                "invoke_kind": "static",
+                "target": "t#",
+                "callee": None,
+                "result": None,
+                "resolution": "resolved",
+                "evidence": None,
+                "terminal_kind": None,
+                "target_kind": "method",
+            }
+
+    workspace = _loaded_workspace(tmp_path)
+    written_at: list[int] = []
+    derive_once = workspace._derive_once
+
+    def recorded(*args: object, **params: object) -> None:
+        written_at.append(built)
+        derive_once(*args, **params)
+
+    monkeypatch.setattr(workspace, "_derive_once", recorded)
+    workspace.derive("call_edges_insert", rows=rows())
+    assert written_at == [10_000, 20_000, 25_000]
+    assert sorted(row["ordinal"] for row in workspace.query("call_edges")) == list(range(25_000))
     workspace.close()
 
 
@@ -4399,11 +4444,18 @@ def test_a_workspace_whose_endpoints_predate_a_column_a_view_reads_still_opens(t
         workspace.close()
 
 
-def test_a_memory_limit_reaches_duckdb(tmp_path: Path):
+def _setting(workspace: DuckDbWorkspace, name: str) -> object:
+    row = workspace._connection.execute(f"SELECT current_setting('{name}')").fetchone()
+    assert row is not None
+    return row[0]
+
+
+def test_a_memory_limit_sets_two_threads_and_spills_beside_the_file(tmp_path: Path):
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=512)
     try:
-        value = workspace._connection.execute("SELECT current_setting('memory_limit')").fetchone()
-        assert value == ("512.0 MiB",)
+        assert _setting(workspace, "memory_limit") == "512.0 MiB"
+        assert _setting(workspace, "threads") == 2
+        assert str(_setting(workspace, "temp_directory")).startswith(str(tmp_path))
     finally:
         workspace.close()
 
@@ -4418,10 +4470,203 @@ def test_a_tiny_memory_limit_still_opens_and_answers_a_query(tmp_path: Path):
 
 
 def test_no_memory_limit_leaves_the_duckdb_default(tmp_path: Path):
+    plain = duckdb.connect(str(tmp_path / "plain.duckdb"))
+    expected = plain.execute(
+        "SELECT current_setting('memory_limit'), current_setting('threads')"
+    ).fetchone()
+    plain.close()
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb")
     try:
-        value = workspace._connection.execute("SELECT current_setting('memory_limit')").fetchone()
-        assert value != ("512.0 MiB",)
-        assert value != ("16.0 MiB",)
+        assert (_setting(workspace, "memory_limit"), _setting(workspace, "threads")) == expected
     finally:
         workspace.close()
+
+
+def test_a_statement_that_runs_out_of_memory_runs_again_with_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A share too small for one statement makes the run larger; it never ends it, and the
+    files DuckDB spilled to are gone with the workspace."""
+    statement = tmp_path / "wide.sql"
+    statement.write_text(
+        "INSERT INTO wide SELECT i, repeat(md5(i::VARCHAR), 8) FROM range($count) r(i) "
+        "ORDER BY hash(i)"
+    )
+    wide = Table(
+        name="wide",
+        columns=(Column("i", "INTEGER", PLAIN), Column("text", "VARCHAR", PLAIN)),
+        order=("i",),
+        form=STORED,
+        derivations={"_wide": Statement(str(statement))},
+    )
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", 16, tables=(*TABLES, wide))
+    given = _limits_given(monkeypatch)
+    workspace.derive("_wide", count=500_000)
+    # The larger limit is that statement's alone: DuckDB fills what it is allowed.
+    assert given[0] == "32MiB" and given[-1] == "16MiB"
+    assert _setting(workspace, "memory_limit") == "16.0 MiB"
+    workspace.close()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["w.duckdb", "wide.sql"]
+    # Counted without the share, which a count of its own may need more than.
+    with duckdb.connect(str(tmp_path / "w.duckdb"), read_only=True) as plain:
+        counted = plain.execute("SELECT count(*), count(DISTINCT i) FROM wide").fetchone()
+    assert counted == (500_000, 500_000)
+
+
+def test_a_slice_that_runs_out_of_memory_writes_each_row_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=16)
+    given = _limits_given(monkeypatch)
+    workspace.derive(
+        "call_edges_insert",
+        rows=(
+            {
+                "caller": "c#",
+                "ordinal": index,
+                "invoke_kind": "static",
+                "target": f"{index}" * 400,
+                "callee": None,
+                "result": None,
+                "resolution": "resolved",
+                "evidence": None,
+                "terminal_kind": None,
+                "target_kind": "method",
+            }
+            for index in range(25_000)
+        ),
+    )
+    assert given
+    written = workspace._connection.execute(
+        "SELECT count(*), count(DISTINCT ordinal) FROM call_edges"
+    )
+    assert written.fetchone() == (25_000, 25_000)
+    workspace.close()
+
+
+def test_a_statement_no_memory_is_enough_for_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The last try is with DuckDB's own default; one that fails too is the caller's to tell."""
+    tried: list[object] = []
+
+    def exhausted(self: DuckDbWorkspace, name: str, sql: str, **params: object) -> None:
+        tried.append(_setting(self, "memory_limit"))
+        raise workspace_module.DuckDbOutOfMemory("recorded")
+
+    capped = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=512)
+    uncapped = DuckDbWorkspace(tmp_path / "u.duckdb")
+    default = _setting(uncapped, "memory_limit")
+    monkeypatch.setattr(DuckDbWorkspace, "_derive_once", exhausted)
+    with pytest.raises(workspace_module.DuckDbOutOfMemory):
+        capped.derive("call_edges_reset")
+    assert tried[:3] == ["512.0 MiB", "1.0 GiB", "2.0 GiB"]
+    # The default as DuckDB rounds it for a reader, set again: one tenth off at most.
+    [last] = tried[3:]
+    assert float(str(last).split()[0]) == pytest.approx(float(str(default).split()[0]), abs=0.11)
+    tried.clear()
+    with pytest.raises(workspace_module.DuckDbOutOfMemory):
+        uncapped.derive("call_edges_reset")
+    assert tried == [default]
+    capped.close()
+    uncapped.close()
+
+
+def test_a_load_another_process_does_is_this_workspaces_load(tmp_path: Path):
+    """`load` is handed a file nobody has open, and what it loaded is what this workspace then
+    reads, a value kept from the load before it gone."""
+    _fixture_facts(tmp_path / "facts")
+    loaded: list[int] = []
+
+    def load(path: Path, fact_root: Path) -> int:
+        with duckdb.connect(str(path)) as alone:  # refused while the workspace holds the file
+            alone.execute("SELECT 1")
+        loaded.append(load_into(path, fact_root, 1024))
+        return loaded[-1]
+
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", 512, load=load)
+    assert workspace.query("documents") == []
+    assert workspace.load_facts(tmp_path / "facts") == 2
+    assert loaded == [2]
+    assert [row["relative_path"] for row in workspace.query("documents")] == ["com/acme/A.java"]
+    assert _setting(workspace, "memory_limit") == "512.0 MiB"
+    workspace.close()
+
+
+def _limits_given(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each limit a workspace is given after it opened, in order."""
+    given: list[str] = []
+    limit_to = DuckDbWorkspace._limit_to
+
+    def recorded(self: DuckDbWorkspace, limit: str) -> None:
+        given.append(limit)
+        limit_to(self, limit)
+
+    monkeypatch.setattr(DuckDbWorkspace, "_limit_to", recorded)
+    return given
+
+
+def _counted_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    read: list[str] = []
+    run = workspace_module.run_named
+
+    def counted(connection: object, name: str, *args: object) -> object:
+        read.append(name)
+        return run(connection, name, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(workspace_module, "run_named", counted)
+    return read
+
+
+def _few_facts(tmp_path: Path, **options: Any) -> DuckDbWorkspace:
+    """One document, two symbols and three annotations."""
+    _endpoint_facts(tmp_path / "facts")
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", **options)
+    workspace.load_facts(tmp_path / "facts")
+    return workspace
+
+
+def test_a_bounded_cache_reads_again_what_it_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The result read longest ago goes first, and is the same rows when it is read again."""
+    workspace = _few_facts(tmp_path, cached_rows=4)
+    read = _counted_reads(monkeypatch)
+    documents = workspace.query("documents")
+    symbols = workspace.query("declared_symbols")
+    assert len(documents) == 1 and len(symbols) == 2
+    assert workspace.query("documents") is documents  # both fit
+    annotations = workspace.query("annotations")
+    assert len(annotations) == 3
+    assert read == ["documents", "declared_symbols", "annotations"]
+    assert workspace.query("documents") is documents  # used after `declared_symbols`
+    assert workspace.query("declared_symbols") == symbols
+    assert read == ["documents", "declared_symbols", "annotations", "declared_symbols"]
+    workspace.close()
+
+
+def test_what_a_fold_read_is_dropped_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The fold's own value stays, with the rows it keeps; the cache holds none for it."""
+    workspace = _few_facts(tmp_path, cached_rows=3)
+    read = _counted_reads(monkeypatch)
+    folded = workspace.once(_symbol_rows)
+    workspace.query("annotations")
+    assert workspace.once(_symbol_rows) is folded
+    assert workspace.query("declared_symbols") == folded
+    assert read == ["declared_symbols", "annotations", "declared_symbols"]
+    assert workspace._held_rows <= 3
+    workspace.close()
+
+
+def _symbol_rows(workspace: DuckDbWorkspace) -> list[dict[str, object]]:
+    return workspace.query("declared_symbols")
+
+
+def test_an_unbounded_cache_reads_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    workspace = _few_facts(tmp_path)
+    read = _counted_reads(monkeypatch)
+    for _ in range(3):
+        for name in ("documents", "declared_symbols", "annotations"):
+            workspace.query(name)
+    assert read == ["documents", "declared_symbols", "annotations"]
+    workspace.close()

@@ -1790,7 +1790,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "click", specifier = ">=8.1" },
+    { name = "click", specifier = ">=8.1,!=8.3.0,!=8.3.1" },
     { name = "duckdb", specifier = ">=1.5" },
     { name = "graphql-core", specifier = ">=3.2.6" },
     { name = "grpcio-tools", specifier = ">=1.83.1" },

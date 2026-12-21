@@ -1,6 +1,7 @@
 """Does a rewire change any fact? Two source trees, analysed over the same repositories.
 
     python scripts/facts_diff.py OLD_SRC NEW_SRC [--repo PATH ...] [--jobs N] [--bundles]
+                                  [--new-option=--FLAG=VALUE ...]
 
 It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`, each into a
 fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
@@ -18,6 +19,9 @@ analysis fails with one tree and not the other, or with both but with different 
 (elapsed times aside); and where an analysis succeeds and writes no facts file or no workspace
 database. An analysis that fails with both trees alike is printed and is no difference.
 
+`--new-option` hands its value to the analyses of `NEW_SRC` alone, so one tree named twice shows
+what a flag changes: `--new-option=--memory-limit=2048` must change nothing.
+
 Each source tree needs its own extractor at `sextant/extractor-jvm/sextant-extractor.jar`
 (git-ignored, so `git archive` leaves it out): a frozen copy without one is refused rather than
 run against another tree's.
@@ -30,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -83,10 +88,12 @@ def _run(src: Path, verb: str, module: Path, *options: str) -> str | None:
     return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
 
 
-def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
+def _analyze(
+    src: Path, repo: Path, workspace: Path | None, options: Sequence[str] = ()
+) -> str | None:
     """The analysis's failure output, None where it succeeded."""
-    options = ["--workspace", str(workspace)] if workspace is not None else []
-    return _run(src, "analyze", repo, *options)
+    where = ["--workspace", str(workspace)] if workspace is not None else []
+    return _run(src, "analyze", repo, *where, *options)
 
 
 def _facts(root: Path) -> dict[str, Path]:
@@ -226,13 +233,15 @@ def _set_aside(found: dict[str, bytes | Path], folder: Path) -> dict[str, bytes 
     return moved
 
 
-def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes | Path], str | None]:
+def _one_side(
+    src: Path, repo: Path, scratch: Path, options: Sequence[str] = ()
+) -> tuple[dict[str, bytes | Path], str | None]:
     """The facts `src` writes for `repo`, and its failure output. A multi-module root takes no
     `--workspace` (each module writes its own `.sextant/`), so it is analysed in a copy, whose
     results are removed before each side's run, so each side starts fresh."""
     workspace = scratch / "workspace"
     shutil.rmtree(workspace, ignore_errors=True)
-    failure = _analyze(src, repo, workspace)
+    failure = _analyze(src, repo, workspace, options)
     if failure is None:
         return _results(workspace), None
     if "multi-module root" not in failure:
@@ -250,7 +259,7 @@ def _one_side(src: Path, repo: Path, scratch: Path) -> tuple[dict[str, bytes | P
         )
     for results in list(copy.parent.rglob(".sextant")):
         shutil.rmtree(results)
-    failure = _analyze(src, copy, None)
+    failure = _analyze(src, copy, None, options)
     found: dict[str, bytes | Path] = {}
     for results in copy.parent.rglob(".sextant"):
         prefix = results.relative_to(copy.parent).as_posix()
@@ -265,7 +274,12 @@ def _without_times(failure: str) -> str:
 
 
 def _compare(
-    old_src: Path, new_src: Path, repo: Path, scratch: Path, bundles: bool = False
+    old_src: Path,
+    new_src: Path,
+    repo: Path,
+    scratch: Path,
+    bundles: bool = False,
+    new_options: Sequence[str] = (),
 ) -> tuple[str, list[str]]:
     """One repository's outcome and the lines that show it: `same`; `differs`; `fails` with
     both trees with the same failure, which is no difference; or `error`, an analysis that
@@ -276,7 +290,7 @@ def _compare(
     # Both sides analyse at the same paths, which the facts and tables hold; so the old side's
     # files are moved aside before the new side's run empties those paths.
     old = _set_aside(old, scratch / "old")
-    new, new_failure = _one_side(new_src, repo, scratch)
+    new, new_failure = _one_side(new_src, repo, scratch, new_options)
     if bundles and new_failure is None:
         new |= _bundles(new_src, repo, scratch)
     for missing, written in (
@@ -331,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", action="append", type=Path, default=[])
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--bundles", action="store_true")
+    parser.add_argument("--new-option", action="append", default=[])
     args = parser.parse_args(argv)
     for src in (args.old_src, args.new_src):
         if not (src / _JAR).is_file():
@@ -345,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
                 repos[index],
                 Path(scratch, str(index)),
                 args.bundles,
+                args.new_option,
             ),
             range(len(repos)),
         )

@@ -24,6 +24,7 @@ from sextant.application.resolve.base.value_index import GUARDS, INIT, Code
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.rows import named_type
 from sextant.application.resolve.values.terms import CLASS_BODY
+from sextant.domain.json_texts import decoded
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of, with_descriptor
 
 
@@ -223,10 +224,13 @@ def _declared_fields(
 ) -> dict[str, Mapping[str, Any]]:
     """The type each field or property is written to hold."""
     declared_fields: dict[str, Mapping[str, Any] | None] = {}
-    method_rows = workspace.query("method_fields") if rules.written_types else []
-    for row in [*field_rows, *method_rows] if rules.written_types else ():
+    if not rules.written_types:
+        return {}
+    rows = [*field_rows, *workspace.query("method_fields")]
+    types = decoded(text for row in rows if isinstance(text := row.get("returns"), str))
+    for row in rows:
         written = row.get("returns")
-        written = json.loads(str(written)) if isinstance(written, str) else written
+        written = types[written] if isinstance(written, str) else written
         written = written if isinstance(written, dict) else None
         bare = bare_descriptor(str(row["symbol"]))
         if bare in declared_fields and declared_fields[bare] != written:
@@ -239,13 +243,15 @@ def read_method_returns(workspace: Workspace) -> MethodReturns:
     """The values each method returns, by ordinal, and the methods that return at all."""
     returned_values: dict[str, tuple[tuple[int, Mapping[str, Any]], ...]] = {}
     returning: set[str] = set()
-    for row in workspace.query("method_returns"):
+    rows = workspace.query("method_returns")
+    entries = decoded(str(row["value"]) for row in rows if row["value"] is not None)
+    for row in rows:
         returning.add(bare_descriptor(str(row["method"])))
         # DuckDB hands an explicit JSON null back as the four-character text `null`, not
         # as SQL NULL — the projection's own comment says so — so a void return is read
         # here rather than assumed away.
         text = row["value"]
-        entry = None if text is None else json.loads(str(text))
+        entry = None if text is None else entries[str(text)]
         if not isinstance(entry, dict):
             continue
         if row.get(GUARDS) is not None:
@@ -296,7 +302,9 @@ def read_field_writes(
     init_writes: set[tuple[str, str | None]] = set()
     init_tests: dict[tuple[str, str | None], list[tuple[tuple[str, bool], ...]]] = {}
     parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
-    for row in workspace.query("field_writes"):
+    rows = workspace.query("field_writes")
+    entries = decoded(text for row in rows if isinstance(text := row.get("value"), str))
+    for row in rows:
         record_store(row, stored, stored_parameters)
         if (
             row.get("from_parameter") is not None
@@ -339,7 +347,7 @@ def read_field_writes(
             and bare_descriptor(str(row["field"])) in instance_fields
         ):
             continue
-        entry = json.loads(str(written)) if isinstance(written, str) else written
+        entry = entries[written] if isinstance(written, str) else written
         if not isinstance(entry, dict):
             continue
         if row.get(GUARDS) is not None:

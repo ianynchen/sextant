@@ -1,6 +1,9 @@
 """The Workspace port on DuckDB."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
+from functools import partial
+from itertools import batched
 from pathlib import Path
 from typing import TypeVar, cast
 
@@ -37,8 +40,9 @@ def _fact_table(view: str) -> str:
 # cold py-polar analyze put `call_edges_insert` (83k rows), `bound_receivers_insert` (163k) and
 # `reachability` (42k) among the allocations over 70MB, the largest 536MB, on a run whose peak was
 # 2.7GB.
-# These three are plain row-by-row inserts (`UNNEST($rows)` into a table, no guard that
-# looks across rows), so the same statement run once per slice writes the same rows.
+# These and `return_flows_insert` are plain row-by-row inserts (`UNNEST($rows)` into a table, no guard that
+# looks across rows), so the same statement run once per slice writes the same rows — and the
+# rows of the next slice need not exist yet.
 _CHUNK_ROWS = 10_000
 
 
@@ -78,37 +82,48 @@ _FEDERATED_VIEWS: tuple[tuple[str, str, str], ...] = (
 _TABLES_NOW_VIEWS = ("endpoint_conditions",)
 
 
+def load_into(path: Path, fact_root: Path, memory_limit_mb: int) -> int:
+    """`load_facts` on the workspace file `path`, opened for it alone and closed after it."""
+    workspace = DuckDbWorkspace(path, memory_limit_mb)
+    try:
+        return workspace.load_facts(fact_root)
+    finally:
+        workspace.close()
+
+
 class DuckDbWorkspace:
     """The Workspace port over DuckDB. Owns SQL and D01; knows nothing about
     frameworks, languages or protocols (ARCHITECTURE §10)."""
 
     def __init__(
-        self, path: Path, memory_limit_mb: int | None = None, tables: tuple[Table, ...] = TABLES
+        self,
+        path: Path,
+        memory_limit_mb: int | None = None,
+        tables: tuple[Table, ...] = TABLES,
+        load: Callable[[Path, Path], int] | None = None,
+        cached_rows: int | None = None,
     ) -> None:
+        """`load` does `load_facts`' work on the file this workspace closed for it: given the
+        file and the fact root, as `load_into` is, it returns the rows loaded. `cached_rows` is
+        how many rows of query results are kept for a second reader; None keeps them all."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        # None keeps DuckDB's own default, so an unset limit changes nothing.
-        if memory_limit_mb is None:
-            self._connection = duckdb.connect(str(path))
-        else:
-            self._connection = duckdb.connect(
-                str(path), config={"memory_limit": f"{memory_limit_mb}MiB"}
-            )
+        self._path = path
+        self._memory_limit_mb = memory_limit_mb
+        self._load = load
+        self._cached_rows = cached_rows
         self._schema = Schema(tables)
         # Every read by name, the tables' own last, and which of them read facts alone.
         self._queries = {**FACT_QUERIES, **DERIVED_QUERIES, **self._schema.reads}
         self._fact_only = frozenset(FACT_QUERIES) | self._schema.fact_reads
-        schema = self._schema.create_sql
-        self._drop_tables_the_schema_made_views()
-        # BEFORE the schema runs, not after: the schema's views select the tables'
-        # columns, and `CREATE OR REPLACE VIEW` binds at creation — a view naming a
-        # column an older workspace's table lacks (`endpoint_conditions` reading
-        # `endpoints.served_by`) refused to be created at all.
-        self._add_columns_the_schema_has_gained(schema)
-        self._connection.execute(schema)
-        self._reuse_or_drop_materialized_facts()
         # `_fact_only` rows already read since the last `load_facts`, keyed by the query
-        # name and its bound values in order — the order `?` placeholders bind in.
+        # name and its bound values in order — the order `?` placeholders bind in; the one
+        # used longest ago first, and their rows together, at most `cached_rows`. What a fold
+        # read is dropped as the rest is: a fold that keeps rows holds them itself, and most
+        # keep none (75% of such rows on py-redash and mall-admin, measured 2026-12-21).
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
+        self._held_rows = 0
+        # Each text those rows hold, once (`run_named`).
+        self._fact_texts: dict[str, str] = {}
         # What `once` built since the last `load_facts`, keyed by the builder (the
         # port states the contract). The builder running right now, if any, so that
         # `query` can refuse it a derived table — an answer folded from one would
@@ -119,6 +134,38 @@ class DuckDbWorkspace:
         # the slow route, counted so a whole pipeline can assert it took none
         # (`tests/application/test_pipeline.py`).
         self._per_value_retries: list[str] = []
+        self._open()
+
+    def _open(self) -> None:
+        """Connects to the file, with the schema this build has and the facts it holds."""
+        memory_limit_mb = self._memory_limit_mb
+        # None keeps DuckDB's own defaults, so an unset limit changes nothing. Each thread of a
+        # bulk statement holds buffers of its own: Home Assistant's facts load in 1024 MiB with
+        # two (measured 2026-12-21).
+        self._connection = duckdb.connect(
+            str(self._path),
+            config={}
+            if memory_limit_mb is None
+            else {"memory_limit": f"{memory_limit_mb}MiB", "threads": 2},
+        )
+        # What a statement that runs out of `memory_limit_mb` is given next (`_within_memory`),
+        # the last DuckDB's own default. As values: `RESET memory_limit` changes what the setting
+        # says and not what the buffer manager allows (measured on 1.5.5).
+        self._larger_limits: list[str] = []
+        if memory_limit_mb is not None:
+            with duckdb.connect(":memory:") as plain:
+                default = plain.execute("SELECT current_setting('memory_limit')").fetchone()
+            assert default is not None
+            self._larger_limits = [f"{n * memory_limit_mb}MiB" for n in (2, 4)] + [str(default[0])]
+        schema = self._schema.create_sql
+        self._drop_tables_the_schema_made_views()
+        # BEFORE the schema runs, not after: the schema's views select the tables'
+        # columns, and `CREATE OR REPLACE VIEW` binds at creation — a view naming a
+        # column an older workspace's table lacks (`endpoint_conditions` reading
+        # `endpoints.served_by`) refused to be created at all.
+        self._add_columns_the_schema_has_gained(schema)
+        self._connection.execute(schema)
+        self._reuse_or_drop_materialized_facts()
         self._exporter = BundleExporter(self._connection, self._schema)
 
     def _drop_tables_the_schema_made_views(self) -> None:
@@ -193,24 +240,59 @@ class DuckDbWorkspace:
                 continue
             self._connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {data_type}")
 
+    def _within_memory(self, work: Callable[[], T]) -> T:
+        """What `work` returns, run again with a larger limit where DuckDB runs out of memory: a
+        share too small for one statement makes the run larger, and never costs its result.
+        Then the share is the limit again, because DuckDB fills what it is allowed."""
+        larger = iter(self._larger_limits)
+        grown = False
+        try:
+            while True:
+                try:
+                    return work()
+                except duckdb.OutOfMemoryException:
+                    limit = next(larger, None)
+                    if limit is None:
+                        raise
+                    self._limit_to(limit)
+                    grown = True
+        finally:
+            if grown:
+                # Refused where what must stay in memory is more than the share.
+                with suppress(duckdb.OutOfMemoryException):
+                    self._limit_to(f"{self._memory_limit_mb}MiB")
+
+    def _limit_to(self, limit: str) -> None:
+        self._connection.execute(f"SET memory_limit = '{limit}'")
+
     def load_facts(self, fact_root: Path) -> int:
         """One bulk statement over the whole tree. Per-row insertion is a
         defect under NFR-11 — the difference is orders of magnitude."""
-        pattern = str(fact_root / "**" / "*.jsonl")
         # Before the table is touched, not after the load succeeds: a load that fails
         # half-way must not leave the previous facts' rows answering for it.
         self._fact_reads.clear()
+        self._held_rows = 0
+        self._fact_texts.clear()
         self._folds.clear()
         self._per_value_retries.clear()
         self._exporter.forget_staged_payloads()
+        if self._load is not None:
+            self._connection.close()
+            try:
+                return self._load(self._path, fact_root)
+            finally:
+                self._open()
+        pattern = str(fact_root / "**" / "*.jsonl")
         self._connection.execute("DELETE FROM raw_facts")
-        self._connection.execute(
-            """
-            INSERT INTO raw_facts
-            SELECT json ->> 'kind', json ->> 'document_id', json
-            FROM read_ndjson_objects(?)
-            """,
-            [pattern],
+        self._within_memory(
+            lambda: self._connection.execute(
+                """
+                INSERT INTO raw_facts
+                SELECT json ->> 'kind', json ->> 'document_id', json
+                FROM read_ndjson_objects(?)
+                """,
+                [pattern],
+            )
         )
         row = self._connection.execute("SELECT count(*) FROM raw_facts").fetchone()
         assert row is not None
@@ -233,7 +315,8 @@ class DuckDbWorkspace:
             if not isinstance(view.form, FactView):
                 raise TypeError(view.name)
             table = _fact_table(view.name)
-            self._connection.execute(f"CREATE OR REPLACE TABLE {table} AS {view.form.select}")
+            build = f"CREATE OR REPLACE TABLE {table} AS {view.form.select}"
+            self._within_memory(partial(self._connection.execute, build))
             self._connection.execute(f"CREATE OR REPLACE VIEW {view.name} AS SELECT * FROM {table}")
 
     def _reuse_or_drop_materialized_facts(self) -> None:
@@ -282,31 +365,18 @@ class DuckDbWorkspace:
     def derive(self, name: str, **params: object) -> None:
         sql, chunked = self._schema.derivation(name)
         rows = params.get("rows")
-        if chunked and isinstance(rows, list) and len(rows) > _CHUNK_ROWS:
-            # One transaction, so a failed slice leaves the table as it was.
-            self._connection.execute("BEGIN")
-            try:
-                for start in range(0, len(rows), _CHUNK_ROWS):
-                    self._derive_once(name, sql, False, rows=rows[start : start + _CHUNK_ROWS])
-            except duckdb.ConversionException:
-                # The per-value route (`_derive_once`) cannot run inside the aborted
-                # transaction, so the slices are undone and the whole list is redone
-                # unchunked, the way it was always written.
-                self._connection.execute("ROLLBACK")
-            except BaseException:
-                self._connection.execute("ROLLBACK")
-                raise
-            else:
-                self._connection.execute("COMMIT")
-                return
-        self._derive_once(name, sql, True, **params)
+        if not chunked or not isinstance(rows, Iterable):
+            self._within_memory(partial(self._derive_once, name, sql, **params))
+            return
+        # Each slice commits by itself. A run that stops between two leaves a part of the table,
+        # as it leaves the tables after it unwritten: `resolve_stamp` says it did not finish.
+        for part in batched(rows, _CHUNK_ROWS):
+            self._within_memory(partial(self._derive_once, name, sql, rows=part))
 
-    def _derive_once(self, name: str, sql: str, retry: bool, **params: object) -> None:
+    def _derive_once(self, name: str, sql: str, **params: object) -> None:
         try:
             self._connection.execute(sql, bound(params) or None)
         except duckdb.ConversionException:
-            if not retry:
-                raise
             # Where the JSON route refuses and the Python route did not (`bound`):
             # a struct key the statement declares and a bound row does not carry
             # (NULL by the Python route), a key the row carries and the struct does
@@ -322,7 +392,7 @@ class DuckDbWorkspace:
             # error (a binder error, say) propagates from the first run untouched.
             # Every production row builder fills exactly the declared keys, which is
             # what keeps this the slow route nobody takes — and because one
-            # undeclared key would put a whole list back on the 8.9s path, each
+            # undeclared key would put its rows back on the 8.9s path, each
             # retry is recorded by name and the pipeline test asserts there were
             # none.
             self._per_value_retries.append(name)
@@ -338,10 +408,22 @@ class DuckDbWorkspace:
                 )
             return self._read(name, params)
         key = (name, *params.values())
-        rows = self._fact_reads.get(key)
+        rows = self._fact_reads.pop(key, None)
         if rows is None:
-            rows = self._fact_reads[key] = self._read(name, params)
+            rows = self._read(name, params, self._fact_texts)
+            self._held_rows += len(rows) or 1
+        self._fact_reads[key] = rows
+        while self._cached_rows is not None and self._held_rows > self._cached_rows:
+            oldest = next(iter(self._fact_reads))
+            self._held_rows -= len(self._fact_reads.pop(oldest)) or 1
         return rows
+
+    def _read(
+        self, name: str, params: dict[str, object], texts: dict[str, str] | None = None
+    ) -> list[dict[str, object]]:
+        return self._within_memory(
+            lambda: run_named(self._connection, name, params, self._queries, texts)
+        )
 
     def once(self, build: Callable[["DuckDbWorkspace"], T]) -> T:
         if build in self._folds:
@@ -354,9 +436,6 @@ class DuckDbWorkspace:
         finally:
             self._folding = outer
         return value
-
-    def _read(self, name: str, params: dict[str, object]) -> list[dict[str, object]]:
-        return run_named(self._connection, name, params, self._queries)
 
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
         return self._exporter.export_tables(destination, redactor)
