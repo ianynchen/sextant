@@ -215,8 +215,8 @@ DERIVED_QUERIES = {
     # subtype.
     #
     # **The signature rows are CANDIDATES, confirmed by the caller.** A recursive walk of
-    # the JSON in SQL needs `json_tree`, which the dependency floor (`duckdb>=1.1`) does
-    # not have, so this read selects every member whose signature TEXT contains the bare
+    # the JSON in SQL needs `json_tree`, which the dependency floor of the time
+    # (`duckdb>=1.1`) did not have, so this read selects every member whose signature TEXT contains the bare
     # type — which a true match always does, the descriptor being written verbatim in the
     # JSON — and hands the text over; `application/query/questions.py` walks the parsed
     # signature and drops a row that merely contains it (`com/a/Money#` inside
