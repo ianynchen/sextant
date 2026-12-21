@@ -4442,11 +4442,18 @@ def test_a_workspace_whose_endpoints_predate_a_column_a_view_reads_still_opens(t
         workspace.close()
 
 
-def test_a_memory_limit_reaches_duckdb(tmp_path: Path):
+def _setting(workspace: DuckDbWorkspace, name: str) -> object:
+    row = workspace._connection.execute(f"SELECT current_setting('{name}')").fetchone()
+    assert row is not None
+    return row[0]
+
+
+def test_a_memory_limit_sets_two_threads_and_spills_beside_the_file(tmp_path: Path):
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=512)
     try:
-        value = workspace._connection.execute("SELECT current_setting('memory_limit')").fetchone()
-        assert value == ("512.0 MiB",)
+        assert _setting(workspace, "memory_limit") == "512.0 MiB"
+        assert _setting(workspace, "threads") == 2
+        assert str(_setting(workspace, "temp_directory")).startswith(str(tmp_path))
     finally:
         workspace.close()
 
@@ -4461,10 +4468,93 @@ def test_a_tiny_memory_limit_still_opens_and_answers_a_query(tmp_path: Path):
 
 
 def test_no_memory_limit_leaves_the_duckdb_default(tmp_path: Path):
+    plain = duckdb.connect(str(tmp_path / "plain.duckdb"))
+    expected = plain.execute(
+        "SELECT current_setting('memory_limit'), current_setting('threads')"
+    ).fetchone()
+    plain.close()
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb")
     try:
-        value = workspace._connection.execute("SELECT current_setting('memory_limit')").fetchone()
-        assert value != ("512.0 MiB",)
-        assert value != ("16.0 MiB",)
+        assert (_setting(workspace, "memory_limit"), _setting(workspace, "threads")) == expected
     finally:
         workspace.close()
+
+
+def test_a_statement_that_runs_out_of_memory_runs_again_with_more(tmp_path: Path):
+    """A share too small for one statement makes the run larger; it never ends it, and the
+    files DuckDB spilled to are gone with the workspace."""
+    statement = tmp_path / "wide.sql"
+    statement.write_text(
+        "INSERT INTO wide SELECT i, repeat(md5(i::VARCHAR), 8) FROM range($count) r(i) "
+        "ORDER BY hash(i)"
+    )
+    wide = Table(
+        name="wide",
+        columns=(Column("i", "INTEGER", PLAIN), Column("text", "VARCHAR", PLAIN)),
+        order=("i",),
+        form=STORED,
+        derivations={"_wide": Statement(str(statement))},
+    )
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", 16, tables=(*TABLES, wide))
+    workspace.derive("_wide", count=500_000)
+    counted = workspace._connection.execute("SELECT count(*), count(DISTINCT i) FROM wide")
+    assert counted.fetchone() == (500_000, 500_000)
+    assert _setting(workspace, "memory_limit") != "16.0 MiB"
+    workspace.close()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["w.duckdb", "wide.sql"]
+
+
+def test_a_slice_that_runs_out_of_memory_writes_each_row_once(tmp_path: Path):
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=16)
+    workspace.derive(
+        "call_edges_insert",
+        rows=(
+            {
+                "caller": "c#",
+                "ordinal": index,
+                "invoke_kind": "static",
+                "target": f"{index}" * 400,
+                "callee": None,
+                "result": None,
+                "resolution": "resolved",
+                "evidence": None,
+                "terminal_kind": None,
+                "target_kind": "method",
+            }
+            for index in range(25_000)
+        ),
+    )
+    assert _setting(workspace, "memory_limit") != "16.0 MiB"
+    written = workspace._connection.execute(
+        "SELECT count(*), count(DISTINCT ordinal) FROM call_edges"
+    )
+    assert written.fetchone() == (25_000, 25_000)
+    workspace.close()
+
+
+def test_a_statement_no_memory_is_enough_for_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The last try is with DuckDB's own default; one that fails too is the caller's to tell."""
+    tried: list[object] = []
+
+    def exhausted(self: DuckDbWorkspace, name: str, sql: str, **params: object) -> None:
+        tried.append(_setting(self, "memory_limit"))
+        raise workspace_module.DuckDbOutOfMemory("recorded")
+
+    capped = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=512)
+    uncapped = DuckDbWorkspace(tmp_path / "u.duckdb")
+    default = _setting(uncapped, "memory_limit")
+    monkeypatch.setattr(DuckDbWorkspace, "_derive_once", exhausted)
+    with pytest.raises(workspace_module.DuckDbOutOfMemory):
+        capped.derive("call_edges_reset")
+    assert tried[:3] == ["512.0 MiB", "1.0 GiB", "2.0 GiB"]
+    # The default as DuckDB rounds it for a reader, set again: one tenth off at most.
+    [last] = tried[3:]
+    assert float(str(last).split()[0]) == pytest.approx(float(str(default).split()[0]), abs=0.11)
+    tried.clear()
+    with pytest.raises(workspace_module.DuckDbOutOfMemory):
+        uncapped.derive("call_edges_reset")
+    assert tried == [default]
+    capped.close()
+    uncapped.close()
