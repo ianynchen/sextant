@@ -39,6 +39,7 @@ from sextant.storage.duckdb.tables.table import STORED, Column, Rows, Statement,
 from sextant.storage.duckdb.workspace import (
     DuckDbWorkspace,
     StaleParticipantError,
+    load_into,
 )
 
 _FACT_VIEWS = tuple(view.name for view in SCHEMA.fact_views)
@@ -4558,3 +4559,24 @@ def test_a_statement_no_memory_is_enough_for_says_so(
     assert tried == [default]
     capped.close()
     uncapped.close()
+
+
+def test_a_load_another_process_does_is_this_workspaces_load(tmp_path: Path):
+    """`load` is handed a file nobody has open, and what it loaded is what this workspace then
+    reads, a value kept from the load before it gone."""
+    _fixture_facts(tmp_path / "facts")
+    loaded: list[int] = []
+
+    def load(path: Path, fact_root: Path) -> int:
+        with duckdb.connect(str(path)) as alone:  # refused while the workspace holds the file
+            alone.execute("SELECT 1")
+        loaded.append(load_into(path, fact_root, 1024))
+        return loaded[-1]
+
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", 512, load=load)
+    assert workspace.query("documents") == []
+    assert workspace.load_facts(tmp_path / "facts") == 2
+    assert loaded == [2]
+    assert [row["relative_path"] for row in workspace.query("documents")] == ["com/acme/A.java"]
+    assert _setting(workspace, "memory_limit") == "512.0 MiB"
+    workspace.close()

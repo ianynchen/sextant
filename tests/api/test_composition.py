@@ -13,6 +13,7 @@ actually raise now that there is no CLI-layer translation to intercept it:
 `api.EnrichmentError`, not `click.ClickException`."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -272,9 +273,9 @@ def test_every_option_of_the_command_reaches_the_stage(
     shares: list[object] = []
 
     class Spy(DuckDbWorkspace):
-        def __init__(self, path: Path, memory_limit_mb: int | None = None) -> None:
+        def __init__(self, path: Path, memory_limit_mb: int, load: Any) -> None:
             shares.append(memory_limit_mb)
-            super().__init__(path, memory_limit_mb)
+            super().__init__(path, memory_limit_mb, load=load)
 
     def recorder(**called: object) -> object:
         stage_calls.append(called)

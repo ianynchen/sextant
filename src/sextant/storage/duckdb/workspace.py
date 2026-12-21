@@ -81,45 +81,36 @@ _FEDERATED_VIEWS: tuple[tuple[str, str, str], ...] = (
 _TABLES_NOW_VIEWS = ("endpoint_conditions",)
 
 
+def load_into(path: Path, fact_root: Path, memory_limit_mb: int) -> int:
+    """`load_facts` on the workspace file `path`, opened for it alone and closed after it."""
+    workspace = DuckDbWorkspace(path, memory_limit_mb)
+    try:
+        return workspace.load_facts(fact_root)
+    finally:
+        workspace.close()
+
+
 class DuckDbWorkspace:
     """The Workspace port over DuckDB. Owns SQL and D01; knows nothing about
     frameworks, languages or protocols (ARCHITECTURE §10)."""
 
     def __init__(
-        self, path: Path, memory_limit_mb: int | None = None, tables: tuple[Table, ...] = TABLES
+        self,
+        path: Path,
+        memory_limit_mb: int | None = None,
+        tables: tuple[Table, ...] = TABLES,
+        load: Callable[[Path, Path], int] | None = None,
     ) -> None:
+        """`load` does `load_facts`' work on the file this workspace closed for it: given the
+        file and the fact root, as `load_into` is, it returns the rows loaded."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        # None keeps DuckDB's own defaults, so an unset limit changes nothing. Each thread of a
-        # bulk statement holds buffers of its own: Home Assistant's facts load in 1024 MiB with
-        # two (measured 2026-12-21).
-        self._connection = duckdb.connect(
-            str(path),
-            config={}
-            if memory_limit_mb is None
-            else {"memory_limit": f"{memory_limit_mb}MiB", "threads": 2},
-        )
-        # What a statement that runs out of `memory_limit_mb` is given next (`_within_memory`),
-        # the last DuckDB's own default. As values: `RESET memory_limit` changes what the setting
-        # says and not what the buffer manager allows (measured on 1.5.5).
-        self._larger_limits: list[str] = []
-        if memory_limit_mb is not None:
-            with duckdb.connect(":memory:") as plain:
-                default = plain.execute("SELECT current_setting('memory_limit')").fetchone()
-            assert default is not None
-            self._larger_limits = [f"{n * memory_limit_mb}MiB" for n in (2, 4)] + [str(default[0])]
+        self._path = path
+        self._memory_limit_mb = memory_limit_mb
+        self._load = load
         self._schema = Schema(tables)
         # Every read by name, the tables' own last, and which of them read facts alone.
         self._queries = {**FACT_QUERIES, **DERIVED_QUERIES, **self._schema.reads}
         self._fact_only = frozenset(FACT_QUERIES) | self._schema.fact_reads
-        schema = self._schema.create_sql
-        self._drop_tables_the_schema_made_views()
-        # BEFORE the schema runs, not after: the schema's views select the tables'
-        # columns, and `CREATE OR REPLACE VIEW` binds at creation — a view naming a
-        # column an older workspace's table lacks (`endpoint_conditions` reading
-        # `endpoints.served_by`) refused to be created at all.
-        self._add_columns_the_schema_has_gained(schema)
-        self._connection.execute(schema)
-        self._reuse_or_drop_materialized_facts()
         # `_fact_only` rows already read since the last `load_facts`, keyed by the query
         # name and its bound values in order — the order `?` placeholders bind in.
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
@@ -135,6 +126,38 @@ class DuckDbWorkspace:
         # the slow route, counted so a whole pipeline can assert it took none
         # (`tests/application/test_pipeline.py`).
         self._per_value_retries: list[str] = []
+        self._open()
+
+    def _open(self) -> None:
+        """Connects to the file, with the schema this build has and the facts it holds."""
+        memory_limit_mb = self._memory_limit_mb
+        # None keeps DuckDB's own defaults, so an unset limit changes nothing. Each thread of a
+        # bulk statement holds buffers of its own: Home Assistant's facts load in 1024 MiB with
+        # two (measured 2026-12-21).
+        self._connection = duckdb.connect(
+            str(self._path),
+            config={}
+            if memory_limit_mb is None
+            else {"memory_limit": f"{memory_limit_mb}MiB", "threads": 2},
+        )
+        # What a statement that runs out of `memory_limit_mb` is given next (`_within_memory`),
+        # the last DuckDB's own default. As values: `RESET memory_limit` changes what the setting
+        # says and not what the buffer manager allows (measured on 1.5.5).
+        self._larger_limits: list[str] = []
+        if memory_limit_mb is not None:
+            with duckdb.connect(":memory:") as plain:
+                default = plain.execute("SELECT current_setting('memory_limit')").fetchone()
+            assert default is not None
+            self._larger_limits = [f"{n * memory_limit_mb}MiB" for n in (2, 4)] + [str(default[0])]
+        schema = self._schema.create_sql
+        self._drop_tables_the_schema_made_views()
+        # BEFORE the schema runs, not after: the schema's views select the tables'
+        # columns, and `CREATE OR REPLACE VIEW` binds at creation — a view naming a
+        # column an older workspace's table lacks (`endpoint_conditions` reading
+        # `endpoints.served_by`) refused to be created at all.
+        self._add_columns_the_schema_has_gained(schema)
+        self._connection.execute(schema)
+        self._reuse_or_drop_materialized_facts()
         self._exporter = BundleExporter(self._connection, self._schema)
 
     def _drop_tables_the_schema_made_views(self) -> None:
@@ -224,7 +247,6 @@ class DuckDbWorkspace:
     def load_facts(self, fact_root: Path) -> int:
         """One bulk statement over the whole tree. Per-row insertion is a
         defect under NFR-11 — the difference is orders of magnitude."""
-        pattern = str(fact_root / "**" / "*.jsonl")
         # Before the table is touched, not after the load succeeds: a load that fails
         # half-way must not leave the previous facts' rows answering for it.
         self._fact_reads.clear()
@@ -232,6 +254,13 @@ class DuckDbWorkspace:
         self._folds.clear()
         self._per_value_retries.clear()
         self._exporter.forget_staged_payloads()
+        if self._load is not None:
+            self._connection.close()
+            try:
+                return self._load(self._path, fact_root)
+            finally:
+                self._open()
+        pattern = str(fact_root / "**" / "*.jsonl")
         self._connection.execute("DELETE FROM raw_facts")
         self._within_memory(
             lambda: self._connection.execute(

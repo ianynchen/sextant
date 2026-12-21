@@ -9,6 +9,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
+from sextant.api.child_process import ScannedInChild, in_child
 from sextant.api.errors import ConfigurationError, DetectionError, SextantError
 from sextant.api.layout import (
     modules_json_path,
@@ -46,7 +47,7 @@ from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.ingress.interpret.descriptors import interpret_descriptors
 from sextant.ingress.read.registry import READERS
 from sextant.resources import catalogs_dir, code_identity, extractor_jar
-from sextant.storage.duckdb.workspace import DuckDbOutOfMemory, DuckDbWorkspace
+from sextant.storage.duckdb.workspace import DuckDbOutOfMemory, DuckDbWorkspace, load_into
 
 
 class FirstAccepting:
@@ -136,7 +137,17 @@ def _scanners(shares: Shares | None = None) -> list[Scanner]:
     asks before a module is analysed, so the two can never disagree."""
     if shares is None:
         return [AsmScanner(extractor_jar), PythonScanner()]
-    return [AsmScanner(extractor_jar, shares.jvm_heap_mb), PythonScanner()]
+    return [AsmScanner(extractor_jar, shares.jvm_heap_mb), ScannedInChild(PythonScanner())]
+
+
+def _workspace(path: Path, shares: Shares | None) -> DuckDbWorkspace:
+    if shares is None:
+        return DuckDbWorkspace(path)
+    return DuckDbWorkspace(
+        path,
+        shares.resolve_mb,
+        load=lambda file, fact_root: in_child(load_into, file, fact_root, shares.load_mb),
+    )
 
 
 def _module_json_row(outcome: ModuleOutcome) -> dict[str, object]:
@@ -239,9 +250,7 @@ def _run_analyze(
     (workspace_dir / "metadata.json").unlink(missing_ok=True)
     factory = progress_factory or (lambda: nullcontext(NullProgress()))
     shares = None if options.memory_limit_mb is None else shares_of(options.memory_limit_mb)
-    workspace = DuckDbWorkspace(
-        workspace_dir / "workspace.duckdb", None if shares is None else shares.resolve_mb
-    )
+    workspace = _workspace(workspace_dir / "workspace.duckdb", shares)
     try:
         with factory() as progress, _fewer_collections():
             result = _analyzed(

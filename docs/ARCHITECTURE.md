@@ -676,6 +676,25 @@ because there is no framework whose behaviour they predict. When a framework's r
 behaviour is unknown, the honest output is `unresolved`, never a guess at what the
 repair might be.
 
+### DR-7 — A memory cap is a budget split between processes that end
+
+`module analyze --memory-limit` keeps a run inside a number of MiB (2048 where none is
+written). The run is cut where one part needs nothing the part before it held: the scan, the
+load of the facts, and the resolve. The first two run in processes of their own, whose memory
+is the system's again when they end. The JVM extractor always was one. The resolve then opens
+DuckDB with a small share and two threads, and what it cannot hold it reads again.
+
+**Considered options.** Freeing memory inside one process does not work: DuckDB keeps more than
+1GB after a load of Home Assistant's facts, also when its connection is closed, and Python keeps
+0.4GB of its scan (measured 2026-12-21). `multiprocessing` starts the caller's script again in
+each child where the script has no `__main__` guard, and `api.analyze` is called from scripts.
+Dropping what the value walk remembers would change its answers: its budget counts computes.
+
+**Consequences.** `api` alone starts the processes (`api/child_process.py`) and splits the
+number (`api/memory.py`); storage is handed a function that loads, and a scanner is wrapped
+behind its own port. The rows are the same with the cap and without it. The cap is not a wall:
+a run that needs more takes more, finishes, and says so.
+
 ---
 
 ## 12. Open decisions
