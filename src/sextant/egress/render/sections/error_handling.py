@@ -1,28 +1,38 @@
-"""Builds the error-handler sections of the document."""
+"""`## Error handling`: which exceptions the module answers. Always present: "this service declares
+no error contract" is a finding."""
 
 from collections.abc import Callable, Sequence
 
 from sextant.domain.symbols import bare_descriptor, member_name
-from sextant.egress.render.condition_words import BeanConditions, condition_entries
+from sextant.egress.render.condition_words import (
+    BeanConditions,
+    bean_conditions,
+    condition_entries,
+)
 from sextant.egress.render.document_model import (
     NONE_RECORDED,
+    Block,
     DetailEntry,
     MachineDetail,
+    MachineHeading,
     MachineParagraph,
     MachineTable,
-    Section,
     code_run,
     runs_of,
     text_run,
 )
+from sextant.egress.render.section import Built, Document, Section
 from sextant.egress.render.viewmodel import simple_name
 
 _ERROR_HEADERS = ("Exception", "Status", "Handler", "Declared by", "Scope", "Response")
 
 
-def error_handler_sections(
-    rows: Sequence[dict[str, object]], beans: BeanConditions
-) -> list[Section]:
+def build(document: Document) -> Built:
+    blocks = _handlers(document.rows["error_handlers"], document.kept(bean_conditions))
+    return Built((MachineHeading(2, "Error handling"), *blocks))
+
+
+def _handlers(rows: Sequence[dict[str, object]], beans: BeanConditions) -> list[Block]:
     """The `error_handlers` table, exception first.
 
     Exception first because that is what a reader looks a row up BY — "what
@@ -50,7 +60,7 @@ def error_handler_sections(
         )
         for row in rows
     )
-    sections: list[Section] = [MachineTable(_ERROR_HEADERS, table)]
+    sections: list[Block] = [MachineTable(_ERROR_HEADERS, table)]
     for row in rows:
         conditions = condition_entries(row["handler"], beans)
         if conditions:
@@ -67,3 +77,10 @@ def _cell(value: object, render: Callable[[str], str]) -> str:
     exactly one meaning in the table — nothing evidenced it — and never
     becomes a guess at what the framework would have done."""
     return NONE_RECORDED if value is None else render(str(value))
+
+
+SECTION = Section(
+    "error handling",
+    reads=("bean_conditions", "bean_presence", "error_handlers", "symbol_beans"),
+    build=build,
+)

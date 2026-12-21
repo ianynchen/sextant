@@ -109,7 +109,7 @@ class MachineList:
     """A run of `-` bullets with no blank line between them — one list, one
     section. An item that must sit beside its OWN placement anchor (an open
     question a verdict answers) is instead its own single-item `MachineList`,
-    which is what lets `Anchors` key on it directly."""
+    which is what lets the section give a place beside it (`section.Built.places`)."""
 
     items: tuple[tuple[Run, ...], ...]
 
@@ -249,7 +249,7 @@ class StaleNoticeSection:
     count: int
 
 
-type Section = (
+type Block = (
     MachineHeading
     | MachineParagraph
     | MachineList
@@ -260,7 +260,7 @@ type Section = (
     | EnrichmentSection
     | StaleNoticeSection
 )
-type AssembledDocument = tuple[Section, ...]
+type AssembledDocument = tuple[Block, ...]
 
 
 # Never a bare blank cell, the `_MEDIA_NONE_RECORDED` precedent: an empty cell

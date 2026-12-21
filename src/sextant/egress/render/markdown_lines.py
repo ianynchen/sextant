@@ -15,6 +15,7 @@ from sextant.domain.enrichment import (
 from sextant.egress.render.document_model import (
     HEADING_MARKERS,
     AssembledDocument,
+    Block,
     EnrichmentSection,
     MachineDetail,
     MachineDiagram,
@@ -24,7 +25,6 @@ from sextant.egress.render.document_model import (
     MachineSection,
     MachineTable,
     Run,
-    Section,
     StaleNoticeSection,
 )
 from sextant.egress.render.stale_sentence import stale_sentence
@@ -70,10 +70,10 @@ def markdown_document(sections: AssembledDocument) -> str:
 
     **One deliberate exception: two adjacent `MachineList` sections stay
     tight, no blank forced between them.** `## Open questions` builds ONE
-    single-item `MachineList` per question (`Anchors`'s own docstring: a
+    single-item `MachineList` per question (`sections/open_questions.py`: a
     `beside-open-question` claim has to land right after THIS question and
-    no other, which is only possible if each question owns its own section
-    index) — several of those, with no claim landing between any two of
+    no other, which is only possible if each question is a block of its
+    own) — several of those, with no claim landing between any two of
     them, are meant to read as ONE continuous bulleted list, the same way
     `## Coverage`'s bullets do from inside a single `MachineList`. The
     general rule would otherwise read consecutive questions as two
@@ -101,7 +101,7 @@ def markdown_document(sections: AssembledDocument) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _opening_lines(section: Section) -> Sequence[str]:
+def _opening_lines(section: Block) -> Sequence[str]:
     """The lines `section` would render as, machine or enrichment alike —
     used ONLY to peek at whether the NEXT section already opens on a blank
     line of its own, from `markdown_document`'s blank-line rule above. Each
@@ -113,7 +113,7 @@ def _opening_lines(section: Section) -> Sequence[str]:
     return _machine_lines(section) or ()
 
 
-def _machine_lines(section: Section, is_first: bool = False) -> tuple[str, ...] | None:
+def _machine_lines(section: Block, is_first: bool = False) -> tuple[str, ...] | None:
     """The markdown lines of a MACHINE section — or `None` for a section that
     is not machine text at all. One place decides what "machine" means, so
     the emitter's blank-line rule and its per-kind rendering rule cannot

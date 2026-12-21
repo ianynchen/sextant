@@ -273,9 +273,9 @@ class Anchor(StrEnum):
     that by file. A second home for closed sets would make the rule a
     convention again.
 
-    Adding a value here is half a change: the other half is a placement rule
-    in `egress/render/claim_interleave.py`'s `Anchors`, without which render has an
-    anchor it cannot put anywhere.
+    Adding a value here is half a change: the other half is the section of
+    `egress/render/sections/` that gives it as a place (`section.Built.places`), without
+    which render has an anchor it cannot put anywhere.
     """
 
     AFTER_ENDPOINT_TABLE = "after-endpoint-table"

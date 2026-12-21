@@ -72,6 +72,7 @@ from sextant.egress.render.contract_shapes import shape_anchor_id
 from sextant.egress.render.document_model import (
     HEADING_LEVELS,
     AssembledDocument,
+    Block,
     EnrichmentSection,
     MachineDetail,
     MachineDiagram,
@@ -81,7 +82,6 @@ from sextant.egress.render.document_model import (
     MachineSection,
     MachineTable,
     Run,
-    Section,
     StaleNoticeSection,
 )
 from sextant.egress.render.stale_sentence import stale_sentence
@@ -208,7 +208,7 @@ def _refused_if_unsafe_to_inline(name: str, text: str) -> str:
     return text
 
 
-def _section_html(section: Section) -> str:
+def _section_html(section: Block) -> str:
     if isinstance(section, MachineHeading):
         return _heading_html(section)
     if isinstance(section, MachineParagraph):
@@ -232,7 +232,7 @@ def _section_html(section: Section) -> str:
         return _enrichment_html(section)
     if isinstance(section, StaleNoticeSection):
         return _stale_html(section)
-    # `Section` is the closed set `document_model.py` itself defines. A kind
+    # `Block` is the closed set `document_model.py` itself defines. A kind
     # reaching here means this emitter has fallen behind that set, and the
     # honest answer is a loud failure rather than a section silently missing
     # from the page (brief: "a kind you don't recognize is a hard error, not

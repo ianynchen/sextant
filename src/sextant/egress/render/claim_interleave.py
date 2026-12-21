@@ -1,5 +1,6 @@
 """Places enrichment claims among the machine sections."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from pydantic import ValidationError
@@ -9,10 +10,11 @@ from sextant.domain.enrichment import Claim, ConfigQuestionRef, EnrichmentOverla
 from sextant.domain.redaction import Redactor
 from sextant.egress.render.document_model import (
     AssembledDocument,
+    Block,
     EnrichmentSection,
-    Section,
     StaleNoticeSection,
 )
+from sextant.egress.render.section import CONFIG_LISTING, Place
 
 
 class ClaimRedactionError(ValueError):
@@ -30,30 +32,11 @@ class ClaimRedactionError(ValueError):
 
 @dataclass(frozen=True)
 class Anchors:
-    """The indices into the assembled `sections` list that the four anchors of
-    `domain/enrichment.Anchor` name (2K design §6; keyed on SECTION INDEX
-    rather than line offset since 2M design §5b's typed-section refactor —
-    the flat line list these used to be offsets into is gone).
+    """Where in the assembled document each place is that a section gave
+    (`section.Built.places`), as the number of machine blocks before it, and how many blocks
+    the document has."""
 
-    Recorded WHERE THEY HAPPEN, as the sections are built, rather than found
-    afterwards by searching the finished document for a heading. A search
-    would make placement depend on how a heading is spelled — and on whether
-    an earlier claim's prose happened to contain the same words — which is
-    precisely the markdown-parsing round trip §6b forbids.
-    """
-
-    structure_end: int
-    endpoints_end: int
-    # One entry per open question, in the order the section renders them: the
-    # row's identity and the index just past its own single-item section.
-    beside_question: tuple[tuple[tuple[str | None, ...], int], ...]
-    questions_end: int
-    # Where a config-shaped verdict lands (2N design §2): the index just past
-    # the Coverage section's single `MachineList`, which is where the
-    # "Configuration key unresolved" lines it answers are printed. One index
-    # for the whole listing, not one per row — unlike `beside_question`,
-    # config rows are not each given their own single-item section.
-    config_end: int
+    places: Mapping[Place, int]
     document_end: int
 
     def index_of(self, claim: Claim) -> int:
@@ -62,24 +45,22 @@ class Anchors:
         config-shaped one goes beside the coverage table's unresolved-
         configuration listing; anything else anchored there goes after the
         last question, since nothing in a component, section or diagram claim
-        names a single row."""
-        if claim.anchor is Anchor.AFTER_COMPONENT_OVERVIEW:
-            return self.structure_end
-        if claim.anchor is Anchor.AFTER_ENDPOINT_TABLE:
-            return self.endpoints_end
+        names a single row — or, with no question at all, where the
+        endpoint listing ends."""
         if claim.anchor is Anchor.END_OF_DOCUMENT:
             return self.document_end
+        if claim.anchor is not Anchor.BESIDE_OPEN_QUESTION:
+            return self.places[claim.anchor]
         if isinstance(claim, VerdictClaim):
             if isinstance(claim.question, ConfigQuestionRef):
-                return self.config_end
-            for identity, index in self.beside_question:
-                if identity == claim.question.identity:
-                    return index
-        return self.questions_end
+                return self.places[CONFIG_LISTING]
+            if claim.question.identity in self.places:
+                return self.places[claim.question.identity]
+        return self.places.get(claim.anchor, self.places[Anchor.AFTER_ENDPOINT_TABLE])
 
 
 def interleave(
-    machine_sections: tuple[Section, ...],
+    machine_sections: tuple[Block, ...],
     anchors: Anchors,
     overlay: EnrichmentOverlay | None,
     stale: frozenset[int],
@@ -114,7 +95,7 @@ def interleave(
     # refuses everywhere else (NFR-7's visible stale-claim notice, below): a
     # section index outside the document's own range would otherwise sit in
     # `placed` unvisited by either loop below and vanish with no trace. Every
-    # `Anchors.index_of` result is built from `len(sections)` at some point
+    # `Anchors.index_of` result is the number of blocks at some point
     # during assembly, so this never fires in practice — it is here for the
     # day a future anchor kind computes one wrong, so that bug is a loud
     # failure here rather than a claim quietly missing from the page.
@@ -126,7 +107,7 @@ def interleave(
                 "never be silently dropped"
             )
 
-    sections: list[Section] = []
+    sections: list[Block] = []
     for index, section in enumerate(machine_sections):
         if index in placed:
             assert overlay is not None

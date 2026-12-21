@@ -97,7 +97,7 @@ def compose_brief(
     disk by that same caller (`cli/app.py`, whose "refuse-if-unrendered"
     check, 2K design §8, still gates on the file's presence) — both passed in
     already-loaded so this function stays a pure projection of its arguments,
-    the same reason `egress/render/document.py`'s own assembly takes its rows
+    the same reason a section of `egress/render/sections/` takes its rows
     as plain sequences rather than reaching for a workspace path itself.
 
     `tool_definitions`/`jailed_roots` come from the same `ToolExecutor` the
@@ -228,7 +228,7 @@ def _open_question_lines(workspace: Workspace, redactor: Redactor) -> list[str]:
 def _doubtful_rows_digest(workspace: Workspace, redactor: Redactor) -> list[str]:
     """Every endpoint row at `unresolved`/`narrowed` and every `resolved_config`
     row with no value, each with the reason already on record (2F's doubtful
-    evidence, no new dataset — the same rows `egress/render/document.py`
+    evidence, no new dataset — the same rows `egress/render/sections/`
     already surfaces in `architecture.md`'s own Coverage and endpoint tables,
     pulled out here as a standalone list rather than left for the model to
     re-derive by reading the whole document again). `path`/`key` get the

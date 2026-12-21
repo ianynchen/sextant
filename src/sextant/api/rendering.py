@@ -20,11 +20,12 @@ from sextant.application.resolve.passes.pipeline import ResolveReport, report_of
 from sextant.domain.enrichment import EnrichmentOverlay, enrichment_file, load_overlay
 from sextant.domain.redaction import Redactor
 from sextant.egress.render.claim_interleave import ClaimRedactionError
-from sextant.egress.render.document import DOCUMENT_READS, assemble_module_document
+from sextant.egress.render.document import assemble_module_document
 from sextant.egress.render.document_model import AssembledDocument
 from sextant.egress.render.html import html_document
 from sextant.egress.render.markdown_lines import markdown_document
 from sextant.egress.render.section import Document
+from sextant.egress.render.sections import DOCUMENT_READS
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
 

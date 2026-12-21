@@ -873,7 +873,7 @@ def test_a_bare_code_style_rule_gives_every_code_run_the_same_chip():
 @dataclass(frozen=True)
 class _UnknownSection:
     """Stands in for a section kind this emitter has fallen behind — never a
-    real member of `document_model.Section`, which is exactly the point."""
+    real member of `document_model.Block`, which is exactly the point."""
 
 
 def test_an_unrecognized_section_kind_is_a_hard_error_not_a_skip():

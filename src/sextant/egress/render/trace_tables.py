@@ -16,6 +16,7 @@ from sextant.domain.symbols import bare_descriptor
 from sextant.egress.render.diagrams import sequence_diagram
 from sextant.egress.render.document_model import (
     NONE_RECORDED,
+    Block,
     DetailEntry,
     MachineDetail,
     MachineDiagram,
@@ -23,7 +24,6 @@ from sextant.egress.render.document_model import (
     MachineParagraph,
     MachineTable,
     Run,
-    Section,
     code_run,
     runs_of,
     text_run,
@@ -179,7 +179,7 @@ def trace_sections(
     traces: Sequence[Trace],
     redactor: Redactor,
     candidates: Mapping[tuple[str, int], Sequence[Mapping[str, object]]] | None = None,
-) -> list[Section]:
+) -> list[Block]:
     """`## Traces`' whole body: the preamble, one summary row per root, the
     sentence saying how much of it is drawn, then one detail block and one
     sequence diagram per root, in `roots`' own fixed order (NFR-1).
@@ -199,7 +199,7 @@ def trace_sections(
     """
     if not traces:
         return [MachineParagraph(runs_of("None found."))]
-    sections: list[Section] = [MachineList(tuple(runs_of(line) for line in _TRACE_PREAMBLE))]
+    sections: list[Block] = [MachineList(tuple(runs_of(line) for line in _TRACE_PREAMBLE))]
     summary = tuple(
         (
             _root_addresses(trace.root, redactor),

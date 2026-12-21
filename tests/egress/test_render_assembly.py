@@ -22,7 +22,7 @@ from sextant.application.ports.detector import ModuleModel
 from sextant.application.query.trace import Step, Trace
 from sextant.application.resolve.base.run import SkippedCatalog
 from sextant.application.resolve.passes.roots import Root, RootIdentity
-from sextant.domain.closed_sets import Resolution, RootKind, TraceStop
+from sextant.domain.closed_sets import Anchor, Resolution, RootKind, TraceStop
 from sextant.domain.enrichment import ENRICHMENT_FILE, EnrichmentOverlay, load_overlay
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
 from sextant.egress.render.claim_interleave import Anchors, ClaimRedactionError, interleave
@@ -1080,20 +1080,13 @@ def test_an_enrichment_block_is_the_last_thing_in_the_document():
 
 def test_a_claim_anchored_outside_the_document_range_is_refused_not_dropped():
     """Unreachable through the public `assemble_module_document` path — every
-    `Anchors` field it builds is `len(sections)` at some point during
+    place it joins is the number of blocks at some point during
     assembly — so this drives `interleave` directly with a broken one, the
     same way a future anchor kind might compute a bad index. This file's own
     discipline (NFR-7, the stale-claim notice) never drops a claim quietly;
     an out-of-range index must fail exactly as loudly."""
     machine = (MachineSection(("# a module",)),)
-    broken_anchors = Anchors(
-        structure_end=99,
-        endpoints_end=99,
-        beside_question=(),
-        questions_end=99,
-        config_end=99,
-        document_end=99,
-    )
+    broken_anchors = Anchors(places={Anchor.AFTER_COMPONENT_OVERVIEW: 99}, document_end=99)
     overlay = _overlay(_component())
     with pytest.raises(ValueError, match="outside the document's own"):
         interleave(machine, broken_anchors, overlay, frozenset(), Redactor.from_rules())
@@ -1278,3 +1271,142 @@ def test_an_ancestor_described_only_under_another_binding_is_not_guessed(tmp_pat
     )
 
     assert edges == []
+
+
+# --- what the sections share: one attribution, one place, one redactor ------
+
+
+def test_a_claim_about_the_questions_with_no_question_lands_after_the_endpoints():
+    """With no `## Open questions` section, the claim goes where the endpoint listing ends."""
+    text = render_module_document(
+        MODULE, REPORT, "a3f91c", overlay=_overlay(_component("beside-open-question"))
+    )
+    claim = _position(text, "Ingestion edge")
+    assert _position(text, "## Outbound endpoints") < claim < _position(text, "## Scheduled work")
+
+
+LIBRARY_METHOD = "s maven lib 1 com/lib/Client#send()."
+
+
+def _library_row(direction: str, path: str = "/v1/billing") -> dict[str, object]:
+    return {
+        "protocol": "http",
+        "direction": direction,
+        "method": "POST",
+        "path": path,
+        "caller": LIBRARY_METHOD,
+        "resolution": "resolved",
+        "evidence": "compiler",
+    }
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [_library_row("both")],
+        [_library_row("inbound"), _library_row("outbound")],
+        [_library_row("outbound"), _library_row("outbound")],
+    ],
+    ids=["a-row-in-both-directions", "one-row-on-each-side", "two-outbound-rows"],
+)
+def test_the_attribution_of_one_identity_is_stated_once(rows: list[dict[str, object]]):
+    """The same attribution twice reads as two findings, in two sections or in one."""
+    text = render_module_document(
+        MODULE,
+        Report(facts_loaded=1, endpoints=rows),
+        "a3f91c",
+        library_symbols=[{"symbol": LIBRARY_METHOD, "origin": "com.lib/client"}],
+    )
+    assert text.count("com.lib/client") == 1
+
+
+def test_the_modules_own_rule_masks_every_section():
+    """A `redact:` rule of the repository reaches each section, not only the built-in set."""
+    redactor = Redactor.from_rules(RedactionRules(value_patterns=("zebra",)))
+    existence = {
+        "row_id": 1,
+        "route": 0,
+        "position": 0,
+        "via": "s maven c 1 com/acme/C#main().",
+        "kind": "test",
+        "expression": json.dumps({"test": "zebra", "holds": True, "reads": []}),
+        "environment": "default",
+        "holds": "unresolved",
+        "resolution": "unresolved",
+        "evidence": "the test `zebra` is not evaluated",
+    }
+    report = Report(
+        facts_loaded=1,
+        endpoints=[
+            {**_library_row("inbound", "/zebra/in"), "row_id": 1, "handler": "s m c 1 a/C#in()."},
+            {**_library_row("outbound", "/out"), "row_id": 2, "peer": "https://zebra.example"},
+        ],
+        scheduled_work=[
+            {
+                "handler": "s m c 1 a/J#run().",
+                "trigger": "cron",
+                "name": "zebra job",
+                "expression": "zebra * * *",
+                "expression_source": None,
+                "resolution": "resolved",
+            }
+        ],
+        resolved_schedules=[
+            {
+                "handler": "s m c 1 a/J#run().",
+                "trigger": "cron",
+                "name": "zebra job",
+                "expression": "zebra * * *",
+                "environment": "default",
+                "keys": json.dumps(["jobs.cron"]),
+                "value": "zebra 1 * * *",
+                "unresolved_reason": None,
+                "unresolved_detail": None,
+            }
+        ],
+        symbol_beans=[{"symbol": "s m c 1 a/J#run().", "bean": "s m c 1 a/J#"}],
+        bean_conditions=[
+            {
+                "bean": "s m c 1 a/J#",
+                "bean_kind": "class",
+                "via": None,
+                "kind": "profile",
+                "expression": json.dumps({"expressions": ["prod"]}),
+                "environment": "default",
+                "holds": "unresolved",
+                "resolution": "unresolved",
+                "evidence": "zebra",
+            }
+        ],
+        bean_presence=[
+            {
+                "bean": "s m c 1 a/J#",
+                "environment": "default",
+                "holds": "unresolved",
+                "resolution": "unresolved",
+                "evidence": "the zebra profile is composed",
+            }
+        ],
+        endpoint_existence=[existence],
+    )
+    text = render_module_document(
+        MODULE,
+        report,
+        "a3f91c",
+        redactor=redactor,
+        open_questions=[{**OPEN_QUESTIONS[0], "path": "zebra-intake"}],
+        traces=[
+            Trace(
+                root=Root(
+                    handler="s m c 1 a/C#in().",
+                    kind=RootKind.INBOUND_ENDPOINT,
+                    identities=(RootIdentity("http", "GET", "/zebra/in"),),
+                ),
+                steps=(),
+            )
+        ],
+    )
+    for heading in ("Inbound", "Outbound", "Scheduled work", "Traces", "Open questions"):
+        assert f"## {heading}" in text
+    assert "as configured in this repository" in text and "profile is composed" in text
+    assert "zebra" not in text and text.count(REDACTED) >= 10

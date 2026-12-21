@@ -1,4 +1,4 @@
-"""Builds the items of the Coverage section."""
+"""`## Coverage`: how much of the module the analysis read and understood, and what it left open."""
 
 import json
 from collections.abc import Sequence
@@ -6,10 +6,41 @@ from collections.abc import Sequence
 from sextant.application.ports.detector import ModuleModel
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
-from sextant.egress.render.document_model import Run, runs_of
+from sextant.egress.render.document_model import MachineHeading, MachineList, Run, runs_of
+from sextant.egress.render.section import CONFIG_LISTING, Built, Document, Section
 
 
-def type_header_items(coverage: dict[str, object], module: ModuleModel) -> list[tuple[Run, ...]]:
+def build(document: Document) -> Built:
+    """The listing is one block, and a verdict on a configuration key lands right after it — the
+    whole listing, not a per-row index, since the document prints those rows as one listing
+    rather than one block apiece the way `## Open questions` does."""
+    coverage, rows = document.report.coverage, document.rows
+    items = [
+        runs_of(f"Documents analysed: {coverage.get('documents', 0)}"),
+        runs_of(f"Partial documents: {coverage.get('partial_documents', 0)}"),
+        runs_of(f"Facts loaded: {document.report.facts_loaded}"),
+        *_type_header_items(coverage, document.module),
+        *_understanding_items(coverage),
+        *_config_coverage_items(
+            rows["resolved_config"], document.redactor, rows["config_existence"]
+        ),
+        *_unresolved_derivation_items(rows["endpoints"]),
+        # Per-environment peer AUTHORITIES — one substituted address per
+        # environment for a resolved outbound row — are the system-scope
+        # document's material (M06 stitcher, M07 system scope): this module
+        # document names the expression a row carries (`path`/`peer`), never the
+        # per-environment values `resolved_peers` joins them against.
+        runs_of(
+            "Per-environment peer resolution is the system architecture "
+            "document's material, not repeated per module here."
+        ),
+    ]
+    return Built(
+        (MachineHeading(2, "Coverage"), MachineList(tuple(items))), places=((CONFIG_LISTING, 2),)
+    )
+
+
+def _type_header_items(coverage: dict[str, object], module: ModuleModel) -> list[tuple[Run, ...]]:
     """Spec 2026-10-21 §3e: the dependency types the header read REACHED — the ones this
     module's classes name, plus every supertype the walk discovered from a header it did
     read — split into those whose header was read and those found in no dependency archive,
@@ -42,7 +73,7 @@ def type_header_items(coverage: dict[str, object], module: ModuleModel) -> list[
     ]
 
 
-def understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
+def _understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
     """FR-17 clause 3 (F8 §9.5, W38): how much of the call graph was UNDERSTOOD, beside how
     many files were opened.
 
@@ -81,7 +112,7 @@ def understanding_items(coverage: dict[str, object]) -> list[tuple[Run, ...]]:
     return items
 
 
-def config_coverage_items(
+def _config_coverage_items(
     resolved_config: Sequence[dict[str, object]],
     redactor: Redactor,
     config_existence: Sequence[dict[str, object]] = (),
@@ -140,7 +171,7 @@ def config_coverage_items(
     return items
 
 
-def unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list[tuple[Run, ...]]:
+def _unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list[tuple[Run, ...]]:
     """Every endpoint row a catalog derived but could not address (`path`
     NULL, `resolution: unresolved`) — named by the catalog that derived it
     and the site it read, since neither is visible from the wire-identity
@@ -179,3 +210,8 @@ def unresolved_derivation_items(endpoints: Sequence[dict[str, object]]) -> list[
             site = "a composed selection expression"
         items.append(runs_of(f"Unresolved endpoint derivation: `{catalog}` — {site}."))
     return items
+
+
+SECTION = Section(
+    "coverage", reads=("config_existence", "endpoints", "resolved_config"), build=build
+)

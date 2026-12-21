@@ -1,5 +1,6 @@
-"""What every section of the module document is built from (M07): `Document`, the module, what
-its resolve counted, and the rows of the tables the sections state they read.
+"""What a section of the module document states about itself (M07) — `Section`: the tables it
+reads and the function that builds it — and what it builds from: `Document`, the module, what
+its resolve counted, and the rows of those tables.
 
 `egress` reads and renders. The rows are loaded by the composition root (`sextant.api`) and
 handed here as data, so no section can reach for a workspace: that is the import-linter
@@ -15,8 +16,10 @@ from sextant.application.ports.detector import ModuleModel
 # `traces_of` and hands the result here, exactly as it hands every table.
 from sextant.application.query.trace import Trace
 from sextant.application.resolve.passes.pipeline import ResolveReport
+from sextant.domain.closed_sets import Anchor
 from sextant.domain.enrichment import EnrichmentOverlay
 from sextant.domain.redaction import Redactor
+from sextant.egress.render.document_model import Block
 
 # Redaction is DEFAULT-ON at this exit (2K design §1): a caller that names no
 # redactor still gets the built-in set, so the failure mode of forgetting to
@@ -68,3 +71,41 @@ class Document:
             self._kept[build] = build(self)
         found: T = self._kept[build]
         return found
+
+
+@dataclass(frozen=True)
+class ConfigListing:
+    """The place of a verdict on a configuration key (2N design §2): it answers one of the
+    "Configuration key unresolved" lines, which the document prints as one listing."""
+
+
+CONFIG_LISTING = ConfigListing()
+
+# Where a claim of an overlay can go (2K design §6): one of the overlay's own anchors, the
+# configuration listing, or beside the open question with this identity
+# (`domain/enrichment.open_question_identity`).
+type Place = Anchor | ConfigListing | tuple[str | None, ...]
+
+
+@dataclass(frozen=True)
+class Built:
+    """A section's blocks, and the places among them where a claim can go. Each offset counts
+    the blocks of THIS section that come before the claim.
+
+    A place is recorded where it happens, as the section is built, rather than found afterwards
+    by searching the finished document for a heading. A search would make placement depend on how
+    a heading is spelled — and on whether an earlier claim's prose happened to contain the same
+    words — which is precisely the markdown-parsing round trip §6b forbids."""
+
+    blocks: tuple[Block, ...]
+    places: tuple[tuple[Place, int], ...] = ()
+
+
+@dataclass(frozen=True)
+class Section:
+    """One section of the document. `reads` names every table its `build` takes from
+    `Document.rows`, and the composition root loads no other."""
+
+    name: str
+    reads: tuple[str, ...]
+    build: Callable[[Document], Built]
