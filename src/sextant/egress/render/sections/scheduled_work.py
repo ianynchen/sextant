@@ -1,4 +1,5 @@
-"""Builds the scheduled-work sections of the document."""
+"""`## Scheduled work`: the work a framework starts on a clock. Always present: "this service runs
+no background work" is a finding."""
 
 import json
 from collections.abc import Callable, Mapping, Sequence
@@ -6,18 +7,24 @@ from collections.abc import Callable, Mapping, Sequence
 from sextant.application.resolve.passes.resolved_schedules import redact_schedule_value
 from sextant.domain.redaction import Redactor
 from sextant.domain.symbols import bare_descriptor
-from sextant.egress.render.condition_words import BeanConditions, condition_entries
+from sextant.egress.render.condition_words import (
+    BeanConditions,
+    bean_conditions,
+    condition_entries,
+)
 from sextant.egress.render.document_model import (
+    Block,
     DetailEntry,
     MachineDetail,
+    MachineHeading,
     MachineParagraph,
     MachineTable,
     Run,
-    Section,
     code_run,
     runs_of,
     text_run,
 )
+from sextant.egress.render.section import Built, Document, Section
 
 _SCHEDULED_HEADERS = ("Handler", "Trigger", "Name", "Expression", "Resolution")
 # What a refused schedule's Resolution cell adds (`scheduled_work.refused`, spec 2026-11-02
@@ -38,12 +45,22 @@ _NOT_TIED_DOWN = "not tied down"
 _DOES_NOT_APPLY = "—"
 
 
-def scheduled_work_sections(
+def build(document: Document) -> Built:
+    blocks = _jobs(
+        document.rows["scheduled_work"],
+        document.rows["resolved_schedules"],
+        document.kept(bean_conditions),
+        document.redactor,
+    )
+    return Built((MachineHeading(2, "Scheduled work"), *blocks))
+
+
+def _jobs(
     rows: Sequence[dict[str, object]],
     configured: Sequence[dict[str, object]],
     beans: BeanConditions,
     redactor: Redactor,
-) -> list[Section]:
+) -> list[Block]:
     """The `scheduled_work` table as one machine table, or the "None found."
     paragraph the endpoint sections use.
 
@@ -96,7 +113,7 @@ def scheduled_work_sections(
         )
         for row in rows
     )
-    sections: list[Section] = [MachineTable(_SCHEDULED_HEADERS, table)]
+    sections: list[Block] = [MachineTable(_SCHEDULED_HEADERS, table)]
     by_job: dict[tuple[object, ...], list[dict[str, object]]] = {}
     for value in configured:
         by_job.setdefault(_job_key(value), []).append(value)
@@ -226,3 +243,16 @@ def _configured_values(rows: Sequence[dict[str, object]], redactor: Redactor) ->
             f"not set in {where} ({reason})" if shown is None else f"`{shown}` in {where}"
         )
     return "; ".join(entries)
+
+
+SECTION = Section(
+    "scheduled work",
+    reads=(
+        "bean_conditions",
+        "bean_presence",
+        "resolved_schedules",
+        "scheduled_work",
+        "symbol_beans",
+    ),
+    build=build,
+)

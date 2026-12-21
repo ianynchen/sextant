@@ -6,6 +6,8 @@ SQL_DIR = Path(__file__).parent
 
 
 DERIVED_QUERIES = {
+    # How many endpoint rows a resolve wrote, which is all its report says of them.
+    "endpoint_count": "SELECT count(*) AS endpoints FROM endpoints",
     # One catalog's staged candidate rows (`derive_endpoints.sql`), for the `made_by` pass
     # that joins each row's server address before the rows go into `endpoints`
     # (`resolve/shapes/made_by.py`). Ordered on every column the insert numbers rows by.

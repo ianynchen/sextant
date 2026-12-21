@@ -3,11 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from documents import Report, render_module_document, write_metadata
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.ports.scanner import ScannerProvenance
-from sextant.application.resolve.passes.pipeline import ResolveReport
-from sextant.egress.render.document import render_module_document
-from sextant.egress.render.metadata import write_metadata
 
 # The facilities a fixture workspace's documents claim (D02 §3: capabilities and
 # provenance are SCANNER-declared). One entry with libraries, one without, so a
@@ -49,7 +47,7 @@ def test_a_resolved_format_renders_plain():
     """Rung 1-3's own tier (2G design §5): declared or configured evidence
     named the wire outright, so the column prints the format with no
     hedge."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint(format="protobuf", format_resolution="resolved")],
         coverage={"documents": 1, "partial_documents": 0},
@@ -63,7 +61,7 @@ def test_a_narrowed_format_renders_assumed():
     suggested the wire, never a declaration — the design's first rule (2G
     design §5) is that an assumed format must never LOOK observed, so the
     column has to say so rather than printing the bare format string."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint(format="protobuf", format_resolution="narrowed")],
         coverage={"documents": 1, "partial_documents": 0},
@@ -76,7 +74,7 @@ def test_a_null_format_renders_unresolved():
     """Rung 6: nothing described the channel at all. The same
     NULL-renders-`unresolved` rule the Handler column already keeps (2E
     precedent) — never a bare `None`."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint(format=None, format_resolution="unresolved")],
         coverage={"documents": 1, "partial_documents": 0},
@@ -106,7 +104,7 @@ def test_a_present_format_beside_any_non_resolved_marker_still_hedges(format_res
     resolution set's fourth member — no pass in this pipeline emits it for
     `format_resolution` today, but the renderer must be correct for any
     schema-valid row, not only the ones live code currently produces."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint(format="protobuf", format_resolution=format_resolution)],
         coverage={"documents": 1, "partial_documents": 0},
@@ -123,7 +121,7 @@ def test_the_handler_column_shows_the_short_human_spelling_not_the_machine_ident
     `sig_` hash and a stray trailing `.` in every row is machine identity,
     not something a reader parses at a glance. The column now shows the
     owning type's simple name and the method name alone."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             _endpoint(
@@ -149,7 +147,7 @@ def test_every_inbound_endpoint_carries_the_full_symbol_in_its_own_detail_block(
     The header carries BOTH the wire identity and the full symbol (fix
     round 1, MEDIUM 1): the identity alone could not otherwise distinguish
     which endpoint a handler-less block belongs to."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint()],
         coverage={"documents": 1, "partial_documents": 0},
@@ -164,7 +162,7 @@ def test_two_overloads_sharing_a_short_spelling_stay_distinguishable_in_their_de
     collide in the table's short spelling — the ruled consequence spec §5c
     states outright — but each keeps its own full symbol in its own detail
     block, so a reader can still tell the two apart there."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             _endpoint(
@@ -190,7 +188,7 @@ def test_a_handler_less_row_carries_the_same_fallback_in_its_detail_block():
     endpoint by its wire identity and then reads the same fallback text the
     Handler column shows, never a bare `- unresolved` naming no endpoint at
     all (fix round 1, MEDIUM 1)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint(handler=None, resolution="unresolved")],
         coverage={"documents": 1, "partial_documents": 0},
@@ -204,7 +202,7 @@ def test_an_empty_shape_renders_one_line_with_no_header_only_table():
     """NFR-7's empty-section discipline extended to a shape table: a shape
     query that came back with no fields renders one line, never a
     `| Field | Type | Required | Nullable |` header with nothing under it."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             _endpoint(
@@ -241,7 +239,7 @@ def test_a_shape_named_by_two_endpoints_is_emitted_once_under_shapes():
             "shape_id": "com/acme/orders/contracts/OrderView#",
         }
     )
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             _endpoint(path="/v1/orders", response_shape=descriptor),
@@ -296,7 +294,7 @@ def test_two_shapes_sharing_a_simple_name_get_disambiguated_entries():
     descriptor_b = json.dumps(
         {"wire_type": "object", "wire_format": "", "nullable": False, "shape_id": "com/b/Order#"}
     )
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             _endpoint(path="/a/orders", response_shape=descriptor_a),
@@ -343,7 +341,7 @@ def test_two_shapes_sharing_a_simple_name_get_disambiguated_entries():
 def test_media_glyph_forms_the_legend_states():
     """The exact two forms the legend under the table describes: one empty
     side, and both — one glyph, one meaning, never a bare hyphen."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             _endpoint(path="/v1/orders", consumes='["application/json"]', produces=None),
@@ -364,7 +362,7 @@ def test_the_media_legend_appears_once_directly_under_the_inbound_table():
     line, not merely follow it somewhere in the text: the substring-ordering
     checks below would have passed even on the broken, blank-less output, so
     this pins the literal adjacency a GFM parser actually keys on."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[_endpoint()],
         coverage={"documents": 1, "partial_documents": 0},
@@ -388,7 +386,7 @@ def test_the_open_questions_section_lists_wire_identity_question_and_candidates(
     question kinds are exercised because their candidates carry different
     keys (2G design §6) and the renderer switches on the kind rather than
     guessing a shared shape."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -441,7 +439,7 @@ def test_a_service_identity_question_renders_the_flagged_class_and_reason():
     Candidate shape (`class`, `reason`) matches what those three engines
     actually put in `candidates`, not only what `open_questions.py`'s
     comment says."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "grpc",
@@ -477,7 +475,7 @@ def test_a_channel_destination_question_renders_the_channel_and_handler():
     The identity is then the channel name alone. Without `wire_identity`'s
     no-protocol arm this line reads `(unresolved) orders.inbound` — a verb
     reported as unread on a row that was never going to have one."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "",
@@ -502,7 +500,7 @@ def test_a_channel_destination_question_renders_the_channel_and_handler():
 def test_an_environment_divergence_question_renders_the_key_and_per_environment_values():
     """2O §2b (Task 6, not yet shipped): pinned ahead of the writer for the
     same reason as `channel_destination` above."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -532,7 +530,7 @@ def test_the_open_questions_section_is_absent_when_the_ledger_is_empty():
     """Rendered only when rows exist (2G design §8) — the `## Catalogs
     skipped` precedent, not the NFR-7 "looked and found nothing" one this
     document keeps elsewhere: an empty 2K inbox is not itself a finding."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     text = render_module_document(MODULE, report, "a3f91c")
     assert "## Open questions" not in text
 
@@ -541,7 +539,7 @@ def test_a_declared_field_number_shows_beside_the_field_name():
     """2G design §8: declared-shape fields render their `field_number`,
     unobtrusively — the same parenthetical convention `wire_format` already
     uses beside `wire_type`."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             _endpoint(
@@ -590,7 +588,7 @@ def test_an_assembled_body_renders_one_row_per_field_citing_nested_shapes():
     FastAPI's embedded body) has no shape of its own: one name/type row per field, its
     requirement (`Body(None)` is optional), a field of a named shape citing that shape's own
     `### Shapes` entry, which is then listed."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             _endpoint(
@@ -654,7 +652,7 @@ def test_an_annotation_derived_field_with_no_number_renders_unchanged():
     """The other half of the same rule: a bytecode-derived field never
     carries a `field_number` (`tables/shape_fields.py`'s own NULL comment), so it must
     render exactly as it did before this task."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             _endpoint(
@@ -703,7 +701,7 @@ def test_metadata_carries_the_two_analyze_side_gap_lists(tmp_path: Path):
     on `AnalyzeResult` unrendered; this task surfaces them in metadata.json
     the same way `uncovered` already surfaces its own list — named in full,
     not counted, so each can be acted on (FR-17)."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     write_metadata(
         tmp_path / "metadata.json",
         MODULE,
@@ -719,7 +717,7 @@ def test_metadata_carries_the_two_analyze_side_gap_lists(tmp_path: Path):
 
 
 def test_metadata_gap_lists_are_empty_by_default(tmp_path: Path):
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     write_metadata(tmp_path / "metadata.json", MODULE, report, SCANNERS, "a3f91c")
     written = json.loads((tmp_path / "metadata.json").read_text())
     assert written["schema_sources_not_compiled"] == []
@@ -736,7 +734,7 @@ def test_a_binder_protocol_question_renders_the_binding_and_the_binder():
 
     `protocol` is EMPTY on purpose: a question reporting that a protocol was not
     read must not name one."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "",
@@ -760,7 +758,7 @@ def test_a_wired_channels_questions_render_their_own_reason():
     connectors on the classpath each MAP to a protocol, so the `binder_protocol` arm's
     "maps to no protocol" would be false for them; and a wired row whose address is
     unread says why beside the channel and handler."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     unchosen = "`smallrye-amqp` is one of 2 inbound connectors in the dependency set"
     disagreeing = "`mp.messaging.incoming.requests.topic` = `one` and `quarkus…` = `two`"
     open_questions = [
@@ -796,7 +794,7 @@ def test_an_unselected_binding_question_renders_the_candidate_and_the_key():
     in the engine is over declared METHODS while the framework counts registered
     BEANS — so a suppression here is not evidence the framework suppressed, and
     the reader needs the key that would settle it."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "",
@@ -828,7 +826,7 @@ def test_a_handler_protocol_question_renders_one_line_per_candidate_wire():
     DIFFER — §3.6 review finding 3 was two byte-identical lines, under which a
     verdict anchors to the first and the second stands unanswered forever.
     """
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     annotation = "org/springframework/messaging/handler/annotation/MessageMapping#"
     open_questions = [
         {
@@ -869,7 +867,7 @@ def test_a_registration_activation_question_names_the_method_that_returns_it():
     look. The question is not "is this subscription real" but "does anyone call what
     this method returns, and start it" — without the method there is nothing to open.
     """
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     enclosing = "com/acme/orders/messaging/raw/RawPubSubSubscribers#withNamedReceiver()."
     open_questions = [
         {
@@ -912,7 +910,7 @@ def test_a_routing_depth_question_names_the_entry_caller_and_the_unread_callee()
     is the engine's, carried on the candidate, so this arm repeats no constant. Both identity halves
     are NULL and render `(unresolved)` twice, honestly: the walk stopped before it read
     either, and the sentence is where the reader learns which file to open."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -944,7 +942,7 @@ def test_a_refused_registration_question_names_the_registering_method_and_handle
     """DR-6's arm. Candidate shape (`caller`, `handler`, `reason`) matches what
     `inbound_routes.refusal_rows` writes; the identity path is the address as written,
     which no endpoint row carries because none was derived."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -982,7 +980,7 @@ def test_a_refused_registration_question_names_the_registering_method_and_handle
 def test_a_refused_mount_question_says_why_the_framework_refuses_it(reason: str, phrase: str):
     """A refused mount (Vert.x spec §3c) is filed under its own reason, and the sentence says
     that reason, never the unrooted path's."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1024,7 +1022,7 @@ def test_a_route_refused_at_import_says_the_application_does_not_start(reason: s
     """A route the framework refuses when it is registered raises at import: the sentence says
     the application does not start, not only that the route serves nothing. A refused route
     whose path was not read is still filed, with no path."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1049,7 +1047,7 @@ def test_a_mount_prefix_question_names_the_mount_and_the_unread_argument():
     """Vert.x spec §3c's arm. Candidate shape matches what `mount_questions.file_unread_prefix`
     writes: the mount call, the argument its prefix is read at, what it read, and the method
     that registered the route."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1085,7 +1083,7 @@ def test_a_not_read_question_names_the_column_the_reason_and_the_code():
     """Ruling R4 (2026-11-25)'s arm. Candidate shape matches what
     `inbound_routes.file_not_read` writes: the column, the reason, the code that decides it
     and the method that registered the route."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1132,7 +1130,7 @@ def test_a_handler_pass_through_question_names_the_handler_and_the_unread_code()
     and `name`) matches what `pass_through.file_unread` writes: a context handed to an
     out-of-module method reads as a hand-off, and a handler object a factory built reads as
     built by it — never as a hand-off."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1184,7 +1182,7 @@ def test_a_web_stack_question_names_each_stack_and_the_keys_it_would_apply():
     """Ruling 3's arm, for the reason every arm here has a test. Candidate shape (`stack`,
     `keys`) matches what `prefix_questions.ask_web_stack` writes; both identity halves are NULL
     because the question is the module's, not one row's."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1212,7 +1210,7 @@ def test_a_web_stack_question_names_each_stack_and_the_keys_it_would_apply():
 def test_a_prefix_not_measured_question_names_the_key_and_both_versions():
     """Ruling 3's version-bound arm. Candidate shape (`key`, `framework`,
     `module_versions`, `declared_for`) matches `prefix_questions.ask_prefix_not_measured`."""
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",
@@ -1250,7 +1248,7 @@ def test_a_routing_conflict_question_renders_both_handlers():
     files — the case `_verbs_of` reports once rather than eight times — so this also pins
     that `wire_identity` renders such a row without inventing a verb for it.
     """
-    report = ResolveReport(facts_loaded=0, endpoints=[], coverage={"documents": 0})
+    report = Report(facts_loaded=0, endpoints=[], coverage={"documents": 0})
     open_questions = [
         {
             "protocol": "http",

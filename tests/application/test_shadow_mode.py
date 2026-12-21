@@ -48,7 +48,6 @@ from sextant.application.resolve.passes.shadow import (
     positions_asked,
     record_value_resolutions,
 )
-from sextant.application.stages.analyze import analyze
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import CallArgument, CallSiteFact, CallTarget, Document
@@ -56,6 +55,7 @@ from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.jvm.scanner import AsmScanner
 from sextant.resources import catalogs_dir, extractor_jar
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 # Derived here rather than imported from `conftest`, which is the pattern every other
 # module in this directory follows (`test_pipeline.py`): `tests/architecture/conftest.py`
@@ -554,7 +554,7 @@ def test_the_shadow_flag_survives_the_facade_and_not_only_the_stage(tmp_path: Pa
     """**The hops ABOVE the stage, which the test at the top of this file does not reach.**
 
     `--shadow` crosses `api.analysis.analyze_with_progress` -> `_run_analyze` -> `_analyzed`
-    -> the stage, each a defaulted keyword. Deleting `shadow=shadow` at the FIRST of those left every test in
+    -> the stage. Deleting the flag at the FIRST of those left every test in
     this file and in `test_values.py` green — 40 passed — because the stage test builds
     the stage itself and never travels that road. The CLI's own printed count is a
     mitigation for the same failure, not a test of it.
@@ -619,10 +619,9 @@ def _reactor_lines(tmp_path: Path, shadow: bool) -> tuple[list[str], Path]:
     analysis._analyze_reactor(
         tmp_path,
         RepositoryModel(root=tmp_path, modules=(module,)),
-        False,
+        analysis.AnalyzeOptions(shadow=shadow),
         None,
         lines.append,
-        shadow=shadow,
     )
     return lines, root
 
@@ -631,8 +630,8 @@ def test_a_reactor_walk_reports_what_each_module_recorded(tmp_path: Path):
     """**The one hop the two tests above cannot reach.** A reactor records shadow rows PER
     MODULE, into each module's own workspace, so no single number on the `AnalyzeResult`
     can name them and the per-module echo is the only place a reader learns a submodule
-    recorded anything. That echo is fed by the same defaulted keyword as every other hop,
-    and dropping `shadow=shadow` where `_analyze_reactor` calls `_run_analyze` would
+    recorded anything. That echo is fed by the same options as every other hop,
+    and dropping them where `_analyze_reactor` calls `_run_analyze` would
     silence it with nothing failing.
 
     The count is read back out of the module's OWN workspace rather than trusted from the

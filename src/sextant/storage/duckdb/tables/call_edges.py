@@ -3,6 +3,26 @@
 from sextant.storage.duckdb.tables.masks import PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Table
 
+# 2Q `G4`: the call graph a trace walks (D01 §3's Edges). One row per (call
+# site, candidate callee), and one row for a call site whose callee's body this
+# workspace never read — because THAT is the terminal, and a trace that
+# reported nothing there would be indistinguishable from a call nobody made.
+#
+# **`return_flows` is the value chain; this is the control one, and the second
+# is the larger.** A return flow exists only where a call produced a value, so
+# a method that hands nothing back — a write, a publish, a delete — contributes
+# no row there at all. A trace has to see those: they are frequently the whole
+# point of the work.
+#
+# **Which method a site can run is answered once**, in
+# `resolve/base/dispatch.py`, and both this table and `return_flows` read it. M04 §4
+# designs a third answer that is not built; the open register carries that as a
+# known future disagreement rather than this table quietly minting a second one.
+#
+# Replaced WHOLE per resolve through call_edges_reset +
+# call_edges_insert, both run from the one pass that writes here — the
+# return_flows discipline. Pre-declared empty like every table above it.
+#
 # In a bundle:
 # No masked column, and stated rather than left to inference (the
 # `scheduled_work`/`error_handlers` precedent): every column here is

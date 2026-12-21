@@ -3,6 +3,20 @@
 from sextant.storage.duckdb.tables.masks import ADDRESS, OMITTED, PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Statement, Table
 
+# F5 §6.2 (W29). What an outbound call carries BESIDE its address and payload: an HTTP
+# header or query parameter, a Kafka record header or partition key, an AMQP routing key,
+# a JMS property, an SQS message attribute, a Pub/Sub attribute. It is what makes an
+# outbound row identifiable — two calls to one path with different headers are two calls.
+# And, since spec 2026-09-19 §5, what an INBOUND endpoint's framework demands of a
+# request beside its address — the same columns, `caller` the handler, `requirement`
+# stating what is enforced.
+#
+# **A side table, not columns on `endpoints`**, for the reason `scheduled_work` is its own
+# table: the count is unbounded and per-entry. One row per entry, each carrying its OWN
+# resolution and evidence, so a header whose value could not be read is visibly
+# unresolved rather than absent — which is the difference between "this call sends no
+# Authorization header" and "it sends one we could not read".
+#
 # In a bundle:
 # F5 §6.2 (W29): exported WHOLE and unmasked here, which is the one place that reads
 # differently from every other value column in this map. `value` was already redacted

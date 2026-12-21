@@ -7,23 +7,23 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from documents import report_with_rows, write_metadata
 from fixture_build import compile_fixture
 from sextant import api
 from sextant.api import analysis, layout
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScannerProvenance, ScanReport, ScanRequest
-from sextant.application.stages.analyze import analyze
 from sextant.cli.app import cli
 from sextant.domain.factfile import read_fact_tree
 from sextant.domain.symbols import bare_descriptor, owner_of
 from sextant.domain.version import FACT_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, SEXTANT_VERSION
-from sextant.egress.render.metadata import write_metadata
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.detect.maven import MavenDetector
 from sextant.ingress.extract.jvm.scanner import AsmScanner, _java
 from sextant.resources import catalogs_dir, extractor_jar
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 # The facilities a fixture workspace's documents claim (D02 §3: capabilities and
 # provenance are SCANNER-declared). One entry with libraries, one without, so a
@@ -579,7 +579,7 @@ def test_render_names_the_catalog_and_capability_analyze_skipped(tmp_path: Path)
         write_metadata(
             tmp_path / "metadata.json",
             result.module,
-            result.report,
+            report_with_rows(workspace, result.report),
             SCANNERS,
             "deadbeef",
         )
@@ -1249,7 +1249,9 @@ def shared_folder_repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
     core = repo / "core"
     shutil.copytree(_SHARED_FOLDER_FIXTURE, core, ignore=shutil.ignore_patterns(".sextant"))
     modules = (_shared_folder_module(core, "jvm"), _shared_folder_module(core, "android"))
-    analysis._analyze_reactor(repo, RepositoryModel(root=repo, modules=modules), False, None, None)
+    analysis._analyze_reactor(
+        repo, RepositoryModel(root=repo, modules=modules), analysis.AnalyzeOptions(), None, None
+    )
     return repo
 
 
@@ -1278,7 +1280,11 @@ def test_a_one_module_folder_row_names_its_own_sextant_folder(tmp_path: Path):
     shutil.copytree(_SHARED_FOLDER_FIXTURE, core, ignore=shutil.ignore_patterns(".sextant"))
     module = _reactor_one_module(core)
     analysis._analyze_reactor(
-        tmp_path, RepositoryModel(root=tmp_path, modules=(module,)), False, None, None
+        tmp_path,
+        RepositoryModel(root=tmp_path, modules=(module,)),
+        analysis.AnalyzeOptions(),
+        None,
+        None,
     )
     assert (core / ".sextant" / "workspace.duckdb").is_file()
     rows = json.loads((tmp_path / ".sextant" / "modules.json").read_text())["modules"]
@@ -1425,7 +1431,9 @@ def test_observability_at_a_shared_folder_asks_for_the_results_folder(
 
 
 def _analyze_in_place(repo: Path, modules: tuple[ModuleModel, ...]) -> None:
-    analysis._analyze_reactor(repo, RepositoryModel(root=repo, modules=modules), False, None, None)
+    analysis._analyze_reactor(
+        repo, RepositoryModel(root=repo, modules=modules), analysis.AnalyzeOptions(), None, None
+    )
 
 
 @pytest.mark.pins("api.a-module-REMOVES-the-results-the-OTHER-layout-left")
@@ -1837,7 +1845,7 @@ def test_a_one_module_folder_keeps_the_old_file_name(tmp_path: Path):
     analysis._analyze_reactor(
         tmp_path,
         RepositoryModel(root=tmp_path, modules=(_reactor_one_module(core),)),
-        False,
+        analysis.AnalyzeOptions(),
         None,
         None,
     )

@@ -14,6 +14,9 @@ Resolver
   resolve(workspace, model, catalogs, overlays) -> ResolveReport
 ```
 
+The report holds what the resolve counted and what it skipped, and no row it wrote. The rows
+are the workspace's: each reader of them names the tables it reads.
+
 One implementation. Its internals are staged, but the stages are private — they are not
 plug-in points and not commands.
 

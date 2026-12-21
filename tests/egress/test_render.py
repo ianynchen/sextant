@@ -5,13 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from documents import Report, render_module_document, write_metadata
 from sextant.application.ports.detector import ModuleModel
 from sextant.application.ports.scanner import ScannerProvenance
-from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
-from sextant.egress.render.document import render_module_document
 from sextant.egress.render.document_gaps import GAPS
-from sextant.egress.render.metadata import KNOWN_GAPS, write_metadata
+from sextant.egress.render.metadata import KNOWN_GAPS
 
 # The facilities a fixture workspace's documents claim (D02 §3: capabilities and
 # provenance are SCANNER-declared). One entry with libraries, one without, so a
@@ -33,7 +32,7 @@ MODULE = ModuleModel(
     source_roots=(),
     output_dirs=(),
 )
-REPORT = ResolveReport(
+REPORT = Report(
     facts_loaded=42,
     endpoints=[
         {
@@ -154,7 +153,7 @@ def test_metadata_buckets_outbound_and_both_endpoints_into_both_sums(tmp_path: P
     the outbound bucket before this task, which is also why metadata could
     report outbound endpoints beside the (now-retired) gap that denied they
     existed."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=3,
         endpoints=[
             {
@@ -204,7 +203,7 @@ def test_document_draws_the_contract_class_diagram_and_lists_outbound_calls():
     split: shapes/shape_fields become a Mermaid class diagram, and each
     endpoint's descriptor becomes either a contract table (an object payload)
     or an inline label (a scalar, or a collection of one)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=5,
         endpoints=[
             {
@@ -300,7 +299,7 @@ def test_outbound_row_with_no_path_renders_unresolved_in_the_endpoint_column():
     fluent engine records the call honestly rather than guessing at the
     literal inside the lambda, so `path` is NULL. The Endpoint column must
     say so rather than rendering the method beside a literal `None`."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -331,7 +330,7 @@ def test_outbound_row_with_no_method_renders_unresolved_in_the_endpoint_column()
     bare `None` beside a real path would read as a verb literally named
     None, and dropping the row would hide a call the module demonstrably
     makes."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -359,7 +358,7 @@ def test_a_partial_http_row_with_no_peer_says_its_server_address_is_not_read():
     """Android outbound spec M8: a Retrofit row whose builder's `baseUrl` is not read keeps
     its relative path and has no peer. `none recorded` would read as "the call names no
     server"; the server is set where the client is made, and was not read."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -396,7 +395,7 @@ def test_a_partial_call_whose_server_was_not_the_unread_part_says_none_recorded(
     """Review fix round 1, Important 3: `server address not read` only where the row's own
     evidence says the server was the unread part. A call row (no `served_by`) that is
     `partial` for any other reason keeps `none recorded`."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -420,7 +419,7 @@ def test_a_partial_call_whose_server_was_not_the_unread_part_says_none_recorded(
 def test_a_call_whose_host_was_not_read_says_its_server_address_is_not_read():
     """The other side: the unread-host marker is the row's own evidence that the server
     part of the call's address was not read."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -444,7 +443,7 @@ def test_kafka_inbound_row_renders_verbless_with_no_unresolved_marker():
     """A protocol in the verbless set (Task 9) defines no verb, so its wire
     identity is `protocol path` — never a bare `None` standing in for a verb
     that was never there to begin with."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -472,7 +471,7 @@ def test_an_any_method_row_renders_any_never_an_unread_verb():
     `router.route("/my-route")` (and a Quarkus `@Route` naming no `methods`) derives ONE row
     with `method` NULL and `method_kind = any`; rendering `(unresolved)` there tells the
     reader a verb went unread when every verb is served (final review C1)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -498,7 +497,7 @@ def test_a_pattern_path_is_marked_as_a_pattern_in_the_endpoint_column():
     """`path_kind = pattern` (Vert.x spec §3a): the path is a regular expression the
     framework matches, not a URL. Printed bare it reads as a literal address nobody can
     call (final review C1)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -527,7 +526,7 @@ def test_a_graphql_root_operation_renders_protocol_verb_and_field():
     `query orders` names nothing in particular; `GET /v1/orders` does, which
     is why HTTP still renders without the prefix.
     """
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -556,7 +555,7 @@ def test_a_graphql_resolver_renders_verbless_without_an_unresolved_marker():
     verbed set: an HTTP row with no method genuinely is unread and must still
     say so (pinned by the test above this block), while this row must not.
     """
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -587,7 +586,7 @@ def test_an_sse_row_renders_its_protocol_and_its_http_verb():
     /events/stream` names something *wrong* without it — an ordinary REST
     route, which is exactly the reading the reclassification exists to
     correct."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -612,7 +611,7 @@ def test_an_sse_row_with_no_verb_still_reports_the_gap():
     GraphQL resolver's NULL verb is an absence by design, an SSE row's is a
     verb the analysis failed to read. Reusing one set for both questions would
     have made this row quietly claim it was never supposed to have a method."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -634,7 +633,7 @@ def test_an_sse_row_with_no_verb_still_reports_the_gap():
 def test_kafka_row_with_null_path_renders_unresolved_identity():
     """The path half of a verbless identity is unresolved the same way an
     HTTP row's method or path is: named, never a bare `None`."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -664,7 +663,7 @@ def test_inbound_row_with_no_handler_renders_unresolved_in_the_handler_column():
     `handler` NULL, and the column must say so rather than running
     `bare_descriptor(str(None))` and printing the literal word `None`, the
     same honesty the outbound table already gives a NULL peer."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -697,7 +696,7 @@ def test_a_schema_declared_row_with_no_handler_says_so_rather_than_unresolved():
     unread — the two cases are told apart by the row's own columns, not by its
     protocol.
     """
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -787,7 +786,7 @@ def test_the_base_address_gap_retires_into_the_two_boundaries_that_remain():
 def test_inbound_media_column_joins_declared_lists():
     """The Media column reads `consumes → produces`, each side the JSON
     list's comma-joined members (Task 10, brief Step 1)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -815,7 +814,7 @@ def test_inbound_media_column_shows_a_dash_on_either_or_both_null_sides():
     """NULL means no declaration derivable, never a guessed default (spec
     §4) — the column must say `-` rather than silently going blank, on one
     side or both."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=1,
         endpoints=[
             {
@@ -939,7 +938,7 @@ def test_coverage_section_names_an_unresolved_config_join_derivation_by_catalog_
     the catalog that derived them, since neither the key nor the composed
     expression is a column any row carries (Task 7 review's own finding:
     there is no engine-to-report channel)."""
-    report = ResolveReport(
+    report = Report(
         facts_loaded=2,
         endpoints=[
             {
@@ -988,7 +987,7 @@ def test_structure_and_outbound_sections_state_looked_and_found_nothing():
     """NFR-7: a section whose machinery exists but found nothing is empty and
     present, never absent — distinct from a gap, which says the machinery
     itself is missing."""
-    empty_report = ResolveReport(facts_loaded=0, endpoints=[], coverage={})
+    empty_report = Report(facts_loaded=0, endpoints=[], coverage={})
     text = render_module_document(MODULE, empty_report, "a3f91c")
     assert "## Structure" in text
     assert "None derived." in text
@@ -1019,8 +1018,8 @@ _LIBRARY_SYMBOLS = [
 ]
 
 
-def _report_with(row: dict[str, object]) -> ResolveReport:
-    return ResolveReport(
+def _report_with(row: dict[str, object]) -> Report:
+    return Report(
         facts_loaded=42,
         endpoints=[row],
         coverage={"documents": 4, "partial_documents": 0},

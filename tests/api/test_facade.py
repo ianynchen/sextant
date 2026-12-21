@@ -258,6 +258,26 @@ def test_render_writes_both_documents_after_analyze(module_root: Path):
     assert result.html.is_file()
 
 
+def test_render_reads_a_metadata_file_of_an_older_sextant(rendered_root: Path):
+    """The keys a `metadata.json` gained after the first ones are read as absent, never as an
+    error."""
+    path = rendered_root / ".sextant" / "metadata.json"
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    assert metadata["skipped_catalogs"]
+    del metadata["catalogs_run"]
+    for key in ("dependency_source", "dependency_source_reason"):
+        del metadata["module"][key]
+    for skipped in metadata["skipped_catalogs"]:
+        del skipped["feeds"]
+        skipped.pop("cause", None)
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+    result = api.render(rendered_root)
+
+    document = result.markdown.read_text(encoding="utf-8")
+    assert "## Catalogs skipped" in document and "## Known gaps" in document
+    assert result.html.read_text(encoding="utf-8").startswith("<!doctype html>")
+
+
 def test_render_before_analyze_raises_notanalyzederror(tmp_path: Path):
     with pytest.raises(api.NotAnalyzedError):
         api.render(tmp_path)

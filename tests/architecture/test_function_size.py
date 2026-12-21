@@ -13,7 +13,6 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/passes/presence_verdicts.py::presence_verdicts": 269,
     "src/sextant/application/resolve/engines/fluent/engine.py::run": 219,
     "src/sextant/application/resolve/values/writes.py::BindingWrites.binding_writes": 240,
-    "src/sextant/egress/render/document.py::assemble_module_document": 237,
     "src/sextant/ingress/extract/python/scanner.py::PythonScanner.scan": 217,
     "src/sextant/api/enrichment.py::enrich_outcome_of": 194,
     "src/sextant/application/stages/analyze.py::analyze": 194,

@@ -1574,8 +1574,8 @@ GUARDS: dict[str, Guard] = {
         "from one that found 9 of 9 — the whole of OI-167 was invisible that way",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
-                find="    coverage_items += type_header_items(report.coverage, module)\n",
+                path="sextant/egress/render/sections/coverage.py",
+                find="        *_type_header_items(coverage, document.module),\n",
                 replace="",
             ),
         ),
@@ -1588,7 +1588,7 @@ GUARDS: dict[str, Guard] = {
         "(Android outbound Task 7)",
         edits=(
             Edit(
-                path="sextant/egress/render/coverage_items.py",
+                path="sextant/egress/render/sections/coverage.py",
                 find='        if module.dependency_source == "declared"\n',
                 replace='        if module.dependency_source != "maven"  # guard disabled by scripts/guard_check.py\n',
             ),
@@ -3549,13 +3549,13 @@ GUARDS: dict[str, Guard] = {
         "everywhere in the document",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
-                find="            conditions = condition_entries("
+                path="sextant/egress/render/sections/outbound.py",
+                find="        conditions = condition_entries("
                 'endpoint.get("caller"), beans, endpoint.get("served_by"))\n',
-                replace="            conditions = []  # guard disabled by scripts/guard_check.py\n",
+                replace="        conditions = []  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='        entries = condition_entries(row["handler"], beans)\n',
                 replace="        entries = []  # guard disabled by scripts/guard_check.py\n",
             ),
@@ -6695,10 +6695,9 @@ GUARDS: dict[str, Guard] = {
         "`${orders.sweep.cron}` `unresolved` — the answer reaches every exit but the one read",
         edits=(
             Edit(
-                path="sextant/egress/render/document.py",
-                find="scheduled_work_sections(report.scheduled_work, report.resolved_schedules, "
-                "beans, redactor)",
-                replace="scheduled_work_sections(report.scheduled_work, [], beans, redactor)",
+                path="sextant/egress/render/sections/scheduled_work.py",
+                find='        document.rows["resolved_schedules"],\n',
+                replace="        [],  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -6742,12 +6741,12 @@ GUARDS: dict[str, Guard] = {
         "hands a reader the literal the bundle withheld",
         edits=(
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='                row["expression"],\n                lambda value: redactor.redact_text(str(value)),\n',
                 replace='                row["expression"],\n                str,  # guard disabled\n',
             ),
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='        header += code_run(redactor.redact_text(str(row["expression"])))\n',
                 replace='        header += code_run(str(row["expression"]))  # guard disabled\n',
             ),
@@ -6766,7 +6765,7 @@ GUARDS: dict[str, Guard] = {
                 replace='        Column("name", "TEXT", PLAIN),  # guard disabled\n',
             ),
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='                row["name"],\n                lambda value: redactor.redact_text(str(value)),\n',
                 replace='                row["name"],\n                str,  # guard disabled\n',
             ),
@@ -6784,12 +6783,12 @@ GUARDS: dict[str, Guard] = {
         "the code states but no path ties to the row (ruled 2026-10-29)",
         edits=(
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find="    return isinstance(untied, (list, tuple)) and part in untied\n",
                 replace="    return False  # guard disabled\n",
             ),
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='    if value == "":\n        return text_run(_DOES_NOT_APPLY)\n',
                 replace="    # guard disabled\n",
             ),
@@ -11959,12 +11958,12 @@ GUARDS: dict[str, Guard] = {
         why="the document lists a job the framework refuses as a schedule that runs",
         edits=(
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='        if row.get("refused") is not None:\n',
                 replace="        if False:  # guard disabled by scripts/guard_check.py\n",
             ),
             Edit(
-                path="sextant/egress/render/schedule_sections.py",
+                path="sextant/egress/render/sections/scheduled_work.py",
                 find='                + (_REFUSED_RESOLUTION if row.get("refused") is not None else "")\n',
                 replace="                # guard disabled by scripts/guard_check.py\n",
             ),

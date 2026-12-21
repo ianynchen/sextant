@@ -5,7 +5,9 @@ from collections.abc import Sequence
 from typing import cast
 
 from sextant.egress.render.document_model import DetailEntry, Run, code_run, runs_of, text_run
+from sextant.egress.render.section import Document
 from sextant.egress.render.viewmodel import simple_name
+from sextant.egress.render.wire_cells import wire_identity
 
 
 def detail_header(identity: str, symbol_or_fallback: tuple[Run, ...]) -> DetailEntry:
@@ -89,6 +91,26 @@ def via_entry(endpoint: dict[str, object], origin_by_symbol: dict[str, str]) -> 
     deriving = endpoint.get("handler") or endpoint.get("caller")
     origin = None if deriving is None else origin_by_symbol.get(str(deriving))
     return None if origin is None else DetailEntry(text_run("Via"), code_run(origin), None)
+
+
+def library_origins(document: Document) -> dict[str, str]:
+    """The library each symbol of an extracted library came from."""
+    return {str(row["symbol"]): str(row["origin"]) for row in document.rows["library_symbols"]}
+
+
+def inbound_rows(document: Document) -> list[dict[str, object]]:
+    return [e for e in document.rows["endpoints"] if str(e["direction"]) in ("inbound", "both")]
+
+
+def attributed_inbound(document: Document) -> frozenset[str]:
+    """The wire identities the inbound section states a library attribution for, so the outbound
+    section does not repeat one (a `both` row is listed in both)."""
+    origins = document.kept(library_origins)
+    return frozenset(
+        wire_identity(endpoint, document.redactor)
+        for endpoint in inbound_rows(document)
+        if via_entry(endpoint, origins) is not None
+    )
 
 
 def _declared_throws(endpoint: dict[str, object]) -> list[str]:

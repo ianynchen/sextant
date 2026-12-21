@@ -249,11 +249,11 @@ def test_a_skipped_module_leaves_the_results_of_the_one_beside_it(tmp_path: Path
     gone = layout.workspace_dir_of(tmp_path, None, jvm_module.results_name)
     for folder in (kept, gone):
         _write(folder / "workspace.duckdb", "results")
-    stage = SimpleNamespace(report=SimpleNamespace(endpoints=[], value_resolutions=0))
+    stage = SimpleNamespace(report=SimpleNamespace(endpoint_count=0, value_resolutions=0))
     monkeypatch.setattr(analysis, "_run_analyze", lambda *args, **kwargs: stage)
     monkeypatch.setattr(analysis, "_skip_reason", lambda module: module.skip_reason)
 
-    analysis._analyze_reactor(tmp_path, model, False, None, None)
+    analysis._analyze_reactor(tmp_path, model, analysis.AnalyzeOptions(), None, None)
 
     assert (kept / "workspace.duckdb").is_file()
     assert not (gone / "workspace.duckdb").exists()

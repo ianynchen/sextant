@@ -25,7 +25,7 @@ from pydantic import TypeAdapter, ValidationError
 from sextant.application.enrich.brief import compose_brief
 from sextant.application.enrich.tools import ToolDefinition
 from sextant.application.enrich.validate import Refusal, validate_overlay
-from sextant.application.ports.enrichment import EnrichmentBrief
+from sextant.application.ports.enrichment import EnrichmentAnswers, EnrichmentBrief
 from sextant.application.ports.workspace import Workspace
 from sextant.domain.enrichment import Claim, EnrichmentOverlay, Provenance
 from sextant.domain.redaction import Redactor
@@ -84,6 +84,20 @@ class EnrichResult:
     partial: bool
     partial_reason: str | None
     transcript: tuple[dict[str, object], ...]
+
+
+@dataclass(frozen=True)
+class RunLabel:
+    """Who answered, and against what: the part of an overlay's `Provenance` that the caller
+    knows. `run_at` defaults to now, in UTC, to the second (2K design §6's own
+    `Provenance.run_at`: carried as written text, ISO 8601, so a caller pinning a golden
+    fixture's run_at need only pass one through rather than patch a clock)."""
+
+    agent: str
+    model: str
+    instructions_hash: str
+    workspace_fingerprint: str
+    run_at: str | None = None
 
 
 def compose(
@@ -155,39 +169,27 @@ def _extracted_array(answers_text: str) -> str:
 
 
 def validate_and_finish(
-    answers_text: str,
+    answers: EnrichmentAnswers,
     workspace: Workspace,
     module_root: Path,
     redactor: Redactor,
-    agent_name: str,
-    model_name: str,
-    instructions_hash: str,
-    workspace_fingerprint: str,
-    partial: bool = False,
-    partial_reason: str | None = None,
-    transcript: tuple[dict[str, object], ...] = (),
-    run_at: str | None = None,
+    label: RunLabel,
 ) -> EnrichResult:
-    """`answers_text` (the agent's final response text, or an `--ingest`
-    file's whole content) turned into a validated `EnrichResult` — the step
+    """`answers` (the agent's own, or an `--ingest` file's whole content with
+    an empty transcript) turned into a validated `EnrichResult` — the step
     every door shares once it has answers, agent-driven or supplied.
-
-    `run_at` defaults to now, in UTC, to the second (2K design §6's own
-    `Provenance.run_at`: carried as written text, ISO 8601, so a caller
-    pinning a golden fixture's run_at need only pass one through rather than
-    patch a clock).
     """
-    if partial and not answers_text.strip():
+    if answers.partial and not answers.text.strip():
         # 2N design §1: a capped run that produced no final text is a loud
         # failure NAMING the partial reason, never `MalformedAnswersError`
         # — there is no JSON to have failed to parse. Checked before the
         # `json.loads` below, which an empty string would otherwise fail on
         # the wrong way (a decode error, not this honest absence).
         raise EmptyPartialAnswerError(
-            f"the run ended early ({partial_reason}) and returned no answers"
+            f"the run ended early ({answers.partial_reason}) and returned no answers"
         )
     try:
-        raw = json.loads(_extracted_array(answers_text))
+        raw = json.loads(_extracted_array(answers.text))
         claims = _CLAIMS.validate_python(raw)
     except (json.JSONDecodeError, ValidationError) as broken:
         raise MalformedAnswersError(
@@ -195,12 +197,12 @@ def validate_and_finish(
         ) from broken
 
     provenance = Provenance(
-        model=model_name,
-        agent=agent_name,
-        instructions_hash=instructions_hash,
+        model=label.model,
+        agent=label.agent,
+        instructions_hash=label.instructions_hash,
         redaction_set_hash=redactor.rule_set_hash,
-        run_at=run_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        workspace_fingerprint=workspace_fingerprint,
+        run_at=label.run_at or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        workspace_fingerprint=label.workspace_fingerprint,
     )
     draft = EnrichmentOverlay(produced_by=provenance, claims=claims)
     accepted, refusals = validate_overlay(draft, workspace, module_root, redactor)
@@ -208,7 +210,7 @@ def validate_and_finish(
     return EnrichResult(
         overlay=overlay,
         refusals=refusals,
-        partial=partial,
-        partial_reason=partial_reason,
-        transcript=transcript,
+        partial=answers.partial,
+        partial_reason=answers.partial_reason,
+        transcript=tuple(answers.transcript),
     )

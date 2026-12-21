@@ -7,6 +7,7 @@ import duckdb
 import pytest
 
 from application.resolving import derive_endpoints
+from documents import write_index
 from sextant.application.boundary.source import NotABoundarySource
 from sextant.domain.closed_sets import ConstructKind, OriginTier
 from sextant.domain.factfile import write_fact_file
@@ -26,7 +27,6 @@ from sextant.domain.facts import (
     SymbolFact,
 )
 from sextant.domain.redaction import REDACTED, RedactionRules, Redactor
-from sextant.egress.export.index import write_index
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb import derived_queries, fact_queries, named_sql

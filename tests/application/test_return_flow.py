@@ -36,7 +36,7 @@ from typing import Any
 import pytest
 from fixture_module import write_fixture_module_fact
 
-from sextant.application.resolve.passes.pipeline import ResolveReport
+from documents import Report
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.domain.closed_sets import ConstructKind, Evidence, OriginTier, Resolution
 from sextant.domain.factfile import write_fact_file
@@ -60,7 +60,7 @@ _DESCRIBE = _MODULE + _TRACE + "TraceProbe#describe(sig_99bf8bb7)."
 
 @pytest.fixture(scope="module")
 def flows(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ) -> list[dict[str, object]]:
     """`return_flows` as the resolve wrote it. The pass runs inside `resolve`,
     so nothing here re-derives anything: these are the rows a `sextant module
@@ -204,7 +204,7 @@ def test_a_call_into_a_third_party_produces_no_row(flows):
 
 
 def test_a_lambda_creation_site_is_never_linked_to_the_body_it_creates(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
     flows: list[dict[str, object]],
 ):
     """A fabrication near-miss. An `invokedynamic`'s `result` is the
@@ -239,7 +239,7 @@ def test_a_void_call_contributes_nothing_because_there_is_no_value_to_explain(fl
 
 
 def test_the_table_is_replaced_whole_rather_than_appended_to(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The reset/insert discipline every derived table here keeps. Running the
     pass twice must leave the same rows, not twice as many — a stale or doubled

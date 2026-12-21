@@ -5,18 +5,18 @@
 It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`, each into a
 fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
 repositories). It compares every facts `.jsonl` file (`<workspace>/facts/`, where
-`application/stages/analyze.py` writes them) byte for byte, then every table of the workspace
-database (`<workspace>/workspace.duckdb`), which holds what `resolve` derives after the facts
-are written: every column, the rows in any order. DuckDB compares one table at a time
-(`EXCEPT ALL` both ways), so no table is held in this process. It prints the first differing
-line of each file, and a row only one side holds of each table, that differs. With `--bundles`,
-each tree also exports what it analysed (`sextant module export`), and every file of the two
-bundles is compared: a Parquet file by its columns and its rows IN ORDER (the order is part of
-what a bundle says, NFR-1), every other file byte for byte. Exit 1 on any
-difference; where an analysis fails with one tree and not the other, or with both but with
-different messages (elapsed times aside); and where an analysis succeeds and writes no facts
-file or no workspace database. An analysis that fails with both trees alike is printed and is
-no difference.
+`application/stages/analyze.py` writes them) and `metadata.json` byte for byte, then every
+table of the workspace database (`<workspace>/workspace.duckdb`), which holds what `resolve`
+derives after the facts are written: every column, the rows in any order. DuckDB compares one
+table at a time (`EXCEPT ALL` both ways), so no table is held in this process. It prints the
+first differing line of each file, and a row only one side holds of each table, that differs.
+With `--bundles`, each tree also renders and exports what it analysed (`sextant module render`,
+then `export`), and every file of the two bundles is compared, the two documents of `render/`
+among them: a Parquet file by its columns and its rows IN ORDER (the order is part of what a
+bundle says, NFR-1), every other file byte for byte. Exit 1 on any difference; where an
+analysis fails with one tree and not the other, or with both but with different messages
+(elapsed times aside); and where an analysis succeeds and writes no facts file or no workspace
+database. An analysis that fails with both trees alike is printed and is no difference.
 
 Each source tree needs its own extractor at `sextant/extractor-jvm/sextant-extractor.jar`
 (git-ignored, so `git archive` leaves it out): a frozen copy without one is refused rather than
@@ -62,17 +62,18 @@ def _first_difference(old: bytes, new: bytes) -> str:
     return f"line {min(len(old_lines), len(new_lines)) + 1}: one file ends first"
 
 
-def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
-    """The analysis's failure output, None where it succeeded."""
+def _run(src: Path, verb: str, module: Path, *options: str) -> str | None:
+    """`sextant module <verb> <module>` with `src`: its failure output, None where it
+    succeeded."""
     done = subprocess.run(
         [
             sys.executable,
             "-c",
             "from sextant.cli.app import cli; cli()",
             "module",
-            "analyze",
-            str(repo),
-            *(["--workspace", str(workspace)] if workspace is not None else []),
+            verb,
+            str(module),
+            *options,
         ],
         env={**os.environ, "PYTHONPATH": str(src)},
         check=False,
@@ -80,6 +81,12 @@ def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
         text=True,
     )
     return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
+
+
+def _analyze(src: Path, repo: Path, workspace: Path | None) -> str | None:
+    """The analysis's failure output, None where it succeeded."""
+    options = ["--workspace", str(workspace)] if workspace is not None else []
+    return _run(src, "analyze", repo, *options)
 
 
 def _facts(root: Path) -> dict[str, Path]:
@@ -165,34 +172,12 @@ def _parquet_difference(old: Path, new: Path) -> str | None:
     return f"a row\n    old: {rows[0]}\n    new: {rows[1]}"
 
 
-def _export(src: Path, module: Path, workspace: Path, out: Path) -> str | None:
-    """`sextant module export` of one analysed module, with `src`; its failure output."""
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from sextant.cli.app import cli; cli()",
-            "module",
-            "export",
-            str(module),
-            "--workspace",
-            str(workspace),
-            "--out",
-            str(out),
-        ],
-        env={**os.environ, "PYTHONPATH": str(src)},
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
-
-
 def _bundles(src: Path, repo: Path, scratch: Path) -> dict[str, bytes | Path]:
     """Every file of the bundles `src` exports from the analysis `_one_side` just wrote under
     `scratch`, by its path under `bundle/`: one bundle, or one per module of a multi-module
-    root. An export that fails is an entry holding its output, so a failure on one side only
-    differs."""
+    root. The documents are rendered first, because a bundle ships them where they exist. A
+    render or an export that fails is an entry holding its output, so a failure on one side
+    only differs."""
     out = scratch / "bundle"
     shutil.rmtree(out, ignore_errors=True)
     workspace = scratch / "workspace"
@@ -206,10 +191,11 @@ def _bundles(src: Path, repo: Path, scratch: Path) -> dict[str, bytes | Path]:
     )
     found: dict[str, bytes | Path] = {}
     for module, results, target in modules:
-        failure = _export(src, module, results, target)
-        if failure is not None:
-            name = target.relative_to(scratch).as_posix()
-            found[f"{name}/export failed"] = _without_times(failure).encode()
+        for verb, options in (("render", ()), ("export", ("--out", str(target)))):
+            failure = _run(src, verb, module, "--workspace", str(results), *options)
+            if failure is not None:
+                name = target.relative_to(scratch).as_posix()
+                found[f"{name}/{verb} failed"] = _without_times(failure).encode()
     found |= {
         f"bundle/{path.relative_to(out).as_posix()}": path
         for path in sorted(out.rglob("*"))
@@ -219,10 +205,10 @@ def _bundles(src: Path, repo: Path, scratch: Path) -> dict[str, bytes | Path]:
 
 
 def _results(root: Path) -> dict[str, bytes | Path]:
-    """The facts files and the workspace database one analysis wrote under `root`, each by
-    its path: each is compared where it lies."""
-    database = root / _DATABASE
-    return {**_facts(root), **({_DATABASE: database} if database.is_file() else {})}
+    """The facts files, the workspace database and `metadata.json` one analysis wrote under
+    `root`, each by its path: each is compared where it lies."""
+    others = {name: root / name for name in (_DATABASE, "metadata.json")}
+    return {**_facts(root), **{name: path for name, path in others.items() if path.is_file()}}
 
 
 def _read(held: bytes | Path) -> bytes:

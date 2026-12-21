@@ -23,13 +23,13 @@ from sextant.application.ports.detector import LibraryRoot, ModuleModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.resolve.passes.resolved_peers import resolved_peers
 from sextant.application.resolve.rules.config import scope_config_models
-from sextant.application.stages.analyze import analyze
 from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.ingress.read.registry import READERS
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 _LIBRARIES = {**_CLIENTS, "pydantic-settings": "2.16.3", "python-dotenv": "1.2.4"}
 

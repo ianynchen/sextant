@@ -2,6 +2,7 @@
 
 **Status:** approach B chosen, and this design approved, by the user on 2026-12-16.
 Issue SEXTANT-603. Branch `refactor/coupling`, worktree `.worktrees/structure`, from `main` 5094f3fe.
+**Built:** all 8 parts, one pull request each: #158, #159, #162, #164, #165, #169, #170, and part 8.
 
 ## Intent
 

@@ -18,9 +18,9 @@ walk having to be reopened the day it does.
 import pytest
 from fixture_module import write_fixture_module_fact
 
+from documents import Report
 from sextant.application.query.trace import Trace, _Index, _traced, _walk, trace_of, traces_of
 from sextant.application.resolve.passes.call_edges import record_call_edges
-from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.application.resolve.passes.roots import Root, roots_of
 from sextant.domain.closed_sets import ConstructKind, OriginTier, RootKind, TraceStop
 from sextant.domain.factfile import write_fact_file
@@ -50,7 +50,7 @@ _SHORTEN = Root(
 
 
 def test_a_walk_from_a_real_root_goes_deeper_than_one_hop(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """**The assertion a broken join cannot pass.** A walk whose edges matched
     nothing would still answer for every root — with one level of terminals,
@@ -64,7 +64,7 @@ def test_a_walk_from_a_real_root_goes_deeper_than_one_hop(
 
 
 def test_a_walk_reaches_a_named_body_two_hops_from_its_root(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """Depth alone is a number; this names the method. `TraceProbe#describe`
     calls `Refiner#refine` through the interface, and the body that answers it
@@ -83,7 +83,7 @@ def test_a_walk_reaches_a_named_body_two_hops_from_its_root(
 
 
 def test_the_walk_takes_a_root_of_every_kind_and_branches_on_none(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """**`I3` in one assertion.** The user's ruling was that a scheduled job
     contains business logic and deserves the same trace an endpoint does; the
@@ -99,7 +99,7 @@ def test_the_walk_takes_a_root_of_every_kind_and_branches_on_none(
 
 
 def test_every_root_the_table_holds_is_traced_and_in_the_tables_order(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`traces_of` answers for the whole root set, in the order the table fixes
     (NFR-1) — so two runs produce the same list and a caller that renders them
@@ -111,7 +111,7 @@ def test_every_root_the_table_holds_is_traced_and_in_the_tables_order(
 
 
 def test_a_trace_carries_what_its_root_hands_back(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """The "→ response" half of request-to-response. Nothing in the module
     calls a root, so no return flow describes one; the root's own
@@ -122,7 +122,7 @@ def test_a_trace_carries_what_its_root_hands_back(
 
 
 def test_a_recursive_call_is_reported_as_a_cycle_and_the_walk_terminates(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """Recursion is real code. `SoleRefiner#shorten` calls itself, so the walk
     meets a callee that is already on its path — it says `cycle` and stops
@@ -135,7 +135,7 @@ def test_a_recursive_call_is_reported_as_a_cycle_and_the_walk_terminates(
 
 
 def test_the_walk_is_bounded_by_the_evidence_and_not_by_a_counter(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """FR-6 (F7 §8.1, W31): a trace stops at a terminal or a stated boundary, never at a
     depth counter.
@@ -313,7 +313,7 @@ def test_a_hop_into_a_method_already_on_the_path_is_a_cycle():
 
 
 def test_a_terminal_is_where_the_workspace_stopped_and_not_where_the_walk_did(
-    resolved_fixture: tuple[DuckDbWorkspace, ResolveReport],
+    resolved_fixture: tuple[DuckDbWorkspace, Report],
 ):
     """`Trace.terminals` is the third-party boundary alone. A `cycle` and a
     `revisited` step are places the walk had already been, and neither leaves

@@ -150,52 +150,54 @@ class AnalyzeResult:
     notes: tuple[str, ...] = ()
 
 
-def analyze(
-    path: Path,
-    workspace: Workspace,
-    detectors: Sequence[Detector],
-    scanners: Sequence[Scanner],
-    catalogs: CatalogSource,
-    fact_root: Path,
-    progress: Progress,
-    # Defaulted so every existing caller — every test that builds this
-    # pipeline by hand — keeps working unchanged. A module with no resource
-    # roots, or a registry with no reader, reads nothing here regardless.
-    readers: Sequence[ArtifactReader] = (),
-    # Defaulted for the same reason. A caller supplying neither this nor any
-    # schema reader interprets no schema at all — never constructed here:
-    # the naming it closes over is per-language knowledge only the cli
-    # composition root may import (ARCHITECTURE §10's JVM-confinement rule;
-    # `DescriptorInterpreter`'s own docstring says why this is a Protocol
-    # rather than the interpreter's own `GeneratedNaming` parameter).
-    interpret: DescriptorInterpreter | None = None,
-    # Threaded to the detector and nowhere else (2M design §1 network-posture
-    # bullet): the port parameter exists on every detector, and the CLI's
-    # `--allow-resolve` passes it (`cli/app.py` → `api/analysis.py` → here), so an
-    # offline-only build opts into the one online retry `allow_resolve` is for
-    # by asking. Defaulted so every existing caller stays offline exactly as
-    # before. *This read "nothing passed it" until the 2O documentation sweep
-    # (`A-Mi16`); the flag arrived in the same commit that wrote the sentence.*
-    allow_resolve: bool = False,
-    # The root a `.sextantignore` sits at and every pattern in it is written
-    # against (D04 §3, `A-M16`). Defaulted to None so every existing caller —
-    # every test that builds this pipeline by hand — keeps the module-root
-    # behaviour it had; `api/analysis.py` passes the analysed root, which is the
-    # reactor's for a submodule and the module's own for a single-module
-    # repository.
-    ignore_root: Path | None = None,
-    # Spec 2026-09-22 §7a, threaded to `resolve` and nowhere else: the CLI's
-    # `--shadow` reaches it (`cli/app.py` -> `api/analysis.py` -> here) so a reviewer can
-    # ask one analysis what the backward value walk WOULD resolve, without a
+@dataclass(frozen=True)
+class Adapters:
+    """What the composition root chooses: which adapter reads what. The stage selects one of a
+    registry when it knows the module's languages, and constructs none."""
+
+    detectors: Sequence[Detector]
+    scanners: Sequence[Scanner]
+    catalogs: CatalogSource
+    # A module with no resource roots, or a registry with no reader, reads nothing.
+    readers: Sequence[ArtifactReader] = ()
+    # Without this no schema is interpreted. Never constructed here: the naming it closes
+    # over is per-language knowledge only the composition root may import (ARCHITECTURE §10's
+    # JVM-confinement rule; `DescriptorInterpreter`'s own docstring says why this is a
+    # Protocol rather than the interpreter's own `GeneratedNaming` parameter).
+    interpret: DescriptorInterpreter | None = None
+
+
+@dataclass(frozen=True)
+class AnalyzeChoices:
+    """What one run asks for. Each default is an ordinary offline analysis of one module."""
+
+    # Threaded to the detector and nowhere else (2M design §1 network-posture bullet): the
+    # CLI's `--allow-resolve` (`cli/app.py` → `api/analysis.py` → here), by which an
+    # offline-only build opts into the one online retry.
+    allow_resolve: bool = False
+    # Spec 2026-09-22 §7a, threaded to `resolve` and nowhere else: the CLI's `--shadow`, by
+    # which a reviewer asks one analysis what the backward value walk WOULD resolve, without a
     # single row of `endpoints`, `endpoint_metadata` or `shapes` moving.
-    # Defaulted off, so every existing caller analyses exactly as before.
-    shadow: bool = False,
+    shadow: bool = False
+    # The root a `.sextantignore` sits at and every pattern in it is written against (D04 §3,
+    # `A-M16`): the analysed root, which is the reactor's for a submodule and the module's own
+    # for a single-module repository. None is the module's own.
+    ignore_root: Path | None = None
     # OI-325: a digest of everything outside the fact files that the resolve reads and this
     # stage cannot see — the catalogs and Sextant's own code — from the composition root.
     # Given, a resolve over the same fact files, capabilities, flag and versions as the
-    # workspace's last finished one is not run again: its tables are the answer. None, the
-    # default every caller that builds this pipeline by hand keeps, resolves every time.
-    resolve_inputs: str | None = None,
+    # workspace's last finished one is not run again: its tables are the answer. None resolves
+    # every time.
+    resolve_inputs: str | None = None
+
+
+def analyze(
+    path: Path,
+    workspace: Workspace,
+    adapters: Adapters,
+    fact_root: Path,
+    progress: Progress,
+    choices: AnalyzeChoices,
 ) -> AnalyzeResult:
     progress.define("detect", "detect")
     progress.define("scan", "scan")
@@ -204,14 +206,16 @@ def analyze(
     progress.define("resolve", "resolve")
 
     progress.start("detect")
-    model = select_detector(detectors, path).detect(path, allow_resolve=allow_resolve)
+    model = select_detector(adapters.detectors, path).detect(
+        path, allow_resolve=choices.allow_resolve
+    )
     module = model.modules[0]
     progress.finish("detect", f"modules: {len(model.modules)}")
 
     # Selected here, not by the caller: a scanner is chosen per language
     # (ARCHITECTURE §7) and the languages are not known until detection has
     # run. The registry is the composition root's; the moment is the pipeline's.
-    scanner = select_scanner(scanners, module.languages)
+    scanner = select_scanner(adapters.scanners, module.languages)
     progress.start("scan")
     # Every library fact from a PREVIOUS run of this workspace goes first,
     # before a single one of this run's is written. A fact file is written
@@ -302,8 +306,8 @@ def analyze(
     # contain, which is a question about where the file lives rather than about
     # how it is read.
     ignore = IgnoreRules.load(
-        ignore_root
-        if ignore_root is not None and module.root.is_relative_to(ignore_root)
+        choices.ignore_root
+        if choices.ignore_root is not None and module.root.is_relative_to(choices.ignore_root)
         else module.root
     )
     scan_report = scanner.scan(
@@ -436,10 +440,10 @@ def analyze(
     # instead of asserting an answer. A facility that ran and found no file
     # writes no document and is correctly absent from the provenance.
     read_scanner_ids: set[str] = set()
-    schema_readers = [reader for reader in readers if reader.reads_schema_sources]
+    schema_readers = [reader for reader in adapters.readers if reader.reads_schema_sources]
     for root in module.resource_roots:
         for reader, owned in group_files_by_reader(
-            _config_files(module, root, schema_readers, ignore), readers
+            _config_files(module, root, schema_readers, ignore), adapters.readers
         ):
             request = ReadRequest(
                 module_id=module.module_id, version=module.version, files=owned, root=root
@@ -452,7 +456,7 @@ def analyze(
     # The files the module's own code names as config (a settings class's `env_file`), read by
     # the reader that claims each NAME. The walk above never sees them: the built-in ignore layer
     # hides every `.env` from it, and a file nothing names is never opened.
-    unread = list(named_config_files(module, fact_root, catalogs.load(), ignore))
+    unread = list(named_config_files(module, fact_root, adapters.catalogs.load(), ignore))
     # The test tool's settings file, offered by name in the tool's order: the reader that
     # claims the names reads the first that holds its settings (ruled 2026-11-26).
     # shortcut: the module's root only, the scanner also looks in the folders above it;
@@ -464,7 +468,7 @@ def analyze(
         and not ignore.matches(settings_file)
         and settings_file not in unread
     ]
-    for reader in readers:
+    for reader in adapters.readers:
         owned = tuple(file for file in unread if reader.accepts(file.name))
         if not owned:
             continue
@@ -512,32 +516,36 @@ def analyze(
     # without touching the filesystem itself (ARCHITECTURE §10).
     progress.start("interpret")
     descriptors_not_interpreted: tuple[str, ...] = ()
-    if interpret is not None:
-        descriptors_not_interpreted = _interpret_into_the_fact_tree(fact_root, interpret)
+    if adapters.interpret is not None:
+        descriptors_not_interpreted = _interpret_into_the_fact_tree(fact_root, adapters.interpret)
     progress.finish("interpret", f"{len(descriptors_not_interpreted)} not interpreted")
 
     progress.start("resolve")
     capabilities = scanner.capabilities()
-    report = _kept_resolve(workspace, fact_root, capabilities, shadow, resolve_inputs)
+    report = _kept_resolve(
+        workspace, fact_root, capabilities, choices.shadow, choices.resolve_inputs
+    )
     if report is None:
         workspace.derive("resolve_stamp_reset")
-        report = resolve(workspace, fact_root, catalogs, capabilities, shadow=shadow)
-        if resolve_inputs is not None:
+        report = resolve(
+            workspace, fact_root, adapters.catalogs, capabilities, shadow=choices.shadow
+        )
+        if choices.resolve_inputs is not None:
             workspace.derive(
                 "resolve_stamp_insert",
-                key=_resolve_key(fact_root, capabilities, shadow, resolve_inputs),
+                key=_resolve_key(fact_root, capabilities, choices.shadow, choices.resolve_inputs),
                 report=_stamped_report(report),
             )
-        progress.finish("resolve", f"{len(report.endpoints)} endpoints")
+        progress.finish("resolve", f"{report.endpoint_count} endpoints")
     else:
-        progress.finish("resolve", f"{len(report.endpoints)} endpoints, nothing changed")
+        progress.finish("resolve", f"{report.endpoint_count} endpoints, nothing changed")
 
     # The detector always writes the module document, so it is always a
     # producer; the class scanner reports its own third-party libraries; the
     # config reader joins only if it wrote at least one document. Sorted by id
     # so `metadata.json` is byte-identical between runs (NFR-1).
-    # Named `produced_by`, not `scanners`: this stage's `scanners` parameter
-    # holds the Scanner IMPLEMENTATIONS it may choose between, which is a
+    # Named `produced_by`, not `scanners`: `adapters.scanners` holds the
+    # Scanner IMPLEMENTATIONS this stage may choose between, which is a
     # different thing from the facilities that turned out to write documents.
     produced_by = [
         ScannerProvenance(_MODULE_SCANNER_ID),

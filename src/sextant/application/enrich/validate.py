@@ -127,7 +127,7 @@ _NODE_DECLARATION = re.compile(
 # repo's own `redact:` value pattern) reaches the model already
 # `redact_text`-ed — the model never sees the raw value, and a verdict it
 # writes can only ever echo the redacted spelling back. Defaulted, like
-# `document._DEFAULT_REDACTOR`, so every existing caller of this module —
+# `section.DEFAULT_REDACTOR`, so every existing caller of this module —
 # every test that builds an overlay by hand — keeps comparing against the
 # built-in set alone, unchanged.
 _DEFAULT_REDACTOR = Redactor.from_rules()

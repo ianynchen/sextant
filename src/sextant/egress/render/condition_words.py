@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.resolve.passes.bean_conditions import INHERITED, NO_HEIR
-from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.application.resolve.passes.presence_verdicts import COMPETITORS
 from sextant.application.resolve.rules.condition_evidence import redact_condition_evidence
 from sextant.application.resolve.rules.condition_types import PRESENCE
@@ -19,6 +18,7 @@ from sextant.egress.render.document_model import (
     runs_of,
     text_run,
 )
+from sextant.egress.render.section import Document
 from sextant.egress.render.viewmodel import simple_name
 from sextant.egress.render.wire_cells import short_handler
 
@@ -41,16 +41,16 @@ class BeanConditions:
     beans: dict[str, str]
 
 
-def bean_conditions(report: ResolveReport, redactor: Redactor) -> BeanConditions:
-    """The index, each presence verdict's evidence masked by `redactor` as it is read
-    (`masked_evidence`)."""
+def bean_conditions(document: Document) -> BeanConditions:
+    """The index, each presence verdict's evidence masked by the document's redactor as it is
+    read (`masked_evidence`). Read through `Document.kept`, so it is built once."""
     routes: dict[str, dict[str | None, list[Mapping[str, object]]]] = {}
-    for row in report.bean_conditions:
+    for row in document.rows["bean_conditions"]:
         routes.setdefault(str(row["bean"]), {}).setdefault(_opt(row.get("via")), []).append(row)
     presence: dict[str, list[Mapping[str, object]]] = {}
-    for row in report.bean_presence:
-        presence.setdefault(str(row["bean"]), []).append(masked_evidence(row, redactor))
-    beans = {str(row["symbol"]): str(row["bean"]) for row in report.symbol_beans}
+    for row in document.rows["bean_presence"]:
+        presence.setdefault(str(row["bean"]), []).append(masked_evidence(row, document.redactor))
+    beans = {str(row["symbol"]): str(row["bean"]) for row in document.rows["symbol_beans"]}
     return BeanConditions(routes, presence, beans)
 
 
