@@ -102,9 +102,10 @@ reader meets them in.
 
 To add a section, write the module and its line in `SECTIONS`. Nothing else changes: the
 composition root loads the tables the sections name (`DOCUMENT_READS`), and
-`egress/render/document.py` joins the blocks. A table that a section reads and does not name is
-a `KeyError`, never a section that says *None found.* about a table nobody loaded. A test finds
-a module of the folder that has no line in `SECTIONS`.
+`egress/render/document.py` joins the blocks. A table that no section names is a
+`KeyError`, never a section that says *None found.* about a table nobody loaded. Tests find a
+section that reads a table it does not name, and a module of the folder that has no line in
+`SECTIONS`.
 
 A section also says where a claim of the overlay can go (`Built.places`): it records the place
 while it builds, and `claim_interleave.py` puts the claims there.
