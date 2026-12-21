@@ -1569,8 +1569,8 @@ its members' callers depend on.
 **`uses` reads type arguments at every nesting depth**, so `List<Money>` and `Map<String,
 Money>` both use `Money`; it also returns the type's direct subtypes, which `type_hierarchy`
 records. Measured on `mall-admin`, `PmsProduct` went from 13 uses to 21 once
-it did. The depth is walked in Python, not SQL: the dependency floor (`duckdb>=1.1`) has no
-`json_tree`, so `question_uses` selects every member whose signature TEXT contains the bare
+it did. The depth is walked in Python, not SQL: the dependency floor of the time (`duckdb>=1.1`)
+had no `json_tree`, so `question_uses` selects every member whose signature TEXT contains the bare
 type, which a true match always does, and the parsed signature confirms each — the text test
 can only admit, the walk decides.
 

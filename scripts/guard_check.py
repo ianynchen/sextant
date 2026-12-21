@@ -6063,18 +6063,18 @@ GUARDS: dict[str, Guard] = {
                 path=_DERIVE_ENDPOINTS,
                 find="        coalesce(list_extract(list_filter(list_transform(\n"
                 "            cp.produces_from,\n"
-                "            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n)"
+                "            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n)"
                 " IS NOT NULL\n"
                 "                      THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),\n"
                 "                                    [a.args ->> n]) END\n"
-                "        ), v -> v IS NOT NULL), 1), smp.found) AS produces_list,",
+                "        ), lambda v: v IS NOT NULL), 1), smp.found) AS produces_list,",
                 replace="        coalesce(smp.found, list_extract(list_filter(list_transform(\n"
                 "            cp.produces_from,\n"
-                "            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n)"
+                "            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n)"
                 " IS NOT NULL\n"
                 "                      THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),\n"
                 "                                    [a.args ->> n]) END\n"
-                "        ), v -> v IS NOT NULL), 1)) AS produces_list,  -- guard disabled",
+                "        ), lambda v: v IS NOT NULL), 1)) AS produces_list,  -- guard disabled",
             ),
         ),
     ),
@@ -6308,13 +6308,13 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_DERIVE_ENDPOINTS,
-                find="                             x -> CASE WHEN starts_with(construct_name, x)\n"
+                find="                             lambda x: CASE WHEN starts_with(construct_name, x)\n"
                 "                                            AND length(construct_name)"
                 " > length(x)\n"
                 "                                            AND regexp_matches(\n"
                 "                                                substr(construct_name,"
                 " length(x) + 1, 1), '[A-Z]')",
-                replace="                             x -> CASE WHEN"
+                replace="                             lambda x: CASE WHEN"
                 " starts_with(construct_name, x)",
             ),
         ),

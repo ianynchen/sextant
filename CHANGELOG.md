@@ -159,6 +159,11 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **`module analyze` works on DuckDB 2.0** (OI-634). A fresh install takes DuckDB 2.0.1, which
+  refuses the old lambda syntax of the endpoint derivation, so each analysis stopped with a
+  `Binder Error`. The lambdas are written in the syntax that DuckDB 1.5 and 2.0 accept. The
+  dependency floor is `duckdb>=1.5`: it said 1.1, and the export and the read gate fail on 1.4
+  and earlier.
 - **An index of the value walk that is dropped is free at once.** Each walk and its parts held one
   another, so an index that a round of the receiver binding dropped stayed in memory until the
   garbage collector ran, and `analyze` raises the thresholds of the collector.

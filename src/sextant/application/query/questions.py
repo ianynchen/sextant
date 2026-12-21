@@ -19,8 +19,8 @@ what waits.
 ## Why a signature is matched here and not in SQL
 
 A type can be named at any depth of a signature's type arguments, and walking JSON to an
-unknown depth in SQL needs DuckDB's `json_tree`, which the dependency floor (`duckdb>=1.1`)
-does not have. So `uses`, and `impact`'s type references, read in ONE query every member
+unknown depth in SQL needs DuckDB's `json_tree`, which the dependency floor of the time
+(`duckdb>=1.1`) did not have. So `uses`, and `impact`'s type references, read in ONE query every member
 whose signature TEXT contains the bare type — a true match always does — and `_names` below
 confirms each candidate by walking the parsed signature: every parameter's `type` and the
 `returns`, then their `arguments` recursively. The text test can only admit; the walk is

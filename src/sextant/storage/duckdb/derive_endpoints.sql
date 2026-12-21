@@ -600,16 +600,16 @@ declared AS (
         -- path and no sibling or default may stand in front of it.
         coalesce(list_extract(list_filter(list_transform(
             cp.pattern_from,
-            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
+            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
                       THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),
                                     [a.args ->> n]) END
-        ), v -> v IS NOT NULL), 1),
+        ), lambda v: v IS NOT NULL), 1),
         list_extract(list_filter(list_transform(
             cp.path_from,
-            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
+            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
                       THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),
                                     [a.args ->> n]) END
-        ), v -> v IS NOT NULL), 1), sn.found, ['']) AS paths,
+        ), lambda v: v IS NOT NULL), 1), sn.found, ['']) AS paths,
         coalesce(
             CASE WHEN len(coalesce(
                 TRY_CAST(a.args -> cp.method_from AS VARCHAR[]),
@@ -622,7 +622,7 @@ declared AS (
                     TRY_CAST(a.args -> cp.method_from AS VARCHAR[]),
                     [a.args ->> cp.method_from]
                 ),
-                v -> regexp_extract(v, '#([A-Za-z0-9_]+)\.$', 1)
+                lambda v: regexp_extract(v, '#([A-Za-z0-9_]+)\.$', 1)
             ) END,
             mc.methods,
             cp.all_methods
@@ -643,16 +643,16 @@ declared AS (
         -- byte-identically.
         coalesce(list_extract(list_filter(list_transform(
             cp.consumes_from,
-            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
+            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
                       THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),
                                     [a.args ->> n]) END
-        ), v -> v IS NOT NULL), 1), smc.found) AS consumes_list,
+        ), lambda v: v IS NOT NULL), 1), smc.found) AS consumes_list,
         coalesce(list_extract(list_filter(list_transform(
             cp.produces_from,
-            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
+            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
                       THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),
                                     [a.args ->> n]) END
-        ), v -> v IS NOT NULL), 1), smp.found) AS produces_list,
+        ), lambda v: v IS NOT NULL), 1), smp.found) AS produces_list,
         -- The SCOPE this declaration's name sits inside, read off the same
         -- annotation that carries the name (2H design §1, form 2). Scalar-or-
         -- array and first-alias-wins like every other attribute read here.
@@ -661,8 +661,8 @@ declared AS (
         -- name and for every catalog declaring no `$qualifier_from` at all.
         list_extract(list_filter(list_transform(
             cp.qualifier_from,
-            n -> coalesce(a.args -> n ->> 0, a.args ->> n)
-        ), v -> v IS NOT NULL), 1) AS qualifier,
+            lambda n: coalesce(a.args -> n ->> 0, a.args ->> n)
+        ), lambda v: v IS NOT NULL), 1) AS qualifier,
         mc.requires_qualifier AS requires_qualifier,
         -- `OI-5`: carried per ROW because it is per ANNOTATION, and the union
         -- with `member_declarations` below puts both kinds of row through one
@@ -672,7 +672,7 @@ declared AS (
         -- `pattern` where the path above is the `$pattern_from` expression, read the
         -- same way: the mapping names one when any of those attributes is present.
         CASE WHEN len(list_filter(cp.pattern_from,
-                                  n -> coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL)) > 0
+                                  lambda n: coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL)) > 0
              THEN 'pattern' END AS path_kind
     FROM annotations_effective a
     JOIN mapping_catalog mc ON mc.fqn = a.annotation
@@ -911,14 +911,14 @@ exposed_members AS (
                     list_aggregate(
                         list_transform(
                             json_extract_string(s.signature, '$.parameters[*].erased_symbol'),
-                            parameter -> regexp_extract(parameter, '[^ ]*$')
+                            lambda parameter: regexp_extract(parameter, '[^ ]*$')
                         ),
                         'string_agg', ','
                     ),
                     list_aggregate(
                         list_transform(
                             json_extract_string(s.signature, '$.parameters[*].type.symbol'),
-                            parameter -> regexp_extract(parameter, '[^ ]*$')
+                            lambda parameter: regexp_extract(parameter, '[^ ]*$')
                         ),
                         'string_agg', ','
                     ),
@@ -1145,8 +1145,8 @@ qualifier_scopes AS (
         coalesce(
             list_extract(list_filter(list_transform(
                 cp.qualifier_from,
-                n -> coalesce(a.args -> n ->> 0, a.args ->> n)
-            ), v -> v IS NOT NULL), 1),
+                lambda n: coalesce(a.args -> n ->> 0, a.args ->> n)
+            ), lambda v: v IS NOT NULL), 1),
             -- The declaring type's own package, reversed and dot-joined, then
             -- composed into $namespace_template. Pinned against BOTH
             -- reference implementations, which agree character for character
@@ -1192,12 +1192,12 @@ prefixes AS (
         a.target AS type_symbol,
         coalesce(list_extract(list_filter(list_transform(
             cp.prefix_from,
-            n -> coalesce(a.args -> n ->> 0, a.args ->> n)
-        ), v -> v IS NOT NULL), 1), '') AS prefix,
+            lambda n: coalesce(a.args -> n ->> 0, a.args ->> n)
+        ), lambda v: v IS NOT NULL), 1), '') AS prefix,
         list_extract(list_filter(list_transform(
             cp.peer_from,
-            n -> coalesce(a.args -> n ->> 0, a.args ->> n)
-        ), v -> v IS NOT NULL), 1) AS peer,
+            lambda n: coalesce(a.args -> n ->> 0, a.args ->> n)
+        ), lambda v: v IS NOT NULL), 1) AS peer,
         -- Class-level media, read off the prefix annotation with the SAME
         -- attribute names ($consumes_from/$produces_from) the method
         -- annotations use, because every framework catalogued so far spells
@@ -1211,16 +1211,16 @@ prefixes AS (
         -- JSON converter present would have called that XML route `json`.
         list_extract(list_filter(list_transform(
             cp.consumes_from,
-            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
+            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
                       THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),
                                     [a.args ->> n]) END
-        ), v -> v IS NOT NULL), 1) AS consumes_list,
+        ), lambda v: v IS NOT NULL), 1) AS consumes_list,
         list_extract(list_filter(list_transform(
             cp.produces_from,
-            n -> CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
+            lambda n: CASE WHEN coalesce(a.args -> n ->> 0, a.args ->> n) IS NOT NULL
                       THEN coalesce(TRY_CAST(a.args -> n AS VARCHAR[]),
                                     [a.args ->> n]) END
-        ), v -> v IS NOT NULL), 1) AS produces_list
+        ), lambda v: v IS NOT NULL), 1) AS produces_list
     FROM annotations_effective a
     JOIN prefix_gates pg ON pg.fqn = a.annotation
          AND (a.catalog_id IS NULL OR a.catalog_id = pg.catalog_id)
@@ -1246,8 +1246,8 @@ peers AS (
         a.target AS type_symbol,
         list_extract(list_filter(list_transform(
             cp.peer_from,
-            n -> coalesce(a.args -> n ->> 0, a.args ->> n)
-        ), v -> v IS NOT NULL), 1) AS peer
+            lambda n: coalesce(a.args -> n ->> 0, a.args ->> n)
+        ), lambda v: v IS NOT NULL), 1) AS peer
     FROM annotations_effective a
     JOIN peer_gates pg ON pg.fqn = a.annotation
          AND (a.catalog_id IS NULL OR a.catalog_id = pg.catalog_id)
@@ -1569,13 +1569,13 @@ derived AS (
                                    || substr(construct_name, 2)
                          ELSE coalesce(list_extract(list_filter(list_transform(
                              m.path_fallback_prefixes,
-                             x -> CASE WHEN starts_with(construct_name, x)
+                             lambda x: CASE WHEN starts_with(construct_name, x)
                                             AND length(construct_name) > length(x)
                                             AND regexp_matches(
                                                 substr(construct_name, length(x) + 1, 1), '[A-Z]')
                                        THEN lower(substr(construct_name, length(x) + 1, 1))
                                             || substr(construct_name, length(x) + 2) END
-                         ), v -> v IS NOT NULL), 1), construct_name) END
+                         ), lambda v: v IS NOT NULL), 1), construct_name) END
                     ELSE m.path_suffix END AS scoped_name,
         -- THE CONSTANT PREFIX ($path_prefix), joined onto the FRONT of the
         -- type-level prefix under the same seam rule the address seam below

@@ -137,6 +137,19 @@ def _workspace_with_an_endpoint(tmp_path: Path) -> DuckDbWorkspace:
     return workspace
 
 
+def test_the_derivation_writes_its_lambdas_as_duckdb_2_reads_them(tmp_path: Path):
+    """DuckDB 2.0 refuses the arrow lambda (`v -> v IS NOT NULL`), and a fresh install takes
+    2.0 (OI-634). The locked version still accepts both, so it is asked to refuse too."""
+    workspace = _workspace_with_an_endpoint(tmp_path)
+    derived = workspace.query("endpoints")
+    workspace._connection.execute("SET lambda_syntax = 'DISABLE_SINGLE_ARROW'")
+    spring = next(c for c in YamlCatalogSource(catalogs_dir()).load() if c.id == "spring-web")
+
+    derive_endpoints(workspace, [spring], {"annotation_args", "type_annotations"})
+
+    assert derived and workspace.query("endpoints") == derived
+
+
 def _call_site_facts(root: Path) -> None:
     """One call_site fact with a null receiver and result — the shape a
     static call (or, post-6b, a parameter-rooted receiver such as every
