@@ -51,9 +51,10 @@ from sextant.domain.symbols import bare_descriptor
 # alone, because no redactor reaches a resolve pass from the composition root (`OI-71`,
 # stated on `fluent`).
 #
-# `storage/duckdb/schema.sql`'s `value` column states the invariant — a metadata value is
-# masked AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is in
-# `export_queries.py`'s export map, which exports it whole on exactly that stated ground.
+# `storage/duckdb/tables/endpoint_metadata.py`'s `value` column states the invariant — a metadata
+# value is masked AT THE ORIGIN, because nothing downstream masks one and `endpoint_metadata` is in
+# the bundle, which exports `value` unmasked on exactly that stated ground
+# (`tables/endpoint_metadata.py`).
 # `insert_endpoint_metadata.sql`'s own header repeats the claim. This pass was violating
 # it: `@GetMapping(headers = "X-Api-Key=s3cret")` is ordinary Spring input — `spring-mvc.yml`
 # and `spring-web.yml` both declare `request_requirement_attrs: {params: param, headers:

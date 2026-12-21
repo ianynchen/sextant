@@ -91,7 +91,7 @@ def test_a_null_format_renders_unresolved():
     ids=["merged-row-weaker-marker", "partial-hypothetical"],
 )
 def test_a_present_format_beside_any_non_resolved_marker_still_hedges(format_resolution):
-    """`format_resolution` is the authority on trust (schema.sql's own
+    """`format_resolution` is the authority on trust (`tables/endpoints.py`'s own
     comment), and the rendered document carries no separate trust column —
     this Format cell is the ONLY place a reader ever sees it. So `resolved`
     is the only marker that ever prints unhedged; printing a non-resolved
@@ -101,7 +101,7 @@ def test_a_present_format_beside_any_non_resolved_marker_still_hedges(format_res
 
     Two schema-valid cases: `unresolved` is the `merge_endpoints.sql`
     exception, where a merged row keeps the surviving format beside the
-    WEAKER of its two halves' markers (schema.sql's own note), so a merged
+    WEAKER of its two halves' markers (`tables/endpoints.py`'s own note), so a merged
     row may carry `(protobuf, unresolved)`. `partial` is D00 §4's closed
     resolution set's fourth member — no pass in this pipeline emits it for
     `format_resolution` today, but the renderer must be correct for any
@@ -652,7 +652,7 @@ def test_an_assembled_body_renders_one_row_per_field_citing_nested_shapes():
 
 def test_an_annotation_derived_field_with_no_number_renders_unchanged():
     """The other half of the same rule: a bytecode-derived field never
-    carries a `field_number` (schema.sql's own NULL comment), so it must
+    carries a `field_number` (`tables/shape_fields.py`'s own NULL comment), so it must
     render exactly as it did before this task."""
     report = ResolveReport(
         facts_loaded=1,

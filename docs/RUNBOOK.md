@@ -210,7 +210,7 @@ that points nowhere near the real cause. The maintained coordinates are
 catalog can legitimately be skipped — capability gating exists precisely so a weaker
 scanner degrades instead of failing. But the named `endpoints` query didn't know that:
 with no catalog run, the table never existed, and the query crashed on exactly the path
-whose entire purpose is to report rather than fail. Fix: `schema.sql` pre-declares an empty
+whose entire purpose is to report rather than fail. Fix: the schema (`storage/duckdb/tables/endpoints.py`) pre-declares an empty
 `endpoints` table with `CREATE TABLE IF NOT EXISTS`; `derive_endpoints.sql` replaces it
 whole with `CREATE OR REPLACE TABLE` whenever at least one catalog runs. A named query
 against a sometimes-created table needs the table declared unconditionally, not just

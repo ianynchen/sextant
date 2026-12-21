@@ -16,6 +16,8 @@ import pytest
 import yaml
 from rules import SRC, offenders, python_files, sql_files, yaml_files
 
+from sextant.storage.duckdb.tables import TABLES
+
 FRAMEWORKS = {
     "spring",
     "micronaut",
@@ -84,12 +86,10 @@ def test_no_catalog_word_or_table_starts_with_message():
         for key in _keys(yaml.safe_load(path.read_text(encoding="utf-8")))
         if key.startswith("message_")
     ]
-    schema = (SRC / "storage" / "duckdb" / "schema.sql").read_text(encoding="utf-8")
     offending += [
-        f"schema.sql: {line.strip()}"
-        for line in schema.splitlines()
-        if line.upper().startswith("CREATE TABLE")
-        and line.split()[-2 if line.rstrip().endswith("(") else -1].lower().startswith("message_")
+        f"storage/duckdb/tables: {table.name}"
+        for table in TABLES
+        if table.name.startswith("message_")
     ]
     offending += [
         f"{path.relative_to(SRC)}: {path.name}"
@@ -251,8 +251,8 @@ def _module_sources() -> dict[str, str]:
 
 
 def test_every_origin_writing_endpoint_metadata_holds_a_redactor():
-    """`schema.sql`'s `value` column, `insert_endpoint_metadata.sql`'s header and
-    `export_queries.py`'s export map all state one invariant: a metadata value is masked AT THE
+    """`tables/endpoint_metadata.py`'s `value` column, `insert_endpoint_metadata.sql`'s header and
+    `tables/endpoint_metadata.py` all state one invariant: a metadata value is masked AT THE
     ORIGIN, because nothing downstream masks one and the table is exported whole. Three
     passes write that table, and nothing tied the invariant to any of them — two of the
     three were writing values in the clear into a bundle, for waves, with every document

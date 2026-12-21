@@ -2,7 +2,7 @@
 -- hand-off ledger follows the rows it asks about.
 --
 -- **Why this exists.** `open_questions.protocol` is a SNAPSHOT of the wire
--- identity taken when a question was recorded, not a foreign key (schema.sql
+-- identity taken when a question was recorded, not a foreign key (`tables/open_questions.py`
 -- says so: the endpoint table is rebuilt every resolve, so a key into it would
 -- name nothing outside the run). `parse_binding` runs BEFORE the
 -- reclassification and copies each row's protocol as it stood then, so a

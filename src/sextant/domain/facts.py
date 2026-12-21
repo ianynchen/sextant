@@ -531,7 +531,7 @@ class CallTarget(BaseModel):
     same rule `implementation` states below for the opposite case, and for the
     same reason: an empty name matches nothing while looking like a name, so a
     consumer joining `target` to method symbols would be reading a claim about
-    code that does not exist. `schema.sql`'s `->>` already yields NULL for an
+    code that does not exist. The fact views' `->>` already yields NULL for an
     absent key, so the projection needed no change.
     """
 

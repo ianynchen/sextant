@@ -20,6 +20,22 @@ So: base fact tables get a delete-and-reinsert for changed files; derived tables
 recreated. This is affordable because a typical edit touches under one percent of files,
 and the derived pass is bounded by the graph, not by the repository.
 
+### Where a table is declared (SEXTANT-603, part 7)
+
+Each table and view of a workspace is one module in `src/sextant/storage/duckdb/tables/`,
+named as the table, and one line of `TABLES` in that package's `__init__.py`. The module holds
+all of the table: its columns, the mask of each column, its order, its form (stored, loaded,
+temporary, a view, or a fact view `load_facts` materializes) and the derivations that write it.
+`Schema(TABLES)` builds from them, once, the `CREATE` statements, each derivation's SQL, the read
+`query("<table>")` answers, and the export of the table to a bundle.
+
+The mask of a column says how its value leaves a bundle: `PLAIN` (as it is), `OMITTED` (not at
+all; a table whose columns are all `OMITTED` is not exported), one of the masks of
+`tables/masks.py` (an address, the argument grammar, a condition's evidence, a question's
+candidates, a fact payload), `keyed(...)` (a value masked by the key column beside it), or
+`carried(table, column)` (a view column that repeats a masked column of another table, and
+takes that column's mask). So a new table, or a new masked column, is one place: the module.
+
 ---
 
 ## 2. Base tables
@@ -485,7 +501,7 @@ configuration placeholder is resolved through `resolved_config` before it is wri
 one no environment answers stays as written, `unresolved`, and joins nothing. A TEMP table
 for `route_requirements`' reason: it lives for the one resolve that reads it, is replaced by
 the next, and never reaches the workspace file or an export bundle
-(`DuckDbWorkspace.schema_objects` leaves it out by name).
+(each of its columns is `OMITTED`).
 
 **Its `value` is redacted at the ORIGIN, alone among value columns.** Every other one is
 masked at export, because analysis reads it — substituting `REDACTED` into an address would
@@ -909,7 +925,7 @@ each member as certain as the profile activating it.
 ratchet ([D06](D06-bundle-format.md), "Nothing is dropped on export"). `symbol_beans` and
 `interface_beans` hold symbols only. The other four are masked on export: the outbound rows
 of `endpoint_conditions` carry the endpoint's `path`, which can hold an address with URL
-userinfo, so it masks through the address map `endpoints.path` uses (`REDACTED_ADDRESSES`);
+userinfo, so it masks through the address map `endpoints.path` uses (`ADDRESS`, `tables/masks.py`);
 `expression` quotes a condition's annotation arguments verbatim and passes through
 `redact_json`, as `annotations.args` does; `evidence`, free text repeating an expression or a
 placeholder's raw spelling, passes through `redact_text`.
@@ -1002,7 +1018,7 @@ One table is DESIGNED and materialised, and it is not built:
 
 | Table | Holds | State |
 |---|---|---|
-| `trace_summary` | Per inbound endpoint: hop counts, services involved, terminal counts by kind, endpoints reached more than once | **designed, never built** — `grep -n trace_summary src/sextant/storage/duckdb/schema.sql` returns nothing |
+| `trace_summary` | Per inbound endpoint: hop counts, services involved, terminal counts by kind, endpoints reached more than once | **designed, never built** — `grep -rn trace_summary src/sextant/storage/duckdb/tables/` returns nothing |
 
 > **Amendment (2026-09-10, W52 review).** This read *"One table is materialised, because a
 > consumer computing the refactor or performance-risk scenario needs its numbers without
@@ -1750,7 +1766,7 @@ are the answer; the part of its report no table holds is kept beside the key in
 so a resolve that stops part-way leaves none. The rule is language-blind: a JVM module whose
 facts come out byte for byte the same skips its resolve too.
 
-Neither table is exported (`schema_objects` leaves them out): they say how this workspace
+Neither table is exported (each of their columns is `OMITTED`): they say how this workspace
 was built on this machine, not what the module is. Neither changes `graph_schema_version`,
 because no table a reader reads changed.
 

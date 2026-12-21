@@ -499,7 +499,7 @@ def _address(value: object, redactor: Redactor) -> str | None:
 
     `redact_text` rather than `redact_value`: an address is not a configuration key, and
     what it carries when it carries anything is userinfo in front of a host — which is the
-    rule `graph/`'s own `REDACTED_ADDRESSES` map applies to these same columns.
+    rule `graph/`'s own `ADDRESS` mask applies to these same columns.
     """
     return None if value is None else redactor.redact_text(str(value))
 

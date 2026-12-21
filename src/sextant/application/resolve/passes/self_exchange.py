@@ -114,7 +114,7 @@ def record_self_exchange(workspace: Workspace) -> None:
                 # The served side first: it is the half this module can see whole.
                 "candidates": json.dumps(served[identity] + called[identity]),
                 # Prose, not a tier — the column is the TRAIL a reader follows
-                # (schema.sql: "an unanswered question has no tier"). It names the
+                # (`tables/open_questions.py`: "an unanswered question has no tier"). It names the
                 # column that would settle this and is not compared, because `peer` is
                 # not part of endpoint identity and never becomes part of it here.
                 "evidence": (

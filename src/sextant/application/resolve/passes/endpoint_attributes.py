@@ -72,8 +72,8 @@ from sextant.domain.symbols import bare_descriptor, names_a_type, owner_of
 # `engines/fluent/side_rows.py` and `enrich/validate.py` build theirs: the built-ins alone, because
 # no redactor reaches a resolve engine from the composition root (`OI-71`, stated there).
 #
-# It is here because `storage/duckdb/schema.sql`'s `value` column states the invariant
-# that a metadata value is masked AT THE ORIGIN — nothing downstream masks one, and
+# It is here because `storage/duckdb/tables/endpoint_metadata.py`'s `value` column states the
+# invariant that a metadata value is masked AT THE ORIGIN — nothing downstream masks one, and
 # `endpoint_metadata` IS in the export map, so an unmasked value reaches `graph/*.parquet`
 # verbatim. This pass was writing it in the clear.
 #
@@ -274,9 +274,10 @@ def _entry(endpoint: dict[str, object], *, kind: str, value: str) -> dict[str, A
     is the ROW's, not a constant: the row is inbound by the filter above, and reading
     it is what keeps that true rather than assumed.
 
-    **The value is REDACTED here, and here is the only place it can be** (`schema.sql`'s
+    **The value is REDACTED here, and here is the only place it can be**
+    (`tables/endpoint_metadata.py`'s
     own invariant on the column): nothing downstream masks a metadata value, and
-    `endpoint_metadata` is in `export_queries.py`'s export map, so a value written in the clear
+    `endpoint_metadata` is exported with `value` unmasked (`tables/endpoint_metadata.py`), so a value written in the clear
     reaches `graph/*.parquet` in the clear.
 
     The rule applied is the ordinary rule-based one, `redact_value`, with the row's `kind`

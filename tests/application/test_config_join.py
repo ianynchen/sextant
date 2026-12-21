@@ -1726,7 +1726,7 @@ def test_spring_cloud_stream_still_derives_for_a_module_that_does_declare_it(
 # is `(protocol, direction)` alone, so it does reach rows another catalog
 # derived — which is this catalog's whole PURPOSE, since it derives none of its
 # own — but the CROSS-MODULE half is impossible. `endpoints` has no `module`
-# column at all (`storage/duckdb/schema.sql`), `api/analysis.py` gives every submodule
+# column at all (`storage/duckdb/tables/`), `api/analysis.py` gives every submodule
 # its own workspace, and `resolve()` runs once per module, so one module's
 # configuration cannot reach another module's rows by any path.
 #

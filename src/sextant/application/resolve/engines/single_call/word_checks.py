@@ -78,7 +78,7 @@ ADDRESS_SEPARATOR = "address_separator"
 # `convertAndSend` at arity 2 on the same owner — so a row declaring an
 # address position read the SECOND call's payload as its destination. The
 # call site already carries the one value that separates them, the target's
-# own erased JVM descriptor (`storage/duckdb/schema.sql:243`, projected onto
+# own erased JVM descriptor (`storage/duckdb/tables/call_sites.py`, projected onto
 # every `call_sites` row), and a row declaring `descriptor` is matched on it
 # exactly.
 DESCRIPTOR = "descriptor"

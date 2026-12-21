@@ -2,8 +2,8 @@
 -- (`reclassify_open_questions.sql`'s precedent, restated for the prefix pass).
 --
 -- **Why this exists.** `open_questions.path` is a SNAPSHOT of the wire identity taken
--- when a question was recorded, not a foreign key (schema.sql says so). The engines file
--- `handler_pass_through` and `mount_prefix` questions while deriving endpoints, BEFORE
+-- when a question was recorded, not a foreign key (`tables/open_questions.py` says so). The
+-- engines file `handler_pass_through` and `mount_prefix` questions while deriving endpoints, BEFORE
 -- `apply_path_prefixes` runs — so a context-path module published `GET /app/x` rows whose
 -- "why is this partial" question still said `GET /x`: an address no row has, orphaned in
 -- the rendered document and missed by every later identity match.

@@ -243,7 +243,7 @@ def test_the_table_is_replaced_whole_rather_than_appended_to(
 ):
     """The reset/insert discipline every derived table here keeps. Running the
     pass twice must leave the same rows, not twice as many — a stale or doubled
-    table is the failure `reset_resolved_config.sql` exists to prevent, and
+    table is the failure `resolved_config_reset` exists to prevent, and
     this pass owns its own reset because it has exactly one writer."""
     workspace, _ = resolved_fixture
     before = workspace.query("return_flows")

@@ -140,7 +140,7 @@ def _tables(workspace: Path) -> dict[str, list[tuple[object, ...]]]:
                 ).fetchall()
             }
             if "seq" in columns:
-                # `seq` is the rowid a load gave a fact (`schema.sql`'s `symbols`), and a
+                # `seq` is the rowid a load gave a fact (`tables/symbols.py`), and a
                 # workspace loaded twice numbers on from its first load: its ORDER is the
                 # contract, so the rows are compared in that order without the number.
                 rows = connection.execute(f"SELECT * EXCLUDE (seq) FROM {name} ORDER BY seq")

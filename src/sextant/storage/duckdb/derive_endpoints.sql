@@ -8,7 +8,7 @@
 -- and both produce endpoints. Rows already present for the same wire identity
 -- --- protocol, direction, method and path --- are the duplicates that section
 -- says merge, so they are not inserted twice. The table is emptied once per
--- resolve by reset_endpoints.sql, never once per catalog.
+-- resolve by endpoints_reset, never once per catalog.
 --
 -- THIS STATEMENT RUNS ONCE PER RESOLVE, OVER EVERY ANNOTATION-DRIVEN CATALOG
 -- AT ONCE (P-4). It used to run once per catalog, and what it cost was its
@@ -328,7 +328,7 @@
 -- from the column list at the end and from `unioned`'s GROUP BY, so every row
 -- this engine writes starts at NULL and is answered later.
 --
--- A TEMP table rather than a table `schema.sql` declares: it lives for the
+-- A TEMP table rather than a table of the schema (`tables/`) declares: it lives for the
 -- one resolve that reads it, is replaced by the next, and never reaches the
 -- workspace file or an export bundle (`DuckDbWorkspace.schema_objects` leaves
 -- it out by name, the way it leaves out the redaction staging tables).

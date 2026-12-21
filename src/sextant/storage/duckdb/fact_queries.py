@@ -1,7 +1,8 @@
 """Holds the named queries that read only facts."""
 
+from sextant.storage.duckdb.tables import SCHEMA
+
 FACT_QUERIES = {
-    "documents": "SELECT * FROM documents ORDER BY document_id",
     # The field facts the shape pass expands, in declaration order within each
     # defining document — `seq` is what `ordinal` is derived from, so the
     # ordering is part of the answer rather than a convenience (NFR-1).
@@ -56,60 +57,6 @@ FACT_QUERIES = {
     "annotations_of": """
         SELECT annotation, args, type_path FROM annotations WHERE target = ? ORDER BY annotation
     """,
-    # Every annotation in the workspace, regardless of target — what a scope
-    # rule (D02 §2e) needs: the class or package it was declared on is not the
-    # field it claims, so `annotations_of`'s per-field lookup cannot find it.
-    # `args` rides along for Task 6's effective-annotations pre-pass
-    # (`resolve/rules/effective_annotations.py`), which needs a composing type's
-    # own declared attributes and not just which annotation it carries.
-    # Ordered so two fields under the same scope read its claim the same way.
-    # The ORDER BY must uniquely determine row order: the parallel parquet
-    # writer preserves only what the sort fixes, so tied rows land in
-    # nondeterministic order. (target, annotation) ties are real — 6 of 11
-    # field-checked workspaces carry them (review audit, 2026-09-04) — so
-    # this widening is genuine hardening. It is NOT the identified cause of
-    # the byte-identity e2e's two observed flakes: that fixture has zero
-    # tied groups, and the flake's cause remains unidentified and open.
-    "annotations": """
-        SELECT target, annotation, args, type_path FROM annotations
-        ORDER BY target, annotation, type_path, args
-    """,
-    # `ordinal` alone would tie across callers; `caller` first is what makes
-    # the ordering total, the same reason `shape_fields` orders by
-    # `shape_id, ordinal` rather than `ordinal` alone (NFR-1).
-    "call_sites": "SELECT * FROM call_sites ORDER BY caller, ordinal",
-    # D00 §5's field_write: constructors only, direct traces only — the field
-    # resolution ladder's (2F) second rung, joining a `field`-kind argument's
-    # symbol back to the parameter it was assigned from. Ordered by `field`
-    # so a field written by more than one constructor overload reads its
-    # candidates together, `from_parameter` breaking the tie (NFR-1).
-    # `value` beside them since 2026-10-18 (`OI-138` cause 2): a write from a CONSTANT
-    # carries the constant and no parameter, so `from_parameter` is NULL on those rows and
-    # the ladder's own reader skips them. NULLS LAST keeps the parameter writes — the rung
-    # that reads this — ahead of the constant ones in the tie-break order (NFR-1).
-    "field_writes": (
-        "SELECT field, from_parameter, value, written_by, guards, replaceable FROM field_writes "
-        # `value` is in the key as well: one method can write one field from several
-        # constants, and the other three columns are equal on those rows, so without it the
-        # order between them is whatever the engine happens to produce (NFR-1).
-        "ORDER BY field, from_parameter NULLS LAST, value::VARCHAR, written_by, guards"
-    ),
-    # D00 §5's `method_return` (capability 9.18): what each method hands back,
-    # one row per return instruction. 2Q's `G3` — cross-method return
-    # propagation — is its consumer, and the first one: OI-15 recorded the
-    # gap between the fact shipping and a reader existing, and this query is
-    # half of closing it.
-    #
-    # `value` stays JSON and is parsed by the caller, exactly as
-    # `call_sites.arguments` is: it is an entry of D00 §5's argument grammar,
-    # and a void return's explicit JSON `null` says something a
-    # `{"kind":"unresolved"}` does not. Ordered by `method, ordinal` so a
-    # method with two `return` statements reads its two answers in
-    # instruction order, twice (NFR-1) — the same total ordering
-    # `call_sites` takes for the same reason.
-    "method_returns": (
-        "SELECT method, ordinal, value, guards FROM method_returns ORDER BY method, ordinal"
-    ),
     # What each generator yields (`method_return.yielded`, plan 2026-11-08 N10), which the
     # `method_returns` view leaves out: one row per `yield`, in the same order and grammar.
     "method_yields": (
@@ -650,12 +597,6 @@ FACT_QUERIES = {
                 WHERE header_only)                                    AS type_headers_unlocated
         FROM documents
     """,
-    # `resolve/rules/config.py`'s own input: every config_entry, in declaration
-    # order within its document (`config_entries.seq`, D00 §5c) and its
-    # document ahead of that (`document_id`) so a multi-document file's own
-    # documents are read together, `doc_index` breaking the tie between them
-    # — the same NFR-1 ordering role `call_sites`'s `caller, ordinal` plays.
-    "config_entries": "SELECT * FROM config_entries ORDER BY document_id, doc_index, seq",
     # Every symbol that came out of an extracted LIBRARY rather than the
     # module's own output, with the coordinate it came from (D00 §2's
     # `origin`). Read by the renderer, which has to mark a row a library
@@ -664,7 +605,7 @@ FACT_QUERIES = {
     # symbol was declared in.
     #
     # Joined through the `documents` view, which projects `origin` for the
-    # bundle's sake anyway (schema.sql's own note): one projection, read by the
+    # bundle's sake anyway (`tables/documents.py`'s own note): one projection, read by the
     # renderer and exported, rather than a second extraction that could drift
     # from it. `origin` is absent — hence NULL here — on a module's own
     # document, so `IS NOT NULL` is the whole filter. Ordered by symbol for
@@ -830,18 +771,11 @@ FACT_QUERIES = {
     # A cheap read of what `analyze` already loaded — for `render`, which
     # queries the workspace instead of reloading fact files from disk.
     "facts": "SELECT count(*) AS facts FROM raw_facts",
-    # Which documents survived multi-release selection (W3c). Its own named
-    # query so the export and any reader ask the same question, ordered so the
-    # answer is stable between runs (NFR-1).
-    "selected_documents": "SELECT * FROM selected_documents ORDER BY document_id",
-    # D00 §5's `constant` (W4), which had no producer until `ConstantValue` was
-    # read. Ordered on the symbol, which is unique per field.
-    "constants": "SELECT * FROM constants ORDER BY symbol",
 }
 
 
 # The named queries whose answer depends on the loaded facts and nothing else: each
-# reads only `raw_facts` and the fact views (`_FACT_VIEWS`), and no derivation writes
+# reads only `raw_facts` and the fact views (`FactView`), and no derivation writes
 # any of those — `load_facts` is their one writer, which is why `query` can hand back
 # the rows it already read (`_fact_reads`) until the next load. Measured on
 # `mall-admin` before this existed: the resolve read `method_declarations` 59 times
@@ -859,4 +793,5 @@ FACT_QUERIES = {
 # No caller opens two — `analyze` owns one workspace per module and `render`/`export`
 # reopen it only after `analyze` has closed — and two open handles writing one
 # DuckDB file would be a conflict the database refuses before the cache mattered.
-FACT_ONLY = frozenset(FACT_QUERIES)
+# A table's own read is here when the table is one of those (`Schema.fact_reads`).
+FACT_ONLY = frozenset(FACT_QUERIES) | SCHEMA.fact_reads

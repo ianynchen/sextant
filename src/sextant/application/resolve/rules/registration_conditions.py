@@ -99,8 +99,9 @@ TEST = "test"
 PROPERTY = "property"
 # The environment of a module that resolves none of its own (`resolved_config` holds none).
 DEFAULT_ENVIRONMENT = "default"
-# The one spelling of a condition left open, which `bean_presence` in `schema.sql` spells too
-# (SQL cannot import it; `test_the_evidence_prefix_is_the_one_the_bean_presence_view_states`
+# The one spelling of a condition left open, which `bean_presence` (`tables/bean_presence.py`)
+# spells too (SQL cannot import it;
+# `test_the_evidence_prefix_is_the_one_the_bean_presence_view_states`
 # holds the two equal).
 NOT_EVALUATED = "a condition this analysis does not evaluate: "
 

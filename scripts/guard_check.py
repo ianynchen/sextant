@@ -3390,7 +3390,7 @@ GUARDS: dict[str, Guard] = {
         "endpoint of it would be published as served in no environment at all",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/schema.sql",
+                path="sextant/storage/duckdb/tables/bean_presence.py",
                 find="SELECT bean, environment,\n       CASE WHEN bool_or(holds = 'true') THEN 'true'\n            WHEN bool_and(holds = 'false') THEN 'false'\n",
                 replace="SELECT bean, environment,\n       CASE WHEN bool_and(holds = 'true') THEN 'true'\n            WHEN bool_and(holds = 'false') THEN 'false'\n",
             ),
@@ -3637,9 +3637,9 @@ GUARDS: dict[str, Guard] = {
         "reader's join on `path` missed every row (OI-169)",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/export_queries.py",
-                find="        SELECT m.* REPLACE (coalesce(a.masked, m.path) AS path)\n",
-                replace="        SELECT m.*  -- guard disabled\n",
+                path="sextant/storage/duckdb/tables/endpoint_metadata.py",
+                find='        Column("path", "TEXT", ADDRESS),\n',
+                replace='        Column("path", "TEXT", PLAIN),  # guard disabled\n',
             ),
         ),
     ),
@@ -3753,11 +3753,15 @@ GUARDS: dict[str, Guard] = {
         "every verb",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/export_queries.py",
-                find="               coalesce(a.masked, r.path) AS path, r.method_kind, r.path_kind\n"
-                "        FROM roots_by_address r\n",
-                replace="               coalesce(a.masked, r.path) AS path, r.method_kind, NULL AS path_kind\n"
-                "        FROM roots_by_address r\n",
+                path="sextant/storage/duckdb/tables/roots_by_address.py",
+                find='        Column("path_kind", "VARCHAR", PLAIN),\n',
+                replace='        Column("path_kind", "VARCHAR", masks.OMITTED),  # guard disabled\n',
+            ),
+            Edit(
+                path="sextant/storage/duckdb/tables/roots_by_address.py",
+                find="from sextant.storage.duckdb.tables.table import",
+                replace="from sextant.storage.duckdb.tables import masks\n"
+                "from sextant.storage.duckdb.tables.table import",
             ),
         ),
     ),
@@ -4052,7 +4056,8 @@ GUARDS: dict[str, Guard] = {
     "arguments.a-QUERY-parameters-value-is-masked-by-its-own-name": Guard(
         what="a query parameter's value is redacted at the ORIGIN, keyed on the parameter's "
         "own name, in each engine that writes the entry",
-        why="`schema.sql`'s `value` column states that a metadata value is masked at the "
+        why="`tables/endpoint_metadata.py`'s `value` column states that a metadata value is "
+        "masked at the "
         "origin, because nothing downstream masks one and `endpoint_metadata` is exported "
         "whole. `?access_token=sk-live-…` is an ordinary way to write an outbound call. "
         "`OI-151` made `single_call` a writer of this table for the first time, and the "
@@ -6143,7 +6148,7 @@ GUARDS: dict[str, Guard] = {
         "of a conditional controller took the base's condition, absent where it is served",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/schema.sql",
+                path="sextant/storage/duckdb/tables/endpoint_conditions.py",
                 find="    JOIN beans served ON served.bean = coalesce(e.served_by, s.enclosing)\n",
                 replace="    JOIN beans served ON served.bean = s.enclosing  -- guard disabled\n",
             ),
@@ -6705,9 +6710,9 @@ GUARDS: dict[str, Guard] = {
         "other exit masks it — the one-exit-forgot defect `field_writes.value` shipped",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/export_queries.py",
-                find="               s.environment, s.keys, coalesce(v.masked, s.value) AS value,\n",
-                replace="               s.environment, s.keys, s.value AS value,  -- guard disabled\n",
+                path="sextant/storage/duckdb/tables/resolved_schedules.py",
+                find='        Column("value", "TEXT", keyed(SCHEDULE_VALUE, "keys")),\n',
+                replace='        Column("value", "TEXT", PLAIN),  # guard disabled\n',
             ),
         ),
     ),
@@ -6719,11 +6724,14 @@ GUARDS: dict[str, Guard] = {
         "that hides it",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/bundle_export.py",
-                find='            "UNION SELECT DISTINCT expression FROM scheduled_work WHERE expression IS NOT NULL "\n'
-                '            "UNION SELECT DISTINCT expression FROM resolved_schedules "\n'
-                '            "WHERE expression IS NOT NULL "\n',
-                replace='            ""  # guard disabled\n',
+                path="sextant/storage/duckdb/tables/scheduled_work.py",
+                find='        Column("expression", "TEXT", ADDRESS),\n',
+                replace='        Column("expression", "TEXT", PLAIN),  # guard disabled\n',
+            ),
+            Edit(
+                path="sextant/storage/duckdb/tables/resolved_schedules.py",
+                find='        Column("expression", "TEXT", ADDRESS),\n',
+                replace='        Column("expression", "TEXT", PLAIN),  # guard disabled\n',
             ),
         ),
     ),
@@ -6753,9 +6761,9 @@ GUARDS: dict[str, Guard] = {
         "withheld",
         edits=(
             Edit(
-                path="sextant/storage/duckdb/export_queries.py",
-                find="        SELECT w.handler, w.trigger, coalesce(n.masked, w.name) AS name,\n",
-                replace="        SELECT w.handler, w.trigger, w.name AS name,  -- guard disabled\n",
+                path="sextant/storage/duckdb/tables/scheduled_work.py",
+                find='        Column("name", "TEXT", ADDRESS),\n',
+                replace='        Column("name", "TEXT", PLAIN),  # guard disabled\n',
             ),
             Edit(
                 path="sextant/egress/render/schedule_sections.py",

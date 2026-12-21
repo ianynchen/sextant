@@ -305,7 +305,7 @@ def matching_method(
     `docs/COVERAGE.md` boundary, not a silent miss.
 
     `descriptor`'s PARAMETER PORTION is compared against the call's own
-    `target.descriptor` (`storage/duckdb/schema.sql:243`), which is the ERASED
+    `target.descriptor` (`storage/duckdb/tables/call_sites.py`), which is the ERASED
     JVM descriptor: it discriminates the declared parameter types of an
     overload, never the payload's own type (`context.IdentityFacts` reads the
     caller's signature for that, and says why). *This said "compared verbatim"

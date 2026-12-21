@@ -1,6 +1,6 @@
 """Does a rewire change any fact? Two source trees, analysed over the same repositories.
 
-    python scripts/facts_diff.py OLD_SRC NEW_SRC [--repo PATH ...] [--jobs N]
+    python scripts/facts_diff.py OLD_SRC NEW_SRC [--repo PATH ...] [--jobs N] [--bundles]
 
 It runs `sextant module analyze` with `PYTHONPATH=OLD_SRC`, then with `NEW_SRC`, each into a
 fresh workspace, over every directory `fixtures/` tracks and every `--repo` (the 13 Python pin
@@ -9,7 +9,10 @@ repositories). It compares every facts `.jsonl` file (`<workspace>/facts/`, wher
 database (`<workspace>/workspace.duckdb`), which holds what `resolve` derives after the facts
 are written: every column, the rows in any order. DuckDB compares one table at a time
 (`EXCEPT ALL` both ways), so no table is held in this process. It prints the first differing
-line of each file, and a row only one side holds of each table, that differs. Exit 1 on any
+line of each file, and a row only one side holds of each table, that differs. With `--bundles`,
+each tree also exports what it analysed (`sextant module export`), and every file of the two
+bundles is compared: a Parquet file by its columns and its rows IN ORDER (the order is part of
+what a bundle says, NFR-1), every other file byte for byte. Exit 1 on any
 difference; where an analysis fails with one tree and not the other, or with both but with
 different messages (elapsed times aside); and where an analysis succeeds and writes no facts
 file or no workspace database. An analysis that fails with both trees alike is printed and is
@@ -139,6 +142,82 @@ def _table_differences(old: Path, new: Path) -> list[tuple[str, str]]:
     return found
 
 
+def _parquet_difference(old: Path, new: Path) -> str | None:
+    """Where two Parquet files differ: their columns, or the first row (numbered from 1) that
+    one holds at its place and the other does not. None where they are the same."""
+    with duckdb.connect() as connection:
+        shapes = [
+            connection.execute("DESCRIBE SELECT * FROM read_parquet(?)", [str(path)]).fetchall()
+            for path in (old, new)
+        ]
+        if shapes[0] != shapes[1]:
+            return f"its columns\n    old: {shapes[0]}\n    new: {shapes[1]}"
+        numbered = "SELECT row_number() OVER () AS n, * FROM read_parquet({})"
+        rows = [
+            connection.execute(
+                f"({numbered.format('$1')}) EXCEPT ALL ({numbered.format('$2')}) ORDER BY n LIMIT 1",
+                [str(one), str(other)],
+            ).fetchone()
+            for one, other in ((old, new), (new, old))
+        ]
+    if rows == [None, None]:
+        return None
+    return f"a row\n    old: {rows[0]}\n    new: {rows[1]}"
+
+
+def _export(src: Path, module: Path, workspace: Path, out: Path) -> str | None:
+    """`sextant module export` of one analysed module, with `src`; its failure output."""
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from sextant.cli.app import cli; cli()",
+            "module",
+            "export",
+            str(module),
+            "--workspace",
+            str(workspace),
+            "--out",
+            str(out),
+        ],
+        env={**os.environ, "PYTHONPATH": str(src)},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return None if done.returncode == 0 else (done.stdout + done.stderr)[-2000:]
+
+
+def _bundles(src: Path, repo: Path, scratch: Path) -> dict[str, bytes | Path]:
+    """Every file of the bundles `src` exports from the analysis `_one_side` just wrote under
+    `scratch`, by its path under `bundle/`: one bundle, or one per module of a multi-module
+    root. An export that fails is an entry holding its output, so a failure on one side only
+    differs."""
+    out = scratch / "bundle"
+    shutil.rmtree(out, ignore_errors=True)
+    workspace = scratch / "workspace"
+    modules = (
+        [(repo, workspace, out)]
+        if (workspace / _DATABASE).is_file()
+        else [
+            (results.parent, results, out / results.relative_to(scratch / "copy").parent)
+            for results in sorted((scratch / "copy").rglob(".sextant"))
+        ]
+    )
+    found: dict[str, bytes | Path] = {}
+    for module, results, target in modules:
+        failure = _export(src, module, results, target)
+        if failure is not None:
+            name = target.relative_to(scratch).as_posix()
+            found[f"{name}/export failed"] = _without_times(failure).encode()
+    found |= {
+        f"bundle/{path.relative_to(out).as_posix()}": path
+        for path in sorted(out.rglob("*"))
+        if path.is_file()
+    }
+    return found
+
+
 def _results(root: Path) -> dict[str, bytes | Path]:
     """The facts files and the workspace database one analysis wrote under `root`, each by
     its path: each is compared where it lies."""
@@ -199,15 +278,21 @@ def _without_times(failure: str) -> str:
     return re.sub(r"\b\d+(?:\.\d+)?\s*(?:ms|s|m|h)\b", "<time>", failure)
 
 
-def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[str, list[str]]:
+def _compare(
+    old_src: Path, new_src: Path, repo: Path, scratch: Path, bundles: bool = False
+) -> tuple[str, list[str]]:
     """One repository's outcome and the lines that show it: `same`; `differs`; `fails` with
     both trees with the same failure, which is no difference; or `error`, an analysis that
     succeeded and wrote no facts file, so that there is nothing to compare."""
     old, old_failure = _one_side(old_src, repo, scratch)
+    if bundles and old_failure is None:
+        old |= _bundles(old_src, repo, scratch)
     # Both sides analyse at the same paths, which the facts and tables hold; so the old side's
     # files are moved aside before the new side's run empties those paths.
     old = _set_aside(old, scratch / "old")
     new, new_failure = _one_side(new_src, repo, scratch)
+    if bundles and new_failure is None:
+        new |= _bundles(new_src, repo, scratch)
     for missing, written in (
         ("facts file", lambda name: name.endswith(".jsonl")),
         ("workspace database", lambda name: _DATABASE in name),
@@ -242,6 +327,11 @@ def _compare(old_src: Path, new_src: Path, repo: Path, scratch: Path) -> tuple[s
                 for table, shown in _table_differences(one, other)
             ]
             continue
+        if name.endswith(".parquet") and isinstance(one, Path) and isinstance(other, Path):
+            shown = _parquet_difference(one, other)
+            if shown is not None:
+                found.append(f"{repo}: {name} differs at {shown}")
+            continue
         old_bytes, new_bytes = _read(one), _read(other)
         if old_bytes != new_bytes:
             found.append(f"{repo}: {name} differs at {_first_difference(old_bytes, new_bytes)}")
@@ -254,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("new_src", type=Path)
     parser.add_argument("--repo", action="append", type=Path, default=[])
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--bundles", action="store_true")
     args = parser.parse_args(argv)
     for src in (args.old_src, args.new_src):
         if not (src / _JAR).is_file():
@@ -267,6 +358,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.new_src.resolve(),
                 repos[index],
                 Path(scratch, str(index)),
+                args.bundles,
             ),
             range(len(repos)),
         )
