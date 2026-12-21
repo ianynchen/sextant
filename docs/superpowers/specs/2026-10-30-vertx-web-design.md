@@ -226,7 +226,10 @@ route.handler(this::readOrder);
   what it is, not by an absent value. So the row carries an **any-method marker** (stored
   where §3g item 3's path kind is stored), and the linker matches an outbound call of any
   verb to an inbound row with that marker on the same path; a plain NULL-method row keeps
-  today's meaning and today's linking.
+  today's meaning and today's linking. **The marker is the column `endpoints.method_kind`,
+  not a value `method = '*'`** [ruled 2026-11-01 by the user]: `method` holds a real HTTP
+  method or NULL and nothing else. The `*` sentinel was weighed and rejected; the reasons
+  are stated once, in D01 §Contracts.
 - **A route with no path serves any path.** Its row's path is `/*`, Vert.x's own spelling of
   "every path" (`route("/*")` is the same route) [ruled 2026-10-31, my call, replacing the
   draft's "no path, no row" — that rule dropped the official hello world and six other
