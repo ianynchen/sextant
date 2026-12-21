@@ -105,12 +105,13 @@ TABLE = Table(
     ),
     # `handler` is part of the ordering, not decoration: two mappings may share
     # a wire identity, and an ordering with ties is an ordering that can change
-    # between runs (NFR-1). `caller` closes the last tie: an outbound row has
+    # between runs (NFR-1). `caller` closes another tie: an outbound row has
     # no handler at all, so a messaging row whose destination could not be read
     # (`method`/`path`/`handler` all NULL — `sendDefault`, and a reply whose
     # `@SendTo` names nothing) ties with every other such row on the first four
     # columns, leaving their order the insert order rather than an ordering.
-    order=("protocol", "method", "path", "handler", "caller"),
+    # `row_id` closes the last: one call to one path of two peers is two rows (OI-633).
+    order=("protocol", "method", "path", "handler", "caller", "row_id"),
     form=STORED,
     derivations={
         # P-4: `endpoints` derives EVERY annotation-driven catalog's candidate rows

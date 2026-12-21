@@ -278,3 +278,27 @@ def test_an_addition_is_one_place(tmp_path):
     assert shipped.columns == ["handler", "path"]
     assert shipped.fetchall() == [("h", "https://h/x")]
     workspace.close()
+
+
+@pytest.mark.parametrize(
+    ("name", "last"),
+    [("symbols", "seq"), ("bound_receivers", "detail"), ("endpoints", "row_id")],
+)
+def test_rows_alike_in_all_but_the_last_column_are_exported_in_one_order(name: str, last: str):
+    """OI-633: stub overloads share a symbol, two paths of one receiver a reason, two peers of
+    one call an address. A tie leaves the bundle's order to the engine's threads."""
+    schema = Schema(TABLES)
+    table = schema.table(name)
+    columns = ", ".join(
+        f"{'n' if column.name == last else 'NULL'}::{column.type} AS {column.quoted}"
+        for column in table.columns
+    )
+    read = []
+    for written in ("2, 1", "1, 2"):
+        connection = duckdb.connect()
+        connection.execute(
+            f"CREATE TABLE {name} AS SELECT {columns} FROM (SELECT UNNEST([{written}]) AS n)"
+        )
+        read.append(connection.execute(schema.reads[name]).fetchall())
+
+    assert read[0] == read[1]

@@ -47,9 +47,18 @@ TABLE = Table(
         Column("detail", "TEXT", PLAIN),
     ),
     # Spec 2026-11-06 §3b: the owner bound to each call the facts left to the resolver, one
-    # row per path. `path_id` and `owner` complete the order, so two paths of one site read
-    # alike twice (NFR-1); `call_edges` reads it to draw one edge per owner.
-    order=("caller", "ordinal", "path_id", "owner NULLS LAST", "reason"),
+    # row per path. Every column is in the order: two paths can differ in `detail` alone, and
+    # a tie leaves the order to the engine (NFR-1, OI-633); `call_edges` reads it to draw one edge per owner.
+    order=(
+        "caller",
+        "ordinal",
+        "path_id",
+        "owner NULLS LAST",
+        "reason",
+        "evidence",
+        "resolution",
+        "detail",
+    ),
     form=STORED,
     derivations={
         # Clears `bound_receivers` (spec 2026-11-06 §3b) before a round of receiver binding writes
