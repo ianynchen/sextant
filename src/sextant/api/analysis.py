@@ -29,6 +29,7 @@ from sextant.application.ports.detector import (
 from sextant.application.ports.progress import NullProgress, Progress
 from sextant.application.ports.scanner import Scanner, select_scanner
 from sextant.application.ports.selection import NoAdapterError
+from sextant.application.stages.analyze import Adapters, AnalyzeChoices
 from sextant.application.stages.analyze import AnalyzeResult as _StageAnalyzeResult
 from sextant.application.stages.analyze import analyze as _analyze_stage
 from sextant.domain.facts import DeclaredShapeFact, EmbeddedDescriptorFact
@@ -223,13 +224,12 @@ def _run_analyze(
     module: ModuleModel,
     notes: tuple[str, ...],
     workspace_dir: Path,
-    allow_resolve: bool,
+    options: AnalyzeOptions,
     progress_factory: Callable[[], AbstractContextManager[Progress]] | None,
     ignore_root: Path | None = None,
-    shadow: bool = False,
-    memory_limit_mb: int | None = None,
 ) -> _StageAnalyzeResult:
-    """One module, analyzed into one workspace, and its `metadata.json`
+    """One module, analyzed into one workspace (`workspace_dir`, whatever
+    `options` asked for), and its `metadata.json`
     written — the body every `analyze` invocation shares, whether `path` is
     a single-module root or one module inside a just-walked reactor.
 
@@ -250,7 +250,7 @@ def _run_analyze(
     factory = progress_factory or (lambda: nullcontext(NullProgress()))
     workspace = DuckDbWorkspace(
         workspace_dir / "workspace.duckdb",
-        None if memory_limit_mb is None else _memory_shares(memory_limit_mb)[1],
+        None if options.memory_limit_mb is None else _memory_shares(options.memory_limit_mb)[1],
     )
     try:
         with factory() as progress, _fewer_collections():
@@ -260,10 +260,8 @@ def _run_analyze(
                 workspace_dir,
                 progress,
                 [_KnownModuleDetector(module, notes)],
-                allow_resolve=allow_resolve,
-                ignore_root=ignore_root or path,
-                shadow=shadow,
-                memory_limit_mb=memory_limit_mb,
+                options,
+                ignore_root or path,
             )
         write_metadata(
             workspace_dir / "metadata.json",
@@ -284,31 +282,34 @@ def _analyzed(
     workspace_dir: Path,
     progress: Progress,
     detectors: Sequence[Detector],
-    allow_resolve: bool = False,
-    ignore_root: Path | None = None,
-    shadow: bool = False,
-    memory_limit_mb: int | None = None,
+    options: AnalyzeOptions,
+    ignore_root: Path,
 ) -> _StageAnalyzeResult:
     """`analyze`, with the one failure a USER caused turned into the message
     a user reads: a malformed `.sextant.yml` is Sextant's own input written
     wrong (D04 §2a's refusal)."""
+    memory_limit_mb = options.memory_limit_mb
     try:
         return _analyze_stage(
             path=path,
             workspace=workspace,
-            detectors=detectors,
-            scanners=_scanners(memory_limit_mb),
-            catalogs=YamlCatalogSource(catalogs_dir()),
+            adapters=Adapters(
+                detectors=detectors,
+                scanners=_scanners(memory_limit_mb),
+                catalogs=YamlCatalogSource(catalogs_dir()),
+                readers=READERS,
+                interpret=_JvmDescriptorInterpreter(),
+            ),
             fact_root=workspace_dir / "facts",
             progress=progress,
-            readers=READERS,
-            interpret=_JvmDescriptorInterpreter(),
-            allow_resolve=allow_resolve,
-            ignore_root=ignore_root,
-            shadow=shadow,
-            # What the resolve reads that the stage cannot see (OI-325): the catalogs, as
-            # `metadata.json` records them, and Sextant's own code.
-            resolve_inputs=f"{catalog_hash(catalogs_dir())} {code_identity()}",
+            choices=AnalyzeChoices(
+                allow_resolve=options.allow_resolve,
+                shadow=options.shadow,
+                ignore_root=ignore_root,
+                # What the resolve reads that the stage cannot see (OI-325): the catalogs, as
+                # `metadata.json` records them, and Sextant's own code.
+                resolve_inputs=f"{catalog_hash(catalogs_dir())} {code_identity()}",
+            ),
         )
     except SextantConfigError as refused:
         raise ConfigurationError(str(refused)) from refused
@@ -324,11 +325,9 @@ def _analyzed(
 def _analyze_reactor(
     path: Path,
     model: RepositoryModel,
-    allow_resolve: bool,
+    options: AnalyzeOptions,
     progress_factory: Callable[[], AbstractContextManager[Progress]] | None,
     on_module: Callable[[str], None] | None,
-    shadow: bool = False,
-    memory_limit_mb: int | None = None,
 ) -> tuple[ModuleOutcome, ...]:
     """Every module a just-walked reactor named that is not KNOWN not to be
     a service, each analyzed into its own `<module-dir>/.sextant` workspace
@@ -368,7 +367,7 @@ def _analyze_reactor(
                 module,
                 model.notes,
                 workspace_dir,
-                allow_resolve,
+                options,
                 progress_factory,
                 # `A-M16`: the reactor root, not the submodule's. D04 §3 is
                 # emphatic — "One file, at the repository root, and every
@@ -376,8 +375,6 @@ def _analyze_reactor(
                 # THAT root" — and loading at `module.root` meant a
                 # reactor-root `.sextantignore` reached no submodule at all.
                 ignore_root=path,
-                shadow=shadow,
-                memory_limit_mb=memory_limit_mb,
             )
         except Exception as failure:  # deliberately broad, see below
             # A batch run's own failure must name WHICH module failed — left
@@ -394,7 +391,9 @@ def _analyze_reactor(
             # this line can, and it is the only place a reader learns a submodule recorded
             # anything at all. Appended ONLY under `--shadow`, so the ordinary line is
             # exactly what it has always been.
-            recorded = f", {stage_result.report.value_resolutions} shadow rows" if shadow else ""
+            recorded = (
+                f", {stage_result.report.value_resolutions} shadow rows" if options.shadow else ""
+            )
             on_module(
                 f"analyzed {relative_dir} ({module.module_id}): {endpoints} endpoints{recorded}"
             )
@@ -438,6 +437,12 @@ def analyze_with_progress(
     # project as its working directory (`./gradlew`), and a relative path typed at the
     # CLI names nothing from there (OI-273 round 2).
     path = path.absolute()
+    options = AnalyzeOptions(
+        allow_resolve=allow_resolve,
+        shadow=shadow,
+        workspace_dir=workspace_dir,
+        memory_limit_mb=memory_limit_mb,
+    )
     # Detection runs FIRST, before anything below creates so much as a
     # directory (2M design §2): a refused detection must be discovered
     # ahead of any workspace write, or a repository Sextant cannot analyze
@@ -458,11 +463,9 @@ def analyze_with_progress(
         modules = _analyze_reactor(
             path,
             model,
-            allow_resolve,
+            options,
             progress_factory,
             on_module,
-            shadow=shadow,
-            memory_limit_mb=memory_limit_mb,
         )
         return AnalyzeResult(modules=modules), True
 
@@ -482,10 +485,8 @@ def analyze_with_progress(
         module,
         model.notes,
         resolved_workspace_dir,
-        allow_resolve,
+        options,
         progress_factory,
-        shadow=shadow,
-        memory_limit_mb=memory_limit_mb,
     )
     outcome = ModuleOutcome(
         dir=_root_relative(path, module.root),

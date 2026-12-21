@@ -22,12 +22,13 @@ from fixture_build import compile_fixture
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import LibraryRoot, ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
-from sextant.application.stages.analyze import AnalyzeResult, analyze
+from sextant.application.stages.analyze import AnalyzeResult
 from sextant.domain.factfile import read_fact_file
 from sextant.ingress.detect.maven import MavenDetector
 from sextant.ingress.extract.jvm.scanner import AsmScanner
 from sextant.resources import extractor_jar
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 REPO = Path(__file__).parents[2]
 CLASSES = REPO / "fixtures" / "orders-service" / "target" / "classes"

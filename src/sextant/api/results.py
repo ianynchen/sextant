@@ -24,6 +24,21 @@ class AnalyzeOptions:
 
 
 @dataclass(frozen=True)
+class EnrichOptions:
+    """How `enrich_outcome_of` runs — the flags of `sextant module enrich`. None is a flag not
+    given: the module's own `.sextant.yml enrich:` answers, then the default. `dry_run` writes
+    the brief and runs no agent; `ingest` reads the answers from a file, and `agent` and
+    `model` then only label them."""
+
+    agent: str | None = None
+    model: str | None = None
+    max_turns: int | None = None
+    auth: str | None = None
+    dry_run: bool = False
+    ingest: Path | None = None
+
+
+@dataclass(frozen=True)
 class ModuleOutcome:
     """One module's own row in an `AnalyzeResult` — the same information
     `modules.json` records for a reactor's own walk (`dir`, `module_id`,

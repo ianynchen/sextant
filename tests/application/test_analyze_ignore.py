@@ -11,11 +11,11 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScanReport, ScanRequest
-from sextant.application.stages.analyze import analyze
 from sextant.domain.factfile import read_fact_tree
 from sextant.ingress.read.wsdl_xsd import WsdlXsdReader
 from sextant.ingress.read.yaml_config import YamlConfigReader
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 
 class _FakeDetector:

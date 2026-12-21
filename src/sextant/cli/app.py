@@ -241,12 +241,14 @@ def module_enrich(
         outcome = api.enrich_outcome_of(
             path,
             workspace_dir=workspace_dir,
-            agent_flag=agent_flag,
-            model_flag=model_flag,
-            max_turns_flag=max_turns_flag,
-            auth_flag=auth_flag,
-            dry_run=dry_run,
-            ingest_path=ingest_path,
+            options=api.EnrichOptions(
+                agent=agent_flag,
+                model=model_flag,
+                max_turns=max_turns_flag,
+                auth=auth_flag,
+                dry_run=dry_run,
+                ingest=ingest_path,
+            ),
             # The same shape `on_module=click.echo` already gives `analyze`
             # (2N Task 5 fix round 1, MAJOR-1): `enrich_outcome_of`'s own docstring
             # states exactly where this fires, and why it can no longer be

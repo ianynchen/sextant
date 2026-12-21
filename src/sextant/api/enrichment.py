@@ -13,9 +13,9 @@ from sextant.api.errors import EnrichmentError
 from sextant.api.layout import refuse_if_unanalyzed, results_name_of, workspace_dir_of
 from sextant.api.module_settings import enrich_defaults_for, redactor_for
 from sextant.api.rendering import assembled_sections, stale_of, write_rendered_outputs
-from sextant.api.results import EnrichResult
+from sextant.api.results import EnrichOptions, EnrichResult
 from sextant.application.enrich.tools import ToolDefinition, ToolExecutor
-from sextant.application.ports.enrichment import EnrichmentAgentError
+from sextant.application.ports.enrichment import EnrichmentAgentError, EnrichmentAnswers
 from sextant.application.stages import enrich as enrich_stage
 from sextant.domain.enrichment import enrichment_file
 from sextant.domain.ignorefile import IgnoreRules
@@ -85,17 +85,12 @@ def enrich_outcome_of(
     path: Path,
     *,
     workspace_dir: Path | None,
-    agent_flag: str | None,
-    model_flag: str | None,
-    max_turns_flag: int | None,
-    auth_flag: str | None,
-    dry_run: bool,
-    ingest_path: Path | None,
+    options: EnrichOptions,
     on_report: Callable[[str], None] | None = None,
 ) -> _EnrichOutcome:
     """`enrich`'s own composition, shared by the public `enrich()`/
     `enrich_async()` and `cli/app.py`'s `module_enrich`. Composes the brief,
-    runs the agent (or a `dry_run`/`ingest_path` door), validates the answer
+    runs the agent (or a `dry_run`/`ingest` door), validates the answer
     by construction, writes `.sextant-enrichment.json`, and auto-assembles
     both rendered outputs — one call, done (2K design §8: "no second render
     command").
@@ -113,7 +108,7 @@ def enrich_outcome_of(
     never pass one) prints nothing, matching the facade's own "quiet"
     contract; `cli/app.py`'s thin wrapper passes `click.echo`, the same
     shape `on_module` already uses for `analyze`."""
-    if dry_run and ingest_path is not None:
+    if options.dry_run and options.ingest is not None:
         raise EnrichmentError("--dry-run and --ingest are mutually exclusive")
 
     # `ToolExecutor` resolves its jailed roots to absolute paths and checks
@@ -133,14 +128,14 @@ def enrich_outcome_of(
     # `is None`, never `or` (2K Task 7 fix round 1, minor): a flag's own
     # falsy-but-meaningful value — `max_turns=0` above all — must reach
     # `TradewindAgent`'s own validation as what it is.
-    agent_name = agent_flag if agent_flag is not None else defaults.agent
-    model_name = model_flag if model_flag is not None else defaults.model
+    agent_name = options.agent if options.agent is not None else defaults.agent
+    model_name = options.model if options.model is not None else defaults.model
     max_turns = (
-        max_turns_flag
-        if max_turns_flag is not None
+        options.max_turns
+        if options.max_turns is not None
         else (defaults.max_turns if defaults.max_turns is not None else DEFAULT_MAX_TURNS)
     )
-    auth_name = auth_flag if auth_flag is not None else defaults.auth
+    auth_name = options.auth if options.auth is not None else defaults.auth
     # `session_store` has no CLI flag counterpart (2N design §1) — its only
     # source besides the agent's own per-auth default is `.sextant.yml
     # enrich: session_store:`.
@@ -197,7 +192,7 @@ def enrich_outcome_of(
         except enrich_stage.NotRenderedError as refused:
             raise EnrichmentError(str(refused)) from refused
 
-        if dry_run:
+        if options.dry_run:
             brief_path = resolved_workspace_dir / "enrich-brief.json"
             brief_path.write_text(
                 json.dumps(
@@ -243,17 +238,15 @@ def enrich_outcome_of(
         # this field's job.
         workspace_fingerprint = "sha256:" + hashlib.sha256(metadata_path.read_bytes()).hexdigest()
 
-        if ingest_path is not None:
+        if options.ingest is not None:
             if agent_name is None or model_name is None:
                 raise EnrichmentError(
                     "--ingest needs --agent and --model to label the overlay's provenance "
                     "(no adapter runs, so nothing else can say who produced the answer)"
                 )
-            answers_text = ingest_path.read_text(encoding="utf-8")
-            transcript: tuple[dict[str, object], ...] = ()
-            partial, partial_reason = False, None
+            answers = EnrichmentAnswers(options.ingest.read_text(encoding="utf-8"), transcript=[])
         else:
-            # Defaults only apply to a LIVE run — never to `ingest_path`'s
+            # Defaults only apply to a LIVE run — never to `ingest`'s
             # own `agent_name is None` check just above, which stays a hard
             # requirement.
             if agent_name is None:
@@ -281,23 +274,16 @@ def enrich_outcome_of(
                 answers = agent.run(brief, executor)
             except EnrichmentAgentError as refused:
                 raise EnrichmentError(str(refused)) from refused
-            answers_text = answers.text
-            transcript = tuple(answers.transcript)
-            partial, partial_reason = answers.partial, answers.partial_reason
 
         try:
             result = enrich_stage.validate_and_finish(
-                answers_text,
+                answers,
                 workspace,
                 path,
                 redactor,
-                agent_name,
-                model_name,
-                instructions_hash,
-                workspace_fingerprint,
-                partial=partial,
-                partial_reason=partial_reason,
-                transcript=transcript,
+                enrich_stage.RunLabel(
+                    agent_name, model_name, instructions_hash, workspace_fingerprint
+                ),
             )
         except (
             enrich_stage.MalformedAnswersError,
@@ -405,12 +391,9 @@ def enrich(
     outcome = enrich_outcome_of(
         path,
         workspace_dir=None,
-        agent_flag=agent,
-        model_flag=None,
-        max_turns_flag=max_turns,
-        auth_flag=auth,
-        dry_run=dry_run,
-        ingest_path=ingest,
+        options=EnrichOptions(
+            agent=agent, max_turns=max_turns, auth=auth, dry_run=dry_run, ingest=ingest
+        ),
     )
     return EnrichResult(
         overlay=outcome.brief_path if dry_run else outcome.overlay_path,

@@ -19,6 +19,7 @@ import pytest
 from sextant import api
 from sextant.api import analysis, enrichment, module_identity
 from sextant.application.ports.detector import ModuleModel
+from sextant.application.stages.analyze import AnalyzeChoices
 from sextant.domain.redaction import Redactor
 from sextant.storage.duckdb.workspace import DuckDbOutOfMemory, DuckDbWorkspace
 
@@ -269,6 +270,51 @@ def test_memory_limit_on_a_python_module_caps_the_live_duckdb(
     api.analyze(tmp_path, options=api.AnalyzeOptions(memory_limit_mb=1024))
 
     assert seen == [("768.0 MiB",)]
+
+
+def test_every_option_of_the_command_reaches_the_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An option lost on the way from the command to the stage changes no message and fails
+    nothing: the run is an ordinary one, and its reader believes it was the run they asked
+    for. The reactor's submodules take the REACTOR's `ignore_root`; here it is the module's."""
+    stage_calls: list[dict[str, object]] = []
+    shares: list[object] = []
+
+    class Spy(DuckDbWorkspace):
+        def __init__(self, path: Path, memory_limit_mb: int | None = None) -> None:
+            shares.append(memory_limit_mb)
+            super().__init__(path, memory_limit_mb)
+
+    def recorder(**called: object) -> object:
+        stage_calls.append(called)
+        raise DuckDbOutOfMemory("recorded")
+
+    monkeypatch.setattr(analysis, "DuckDbWorkspace", Spy)
+    monkeypatch.setattr(analysis, "_analyze_stage", recorder)
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "shop"\nversion = "1.0.0"\n', encoding="utf-8"
+    )
+    package = tmp_path / "src" / "shop"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+
+    with pytest.raises(api.SextantError, match="--memory-limit 4096"):
+        api.analyze_with_progress(
+            tmp_path,
+            workspace_dir=None,
+            allow_resolve=True,
+            shadow=True,
+            memory_limit_mb=4096,
+        )
+
+    [call] = stage_calls
+    choices = call["choices"]
+    assert isinstance(choices, AnalyzeChoices)
+    assert (choices.allow_resolve, choices.shadow) == (True, True)
+    assert choices.ignore_root == tmp_path
+    assert choices.resolve_inputs
+    assert shares == [1024]
 
 
 def test_a_duckdb_out_of_memory_under_the_cap_names_the_flag(

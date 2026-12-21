@@ -15,7 +15,7 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
 from sextant.application.ports.scanner import ScanReport, ScanRequest
-from sextant.application.stages.analyze import _DESCRIPTOR_TOKEN, analyze
+from sextant.application.stages.analyze import _DESCRIPTOR_TOKEN
 from sextant.domain.closed_sets import OriginTier
 from sextant.domain.factfile import read_fact_tree, write_fact_file
 from sextant.domain.facts import DeclaredShapeFact, Document, EmbeddedDescriptorFact
@@ -26,6 +26,7 @@ from sextant.ingress.read.properties import PropertiesReader
 from sextant.ingress.read.proto_source import ProtoSourceReader
 from sextant.ingress.read.yaml_config import YamlConfigReader
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 REPO = Path(__file__).parents[2]
 

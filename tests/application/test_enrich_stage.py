@@ -10,6 +10,7 @@ import pytest
 
 from sextant.application.stages import enrich as stage
 from sextant.domain.redaction import Redactor
+from stages import validate_and_finish
 
 SYMBOLS = ["s maven com.acme/orders 1.0.0 com/acme/orders/Ingest#"]
 
@@ -70,7 +71,7 @@ def test_a_malformed_answer_is_refused_as_a_whole_run_not_a_partial_overlay():
     """Distinct from `validate.Refusal`: this is the answer not being a JSON
     array of claims at all, so nothing here can be validated claim by claim."""
     with pytest.raises(stage.MalformedAnswersError):
-        stage.validate_and_finish(
+        validate_and_finish(
             "not json at all",
             _Workspace(),
             Path("/module"),
@@ -90,7 +91,7 @@ def test_a_refused_claim_is_reported_and_excluded_from_the_written_overlay():
     answers = json.dumps(
         [_component(), _component(name="Phantom", members=["com/acme/orders/Ghost#"])]
     )
-    result = stage.validate_and_finish(
+    result = validate_and_finish(
         answers,
         _Workspace(),
         Path("/module"),
@@ -106,7 +107,7 @@ def test_a_refused_claim_is_reported_and_excluded_from_the_written_overlay():
 
 
 def test_provenance_carries_every_field_the_caller_supplied():
-    result = stage.validate_and_finish(
+    result = validate_and_finish(
         json.dumps([_component()]),
         _Workspace(),
         Path("/module"),
@@ -129,7 +130,7 @@ def test_provenance_carries_every_field_the_caller_supplied():
 def test_partial_and_its_reason_carry_through_to_the_result_unchanged():
     """2K Task 7 ruling 4: an honest record of how the run ended has to reach
     the caller — the stage never launders a truncated run into a clean one."""
-    result = stage.validate_and_finish(
+    result = validate_and_finish(
         json.dumps([_component()]),
         _Workspace(),
         Path("/module"),
@@ -151,7 +152,7 @@ def test_a_textless_partial_is_a_loud_failure_naming_the_reason_not_a_malformed_
     naming WHY it ended early, never laundered into `MalformedAnswersError`
     — there is no JSON here that failed to parse, only an honest absence."""
     with pytest.raises(stage.EmptyPartialAnswerError) as raised:
-        stage.validate_and_finish(
+        validate_and_finish(
             "",
             _Workspace(),
             Path("/module"),
@@ -168,7 +169,7 @@ def test_a_textless_partial_is_a_loud_failure_naming_the_reason_not_a_malformed_
 
 def test_a_whitespace_only_partial_is_also_treated_as_textless():
     with pytest.raises(stage.EmptyPartialAnswerError):
-        stage.validate_and_finish(
+        validate_and_finish(
             "   \n",
             _Workspace(),
             Path("/module"),
@@ -188,7 +189,7 @@ def test_a_non_empty_partial_answer_is_still_validated_normally():
     clean run's answer would be, `partial`/`partial_reason` carried through
     unchanged (the existing `test_partial_and_its_reason_carry_through_to_
     the_result_unchanged` pin)."""
-    result = stage.validate_and_finish(
+    result = validate_and_finish(
         json.dumps([_component()]),
         _Workspace(),
         Path("/module"),
@@ -204,7 +205,7 @@ def test_a_non_empty_partial_answer_is_still_validated_normally():
 
 
 def test_an_ingested_answer_defaults_to_a_clean_non_partial_record():
-    result = stage.validate_and_finish(
+    result = validate_and_finish(
         json.dumps([_component()]),
         _Workspace(),
         Path("/module"),

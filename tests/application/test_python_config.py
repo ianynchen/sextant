@@ -12,13 +12,13 @@ import pytest
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot, ModuleModel, RepositoryModel
 from sextant.application.ports.progress import NullProgress
-from sextant.application.stages.analyze import analyze
 from sextant.domain.factfile import read_fact_tree
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.ingress.read.registry import READERS
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
+from stages import analyze
 
 _LOCKED = {"pydantic": "2.14.3", "pydantic-settings": "2.16.3"}
 _SETTINGS = (
