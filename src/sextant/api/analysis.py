@@ -17,7 +17,7 @@ from sextant.api.layout import (
     remove_other_layout,
     workspace_dir_of,
 )
-from sextant.api.memory import Shares, shares_of
+from sextant.api.memory import PeakWatch, Shares, shares_of
 from sextant.api.module_identity import catalog_hash, commit_of
 from sextant.api.results import AnalyzeOptions, AnalyzeResult, ModuleOutcome
 from sextant.api.rows import rows_of
@@ -137,7 +137,7 @@ def _scanners(shares: Shares | None = None) -> list[Scanner]:
     asks before a module is analysed, so the two can never disagree."""
     if shares is None:
         return [AsmScanner(extractor_jar), PythonScanner()]
-    return [AsmScanner(extractor_jar, shares.jvm_heap_mb), ScannedInChild(PythonScanner())]
+    return [AsmScanner(extractor_jar, shares.extractor_heap_mb), ScannedInChild(PythonScanner())]
 
 
 def _workspace(path: Path, shares: Shares | None) -> DuckDbWorkspace:
@@ -329,6 +329,7 @@ def _analyze_reactor(
     options: AnalyzeOptions,
     progress_factory: Callable[[], AbstractContextManager[Progress]] | None,
     on_module: Callable[[str], None] | None,
+    peaks: PeakWatch | None = None,
 ) -> tuple[ModuleOutcome, ...]:
     """Every module a just-walked reactor named that is not KNOWN not to be
     a service, each analyzed into its own `<module-dir>/.sextant` workspace
@@ -369,7 +370,7 @@ def _analyze_reactor(
                 model.notes,
                 workspace_dir,
                 options,
-                progress_factory,
+                peaks.watching(module.module_id, progress_factory) if peaks else progress_factory,
                 # `A-M16`: the reactor root, not the submodule's. D04 §3 is
                 # emphatic — "One file, at the repository root, and every
                 # pattern in it is matched against a path made relative to
@@ -385,6 +386,8 @@ def _analyze_reactor(
             raise DetectionError(
                 f"{relative_dir} ({module.module_id}) failed to analyze: {failure}"
             ) from failure
+        if peaks is not None:
+            peaks.look(module.module_id, "metadata")
         endpoints = stage_result.report.endpoint_count
         if on_module is not None:
             # A reactor walk records shadow rows PER MODULE, into each module's own
@@ -445,7 +448,7 @@ def analyze_with_progress(
         memory_limit_mb=memory_limit_mb,
     )
     if memory_limit_mb is not None:
-        shares_of(memory_limit_mb)  # refuses one that is too small
+        shares_of(memory_limit_mb)  # refuses one that is too small, before anything runs
     # Detection runs FIRST, before anything below creates so much as a
     # directory (2M design §2): a refused detection must be discovered
     # ahead of any workspace write, or a repository Sextant cannot analyze
@@ -455,6 +458,7 @@ def analyze_with_progress(
     except (SextantConfigError, ValueError, ParseError) as refused:
         raise DetectionError(str(refused)) from refused
 
+    peaks = None if memory_limit_mb is None else PeakWatch(memory_limit_mb)
     if model.multi_module:
         # `--workspace` names ONE module's workspace (M00); a multi-module
         # root has no single workspace of its own to name.
@@ -469,8 +473,10 @@ def analyze_with_progress(
             options,
             progress_factory,
             on_module,
+            peaks,
         )
-        return AnalyzeResult(modules=modules), True
+        warning = None if peaks is None else peaks.warning()
+        return AnalyzeResult(modules=modules, memory_warning=warning), True
 
     module = model.modules[0]
     # The reactor's skip, stated for a single module too (OI-273 fix rounds 2 and 3): there
@@ -489,8 +495,10 @@ def analyze_with_progress(
         model.notes,
         resolved_workspace_dir,
         options,
-        progress_factory,
+        peaks.watching(module.module_id, progress_factory) if peaks else progress_factory,
     )
+    if peaks is not None:
+        peaks.look(module.module_id, "metadata")
     outcome = ModuleOutcome(
         dir=_root_relative(path, module.root),
         module_id=module.module_id,
@@ -500,7 +508,9 @@ def analyze_with_progress(
         endpoints=stage_result.report.endpoint_count,
     )
     return AnalyzeResult(
-        modules=(outcome,), value_resolutions=stage_result.report.value_resolutions
+        modules=(outcome,),
+        value_resolutions=stage_result.report.value_resolutions,
+        memory_warning=None if peaks is None else peaks.warning(),
     ), False
 
 

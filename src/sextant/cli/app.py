@@ -115,6 +115,8 @@ def module_analyze(
     except api.SextantError as refused:
         raise click.ClickException(str(refused)) from refused
 
+    if result.memory_warning is not None:
+        click.echo(result.memory_warning, err=True)
     if not multi_module:
         # The shadow count rides on this line ONLY under `--shadow`, so the ordinary
         # line is what it has always been. It is there because the failure mode of a

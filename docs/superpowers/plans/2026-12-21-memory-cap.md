@@ -113,7 +113,7 @@ Trials, each in a script outside the repository:
 - Test: `tests/api/test_memory.py` (create), `tests/cli/test_app.py`, `tests/api/test_composition.py`
 
 **Interfaces:**
-- Produces, in `api/memory.py`: `LEAST_MB = 2048`; `@dataclass(frozen=True) class Shares: jvm_heap_mb, load_mb, resolve_mb, cached_rows: int`; `shares_of(limit_mb: int) -> Shares`. For 2048: `Shares(1024, 1024, 384, 512_000)`. The heap and the load are `limit // 2`; `resolve_mb` is `max(384, limit // 8)`; `cached_rows` is `limit * 250`. Replaces `_memory_shares`; the unused AST-cache share goes.
+- Produces, in `api/memory.py`: `LEAST_MB = 2048`; `@dataclass(frozen=True) class Shares: extractor_heap_mb, load_mb, resolve_mb, cached_rows: int`; `shares_of(limit_mb: int) -> Shares`. For 2048: `Shares(1024, 1024, 384, 512_000)`. The heap and the load are `limit // 2`; `resolve_mb` is `max(384, limit // 8)`; `cached_rows` is `limit * 250`. Replaces `_memory_shares`; the unused AST-cache share goes.
 - `api.analyze` and `analyze_with_progress` raise `ConfigurationError` naming 2048 for a smaller value.
 
 - [ ] **Step 1: Failing tests**
