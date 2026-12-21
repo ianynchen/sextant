@@ -109,6 +109,8 @@ class DuckDbWorkspace:
         # `_fact_only` rows already read since the last `load_facts`, keyed by the query
         # name and its bound values in order — the order `?` placeholders bind in.
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
+        # Each text those rows hold, once (`run_named`).
+        self._fact_texts: dict[str, str] = {}
         # What `once` built since the last `load_facts`, keyed by the builder (the
         # port states the contract). The builder running right now, if any, so that
         # `query` can refuse it a derived table — an answer folded from one would
@@ -200,6 +202,7 @@ class DuckDbWorkspace:
         # Before the table is touched, not after the load succeeds: a load that fails
         # half-way must not leave the previous facts' rows answering for it.
         self._fact_reads.clear()
+        self._fact_texts.clear()
         self._folds.clear()
         self._per_value_retries.clear()
         self._exporter.forget_staged_payloads()
@@ -336,11 +339,13 @@ class DuckDbWorkspace:
                     f"alone: a value `once` keeps until the next load may read only the "
                     f"fact tables, or a derivation run after it would leave it stale"
                 )
-            return self._read(name, params)
+            return run_named(self._connection, name, params, self._queries)
         key = (name, *params.values())
         rows = self._fact_reads.get(key)
         if rows is None:
-            rows = self._fact_reads[key] = self._read(name, params)
+            rows = self._fact_reads[key] = run_named(
+                self._connection, name, params, self._queries, self._fact_texts
+            )
         return rows
 
     def once(self, build: Callable[["DuckDbWorkspace"], T]) -> T:
@@ -354,9 +359,6 @@ class DuckDbWorkspace:
         finally:
             self._folding = outer
         return value
-
-    def _read(self, name: str, params: dict[str, object]) -> list[dict[str, object]]:
-        return run_named(self._connection, name, params, self._queries)
 
     def export_tables(self, destination: Path, redactor: Redactor) -> list[str]:
         return self._exporter.export_tables(destination, redactor)
