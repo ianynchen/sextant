@@ -16,6 +16,7 @@ from sextant.api.layout import (
     remove_other_layout,
     workspace_dir_of,
 )
+from sextant.api.memory import Shares, shares_of
 from sextant.api.module_identity import catalog_hash, commit_of
 from sextant.api.results import AnalyzeOptions, AnalyzeResult, ModuleOutcome
 from sextant.api.rows import rows_of
@@ -130,23 +131,12 @@ def _skip_reason(module: ModuleModel) -> str | None:
     return None
 
 
-# OI-493: the one split, measured 2026-11-20 — extraction (JVM) and the resolve peak do not
-# overlap; the AST-cache share converts at the measured ~0.5 MiB mean parsed module (not fed, see `_scanners`). DuckDB
-# gets at least 768 MiB: polar's `load_facts` fails below ~640 (608 fails, 640 completes,
-# 2026-11-21) and a capped run must complete, so a small limit overshoots rather than errors.
-def _memory_shares(limit_mb: int) -> tuple[int, int, int]:
-    """(jvm_xmx_mb, duckdb_mb, ast_cache_entries)"""
-    return limit_mb // 2, max(768, limit_mb // 4), max(32, (limit_mb // 4) * 2)
-
-
-def _scanners(memory_limit_mb: int | None = None) -> list[Scanner]:
+def _scanners(shares: Shares | None = None) -> list[Scanner]:
     """The one scanner registry: what the scan stage chooses from, and what `_skip_reason`
     asks before a module is analysed, so the two can never disagree."""
-    if memory_limit_mb is None:
+    if shares is None:
         return [AsmScanner(extractor_jar), PythonScanner()]
-    jvm_mb = _memory_shares(memory_limit_mb)[0]
-    # The cache share is not fed: it moved no peak on polar (2026-11-21, OI-493).
-    return [AsmScanner(extractor_jar, jvm_mb), PythonScanner()]
+    return [AsmScanner(extractor_jar, shares.jvm_heap_mb), PythonScanner()]
 
 
 def _module_json_row(outcome: ModuleOutcome) -> dict[str, object]:
@@ -248,9 +238,9 @@ def _run_analyze(
     # half-rewritten one the first run's surviving stamp would pass off as current.
     (workspace_dir / "metadata.json").unlink(missing_ok=True)
     factory = progress_factory or (lambda: nullcontext(NullProgress()))
+    shares = None if options.memory_limit_mb is None else shares_of(options.memory_limit_mb)
     workspace = DuckDbWorkspace(
-        workspace_dir / "workspace.duckdb",
-        None if options.memory_limit_mb is None else _memory_shares(options.memory_limit_mb)[1],
+        workspace_dir / "workspace.duckdb", None if shares is None else shares.resolve_mb
     )
     try:
         with factory() as progress, _fewer_collections():
@@ -260,6 +250,7 @@ def _run_analyze(
                 workspace_dir,
                 progress,
                 [_KnownModuleDetector(module, notes)],
+                _scanners(shares),
                 options,
                 ignore_root or path,
             )
@@ -282,20 +273,20 @@ def _analyzed(
     workspace_dir: Path,
     progress: Progress,
     detectors: Sequence[Detector],
+    scanners: Sequence[Scanner],
     options: AnalyzeOptions,
     ignore_root: Path,
 ) -> _StageAnalyzeResult:
     """`analyze`, with the one failure a USER caused turned into the message
     a user reads: a malformed `.sextant.yml` is Sextant's own input written
     wrong (D04 §2a's refusal)."""
-    memory_limit_mb = options.memory_limit_mb
     try:
         return _analyze_stage(
             path=path,
             workspace=workspace,
             adapters=Adapters(
                 detectors=detectors,
-                scanners=_scanners(memory_limit_mb),
+                scanners=scanners,
                 catalogs=YamlCatalogSource(catalogs_dir()),
                 readers=READERS,
                 interpret=_JvmDescriptorInterpreter(),
@@ -314,11 +305,11 @@ def _analyzed(
     except SextantConfigError as refused:
         raise ConfigurationError(str(refused)) from refused
     except DuckDbOutOfMemory as exhausted:
-        if memory_limit_mb is None:
+        if options.memory_limit_mb is None:
             raise
         raise SextantError(
-            f"DuckDB ran out of memory under --memory-limit {memory_limit_mb} (its share is "
-            f"{_memory_shares(memory_limit_mb)[1]} MiB). A larger --memory-limit avoids this."
+            f"DuckDB ran out of memory under --memory-limit {options.memory_limit_mb}. "
+            "A larger --memory-limit avoids this."
         ) from exhausted
 
 
@@ -423,7 +414,7 @@ def analyze_with_progress(
     # nowhere else. It adds one pass that writes one table nothing reads, and
     # moves no row in `endpoints`, `endpoint_metadata` or `shapes`.
     shadow: bool = False,
-    # OI-493: the CLI's `--memory-limit`, split once by `_memory_shares` where each lever is built.
+    # OI-493: the CLI's `--memory-limit`, split once by `shares_of` where each lever is built.
     memory_limit_mb: int | None = None,
 ) -> tuple[AnalyzeResult, bool]:
     """`analyze`'s own composition, shared by the public `analyze()` and
@@ -443,6 +434,8 @@ def analyze_with_progress(
         workspace_dir=workspace_dir,
         memory_limit_mb=memory_limit_mb,
     )
+    if memory_limit_mb is not None:
+        shares_of(memory_limit_mb)  # refuses one that is too small
     # Detection runs FIRST, before anything below creates so much as a
     # directory (2M design §2): a refused detection must be discovered
     # ahead of any workspace write, or a repository Sextant cannot analyze

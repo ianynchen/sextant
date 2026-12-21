@@ -235,16 +235,6 @@ def test_a_python_module_fact_names_its_entry_points(tmp_path: Path):
     assert '"entry_points":{"shop":"shop.cli:main"}' in module
 
 
-def test_memory_shares_split():
-    assert analysis._memory_shares(2048) == (1024, 768, 1024)
-    assert analysis._memory_shares(256) == (128, 768, 128)
-    assert analysis._memory_shares(64) == (
-        32,
-        768,
-        32,
-    )  # DuckDB is floored at 768; the cache share keeps its own 32 floor
-
-
 def test_memory_limit_on_a_python_module_caps_the_live_duckdb(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -267,9 +257,9 @@ def test_memory_limit_on_a_python_module_caps_the_live_duckdb(
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / "orders.py").write_text("def create(): pass\n", encoding="utf-8")
 
-    api.analyze(tmp_path, options=api.AnalyzeOptions(memory_limit_mb=1024))
+    api.analyze(tmp_path, options=api.AnalyzeOptions(memory_limit_mb=4096))
 
-    assert seen == [("768.0 MiB",)]
+    assert seen == [("512.0 MiB",)]
 
 
 def test_every_option_of_the_command_reaches_the_stage(
@@ -314,7 +304,7 @@ def test_every_option_of_the_command_reaches_the_stage(
     assert (choices.allow_resolve, choices.shadow) == (True, True)
     assert choices.ignore_root == tmp_path
     assert choices.resolve_inputs
-    assert shares == [1024]
+    assert shares == [512]
 
 
 def test_a_duckdb_out_of_memory_under_the_cap_names_the_flag(
@@ -333,7 +323,7 @@ def test_a_duckdb_out_of_memory_under_the_cap_names_the_flag(
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
 
-    with pytest.raises(api.SextantError, match="--memory-limit 64.*768 MiB.*larger"):
-        api.analyze(tmp_path, options=api.AnalyzeOptions(memory_limit_mb=64))
+    with pytest.raises(api.SextantError, match="--memory-limit 2048.*larger"):
+        api.analyze(tmp_path, options=api.AnalyzeOptions(memory_limit_mb=2048))
     with pytest.raises(DuckDbOutOfMemory):
         api.analyze(tmp_path, options=api.AnalyzeOptions())

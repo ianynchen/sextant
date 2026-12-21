@@ -84,11 +84,15 @@ def _truncated(text: str, width: int) -> str:
 @click.option(
     "--memory-limit",
     "memory_limit_mb",
-    type=click.IntRange(min=64),
+    # The value where the flag is written alone. `api` refuses a smaller one.
+    is_flag=False,
+    flag_value=2048,
+    type=click.IntRange(min=2048),
     default=None,
     help=(
-        "Set the extractor's maximum heap to half of this many MiB and DuckDB's memory limit to "
-        "a quarter (at least 768 MiB). The Python scan itself is not capped."
+        "Keep the whole run inside this many MiB; 2048, the least, where no value is written "
+        "(then write the flag after PATH). A run takes longer under it. One that needs more "
+        "finishes with the same result, and says so."
     ),
 )
 def module_analyze(
