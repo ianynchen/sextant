@@ -1,7 +1,7 @@
 # Python Celery: tasks, sends and periodic tasks
 
-Date: 2026-12-21. State: DRAFT for the user's approval. Approach A and the periodic tasks
-were picked by the user on 2026-12-21; §6 lists the new words that still need a yes. A builder check (a fresh reader of this document and the code) found that four mechanisms the first draft reused cannot do the job; §5c–§5f now say so and name the new words (D4, D8, D9, D10).
+Date: 2026-12-21. State: APPROVED by the user, 2026-12-21, with D1–D10 ("Approve"). Approach A and the periodic tasks
+were picked by the user on 2026-12-21; §6 lists the new words, all approved. A builder check (a fresh reader of this document and the code) found that four mechanisms the first draft reused cannot do the job; §5c–§5f now say so and name the new words (D4, D8, D9, D10).
 
 ## 1. Why
 
@@ -268,7 +268,7 @@ Three pull requests, in order:
 2. §5e (code schedules).
 3. §5f (settings schedules).
 
-## 6. New words and rules (each needs the user's yes)
+## 6. New words and rules (approved by the user, 2026-12-21)
 
 | # | What | Looked up | Why no existing word fits |
 |---|---|---|---|
@@ -305,6 +305,9 @@ Three pull requests, in order:
   `docs/value-reading-scenarios.md` rows for D2–D7, CHANGELOG.
 
 ## Principles check
+
+Reference: `docs/value-reading-scenarios.md` ("Find it by role" and the value rows) and the
+Java catalogs named in §4.
 
 | Rule | How the design follows it |
 |---|---|
