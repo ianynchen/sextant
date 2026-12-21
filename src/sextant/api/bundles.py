@@ -8,8 +8,9 @@ from sextant.api.layout import refuse_if_unanalyzed, workspace_dir_of
 from sextant.api.module_identity import catalog_hash, module_commit_of, remote_of
 from sextant.api.module_settings import redactor_for
 from sextant.api.results import ExportResult
-from sextant.egress.export.index import write_index
-from sextant.egress.export.manifest import write_manifest
+from sextant.api.rows import rows_of
+from sextant.egress.export.index import INDEX_READS, write_index
+from sextant.egress.export.manifest import Contents, write_manifest
 from sextant.resources import catalogs_dir
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
@@ -40,15 +41,7 @@ def export_from_workspace(
         # indexes can never be two different runs.
         index_files = write_index(
             bundle,
-            symbols=workspace.query("located_symbols"),
-            documents=workspace.query("located_documents"),
-            call_edges=workspace.query("call_edges"),
-            implementations=workspace.query("implementations"),
-            annotations=workspace.query("located_annotations"),
-            endpoints=workspace.query("endpoints"),
-            roots=workspace.query("roots"),
-            shapes=workspace.query("shapes"),
-            shape_fields=workspace.query("shape_fields"),
+            rows_of(workspace, INDEX_READS),
             source_roots=[str(root) for root in metadata["module"].get("source_roots", [])],
             module_root=path,
             redactor=redactor,
@@ -77,10 +70,7 @@ def export_from_workspace(
         catalog_hash=metadata.get("catalog_hash") or catalog_hash(catalogs_dir()),
         redaction_set_hash=redactor.rule_set_hash,
         module_commit=module_commit_of(path),
-        tables=tables,
-        facts_files=facts_files,
-        render=shipped_render,
-        index=index_files,
+        contents=Contents(tables, facts_files, render=shipped_render, index=index_files),
     )
     return ExportResult(bundle=bundle)
 

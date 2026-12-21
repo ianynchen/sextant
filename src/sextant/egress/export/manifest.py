@@ -6,10 +6,22 @@ tables and fact files it exported)."""
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from sextant.domain.version import GRAPH_SCHEMA_VERSION
+
+
+@dataclass(frozen=True)
+class Contents:
+    """What shipped in the bundle, as the exporter that wrote it names it: the manifest
+    states what it is told, and never looks on disk."""
+
+    tables: list[str]
+    facts_files: int
+    render: Sequence[str] = ()
+    index: Sequence[str] = ()
 
 
 def write_manifest(
@@ -19,10 +31,7 @@ def write_manifest(
     catalog_hash: str,
     redaction_set_hash: str,
     module_commit: str,
-    tables: list[str],
-    facts_files: int,
-    render: Sequence[str] = (),
-    index: Sequence[str] = (),
+    contents: Contents,
 ) -> None:
     provenance = dict(cast(dict[str, object], metadata.get("provenance", {})))
     # `producer` carries exactly what analyze's provenance recorded, plus
@@ -70,8 +79,8 @@ def write_manifest(
         "contents": {
             "facts": True,
             "graph": True,
-            "tables": list(tables),
-            "facts_files": facts_files,
+            "tables": list(contents.tables),
+            "facts_files": contents.facts_files,
             # What actually shipped under `render/` (2K Task 8 review, D06
             # §3's "names what actually travelled" rule extended to it) —
             # `[]` where `render` was never run, exactly like an empty
@@ -80,14 +89,14 @@ def write_manifest(
             # here, the same never-re-analyze-or-re-derive discipline every
             # other `contents` field already follows: this function writes
             # what it is told, not what it goes and looks for on disk.
-            "render": list(render),
+            "render": list(contents.render),
             # F8 §9.3 (W35). The index files that actually shipped under
             # `index/`, named by the caller for the same reason `render` is:
             # this function writes what it is told rather than looking on
             # disk. A consumer reads this list to know what it can load
             # WITHOUT opening a directory — which is the point of an index it
             # is meant to load once and grep.
-            "index": list(index),
+            "index": list(contents.index),
         },
         "gaps": metadata.get("gaps", []),
         "uncovered": metadata.get("uncovered", []),

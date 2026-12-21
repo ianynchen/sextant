@@ -74,7 +74,7 @@ the record says which roots were tried instead of publishing a path that opens n
 
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -93,19 +93,24 @@ _ADDRESSES = "addresses.ndjson"
 _FILES = "files.ndjson"
 _IMPACT = "impact.ndjson"
 
+# The reads every record below is made from; the caller loads them by these names.
+INDEX_READS = (
+    "located_symbols",
+    "located_documents",
+    "call_edges",
+    "implementations",
+    "located_annotations",
+    "endpoints",
+    "roots",
+    "shapes",
+    "shape_fields",
+)
+
 
 def write_index(
     bundle: Path,
+    rows: Mapping[str, Sequence[dict[str, object]]],
     *,
-    symbols: Sequence[dict[str, object]],
-    documents: Sequence[dict[str, object]],
-    call_edges: Sequence[dict[str, object]],
-    implementations: Sequence[dict[str, object]],
-    annotations: Sequence[dict[str, object]],
-    endpoints: Sequence[dict[str, object]],
-    roots: Sequence[dict[str, object]],
-    shapes: Sequence[dict[str, object]],
-    shape_fields: Sequence[dict[str, object]],
     source_roots: Sequence[str],
     module_root: Path,
     redactor: Redactor,
@@ -118,19 +123,26 @@ def write_index(
     symbol to document to source root — and the reverse direction of edges the tables store
     one way round.
     """
-    located, lookup, paths = _locations(symbols, documents, source_roots, module_root)
+    located, lookup, paths = _locations(
+        rows["located_symbols"], rows["located_documents"], source_roots, module_root
+    )
+    annotations = rows["located_annotations"]
+    endpoints = rows["endpoints"]
     index = bundle / "index"
     index.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     for name, records in (
         (_SYMBOLS, _symbol_records(located)),
-        (_CALLERS, _caller_records(call_edges, lookup)),
-        (_IMPLEMENTORS, _implementor_records(implementations, lookup)),
+        (_CALLERS, _caller_records(rows["call_edges"], lookup)),
+        (_IMPLEMENTORS, _implementor_records(rows["implementations"], lookup)),
         (_ANNOTATED, _annotated_records(annotations, lookup, paths)),
         (_SHAPE_CARRIERS, _shape_carrier_records(endpoints, lookup, redactor)),
-        (_ADDRESSES, _address_records(roots, lookup, redactor)),
+        (_ADDRESSES, _address_records(rows["roots"], lookup, redactor)),
         (_FILES, _file_records(located, lookup, annotations, paths)),
-        (_IMPACT, _impact_records(shapes, shape_fields, endpoints, lookup, redactor)),
+        (
+            _IMPACT,
+            _impact_records(rows["shapes"], rows["shape_fields"], endpoints, lookup, redactor),
+        ),
     ):
         (index / name).write_text(
             "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
@@ -676,4 +688,4 @@ def _at(located: dict[str, dict[str, Any]], symbol: str) -> dict[str, Any]:
     return dict(location)
 
 
-__all__ = ["write_index"]
+__all__ = ["INDEX_READS", "write_index"]

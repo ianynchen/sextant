@@ -1,5 +1,5 @@
-"""Builds the records that the document and `metadata.json` are written from, out of the lists a
-test names.
+"""Builds the records that the document, `metadata.json` and a bundle are written from, out of the
+lists a test names.
 
 A test that is about one table names that table and nothing else: every other table the document
 reads is given as an empty list here. The product never does that — a table nobody loaded is a
@@ -18,6 +18,8 @@ from sextant.application.resolve.passes.pipeline import ResolveReport
 from sextant.application.stages.analyze import AnalyzeResult
 from sextant.domain.enrichment import EnrichmentOverlay
 from sextant.domain.redaction import Redactor
+from sextant.egress.export import index as _index
+from sextant.egress.export import manifest as _manifest
 from sextant.egress.render import document as _document
 from sextant.egress.render import metadata as _metadata
 from sextant.egress.render.document_model import AssembledDocument
@@ -171,4 +173,62 @@ def write_metadata(
         _rows(report, resolved_config=resolved_config),
         commit,
         catalog_hash,
+    )
+
+
+def write_index(
+    bundle: Path,
+    *,
+    symbols: Rows,
+    documents: Rows,
+    call_edges: Rows,
+    implementations: Rows,
+    annotations: Rows,
+    endpoints: Rows,
+    roots: Rows,
+    shapes: Rows,
+    shape_fields: Rows,
+    source_roots: Sequence[str],
+    module_root: Path,
+    redactor: Redactor,
+) -> list[str]:
+    return _index.write_index(
+        bundle,
+        {
+            "located_symbols": symbols,
+            "located_documents": documents,
+            "call_edges": call_edges,
+            "implementations": implementations,
+            "located_annotations": annotations,
+            "endpoints": endpoints,
+            "roots": roots,
+            "shapes": shapes,
+            "shape_fields": shape_fields,
+        },
+        source_roots=source_roots,
+        module_root=module_root,
+        redactor=redactor,
+    )
+
+
+def write_manifest(
+    path: Path,
+    metadata: dict[str, object],
+    source: dict[str, object],
+    catalog_hash: str,
+    redaction_set_hash: str,
+    module_commit: str,
+    tables: list[str],
+    facts_files: int,
+    render: Sequence[str] = (),
+    index: Sequence[str] = (),
+) -> None:
+    _manifest.write_manifest(
+        path,
+        metadata,
+        source,
+        catalog_hash,
+        redaction_set_hash,
+        module_commit,
+        _manifest.Contents(tables, facts_files, render, index),
     )

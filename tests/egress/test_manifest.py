@@ -3,9 +3,9 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
+from documents import write_manifest
 from sextant.application.boundary.vocabulary import KINDS
 from sextant.cli.app import cli
-from sextant.egress.export.manifest import write_manifest
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "orders-service"
 

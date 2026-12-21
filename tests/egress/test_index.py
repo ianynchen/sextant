@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from documents import write_index
 from sextant.domain.redaction import Redactor
-from sextant.egress.export.index import write_index
 
 _MODULE = "sextant-jvm maven com.acme/orders-service 1.0.0 "
 _API = _MODULE + "com/acme/Api#"
@@ -960,7 +960,7 @@ def test_the_index_is_the_same_under_a_different_hash_seed(tmp_path: Path):
 import json, sys
 from pathlib import Path
 from sextant.domain.redaction import Redactor
-from sextant.egress.export.index import write_index
+from sextant.egress.export.index import INDEX_READS, write_index
 
 root = Path({str(root)!r})
 module = {_MODULE!r}
@@ -980,19 +980,17 @@ endpoints = [
     for n in range(8)
 ]
 out = Path(sys.argv[1])
-write_index(
-    out,
-    symbols=[],
-    documents=[
+rows = {{
+    **{{name: [] for name in INDEX_READS}},
+    "located_documents": [
         {{"document_id": "doc", "relative_path": "com/acme/Api.java", "origin_entry": None}}
     ],
-    call_edges=[],
-    implementations=[],
-    annotations=[],
-    endpoints=endpoints,
-    roots=[],
-    shapes=[{{"shape_id": "com/acme/Order#", "open": False}}],
-    shape_fields=[],
+    "endpoints": endpoints,
+    "shapes": [{{"shape_id": "com/acme/Order#", "open": False}}],
+}}
+write_index(
+    out,
+    rows,
     source_roots=["src/main/java"],
     module_root=root,
     redactor=Redactor.from_rules(),
