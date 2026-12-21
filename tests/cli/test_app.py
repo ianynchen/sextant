@@ -1,6 +1,5 @@
 import json
 import shutil
-import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -1868,13 +1867,15 @@ def test_the_flag_with_no_value_is_2048(
     """OI-493: 2048 MiB is `-Xmx1024m` on the real extraction command and a 384 MiB DuckDB for
     the resolve — recorded where each lever is applied, not read off the exit status."""
     compile_fixture(FIXTURE)
-    argvs: list[list[str]] = []
     settings: list[object] = []
-    real_run = subprocess.run
-
-    def recording_run(argv, *args, **kwargs):
-        argvs.append(list(argv))
-        return real_run(argv, *args, **kwargs)
+    # The extraction runs in a child process, so its command is recorded by a launcher that
+    # writes it down and is the real one from there on.
+    java, said = shutil.which(_java()), tmp_path / "java.txt"
+    launcher = tmp_path / "home" / "bin" / "java"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text(f'#!/bin/sh\necho "$*" >> "{said}"\nexec "{java}" "$@"\n', encoding="utf-8")
+    launcher.chmod(0o755)
+    monkeypatch.setenv("JAVA_HOME", str(tmp_path / "home"))
 
     class Spy(DuckDbWorkspace):
         def __init__(self, *args, **kwargs):
@@ -1883,7 +1884,6 @@ def test_the_flag_with_no_value_is_2048(
                 self._connection.execute("SELECT current_setting('memory_limit')").fetchone()
             )
 
-    monkeypatch.setattr(subprocess, "run", recording_run)
     monkeypatch.setattr(analysis, "DuckDbWorkspace", Spy)
 
     result = CliRunner().invoke(
@@ -1892,11 +1892,10 @@ def test_the_flag_with_no_value_is_2048(
     )
 
     assert result.exit_code == 0, result.output
-    # The launcher is $JAVA_HOME/bin/java when set (audit item 4), so the filter
-    # asks the scanner for the name instead of assuming the bare one.
-    scans = [a for a in argvs if a[:1] == [_java()] and "--module-id" in a]
+    commands = said.read_text(encoding="utf-8").splitlines()
+    scans = [command for command in commands if "--module-id" in command]
     assert scans
-    assert all(a[1] == "-Xmx1024m" for a in scans)
+    assert all(command.startswith("-Xmx1024m -jar ") for command in scans)
     assert settings == [("384.0 MiB",)]
 
 

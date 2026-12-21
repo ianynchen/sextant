@@ -338,7 +338,7 @@ def _analyze_reactor(
     options: AnalyzeOptions,
     progress_factory: Callable[[], AbstractContextManager[Progress]] | None,
     on_module: Callable[[str], None] | None,
-    cap: MemoryCap | None,
+    cap: MemoryCap | None = None,
 ) -> tuple[ModuleOutcome, ...]:
     """Every module a just-walked reactor named that is not KNOWN not to be
     a service, each analyzed into its own `<module-dir>/.sextant` workspace
