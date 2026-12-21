@@ -3,6 +3,26 @@
 from sextant.storage.duckdb.tables.masks import PLAIN
 from sextant.storage.duckdb.tables.table import STORED, Column, Reset, Rows, Table
 
+# JVMS 5.4.3.3's two halves, computed in ONE pass and never cached (F3 §4.2).
+#
+# **Why two tables, `type_hierarchy` and this one.** Storing RESOLUTIONS rather than only
+# ancestors is required, not a convenience: a reader holding a flat ancestor list cannot tell which
+# ancestor answered, and the answer depends on a search order the list does not carry.
+# `type_hierarchy` says what the shape is; `method_resolution` says what the shape
+# ANSWERED, per method actually called.
+#
+# **5.4.3.4's maximal-specificity rule is NOT implemented**, and saying so is the point
+# of a stated reason. Where two unrelated interfaces both declare a signature the walk
+# takes the first in the class file's own `interfaces` order; the JVM's answer is that
+# two maximally-specific non-abstract candidates are an `IncompatibleClassChangeError`,
+# i.e. there is no single body to name. No corpus measured so far contains the shape.
+# An earlier draft of this comment cited 5.4.3.4 as a REASON for the two tables, which
+# claimed an implementation that does not exist.
+#
+# Both are replaced whole per resolve, like `call_edges` and `return_flows`, from the
+# same pass that writes those — the one place "which method can this site run" is
+# answered.
+#
 # One row per (class, name, descriptor) a CALL SITE actually names — not per method
 # declared, which would be the whole hierarchy's cross product for no reader's benefit.
 TABLE = Table(
