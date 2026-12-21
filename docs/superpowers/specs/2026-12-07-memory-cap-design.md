@@ -1,6 +1,6 @@
 # A memory cap for `sextant module analyze`
 
-**Status:** approved by the user 2026-12-07 ("Approve, start after this branch"): plan now; build on its own branch from `main` after `fix/python-written-types` merges. Builds on OI-493 (`--memory-limit`, PR #106).
+**Status:** built 2026-12-21 (`docs/superpowers/plans/2026-12-21-memory-cap.md`; the measured numbers are in `docs/performance.md`). Approved by the user 2026-12-07 ("Approve, start after this branch"): plan now; build on its own branch from `main` after `fix/python-written-types` merges. Builds on OI-493 (`--memory-limit`, PR #106).
 
 ## Intent
 

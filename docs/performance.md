@@ -720,3 +720,38 @@ review proposes is not forced by this measurement. The whole branch adds more th
 catalogs do: on `apollo-portal` 0.224s, of which the Vert.x catalogs are 0.084s; the other
 0.14s is elsewhere in `derive_endpoints` (1.1s → 1.3s) and was not profiled to a pass here.
 That puts the branch as a whole over 5% on `apollo-portal`, which is reported rather than fixed.
+
+## The memory cap (OI-493, 2026-12-21)
+
+`sextant module analyze MODULE [--memory-limit]`, cold, each run alone on an Apple M4 with 24 GB,
+Python 3.14.11, DuckDB 1.5.5. The peak is the macOS memory footprint of Sextant and the processes
+it started, as Sextant itself measures it for the warning; without the flag there is one process
+(and the JVM, on `mall-admin`). `main` is `b8893e92`.
+
+| module | `main` | without the flag | `--memory-limit` (2048) | time, without and with |
+|---|---|---|---|---|
+| Home Assistant | 9063 MiB, 1320 s | 6152 MiB | **3702 MiB, over**: in the resolve | 1244 s, 1252 s |
+| `py-polar/server` | not measured | 3657 MiB | **2403 MiB, over**: in the scan | 94 s, 88 s |
+| `py-zulip` | not measured | 2941 MiB | 1462 MiB | 76 s, 77 s |
+| `mall-admin` | not measured | 430 MiB | 500 MiB | 8.0 s, 9.8 s |
+
+Without the flag Home Assistant takes 25.11 T instructions (`main`: 25.14 T). On `mall-admin` the
+flag costs 1.8 s and 70 MiB: two more processes are started, and the module never needed a limit.
+
+The tables of the workspace are equal on all four with the flag and without it, and Home
+Assistant's are equal to `main`'s.
+
+**What holds Home Assistant above 2048 MiB**, counted by holder in the resolve under the flag:
+
+| what | MiB |
+|---|---|
+| what the value walk remembers (never dropped: its budget counts computes, so a second walk could end elsewhere) | 514 |
+| the rows of `call_sites` (504,489) | 363 |
+| the value index's other tables and the folds over the code | about 500 |
+| DuckDB's share | 384 |
+| the dispatch tables | 95 |
+
+The rest is what a pass builds for itself, and pages of Python that hold both live and free
+objects. A garbage collection after the receiver binding frees nothing (0 objects). A smaller
+form of the first two (numbers for symbols, columns in place of a dict for each row) is not
+built; nobody has measured what it would save.
