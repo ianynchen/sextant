@@ -103,6 +103,18 @@ removes each sub-folder that holds a workspace. It removes only a module's own r
 `modules.json`, the system workspace or the system document, and never exported `bundles/`.
 With `--workspace`, it removes nothing.
 
+### `module analyze --memory-limit` (OI-493, [DR-7](../ARCHITECTURE.md))
+
+`--memory-limit` with no value holds the run inside 2048 MiB; `--memory-limit 4096` gives it
+more; a smaller number than 2048 is refused. Without the flag nothing is limited. The number
+counts every process the command starts, together, and is the memory footprint on macOS and the
+resident size elsewhere. The rows and the files are the same with the flag and without it.
+
+There is no time limit. A repository that needs more than the limit takes more, finishes, and
+says so on standard error, with exit code 0: `memory peak 3100 MiB is over --memory-limit 2048
+(first in web, step resolve). The result is complete.` The API gives the same sentence as
+`AnalyzeResult.memory_warning`. `render`, `export` and `api.query` have no such flag.
+
 ### `module render` has no display flag ([GUIDELINES](../../GUIDELINES.md) §8.4)
 
 **One module, one document, and that document is the complete one.** `render` takes a path
