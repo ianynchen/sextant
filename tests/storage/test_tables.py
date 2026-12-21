@@ -6,6 +6,7 @@ import duckdb
 import pytest
 
 from sextant.domain.redaction import Redactor
+from sextant.storage.duckdb.fact_queries import FACT_QUERIES
 from sextant.storage.duckdb.named_sql import bound
 from sextant.storage.duckdb.tables import TABLES
 from sextant.storage.duckdb.tables.masks import (
@@ -300,5 +301,20 @@ def test_rows_alike_in_all_but_the_last_column_are_exported_in_one_order(name: s
             f"CREATE TABLE {name} AS SELECT {columns} FROM (SELECT UNNEST([{written}]) AS n)"
         )
         read.append(connection.execute(schema.reads[name]).fetchall())
+
+    assert read[0] == read[1]
+
+
+def test_the_index_reads_the_overloads_of_a_symbol_in_the_order_of_their_file():
+    """OI-633: the index keeps one line per symbol, so a tie here changed the line it says."""
+    read = []
+    for written in ("2, 1", "1, 2"):
+        connection = duckdb.connect()
+        connection.execute(
+            "CREATE TABLE symbols AS SELECT 'int#__pow__' AS symbol, n AS seq, 'd' AS document_id,"
+            " 'method' AS construct_kind, 'int#' AS enclosing, n AS line_start, n AS line_end"
+            f" FROM (SELECT UNNEST([{written}]) AS n)"
+        )
+        read.append(connection.execute(FACT_QUERIES["located_symbols"]).fetchall())
 
     assert read[0] == read[1]

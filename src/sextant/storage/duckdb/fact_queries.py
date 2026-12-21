@@ -677,9 +677,10 @@ FACT_QUERIES = {
         SELECT target, annotation, document_id FROM annotations
         ORDER BY target, annotation, document_id
     """,
+    # `seq` orders the stub overloads of one symbol: the index says the line of the last (OI-633).
     "located_symbols": """
         SELECT symbol, document_id, construct_kind, enclosing, line_start, line_end
-        FROM symbols ORDER BY symbol
+        FROM symbols ORDER BY symbol, seq
     """,
     "type_parameters": """
         SELECT payload ->> 'symbol'         AS symbol,
