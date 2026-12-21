@@ -273,9 +273,9 @@ def test_every_option_of_the_command_reaches_the_stage(
     shares: list[object] = []
 
     class Spy(DuckDbWorkspace):
-        def __init__(self, path: Path, memory_limit_mb: int, load: Any) -> None:
-            shares.append(memory_limit_mb)
-            super().__init__(path, memory_limit_mb, load=load)
+        def __init__(self, path: Path, memory_limit_mb: int, load: Any, cached_rows: int) -> None:
+            shares.append((memory_limit_mb, cached_rows))
+            super().__init__(path, memory_limit_mb, load=load, cached_rows=cached_rows)
 
     def recorder(**called: object) -> object:
         stage_calls.append(called)
@@ -305,7 +305,7 @@ def test_every_option_of_the_command_reaches_the_stage(
     assert (choices.allow_resolve, choices.shadow) == (True, True)
     assert choices.ignore_root == tmp_path
     assert choices.resolve_inputs
-    assert shares == [512]
+    assert shares == [(512, 1_024_000)]
 
 
 def test_a_duckdb_out_of_memory_under_the_cap_names_the_flag(

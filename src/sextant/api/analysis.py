@@ -147,6 +147,7 @@ def _workspace(path: Path, shares: Shares | None) -> DuckDbWorkspace:
         path,
         shares.resolve_mb,
         load=lambda file, fact_root: in_child(load_into, file, fact_root, shares.load_mb),
+        cached_rows=shares.cached_rows,
     )
 
 

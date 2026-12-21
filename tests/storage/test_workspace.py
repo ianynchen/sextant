@@ -3,6 +3,7 @@ import re
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import duckdb
 import pytest
@@ -4579,4 +4580,68 @@ def test_a_load_another_process_does_is_this_workspaces_load(tmp_path: Path):
     assert loaded == [2]
     assert [row["relative_path"] for row in workspace.query("documents")] == ["com/acme/A.java"]
     assert _setting(workspace, "memory_limit") == "512.0 MiB"
+    workspace.close()
+
+
+def _counted_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    read: list[str] = []
+    run = workspace_module.run_named
+
+    def counted(connection: object, name: str, *args: object) -> object:
+        read.append(name)
+        return run(connection, name, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(workspace_module, "run_named", counted)
+    return read
+
+
+def _few_facts(tmp_path: Path, **options: Any) -> DuckDbWorkspace:
+    """One document, two symbols and three annotations."""
+    _endpoint_facts(tmp_path / "facts")
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb", **options)
+    workspace.load_facts(tmp_path / "facts")
+    return workspace
+
+
+def test_a_bounded_cache_reads_again_what_it_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The result read longest ago goes first, and is the same rows when it is read again."""
+    workspace = _few_facts(tmp_path, cached_rows=4)
+    read = _counted_reads(monkeypatch)
+    documents = workspace.query("documents")
+    symbols = workspace.query("declared_symbols")
+    assert len(documents) == 1 and len(symbols) == 2
+    assert workspace.query("documents") is documents  # both fit
+    annotations = workspace.query("annotations")
+    assert len(annotations) == 3
+    assert read == ["documents", "declared_symbols", "annotations"]
+    assert workspace.query("documents") is documents  # used after `declared_symbols`
+    assert workspace.query("declared_symbols") == symbols
+    assert read == ["documents", "declared_symbols", "annotations", "declared_symbols"]
+    workspace.close()
+
+
+def test_what_a_fold_read_is_not_dropped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """What a fold built holds the rows it read, so to drop them frees nothing and to read them
+    again is a second copy."""
+    workspace = _few_facts(tmp_path, cached_rows=1)
+    before = workspace.query("declared_symbols")
+    read = _counted_reads(monkeypatch)
+    folded = workspace.once(lambda held: held.query("declared_symbols"))
+    workspace.query("annotations")
+    workspace.query("documents")
+    assert workspace.query("declared_symbols") is folded
+    assert folded == before
+    assert read.count("declared_symbols") <= 1
+    workspace.close()
+
+
+def test_an_unbounded_cache_reads_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    workspace = _few_facts(tmp_path)
+    read = _counted_reads(monkeypatch)
+    for _ in range(3):
+        for name in ("documents", "declared_symbols", "annotations"):
+            workspace.query(name)
+    assert read == ["documents", "declared_symbols", "annotations"]
     workspace.close()

@@ -100,13 +100,16 @@ class DuckDbWorkspace:
         memory_limit_mb: int | None = None,
         tables: tuple[Table, ...] = TABLES,
         load: Callable[[Path, Path], int] | None = None,
+        cached_rows: int | None = None,
     ) -> None:
         """`load` does `load_facts`' work on the file this workspace closed for it: given the
-        file and the fact root, as `load_into` is, it returns the rows loaded."""
+        file and the fact root, as `load_into` is, it returns the rows loaded. `cached_rows` is
+        how many rows of query results are kept for a second reader; None keeps them all."""
         path.parent.mkdir(parents=True, exist_ok=True)
         self._path = path
         self._memory_limit_mb = memory_limit_mb
         self._load = load
+        self._cached_rows = cached_rows
         self._schema = Schema(tables)
         # Every read by name, the tables' own last, and which of them read facts alone.
         self._queries = {**FACT_QUERIES, **DERIVED_QUERIES, **self._schema.reads}
@@ -114,6 +117,11 @@ class DuckDbWorkspace:
         # `_fact_only` rows already read since the last `load_facts`, keyed by the query
         # name and its bound values in order — the order `?` placeholders bind in.
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
+        # Under `cached_rows`, the results no fold read, the one used longest ago first, and
+        # their rows together. What a fold read stays above: what the fold built holds its rows,
+        # so to drop them frees nothing and to read them again is a second copy.
+        self._loose_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
+        self._loose_rows = 0
         # Each text those rows hold, once (`run_named`).
         self._fact_texts: dict[str, str] = {}
         # What `once` built since the last `load_facts`, keyed by the builder (the
@@ -250,6 +258,8 @@ class DuckDbWorkspace:
         # Before the table is touched, not after the load succeeds: a load that fails
         # half-way must not leave the previous facts' rows answering for it.
         self._fact_reads.clear()
+        self._loose_reads.clear()
+        self._loose_rows = 0
         self._fact_texts.clear()
         self._folds.clear()
         self._per_value_retries.clear()
@@ -387,8 +397,21 @@ class DuckDbWorkspace:
             return self._read(name, params)
         key = (name, *params.values())
         rows = self._fact_reads.get(key)
+        if rows is not None:
+            return rows
+        rows = self._loose_reads.pop(key, None)
         if rows is None:
-            rows = self._fact_reads[key] = self._read(name, params, self._fact_texts)
+            rows = self._read(name, params, self._fact_texts)
+        else:
+            self._loose_rows -= len(rows) or 1
+        if self._cached_rows is None or self._folding is not None:
+            self._fact_reads[key] = rows
+            return rows
+        self._loose_reads[key] = rows
+        self._loose_rows += len(rows) or 1
+        while self._loose_rows > self._cached_rows:
+            oldest = next(iter(self._loose_reads))
+            self._loose_rows -= len(self._loose_reads.pop(oldest)) or 1
         return rows
 
     def _read(
