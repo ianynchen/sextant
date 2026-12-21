@@ -1944,8 +1944,8 @@ def test_the_planted_credentials_leave_masked_and_stay_verbatim_in_the_workspace
     leaked = duckdb.sql(
         "SELECT count(*) FROM read_parquet("
         f"'{bundle / 'facts' / '*.parquet'}') WHERE payload::VARCHAR LIKE '%hunter2-fixture%'"
-    ).fetchone()
-    assert leaked == (0,)
+    ).fetchall()
+    assert leaked == [(0,)]
 
     # The workspace's own fact rows are untouched, which is why a document's
     # `redaction_set_hash` still reads `sha256:none`: it describes READ time,
