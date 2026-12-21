@@ -102,3 +102,17 @@ threads, `CREATE TABLE fact_call_sites`). With 2 threads it loads in 6 s, but th
 
 - Shares of the cap between DuckDB, the caches and the walk (start from the measured sizes).
 - The cache eviction order (least recently used is the default).
+
+## Amendments of 2026-12-21 (proposed with the new plan; `main` b8893e92, after the refactoring)
+
+The rulings do not change. The code and the numbers did:
+
+1. **The peak is 9.1 GB, and it is in the writes after the receiver binding**, not in the binding. The scan is 1.8 GB (was 2.56).
+2. **Step 1:** 768 MiB with 2 threads does not load Home Assistant any more; 1024 MiB does. DuckDB does not give memory back in the same process, not even when it is closed, so **the fact load runs in a child process too**, and the resolve opens the database with 384 MiB.
+3. **Step 2b is not needed:** the scan child stays under 2 GB.
+4. **Step 3 is dropped:** `load_facts` holds no Python list; it runs inside DuckDB.
+5. **Step 4, the row form:** a `dict` that shares its keys, with each repeated text and each repeated decoded value kept once, in place of tuples. It is as small as a tuple row (340 against 324 bytes), reads faster, and no reader changes. The largest queries go from 2.8 GB to 1.2 GB.
+6. **New, always on:** the two largest tables are written in slices (2.6 GB of the peak).
+7. **"Never a lost result" covers DuckDB:** a statement that runs out of memory under the cap runs again with a larger share, in place of today's error.
+8. **Only the Python scan gets a child process of its own;** the JVM extractor is one already.
+9. **The expected floor on Home Assistant is near 3 GB, not 2 GB.** The run then finishes with the warning. A smaller value index is a later decision, as the design says.
