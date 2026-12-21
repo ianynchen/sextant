@@ -9,7 +9,6 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 import pytest
-from sextant.egress.render.sections import DOCUMENT_READS, SECTIONS
 from test_render import MODULE
 from test_render_assembly import PROVENANCE
 
@@ -27,6 +26,7 @@ from sextant.egress.render.document_model import (
     runs_of,
 )
 from sextant.egress.render.section import Built, Document, Section
+from sextant.egress.render.sections import DOCUMENT_READS, SECTIONS
 from sextant.storage.duckdb.named_sql import NAMED_QUERIES
 from sextant.storage.duckdb.workspace import DuckDbWorkspace
 
