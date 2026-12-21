@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 import duckdb
 
+from sextant.domain.json_texts import decoded
 from sextant.storage.duckdb.derived_queries import DERIVED_QUERIES
 from sextant.storage.duckdb.fact_queries import FACT_QUERIES
 from sextant.storage.duckdb.tables import SCHEMA
@@ -93,7 +94,7 @@ def run_named(
     """The rows of `name`, each a `dict` in the query's column order.
 
     Equal texts are one `str`, across every result read with one `texts`, and equal texts of a
-    decoded column are one decoded object: a symbol stands in thousands of rows. Home
+    decoded column are one decoded object (`decoded`): a symbol stands in thousands of rows. Home
     Assistant's eleven largest results take 1.2GB this way and 2.8GB without it (measured
     2026-12-21).
     """
@@ -105,19 +106,18 @@ def run_named(
 
     cursor = connection.execute(queries[name], list(bound(params).values()) or None)
     columns = [column[0] for column in cursor.description]
-    decoded = [columns.index(column) for column in _DECODED_COLUMNS.get(name, ())]
+    in_json = [columns.index(column) for column in _DECODED_COLUMNS.get(name, ())]
     texts = {} if texts is None else texts
     values: dict[str, object] = {}
     rows: list[dict[str, object]] = []
     while fetched := cursor.fetchmany(_FETCHED_ROWS):
+        written = (held[index] for held in fetched for index in in_json if held[index] is not None)
+        values.update(decoded(text for text in written if text not in values))
         for held in fetched:
             cells = list(held)
-            for index in decoded:
+            for index in in_json:
                 if held[index] is not None:
-                    text = str(held[index])
-                    if text not in values:
-                        values[text] = json.loads(text)
-                    cells[index] = values[text]
+                    cells[index] = values[held[index]]
             cells = [texts.setdefault(cell, cell) if type(cell) is str else cell for cell in cells]
             row = Row().__dict__
             row.update(zip(columns, cells))

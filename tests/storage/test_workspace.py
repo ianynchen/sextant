@@ -4482,7 +4482,9 @@ def test_no_memory_limit_leaves_the_duckdb_default(tmp_path: Path):
         workspace.close()
 
 
-def test_a_statement_that_runs_out_of_memory_runs_again_with_more(tmp_path: Path):
+def test_a_statement_that_runs_out_of_memory_runs_again_with_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """A share too small for one statement makes the run larger; it never ends it, and the
     files DuckDB spilled to are gone with the workspace."""
     statement = tmp_path / "wide.sql"
@@ -4498,16 +4500,22 @@ def test_a_statement_that_runs_out_of_memory_runs_again_with_more(tmp_path: Path
         derivations={"_wide": Statement(str(statement))},
     )
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb", 16, tables=(*TABLES, wide))
+    given = _limits_given(monkeypatch)
     workspace.derive("_wide", count=500_000)
     counted = workspace._connection.execute("SELECT count(*), count(DISTINCT i) FROM wide")
     assert counted.fetchone() == (500_000, 500_000)
-    assert _setting(workspace, "memory_limit") != "16.0 MiB"
+    # The larger limit is that statement's alone: DuckDB fills what it is allowed.
+    assert given[0] == "32MiB" and given[-1] == "16MiB"
+    assert _setting(workspace, "memory_limit") == "16.0 MiB"
     workspace.close()
     assert sorted(path.name for path in tmp_path.iterdir()) == ["w.duckdb", "wide.sql"]
 
 
-def test_a_slice_that_runs_out_of_memory_writes_each_row_once(tmp_path: Path):
+def test_a_slice_that_runs_out_of_memory_writes_each_row_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     workspace = DuckDbWorkspace(tmp_path / "w.duckdb", memory_limit_mb=16)
+    given = _limits_given(monkeypatch)
     workspace.derive(
         "call_edges_insert",
         rows=(
@@ -4526,7 +4534,7 @@ def test_a_slice_that_runs_out_of_memory_writes_each_row_once(tmp_path: Path):
             for index in range(25_000)
         ),
     )
-    assert _setting(workspace, "memory_limit") != "16.0 MiB"
+    assert given
     written = workspace._connection.execute(
         "SELECT count(*), count(DISTINCT ordinal) FROM call_edges"
     )
@@ -4583,6 +4591,19 @@ def test_a_load_another_process_does_is_this_workspaces_load(tmp_path: Path):
     workspace.close()
 
 
+def _limits_given(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each limit a workspace is given after it opened, in order."""
+    given: list[str] = []
+    limit_to = DuckDbWorkspace._limit_to
+
+    def recorded(self: DuckDbWorkspace, limit: str) -> None:
+        given.append(limit)
+        limit_to(self, limit)
+
+    monkeypatch.setattr(DuckDbWorkspace, "_limit_to", recorded)
+    return given
+
+
 def _counted_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     read: list[str] = []
     run = workspace_module.run_named
@@ -4622,19 +4643,21 @@ def test_a_bounded_cache_reads_again_what_it_dropped(
     workspace.close()
 
 
-def test_what_a_fold_read_is_not_dropped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """What a fold built holds the rows it read, so to drop them frees nothing and to read them
-    again is a second copy."""
-    workspace = _few_facts(tmp_path, cached_rows=1)
-    before = workspace.query("declared_symbols")
+def test_what_a_fold_read_is_dropped_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The fold's own value stays, with the rows it keeps; the cache holds none for it."""
+    workspace = _few_facts(tmp_path, cached_rows=3)
     read = _counted_reads(monkeypatch)
-    folded = workspace.once(lambda held: held.query("declared_symbols"))
+    folded = workspace.once(_symbol_rows)
     workspace.query("annotations")
-    workspace.query("documents")
-    assert workspace.query("declared_symbols") is folded
-    assert folded == before
-    assert read.count("declared_symbols") <= 1
+    assert workspace.once(_symbol_rows) is folded
+    assert workspace.query("declared_symbols") == folded
+    assert read == ["declared_symbols", "annotations", "declared_symbols"]
+    assert workspace._held_rows <= 3
     workspace.close()
+
+
+def _symbol_rows(workspace: DuckDbWorkspace) -> list[dict[str, object]]:
+    return workspace.query("declared_symbols")
 
 
 def test_an_unbounded_cache_reads_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

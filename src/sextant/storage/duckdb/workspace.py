@@ -1,6 +1,7 @@
 """The Workspace port on DuckDB."""
 
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import suppress
 from functools import partial
 from itertools import batched
 from pathlib import Path
@@ -39,7 +40,7 @@ def _fact_table(view: str) -> str:
 # cold py-polar analyze put `call_edges_insert` (83k rows), `bound_receivers_insert` (163k) and
 # `reachability` (42k) among the allocations over 70MB, the largest 536MB, on a run whose peak was
 # 2.7GB.
-# These three are plain row-by-row inserts (`UNNEST($rows)` into a table, no guard that
+# These and `return_flows_insert` are plain row-by-row inserts (`UNNEST($rows)` into a table, no guard that
 # looks across rows), so the same statement run once per slice writes the same rows — and the
 # rows of the next slice need not exist yet.
 _CHUNK_ROWS = 10_000
@@ -115,13 +116,12 @@ class DuckDbWorkspace:
         self._queries = {**FACT_QUERIES, **DERIVED_QUERIES, **self._schema.reads}
         self._fact_only = frozenset(FACT_QUERIES) | self._schema.fact_reads
         # `_fact_only` rows already read since the last `load_facts`, keyed by the query
-        # name and its bound values in order — the order `?` placeholders bind in.
+        # name and its bound values in order — the order `?` placeholders bind in; the one
+        # used longest ago first, and their rows together, at most `cached_rows`. What a fold
+        # read is dropped as the rest is: a fold that keeps rows holds them itself, and most
+        # keep none (75% of such rows on py-redash and mall-admin, measured 2026-12-21).
         self._fact_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
-        # Under `cached_rows`, the results no fold read, the one used longest ago first, and
-        # their rows together. What a fold read stays above: what the fold built holds its rows,
-        # so to drop them frees nothing and to read them again is a second copy.
-        self._loose_reads: dict[tuple[object, ...], list[dict[str, object]]] = {}
-        self._loose_rows = 0
+        self._held_rows = 0
         # Each text those rows hold, once (`run_named`).
         self._fact_texts: dict[str, str] = {}
         # What `once` built since the last `load_facts`, keyed by the builder (the
@@ -242,15 +242,28 @@ class DuckDbWorkspace:
 
     def _within_memory(self, work: Callable[[], T]) -> T:
         """What `work` returns, run again with a larger limit where DuckDB runs out of memory: a
-        share too small for one statement makes the run larger, and never costs its result."""
-        while True:
-            try:
-                return work()
-            except duckdb.OutOfMemoryException:
-                if not self._larger_limits:
-                    raise
-                larger = self._larger_limits.pop(0)
-                self._connection.execute(f"SET memory_limit = '{larger}'")
+        share too small for one statement makes the run larger, and never costs its result.
+        Then the share is the limit again, because DuckDB fills what it is allowed."""
+        larger = iter(self._larger_limits)
+        grown = False
+        try:
+            while True:
+                try:
+                    return work()
+                except duckdb.OutOfMemoryException:
+                    limit = next(larger, None)
+                    if limit is None:
+                        raise
+                    self._limit_to(limit)
+                    grown = True
+        finally:
+            if grown:
+                # Refused where what must stay in memory is more than the share.
+                with suppress(duckdb.OutOfMemoryException):
+                    self._limit_to(f"{self._memory_limit_mb}MiB")
+
+    def _limit_to(self, limit: str) -> None:
+        self._connection.execute(f"SET memory_limit = '{limit}'")
 
     def load_facts(self, fact_root: Path) -> int:
         """One bulk statement over the whole tree. Per-row insertion is a
@@ -258,8 +271,7 @@ class DuckDbWorkspace:
         # Before the table is touched, not after the load succeeds: a load that fails
         # half-way must not leave the previous facts' rows answering for it.
         self._fact_reads.clear()
-        self._loose_reads.clear()
-        self._loose_rows = 0
+        self._held_rows = 0
         self._fact_texts.clear()
         self._folds.clear()
         self._per_value_retries.clear()
@@ -396,22 +408,14 @@ class DuckDbWorkspace:
                 )
             return self._read(name, params)
         key = (name, *params.values())
-        rows = self._fact_reads.get(key)
-        if rows is not None:
-            return rows
-        rows = self._loose_reads.pop(key, None)
+        rows = self._fact_reads.pop(key, None)
         if rows is None:
             rows = self._read(name, params, self._fact_texts)
-        else:
-            self._loose_rows -= len(rows) or 1
-        if self._cached_rows is None or self._folding is not None:
-            self._fact_reads[key] = rows
-            return rows
-        self._loose_reads[key] = rows
-        self._loose_rows += len(rows) or 1
-        while self._loose_rows > self._cached_rows:
-            oldest = next(iter(self._loose_reads))
-            self._loose_rows -= len(self._loose_reads.pop(oldest)) or 1
+            self._held_rows += len(rows) or 1
+        self._fact_reads[key] = rows
+        while self._cached_rows is not None and self._held_rows > self._cached_rows:
+            oldest = next(iter(self._fact_reads))
+            self._held_rows -= len(self._fact_reads.pop(oldest)) or 1
         return rows
 
     def _read(

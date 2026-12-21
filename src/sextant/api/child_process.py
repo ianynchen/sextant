@@ -13,10 +13,12 @@ import pickle
 import subprocess
 import sys
 import tempfile
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 
 from sextant.api.errors import SextantError
+from sextant.api.memory import with_children_mb
 from sextant.application.ports.scanner import Scanner, ScanReport, ScanRequest
 
 # `-P` and the caller's own `sys.path`: the folder the command runs in is the repository it
@@ -27,20 +29,29 @@ _CHILD = (
 )
 
 
-def in_child[**P, T](function: Callable[P, T], *arguments: P.args, **named: P.kwargs) -> T:
-    """What `function` returns, or the error it raises, from a process of its own. The function,
-    its arguments and its answer are pickled, so the function is one a module defines."""
+def in_child[**P, T](
+    ended: Callable[[int], None],
+    function: Callable[P, T],
+    *arguments: P.args,
+    **named: P.kwargs,
+) -> T:
+    """What `function` returns, or the error it raises, from a process of its own; `ended` is
+    told the most that process held, in MiB. The function, its arguments and its answer are
+    pickled, so the function is one a module defines."""
     request = pickle.dumps((gc.get_threshold(), function, arguments, named))
     with tempfile.TemporaryDirectory() as folder:
         answer = Path(folder) / "answer"
-        code = _CHILD.format(path=sys.path, answer=str(answer))
-        ended = subprocess.run([sys.executable, "-P", "-c", code], input=request, check=False)
-        if ended.returncode != 0:
+        # A `Path` may stand in `sys.path`, where an import passes over it.
+        path = [one for one in sys.path if isinstance(one, str)]
+        code = _CHILD.format(path=path, answer=str(answer))
+        ran = subprocess.run([sys.executable, "-P", "-c", code], input=request, check=False)
+        if ran.returncode != 0:
             raise SextantError(
                 f"the process running `{function.__name__}` ended with exit code "
-                f"{ended.returncode} and no answer"
+                f"{ran.returncode} and no answer"
             )
-        failed, value = pickle.loads(answer.read_bytes())
+        failed, value, peak_mb = pickle.loads(answer.read_bytes())
+    ended(peak_mb)
     if failed:
         raise value
     return value  # type: ignore[no-any-return]
@@ -51,10 +62,13 @@ def _serve(answer: str) -> None:
     thresholds, function, arguments, named = pickle.load(sys.stdin.buffer)
     gc.set_threshold(*thresholds)
     try:
-        reply = pickle.dumps((False, function(*arguments, **named)))
+        failed, value = False, function(*arguments, **named)
+    except KeyboardInterrupt:
+        sys.exit(130)  # Ctrl-C reaches the caller too, which says it
     except Exception as error:  # noqa: BLE001 — whatever it is, the caller raises it
-        reply = pickle.dumps((True, _that_travels(error)))
-    Path(answer).write_bytes(reply)
+        failed, value = True, _that_travels(error)
+        value.add_note(f"In the process it ran in:\n{traceback.format_exc()}")
+    Path(answer).write_bytes(pickle.dumps((failed, value, with_children_mb())))
 
 
 def _that_travels(error: Exception) -> Exception:
@@ -67,10 +81,11 @@ def _that_travels(error: Exception) -> Exception:
 
 
 class ScannedInChild:
-    """A `Scanner` whose scans run in processes of their own."""
+    """A `Scanner` whose scans run in processes of their own, `ended` told what each held."""
 
-    def __init__(self, inner: Scanner) -> None:
+    def __init__(self, inner: Scanner, ended: Callable[[int], None]) -> None:
         self._inner = inner
+        self._ended = ended
 
     def accepts(self, languages: set[str]) -> bool:
         return self._inner.accepts(languages)
@@ -82,4 +97,4 @@ class ScannedInChild:
         return self._inner.rank()
 
     def scan(self, request: ScanRequest) -> ScanReport:
-        return in_child(self._inner.scan, request)
+        return in_child(self._ended, self._inner.scan, request)

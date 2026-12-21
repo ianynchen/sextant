@@ -5,6 +5,8 @@ import importlib.util
 import os
 import subprocess
 import sys
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -17,6 +19,10 @@ from sextant.application.stages import analyze as stage
 from sextant.ingress.extract.python.scanner import PythonScanner
 
 REPO = Path(__file__).parents[2]
+
+
+def _nobody(peak_mb: int) -> None:
+    """Told what a child held, where no one asks."""
 
 
 def _fail(text: str) -> None:
@@ -35,22 +41,47 @@ def _fail_in_two_parts() -> None:
 
 
 def test_the_work_runs_in_another_process():
-    assert in_child(os.getpid) != os.getpid()
+    assert in_child(_nobody, os.getpid) != os.getpid()
 
 
 def test_an_error_of_the_child_is_raised_here():
-    with pytest.raises(ScanError, match="^no such file$"):
-        in_child(_fail, "no such file")
+    with pytest.raises(ScanError) as raised:
+        in_child(_nobody, _fail, "no such file")
+    assert str(raised.value) == "no such file"
 
 
 def test_an_error_that_cannot_travel_is_named():
     with pytest.raises(api.SextantError, match="_TwoParts: one other"):
-        in_child(_fail_in_two_parts)
+        in_child(_nobody, _fail_in_two_parts)
+
+
+@pytest.mark.parametrize("work", [partial(_fail, "why"), _fail_in_two_parts])
+def test_an_error_tells_where_in_the_child_it_was_raised(work: Callable[[], None]):
+    with pytest.raises(api.SextantError if work is _fail_in_two_parts else ScanError) as raised:
+        in_child(_nobody, work)
+    assert "in _fail" in "".join(raised.value.__notes__)
+
+
+def _interrupted() -> None:
+    raise KeyboardInterrupt
+
+
+def test_an_interrupted_child_prints_nothing(capfd: pytest.CaptureFixture[str]):
+    """Ctrl-C reaches both processes, and the caller's own says it."""
+    with pytest.raises(api.SextantError, match="exit code 130"):
+        in_child(_nobody, _interrupted)
+    assert capfd.readouterr() == ("", "")
+
+
+def test_a_path_object_on_the_import_path_is_left_out(monkeypatch: pytest.MonkeyPatch):
+    """Python's own import takes strings alone and passes over the rest."""
+    monkeypatch.setattr(sys, "path", [*sys.path, Path("/nowhere")])
+    assert in_child(_nobody, os.getpid) != os.getpid()
 
 
 def test_a_child_that_dies_is_an_error():
     with pytest.raises(api.SextantError, match="exit code 3"):
-        in_child(os._exit, 3)
+        in_child(_nobody, os._exit, 3)
 
 
 def test_a_folder_the_command_runs_in_is_no_import_root(
@@ -59,7 +90,7 @@ def test_a_folder_the_command_runs_in_is_no_import_root(
     """The command is run in the repository it reads, which may hold a `pickle.py`."""
     (tmp_path / "pickle.py").write_text("raise RuntimeError('imported')\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    assert in_child(os.getcwd) == str(tmp_path.resolve())
+    assert in_child(_nobody, os.getcwd) == str(tmp_path.resolve())
 
 
 def _shop(root: Path) -> Path:
@@ -99,7 +130,10 @@ def test_a_caller_with_no_main_guard_runs_once(tmp_path: Path):
 def test_a_scan_in_a_child_is_the_same_scan(tmp_path: Path):
     shop = _shop(tmp_path / "repo")
     written = []
-    for name, scanner in (("one", PythonScanner()), ("other", ScannedInChild(PythonScanner()))):
+    for name, scanner in (
+        ("one", PythonScanner()),
+        ("other", ScannedInChild(PythonScanner(), _nobody)),
+    ):
         out = tmp_path / name
         out.mkdir()
         report = scanner.scan(ScanRequest("shop", "shop", "1.0.0", shop, out))

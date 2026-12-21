@@ -9,6 +9,7 @@ from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.value_index import INIT
+from sextant.domain.json_texts import decoded
 from sextant.domain.symbols import (
     ANY_TYPE,
     UNION_TYPE,
@@ -195,10 +196,12 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     header_methods: set[tuple[str, str]] = set()
     header_bodies: set[str] = set()
     overloads: dict[tuple[str, str], list[tuple[tuple[Any, ...], Mapping[str, Any] | None]]] = {}
-    for row in workspace.query("type_header_bodies"):
+    headers = workspace.query("type_header_bodies")
+    bodies = decoded(raw for row in headers if isinstance(raw := row["methods"], str))
+    for row in headers:
         owner = bare_descriptor(str(row["symbol"]))
         raw = row["methods"]
-        listed = json.loads(raw) if isinstance(raw, str) else raw
+        listed = bodies[raw] if isinstance(raw, str) else raw
         if not isinstance(listed, list):
             continue
         header_bodies.add(owner)

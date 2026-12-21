@@ -50,6 +50,18 @@ def test_equal_decoded_columns_are_one_object(workspace: DuckDbWorkspace):
     assert all(len(same) == 1 for same in objects.values())
 
 
+def test_decoded_columns_of_one_query_share_their_keys(workspace: DuckDbWorkspace):
+    """A decoded argument has eight keys, and each held its own copy of them (178MB on Home
+    Assistant)."""
+    keys: dict[str, set[int]] = {}
+    for row in workspace.query("call_sites"):
+        for argument in row["arguments"] or []:  # type: ignore[attr-defined]
+            for key in argument:
+                keys.setdefault(key, set()).add(id(key))
+    assert len(keys) > 3
+    assert {key for key, objects in keys.items() if len(objects) > 1} == set()
+
+
 def test_the_rows_are_what_they_were(workspace: DuckDbWorkspace):
     compared = 0
     for name, sql in named_sql.NAMED_QUERIES.items():

@@ -77,8 +77,8 @@ TEMPORARY = Temporary()
 @dataclass(frozen=True)
 class Rows:
     """The plain insert of the bound `$rows`, one row each. `distinct` keeps one of equal
-    rows of one call; `chunked` writes a long list in slices of `_CHUNK_ROWS`, in one
-    transaction (`DuckDbWorkspace.derive`)."""
+    rows of one call; `chunked` writes a long list in slices of `_CHUNK_ROWS`, each
+    by itself (`DuckDbWorkspace.derive`)."""
 
     distinct: bool = False
     chunked: bool = False

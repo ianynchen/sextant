@@ -107,8 +107,10 @@ With `--workspace`, it removes nothing.
 
 `--memory-limit` with no value holds the run inside 2048 MiB; `--memory-limit 4096` gives it
 more; a smaller number than 2048 is refused. Without the flag nothing is limited. The number
-counts every process the command starts, together, and is the memory footprint on macOS and the
-resident size elsewhere. The rows and the files are the same with the flag and without it.
+counts Sextant and the processes of its own it starts, together (not a build tool the detector
+runs), and is the memory footprint on macOS and the resident size on Linux. On Windows the parts
+are held to their shares and nothing is measured, so no warning can come. The rows and the files
+are the same with the flag and without it.
 
 There is no time limit. A repository that needs more than the limit takes more, finishes, and
 says so on standard error, with exit code 0: `memory peak 3100 MiB is over --memory-limit 2048

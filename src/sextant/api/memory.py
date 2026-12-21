@@ -2,12 +2,13 @@
 
 import ctypes
 import sys
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 from sextant.api.errors import ConfigurationError
-from sextant.application.ports.progress import NullProgress, Progress
+from sextant.application.ports.progress import Progress
 
 # The smallest limit, and the one `--memory-limit` with no value means (ruled 2026-12-07).
 LEAST_MB = 2048
@@ -41,27 +42,26 @@ def shares_of(limit_mb: int) -> Shares:
     )
 
 
-class PeakWatch:
-    """The most memory a command held under `--memory-limit`, and where it first held more than
-    the limit. A run over it is finished and said so, never stopped (ruled 2026-12-07)."""
+class MemoryCap:
+    """What a command under `--memory-limit` gives each part, the most it held, and where it
+    first held more than the limit. A run over it is finished and said so, never stopped (ruled
+    2026-12-07)."""
 
     def __init__(self, limit_mb: int) -> None:
+        self.shares = shares_of(limit_mb)
         self._limit_mb = limit_mb
-        # A build tool the detector ran is a child too, and no step of an analysis.
-        self._children_mb = _children_mb()
         self.peak_mb = 0
         self._first_over: tuple[str, str] | None = None
+
+    def child(self, peak_mb: int) -> None:
+        """A process this one started and waited for has ended, and held `peak_mb`: beside what
+        this one holds, which is what it held all the while."""
+        self.peak_mb = max(self.peak_mb, own_mb()[1] + peak_mb)
 
     def look(self, module: str, step: str) -> None:
         """Measures at the end of `step`. The system keeps each process's highest point, so
         nothing between two looks is missed."""
-        peak, now = _own_mb()
-        children = _children_mb()
-        if children > self._children_mb:
-            # A child of this step: alive beside what this process held, and still holds.
-            self._children_mb = children
-            peak = max(peak, now + children)
-        self.peak_mb = max(self.peak_mb, peak)
+        self.peak_mb = max(self.peak_mb, own_mb()[0])
         if self.peak_mb > self._limit_mb and self._first_over is None:
             self._first_over = (module, step)
 
@@ -69,13 +69,13 @@ class PeakWatch:
         return _Watched(self, module, progress)
 
     def watching(
-        self, module: str, factory: Callable[[], AbstractContextManager[Progress]] | None
+        self, module: str, factory: Callable[[], AbstractContextManager[Progress]]
     ) -> Callable[[], AbstractContextManager[Progress]]:
         """`factory`, its progress watched as `module`'s."""
 
         @contextmanager
         def watched() -> Iterator[Progress]:
-            with factory() if factory else nullcontext(NullProgress()) as progress:
+            with factory() as progress:
                 yield self.watched(module, progress)
 
         return watched
@@ -93,8 +93,8 @@ class PeakWatch:
 class _Watched:
     """A `Progress` that looks at the memory where a step ends."""
 
-    def __init__(self, watch: PeakWatch, module: str, inner: Progress) -> None:
-        self._watch = watch
+    def __init__(self, cap: MemoryCap, module: str, inner: Progress) -> None:
+        self._cap = cap
         self._module = module
         self._inner = inner
 
@@ -105,17 +105,17 @@ class _Watched:
         self._inner.start(task_id)
 
     def finish(self, task_id: str, detail: str = "") -> None:
-        self._watch.look(self._module, task_id)
+        self._cap.look(self._module, task_id)
         self._inner.finish(task_id, detail)
 
     def fail(self, task_id: str, reason: str) -> None:
         self._inner.fail(task_id, reason)
 
 
-def _own_mb() -> tuple[int, int]:
+def own_mb() -> tuple[int, int]:
     """The most this process ever held, and what it holds now. On macOS the memory footprint
-    (`/usr/bin/time -l`'s "peak memory footprint"), which counts what the system compressed;
-    elsewhere the peak resident size, for both. Zero where the system tells neither."""
+    (`/usr/bin/time -l`'s "peak memory footprint"), which counts what the system compressed; on
+    Linux the resident size; elsewhere the peak resident size, for both. Zero on Windows."""
     if sys.platform == "darwin":
         # `rusage_info_v4` of <sys/resource.h>: a 16-byte id, then 64-bit counters, of which
         # `ri_phys_footprint` is the 8th and `ri_lifetime_max_phys_footprint` the 29th.
@@ -123,13 +123,29 @@ def _own_mb() -> tuple[int, int]:
         system = ctypes.CDLL(None)
         if system.proc_pid_rusage(system.getpid(), 4, ctypes.byref(info)) == 0:
             return info[2 + 28] >> 20, info[2 + 7] >> 20
+    if sys.platform == "linux":
+        # Not `ru_maxrss`: that of a new program starts at the size of the one that started it.
+        lines = Path("/proc/self/status").read_text(encoding="utf-8").splitlines()
+        held = {name: int(rest.split()[0]) for name, rest in _sizes(lines)}
+        return held["VmHWM"] >> 10, held["VmRSS"] >> 10
     peak = _resident_peak_mb("RUSAGE_SELF")
     return peak, peak
 
 
-def _children_mb() -> int:
-    """The most one ended child held, resident."""
-    return _resident_peak_mb("RUSAGE_CHILDREN")
+def _sizes(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
+    """`VmRSS:    1234 kB` of `/proc/self/status`, as its name and the rest."""
+    for line in lines:
+        name, _, rest = line.partition(":")
+        if name in ("VmHWM", "VmRSS"):
+            yield name, rest
+
+
+def with_children_mb() -> int:
+    """The most this process held, and the most a program it started held beside it."""
+    own, _ = own_mb()
+    started = _resident_peak_mb("RUSAGE_CHILDREN")
+    # On Linux a small one counts as what this process held when it started it.
+    return own + started if started > own else own
 
 
 def _resident_peak_mb(whose: str) -> int:

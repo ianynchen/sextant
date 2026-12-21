@@ -127,6 +127,6 @@ TABLE = Table(
         # Parameters:
         #   $rows -- {caller, ordinal, result, callee, return_ordinal, value,
         #             resolution, evidence} rows, one per (call site, callee, return).
-        "return_flows_insert": Rows(),
+        "return_flows_insert": Rows(chunked=True),
     },
 )

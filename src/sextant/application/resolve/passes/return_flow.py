@@ -104,7 +104,6 @@ def record_return_flows(workspace: Workspace) -> None:
     workspace.derive("return_flows_reset")
     returns = _returns_by_method(workspace)
     dispatch = dispatch_of(workspace)
-    rows: list[dict[str, object]] = []
     # The PROJECTION, not the raw fact stream (spec 2026-09-22 §1a, I-3). A row here
     # names the method a value came from, and a compiler-emitted `$default` bridge is
     # not one: its body fills in the arguments the caller omitted and hands back
@@ -112,10 +111,12 @@ def record_return_flows(workspace: Workspace) -> None:
     # author wrote and stops the chain one hop short of the function that produced
     # the value. `effective_call_sites` re-targets it, and reads a class-compiled
     # lambda argument as the lambda it is, which is what every engine already sees.
-    for site in effective_call_sites(workspace):
-        rows.extend(_rows_for(site, returns, dispatch))
-    if rows:
-        workspace.derive("return_flows_insert", rows=rows)
+    sites = effective_call_sites(workspace)
+    # Built as they are written, as `call_edges`' are: Home Assistant has 198,007 of them.
+    workspace.derive(
+        "return_flows_insert",
+        rows=(row for site in sites for row in _rows_for(site, returns, dispatch)),
+    )
 
 
 def _rows_for(
