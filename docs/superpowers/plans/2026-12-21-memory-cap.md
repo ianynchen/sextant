@@ -22,6 +22,15 @@
 - Every changed file passes `ruff check --no-cache`.
 - A new catalog word, fact or rule: none in this plan (searched `docs/value-reading-scenarios.md`: no row; nothing here reads a code shape).
 
+## Principles check
+
+- **Instance of:** GUIDELINES §8.7, "compute once, read many" and "performance is a design input": the memory a run needs is decided here, not repaired afterwards.
+- **Existing mechanisms reused:** `_fact_reads` (the one cache of query rows), `Rows(chunked=True)` and `_CHUNK_ROWS` (the one writer in slices), the `Scanner` and `Progress` ports, the JVM extractor's child process with `-Xmx` as the model of the two new child processes, and the shares `api/analysis.py` already splits a limit into.
+- **Removing the cause beats detecting it:** rows no longer repeat their keys and texts, and tables are no longer one list. The warning is for what is left.
+- **Looked up:** nothing here reads a code shape → `docs/value-reading-scenarios.md` "Find it by role": searched "memory", "cache", "limit": no row.
+- **New concepts (GUIDELINES §8.9):** no catalog word, fact, kind or truth rule. For the user of the command: the flag's default value 2048, its minimum, and the warning, all three ruled 2026-12-07.
+- **Measured first:** the two tables below.
+
 ## Measured 2026-12-21 on Home Assistant (`main` b8893e92)
 
 | When | Footprint | What holds it |

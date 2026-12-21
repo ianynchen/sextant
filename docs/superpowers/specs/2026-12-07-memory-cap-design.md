@@ -116,3 +116,7 @@ The rulings do not change. The code and the numbers did:
 7. **"Never a lost result" covers DuckDB:** a statement that runs out of memory under the cap runs again with a larger share, in place of today's error.
 8. **Only the Python scan gets a child process of its own;** the JVM extractor is one already.
 9. **The expected floor on Home Assistant is near 3 GB, not 2 GB.** The run then finishes with the warning. A smaller value index is a later decision, as the design says.
+
+## Principles check
+
+As in the plan (`docs/superpowers/plans/2026-12-21-memory-cap.md`): the design adds no catalog word, fact, kind or truth rule, and reads no code shape. **Looked up:** `docs/value-reading-scenarios.md` "Find it by role", searched "memory", "cache", "limit": no row. What a user of the command meets is new and ruled 2026-12-07: the flag's value 2048 where none is written, its minimum, and the warning.
