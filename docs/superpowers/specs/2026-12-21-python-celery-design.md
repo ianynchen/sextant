@@ -1,7 +1,7 @@
 # Python Celery: tasks, sends and periodic tasks
 
 Date: 2026-12-21. State: APPROVED by the user, 2026-12-21, with D1–D10 ("Approve"). Approach A and the periodic tasks
-were picked by the user on 2026-12-21; §6 lists the new words, all approved. A builder check (a fresh reader of this document and the code) found that four mechanisms the first draft reused cannot do the job; §5c–§5f now say so and name the new words (D4, D8, D9, D10).
+were picked by the user on 2026-12-21. Part 1 (§5a–§5d) is built, with D8 narrowed to Celery by ruling; parts 2 and 3 are not started; §6 lists the new words, all approved. A builder check (a fresh reader of this document and the code) found that four mechanisms the first draft reused cannot do the job; §5c–§5f now say so and name the new words (D4, D8, D9, D10).
 
 ## 1. Why
 

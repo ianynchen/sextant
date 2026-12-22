@@ -595,7 +595,7 @@ deployment decides every key here, so a value found is the repository's value as
 | Pub/Sub | `google-cloud-pubsub` | `publisher.publish(topic_path, data)`; `subscriber.subscribe(sub_path, callback)`; paths built by `publisher.topic_path(project, topic)` | `fluent_chain` — the topic is assembled from a helper call |
 | gRPC | `grpcio` | generated `_pb2_grpc.py`: `class FooServicer`, `add_FooServicer_to_server(impl, server)`, `FooStub(channel)` | `registration_call` |
 | Protobuf | `protobuf` | generated `_pb2.py` embeds the serialized `FileDescriptorProto`; `DESCRIPTOR` is importable | `generated_descriptor` |
-| Celery | `celery` | `@app.task` and `task.delay(...)` / `.apply_async(queue=…)` | `annotation` — a genuine async boundary that is *not* a protocol, and is easy to miss |
+| Celery | `celery` | `@app.task` and `task.delay(...)` / `.apply_async(queue=…)` | `fluent` + `single_call` — protocol `celery`, part 1 shipped (tasks, sends, `send_task`); periodic tasks are not read yet |
 | AMQP | `pika`, `kombu` | `channel.basic_publish(exchange, routing_key, …)` | `registration_call` |
 
 ### boto3 is a special problem, and it is worth stating plainly
