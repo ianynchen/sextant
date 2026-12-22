@@ -4,7 +4,8 @@ A schedule that is not a cron expression is recorded as the chain that built it,
 `root(args).step(args)…` with the method names as compiled — deterministic, and never a
 summary of what the chain means. The text is the whole answer or there is none: an
 argument that is not a constant (or a nested call of constants) makes the whole chain
-`None`, because a chain with one hole written as text would read as a complete schedule.
+`None`, because a chain with one hole written as text would read as a complete schedule. A caller that states
+the text is not the whole passes a `hole`, the text written for such an argument.
 
 Pure over the rows it is handed: it names no framework, and reads no catalog.
 """
