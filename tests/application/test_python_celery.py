@@ -481,6 +481,18 @@ def _beat(tmp_path, libraries, call: str) -> list[tuple]:
             (_CLEANUP, None, "s", None, "unresolved"),
         ),
         (
+            'sender.add_periodic_task(60, cleanup, args=(1,), name="t")',
+            (_CLEANUP, "interval", "t", "60", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(60, cleanup.s().set(queue="q"), name="q")',
+            (_CLEANUP, "interval", "q", "60", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(crontab(hour=FREQ), cleanup.s(), name="m")',
+            (_CLEANUP, "crontab", "m", "crontab(hour=120)", "resolved"),
+        ),
+        (
             "sig = cleanup.s()\n    sender.add_periodic_task(60, sig)",
             (_CLEANUP, "interval", "", "60", "resolved"),
         ),
@@ -544,6 +556,7 @@ def test_an_unread_signature_is_a_row_with_no_handler(tmp_path, libraries):
     assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == [
         (None, "interval", "n", "60", "resolved")
     ]
+    assert not list(_program(tmp_path, libraries, {"tasks.py": body}).query("roots"))
 
 
 def test_an_untyped_sender_gives_no_row(tmp_path, libraries):
@@ -563,3 +576,8 @@ def test_an_add_periodic_task_of_the_modules_own_class_derives_nothing(tmp_path,
         "def run():\n    Bus().add_periodic_task(60, cleanup.s())\n"
     )
     assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == []
+
+
+def test_a_send_on_a_signature_with_options_set_is_a_hop(tmp_path, libraries):
+    body = "def run():\n    send_email.s(1).set(queue='q').delay()\n"
+    assert [hop[-1] for hop in _hops(_send(tmp_path, libraries, body))] == ["app/tasks#send_email"]

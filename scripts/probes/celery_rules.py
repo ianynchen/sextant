@@ -94,4 +94,9 @@ signature = bare.s(1)
 periodic.add_periodic_task(30, signature)
 assert repr(signature) in periodic.conf.beat_schedule, list(periodic.conf.beat_schedule)
 rule("add_periodic_task with no name stores the entry under repr(sig)")
+assert signature.set(queue="q") is signature
+rule("Signature.set hands the same signature back")
+periodic.add_periodic_task(30, bare, args=(1,), name="object")
+assert periodic.conf.beat_schedule["object"]["task"] == bare.name
+rule("add_periodic_task takes a task itself and stores its name")
 print("OK")

@@ -43,7 +43,8 @@ from sextant.application.resolve.shapes.sent_functions import sent_functions
 from sextant.application.resolve.values.index_build import shared_index
 from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.readers import producer_paths
-from sextant.application.resolve.values.walking import PRODUCER
+from sextant.application.resolve.values.rows import called_function
+from sextant.application.resolve.values.walking import PRODUCER, PRODUCER_CALLED_OBJECT
 from sextant.domain.symbols import bare_descriptor, method_descriptor, short_class_name
 
 _HOLE = "<not read>"
@@ -145,9 +146,30 @@ def _built(index: ValueIndex, caller: str, ordinal: int, words: ScheduledCallWor
     made = index.calls.sites[(caller, ordinal)]
     owner = str(made["owner"])
     kind = words.kinds[(owner, str(made["name"]))]
-    text = chain_text([{**made, "name": short_class_name(owner)}], {}, hole=_HOLE)
+    written = {**made, "name": short_class_name(owner), "arguments": _arguments(index, made)}
+    text = chain_text([written], {}, hole=_HOLE)
     assert text is not None  # with a hole every argument has a text
     return kind, text, None, _PARTIAL if _HOLE in text else _RESOLVED
+
+
+def _arguments(index: ValueIndex, made: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """`made`'s arguments, a name that holds one number or text on every path written as it."""
+    written: list[Mapping[str, Any]] = []
+    for slot, entry in enumerate(made["arguments"]):
+        if entry.get("kind") == "field":
+            values = {
+                (ended.literal_kind, ended.value)
+                if (ended := producer.ended_at) is not None
+                and ended.kind == LITERAL
+                and ended.literal_kind in (INT, STRING)
+                and not ended.inexact
+                else None
+                for producer, _ in producer_paths(index, made, slot, PRODUCER)
+            }
+            if len(values) == 1 and (read := values.pop()) is not None:
+                entry = {"kind": read[0], "value": read[1], "keyword": entry.get("keyword")}
+        written.append(entry)
+    return written
 
 
 def _unread(index: ValueIndex, site: Mapping[str, Any], slot: int) -> _Schedule:
@@ -174,7 +196,7 @@ def _handlers(
     reader: Any,
 ) -> Iterator[tuple[str, Trail]]:
     """The functions the signature argument stands for: the view call that made it, then that
-    call's receiver."""
+    call's receiver; or the task handed over itself (Celery reads its name)."""
     for producer, path in producer_paths(index, site, slot, reader):
         if producer.caller is None or producer.ordinal is None:
             continue
@@ -184,6 +206,10 @@ def _handlers(
         for function, trail in sent_functions(index, view, set(words.views), set()):
             if (both := combine(path.trail, trail)) is not None:
                 yield function, both
+    for producer, path in producer_paths(index, site, slot, PRODUCER_CALLED_OBJECT):
+        ended = producer.ended_at
+        if ended is not None and (task := called_function(ended)) is not None:
+            yield task, path.trail
 
 
 def _names(
