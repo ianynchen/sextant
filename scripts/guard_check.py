@@ -5138,7 +5138,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/engines/scheduled_call/engine.py",
-                find='        if (claim := claims.get((str(owner), str(site["name"])))) is not None:\n',
+                find='        if (claim := claims.get((str(receiver), str(site["name"])))) is not None:\n',
                 replace='        if (claim := next((v for (_, m), v in claims.items() if m == site["name"]), '
                 "None)) is not None:  # guard disabled by scripts/guard_check.py\n",
             ),
