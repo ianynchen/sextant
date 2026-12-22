@@ -385,6 +385,11 @@ class Catalog:
     # object viewed (`receiver` or `argN`). Checked by the loader; read by `ObjectKeys`.
     dispatch_views: tuple[dict[str, Any], ...] = ()
 
+    # `matches.handler_sends` (design 2026-12-21 §5c): the methods that send to a handler of
+    # this catalog's rows through the handler itself, and the views that hand it on,
+    # `{methods, views}`. Read by `resolve/passes/handler_sends.py`.
+    handler_sends: dict[str, tuple[str, ...]] | None = None
+
     # The registrations made by IMPLEMENTING an interface, under
     # `matches.dispatch_implementations` (spec 2026-11-05 §4 item 5): each module class
     # implementing `owner` registers its own `method` of that descriptor (the method its

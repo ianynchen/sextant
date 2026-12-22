@@ -25,7 +25,7 @@ from sextant.application.resolve.shapes.mounts import MountReader
 from sextant.application.resolve.shapes.router_identity import programs_of
 from sextant.application.resolve.values import decorators_passed, resolve_positions
 from sextant.domain.closed_sets import Evidence, RootKind
-from sextant.domain.symbols import bare_descriptor, method_name
+from sextant.domain.symbols import bare_descriptor
 
 
 def run_entry_points(
@@ -235,7 +235,7 @@ def _own_words(
         # A word from the handler's name needs a handler: an unread one names no word.
         if fallback is None or handler is None:
             return (None,)
-        return (fallback_word(fallback, method_name(bare_descriptor(handler))),)
+        return (fallback_word(fallback, bare_descriptor(handler)),)
     at = url.get(CAPTURED_AT) if isinstance(url, dict) else None
     site = index.calls.sites.get((str(at[0]), int(str(at[1])))) if at is not None else None
     if site is None or at is None:

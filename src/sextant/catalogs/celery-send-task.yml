@@ -1,0 +1,20 @@
+id: celery-send-task
+displayName: Celery send_task (a send by the task's name)
+style: single_call
+protocol: celery
+direction: outbound
+
+# `app.send_task("billing.charge")` sends to the task of that name, which may be served by
+# another deployment (design 2026-12-21 §5d). Measured in `scripts/probes/celery_rules.md`.
+
+detect:
+  coordinates: [celery]
+
+measured:
+  - { artifact: celery, versions: ["5.7.0"], identity: reported, by: scripts/probes/celery_rules.md }
+
+matches:
+  # RULE: Celery.send_task takes the task name as parameter 0, `name`
+  owner: [celery.app.base.Celery]
+  methods:
+    - { name: send_task, channel_arg: { arg: 0, keyword: name } }

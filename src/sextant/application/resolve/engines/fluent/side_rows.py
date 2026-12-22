@@ -5,7 +5,7 @@ from typing import Any
 
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.rules.registration_conditions import Conjunction, Existence, Site
-from sextant.application.resolve.shapes.arguments import string_value
+from sextant.application.resolve.shapes.arguments import string_value, walked_with
 from sextant.application.resolve.shapes.chain_context import ChainEnd
 from sextant.application.resolve.shapes.chain_match import site_key
 from sextant.application.resolve.shapes.mount_places import ANY_ROUTER, Prefix
@@ -171,6 +171,11 @@ def metadata_row(
     """
     name = string_value(entry["name"]) if entry["name"] is not None else None
     literal = string_value(entry["value"])
+    # A root's keyword (`metadata`, D3) is read by the walk, so a constant has its text.
+    if literal is None and entry.get("walk"):
+        read = walked_with(entry["value"], context.values, [])
+        if read is not None and len(read) == 1:
+            literal = read[0][1]
     return {
         "protocol": context.catalog.protocol,
         "direction": direction,

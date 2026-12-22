@@ -17,6 +17,12 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Python Celery tasks and sends are read** (protocol `celery`; celery 5.7.0). `@app.task` and `@shared_task`
+  are inbound rows named as Celery names them, with `queue=` kept; `.delay(...)`, `.apply_async(...)` and the
+  other send methods on a task are hops to its function; a direct call is a call edge; `app.send_task(name)`
+  is an outbound row, or a hop where this module serves the name. Field pins: py-bookwyrm 53 tasks, py-weblate
+  122. Periodic tasks are not read yet. `C[T](...)` now constructs `C`, and Django's `transaction.atomic`
+  hands its function on. A value model is now read on a call on another file's object.
 - **`sextant --version`** prints `sextant <version>` (the `SEXTANT_VERSION` the metadata records) and exits 0.
 - **Python Google Cloud Pub/Sub is read** (`google-cloud-pubsub.yml`, `google-cloud-pubsub-subscribe.yml`; google-cloud-pubsub 2.44.0). `publish(topic, data)` gives an
   outbound row, `pull(subscription=...)` an inbound row whose handler is the method that pulls, and

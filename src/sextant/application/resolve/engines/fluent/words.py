@@ -275,18 +275,22 @@ def _path_fallback(
 ) -> PathFallback | None:
     """`matches.path_fallback` and each root's own, checked; None for a catalog whose chains are
     routes, which refuses the word."""
+    where = f"loading catalog {catalog.source}"
+    declared = validated_word_fallback(matches.get("path_fallback"), where)
     if catalog.root_kind is None:
-        if "path_fallback" in matches or any(
-            root.path_fallback is not None for root in chain.roots
+        # A route's path is no bare name of its handler: only the qualified form (D2).
+        if any(root.path_fallback is not None for root in chain.roots) or (
+            declared is not None and not declared.qualified
         ):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `path_fallback` names a chain's word from its "
-                f"handler, which only a `root_kind: entry_point` catalog reads"
+                f"handler, which only a `root_kind: entry_point` catalog reads; a route catalog "
+                f"may name `{{name: qualified_construct_name}}` for the whole catalog"
             )
-        return None
-    where = f"loading catalog {catalog.source}"
+        if declared is None:
+            return None
     return PathFallback(
-        catalog=validated_word_fallback(matches.get("path_fallback"), where),
+        catalog=declared,
         roots=tuple(
             (root.owners, root.method, root.path_fallback)
             for root in chain.roots

@@ -40,6 +40,7 @@ from sextant.ingress.catalogs.dispatch_blocks import (
     dispatch_registrations,
     dispatch_sends,
     dispatch_views,
+    handler_sends,
 )
 from sextant.ingress.catalogs.effect_entries import (
     environment_read,
@@ -752,6 +753,7 @@ class YamlCatalogSource:
                     dispatch_sends=dispatch_sends(matches, path),
                     dispatch_receives=dispatch_receives(matches, path),
                     dispatch_views=dispatch_views(matches, path),
+                    handler_sends=handler_sends(matches, path),
                     dispatch_implementations=dispatch_implementations(matches, path),
                 )
             )

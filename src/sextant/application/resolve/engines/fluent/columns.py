@@ -47,6 +47,8 @@ from sextant.application.resolve.shapes.inbound_routes import (
     INVALID_RESPONSE_TYPE,
     NO_METHODS,
     UNREAD_PREFIX,
+    WordFallback,
+    fallback_word,
     file_refusal,
     media_columns,
 )
@@ -54,6 +56,7 @@ from sextant.application.resolve.shapes.mount_places import ROOT, Prefix
 from sextant.application.resolve.shapes.payload_rooting import argument_descriptor
 from sextant.application.resolve.shapes.route_expression import URL_IS_EXPRESSION
 from sextant.domain.closed_sets import Resolution
+from sextant.domain.symbols import bare_descriptor
 
 # One destination of a chain: its peer, its path and the word its address was read at.
 _Destination = tuple[str | None, str | None, str]
@@ -127,7 +130,9 @@ def read_columns(
     serving = captures.get(SERVES, True) is True
     body_argument = captures.get("body")
     response_argument = captures.get("response")
-    destinations, url_writes, expression_kinds = _read_destinations(captures, context, direction)
+    destinations, url_writes, expression_kinds = _read_destinations(
+        captures, context, direction, last_handler
+    )
     request_shape, response_shape, response, from_handler = _read_shapes(
         captures, context, direction, answering, body_argument, response_argument
     )
@@ -313,8 +318,14 @@ def _read_verbs(
     )
 
 
+def _qualified_fallback(context: "DeriveContext") -> WordFallback | None:
+    declared = context.words.path_fallback
+    rule = None if declared is None else declared.catalog
+    return rule if rule is not None and rule.qualified else None
+
+
 def _read_destinations(
-    captures: dict[str, Any], context: "DeriveContext", direction: str
+    captures: dict[str, Any], context: "DeriveContext", direction: str, handler: str | None
 ) -> tuple[Sequence[_Destination], _Writes, dict[_Destination, str]]:
     """The destinations of one reading of the chain, with the writes each address was read
     under and the path kind a route expression gives each of its destinations."""
@@ -377,6 +388,14 @@ def _read_destinations(
         # A route that never named a path serves every path, in the framework's own spelling
         # (`pathless_serves`), read in full: the framework stores no path, and that is exact.
         destinations = [(None, context.words.pathless_serves, str(Resolution.RESOLVED))]
+    elif (
+        (rule := _qualified_fallback(context)) is not None
+        and captures.get("url") is None
+        and handler is not None
+    ):
+        # A registration that writes no name has the framework's default one (D2).
+        word = fallback_word(rule, bare_descriptor(handler))
+        destinations = [(None, word, str(Resolution.RESOLVED))]
     else:
         # One per url argument, and per path the client's defaults are read on (rule 4): a
         # destination two paths give alike is one.

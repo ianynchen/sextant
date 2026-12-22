@@ -1134,6 +1134,36 @@ baseline:
     - protected
     - public
 approvals:
+- word: handler_sends
+  where: 'catalog key'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D4
+- word: views
+  where: 'catalog key'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D4
+- word: celery
+  where: src/sextant/domain/closed_sets.py::Protocol
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D1
+- word: celery
+  where: 'catalog value: protocol'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D1
+- word: task
+  where: 'catalog value: http_method'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §5a (the method column of a task row, approved with A)
+- word: metadata
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D3
 - word: element
   where: catalog key
   approved_by: user
@@ -1486,6 +1516,7 @@ exemptions:
     supertype: an annotation, type or class name of the framework or the user's code
     supertypes: an annotation, type or class name of the framework or the user's code
     terminal: a method, function, field or attribute name of the framework or the user's code
+    views: a method, function, field or attribute name of the framework or the user's code
     true_values: a value the framework defines (a sentinel, a default name, a boolean spelling)
     type: an annotation, type or class name of the framework or the user's code
     type_annotation: an annotation, type or class name of the framework or the user's code

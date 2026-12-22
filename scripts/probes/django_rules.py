@@ -5,7 +5,7 @@ Run it inside the orders-django fixture's own environment, never Sextant's:
     fixtures/orders-django/.venv/bin/python -I scripts/probes/django_rules.py
 
 Every rule is asserted, then printed. URL lists are built in-process (settings configured without
-a database), walked through `django.urls.get_resolver`, and requests go through Django's own test
+a database server), walked through `django.urls.get_resolver`, and requests go through Django's own test
 client. The probe runs Django on purpose; Sextant itself never does (spec 7). Rules and quotes are
 in `django_rules.md`.
 """
@@ -25,14 +25,16 @@ settings.configure(
     SECRET_KEY="probe",
     ALLOWED_HOSTS=["*"],
     ROOT_URLCONF="probe_urls",
-    # The auth and content-type apps, so `django.contrib.auth.mixins` imports (section 10);
-    # no database is configured and none is opened.
+    # The auth and content-type apps, so `django.contrib.auth.mixins` imports (section 10).
+    # The in-memory database is opened by `transaction.atomic` alone (section 9).
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
     INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth"],
     USE_TZ=True,
 )
 django.setup()
 
 from django.core.exceptions import ImproperlyConfigured
+from django.db.transaction import atomic
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.test import Client, RequestFactory
 from django.urls import conf as urls_conf
@@ -912,6 +914,14 @@ rule(
     "the decorator that login_required(login_url=...) and staff_member_required(login_url=...) "
     "return wraps the view it is applied to and calls it: GET 405 and POST 200 over "
     "require_POST(ok), as the bare use"
+)
+
+for applied in (atomic(inner), atomic()(inner), atomic(using="default")(inner)):
+    assert applied is not inner and _reached(applied) == (405, 200), _reached(applied)
+assert atomic.__module__ == "django.db.transaction"
+rule(
+    "transaction.atomic, bare or called with arguments first, wraps the view it is applied to "
+    "and calls it: GET 405 and POST 200 over require_POST(ok)"
 )
 
 # 10. The auth mixins over a class view (plan 6, Task 5 fix round 1, ruling R14).

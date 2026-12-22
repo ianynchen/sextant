@@ -1,0 +1,11 @@
+[project]
+name = "orders-celery"
+version = "0.1.0"
+description = "Sextant's own Celery test project. Every row of the Python reader's Celery catalogs is written here as real code."
+requires-python = ">=3.12"
+dependencies = [
+    "celery==5.7.0",
+]
+
+[tool.uv]
+package = false

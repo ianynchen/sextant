@@ -5130,6 +5130,21 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
+    "handler-sends.the-receiver-is-a-task": Guard(
+        what="a call of a send method is a hop only where its receiver is a handler of the "
+        "catalog's own rows",
+        why="`delay` or `apply` is a name any object may have: without the test a send on a "
+        "plain function, or on any value, would publish a hop to a task it never calls",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/passes/handler_sends.py",
+                find="                for path, handler in handlers.get(function, ()):\n",
+                replace="                for path, handler in [  # guard disabled by scripts/guard_check.py\n"
+                "                    one for found in handlers.values() for one in found\n"
+                "                ]:\n",
+            ),
+        ),
+    ),
     "fluent.root-owner-is-the-declared-type": Guard(
         what="a chain roots only on a call whose OWNER is one the root declares — the "
         "other half of the pair above",
@@ -7540,8 +7555,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/self_calls.py",
-                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}\n',
-                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/"}  # guard disabled\n',
+                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None, "celery": None}\n',
+                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "celery": None}  # guard disabled\n',
             ),
         ),
     ),
@@ -7554,8 +7569,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/self_calls.py",
-                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}\n',
-                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": "/"}  # guard disabled\n',
+                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None, "celery": None}\n',
+                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": "/", "celery": None}  # guard disabled\n',
             ),
         ),
     ),
@@ -12863,10 +12878,11 @@ def copy_tree(destination: Path) -> Path:
         # The Python fixture's locked environment: the Python readers' tests scan against the
         # libraries installed in it (`orders_fastapi_env`), so a pinned one needs it.
         "orders-fastapi",
-        # The Django, Flask and Pub/Sub fixtures' locked environments, for the same reason.
+        # The Django, Flask, Pub/Sub and Celery fixtures' locked environments, for the same reason.
         "orders-django",
         "orders-flask",
         "orders-pubsub",
+        "orders-celery",
     ):
         # `orders-pathprefixes` is here for one guard: the prefix/pattern PAIRING, whose
         # failure shape is two real packages served under each other's prefix. Nothing

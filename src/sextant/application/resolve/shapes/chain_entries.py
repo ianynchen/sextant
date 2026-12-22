@@ -32,7 +32,9 @@ from sextant.application.resolve.shapes.chain_words import (
     CLASS_PATH,
     HANDLER_THROUGH,
     NARROWED_BY,
+    root_method,
     valid_bean_via,
+    validated_root_metadata,
 )
 from sextant.application.resolve.shapes.class_paths import ClassLabel, class_label_rules
 from sextant.application.resolve.shapes.inbound_routes import (
@@ -103,6 +105,9 @@ class Root:
     # `path_fallback`: how a command's word is made from its handler's name, which only a
     # `root_kind: entry_point` catalog reads (`fluent`); None for the root that declares none.
     path_fallback: WordFallback | None = None
+    # `metadata: [{keyword, kind}]` (design 2026-12-21 D3): each written keyword is one
+    # `endpoint_metadata` entry beside the row.
+    metadata: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -385,6 +390,7 @@ _ROOT_ONLY_WORDS = (
     "via_argument_of",
     "continue",
     "path_fallback",
+    "metadata",
 )
 
 
@@ -429,7 +435,7 @@ def _root(root: dict[str, Any], catalog: Catalog, declared: Declared, where: str
             f"declares `receiver_arg` — it says which argument a STEP joins the chain "
             f"through, and a root starts the chain (spec 2026-10-26 §3c)"
         )
-    method = _root_method(root, catalog, where)
+    method = root_method(root, catalog, where)
     captures = with_handler_through(
         with_narrowing(
             with_class_path(merged_captures(root), catalog, where, declared.labelled), catalog
@@ -457,21 +463,8 @@ def _root(root: dict[str, Any], catalog: Catalog, declared: Declared, where: str
         path_fallback=validated_word_fallback(
             root.get("path_fallback"), f"loading catalog {catalog.source}"
         ),
+        metadata=validated_root_metadata(root, catalog, method),
     )
-
-
-def _root_method(root: dict[str, Any], catalog: Catalog, where: str) -> str:
-    """The method a root entry names, refused when missing: an entry without
-    one would match no site and derive nothing with nothing saying why — the
-    `beans:` list is where that first mattered, being reachable through no
-    chain a test could observe start."""
-    method = root.get("method")
-    if not isinstance(method, str) or not method:
-        raise CatalogError(
-            f"loading catalog {catalog.source}: a `{where}` entry names no `method` — "
-            f"got {root!r} (D02 §2's `fluent` style)"
-        )
-    return method
 
 
 def _step(step: dict[str, Any], catalog: Catalog, declared: Declared) -> Step:
