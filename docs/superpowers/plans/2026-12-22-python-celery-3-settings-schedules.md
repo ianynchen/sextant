@@ -15,7 +15,7 @@
 **P1. A new fact argument kind, `map`.** `elements` holds the values; each element's `keyword` is its key. D7 approved the reading, not the spelling.
 Looked up: a map literal as a value → "A map or dict as a value source" (a LOOKUP, not supported); JVM: bytecode has no map literal; the nearest is the YAML map (`ingress/read/yaml_config.py`). Rejected: kind `array` with keys, because every list reader would then read a dict as a list.
 
-**P2. A dict entry that is a call is stated as the code writes it.** `resolved_config` gets value `crontab(hour=0, minute=0)`, reason `not_readable`, detail "the value of K is a call, stated as the code writes it". Without this, `resolved_schedules` has no value for 19 of saleor's 21 entries.
+**P2. A dict entry that is a call is stated as the code writes it.** `resolved_config` gets value `crontab(hour=0, minute=0)`, reason `not_readable`, detail "the value of K is a call, stated as the code writes it". Of saleor's 21 entries, 13 write a call and 8 write a name; without this, `resolved_schedules` has no value for the 13 calls.
 Looked up: a schedule as configuration → Spring `scheduling.cron: "0 0 * * *"` (a text in a file; no call there); the partial settings row (text plus `not_readable`, `settings_modules._stated`). It applies to every call in a settings dict, not only schedules.
 
 **Also note:** D7 flattens EVERY upper-case dict setting (`DATABASES`, `LOGGING`, `CACHES`), so each Django project gets new configuration rows. Task 4 counts them.
