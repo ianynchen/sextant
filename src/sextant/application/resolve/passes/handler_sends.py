@@ -14,6 +14,12 @@ site, one per path. A receiver that reaches no such function writes nothing, so 
 same name on anything else stays as it is. A view is followed where the method that sends makes
 it; a signature held in a field or handed in is not.
 
+## A send by name
+
+An outbound catalog of the same protocol names the call that sends by name (`owner`, and a
+method with `channel_arg`). A name such a call is given that this module serves is a hop to
+the handler; `self_calls` drops its outbound row (design 2026-12-21 §5d, D8).
+
 ## Cost (GUIDELINES §8.7)
 
 One read of `endpoints`, and one receiver walk per call of a named method, on the value index
@@ -23,13 +29,16 @@ the run already holds; a view adds one walk of its receiver.
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.base.value_index import ValueIndex
+from sextant.application.resolve.base.value_index import LITERAL, ValueIndex
+from sextant.application.resolve.engines.single_call.words import words_of
 from sextant.application.resolve.values.index_build import shared_index
 from sextant.application.resolve.values.readers import producer_paths
 from sextant.application.resolve.values.rows import called_function
 from sextant.application.resolve.values.terms import RECEIVER
-from sextant.application.resolve.values.walking import PRODUCER_CALLED_OBJECT
+from sextant.application.resolve.values.walking import PRODUCER, PRODUCER_CALLED_OBJECT
 from sextant.domain.symbols import bare_descriptor
 
 
@@ -61,17 +70,57 @@ def record_handler_sends(resolve: Resolve) -> None:
                 continue
             for function in _received(index, site, views, set()):
                 for path, handler in handlers.get(function, ()):
-                    row = {
-                        "caller": site["caller"],
-                        "ordinal": site["ordinal"],
-                        "protocol": catalog.protocol,
-                        "path": path,
-                        "handler": handler,
-                        "evidence": "compiler",
-                    }
+                    row = _hop(site, catalog.protocol, path, handler)
                     rows.setdefault(tuple(row.values()), row)
+    for row in _sends_by_name(resolve, index, declared, served):
+        rows.setdefault(tuple(row.values()), row)
     if rows:
         resolve.workspace.derive("hops_insert", rows=list(rows.values()))
+
+
+def _sends_by_name(
+    resolve: Resolve,
+    index: ValueIndex,
+    declared: Mapping[str, Catalog],
+    served: Mapping[str, Mapping[str, list[tuple[str, str]]]],
+) -> Iterator[dict[str, Any]]:
+    """A hop for each call that names a served handler's path to send to it."""
+    handlers: dict[tuple[str, str], list[str]] = {}
+    for catalog_id, functions in served.items():
+        for path, handler in (one for ends in functions.values() for one in ends):
+            handlers.setdefault((declared[catalog_id].protocol, path), []).append(handler)
+    for catalog in resolve.catalogs:
+        if catalog.style != "single_call" or catalog.direction != "outbound":
+            continue
+        if catalog.protocol not in {protocol for protocol, _ in handlers}:
+            continue
+        words = words_of(catalog)
+        named = {row.name: row.channel_arg for row in words.methods if row.channel_arg}
+        for key, site in index.calls.sites.items():
+            channel = named.get(str(site.get("name")))
+            owner = site.get("owner") or index.calls.bound_owners.get(key)
+            if channel is None or owner not in words.owners:
+                continue
+            slot = argument_slot(site["arguments"] or [], channel.reference)
+            if slot is None or slot == UNPACKED_SLOT:
+                continue
+            for producer, _ in producer_paths(index, site, slot, PRODUCER):
+                ended = producer.ended_at
+                if ended is None or ended.kind != LITERAL:
+                    continue
+                for handler in handlers.get((catalog.protocol, str(ended.value)), ()):
+                    yield _hop(site, catalog.protocol, str(ended.value), handler)
+
+
+def _hop(site: Mapping[str, Any], protocol: str, path: str, handler: str) -> dict[str, Any]:
+    return {
+        "caller": site["caller"],
+        "ordinal": site["ordinal"],
+        "protocol": protocol,
+        "path": path,
+        "handler": handler,
+        "evidence": "compiler",
+    }
 
 
 def _received(

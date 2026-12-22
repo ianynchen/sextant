@@ -7555,8 +7555,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/self_calls.py",
-                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}\n',
-                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/"}  # guard disabled\n',
+                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None, "celery": None}\n',
+                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "celery": None}  # guard disabled\n',
             ),
         ),
     ),
@@ -7569,8 +7569,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/passes/self_calls.py",
-                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}\n',
-                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": "/"}  # guard disabled\n',
+                find='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None, "celery": None}\n',
+                replace='_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": "/", "celery": None}  # guard disabled\n',
             ),
         ),
     ),

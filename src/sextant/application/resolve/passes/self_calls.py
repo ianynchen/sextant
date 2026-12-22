@@ -22,7 +22,7 @@ today and every self-call is dropped. A configured name of the module itself (a 
 name, a hostname) is not recognized as this module until OI-186 (SEXTANT-48): such a peer
 reads as another host and the row stays outbound, which is the safe side.
 
-## gRPC and actor
+## gRPC, actor and Celery
 
 W27 (`self_exchange.py`) files a question, not a rule, for the other protocols, because
 their far end may be another deployment. Ruling 3 builds the rule for gRPC. The actor
@@ -34,7 +34,10 @@ handlers are named later, by its key class (`dispatch_hops.record_key_handlers`,
 this pass in the pipeline), and a key no handler here serves ends with `handler` NULL; it
 was served when this pass read it, which is what keeps a call naming it a hop.
 
-The two differ only in what an outbound row names. A gRPC client names the service and the
+A Celery task name is served by the task the module defines (design 2026-12-21 §5d), so a
+`send_task` of that name is a hop (`passes/handler_sends.py` writes it).
+
+gRPC and actor differ only in what an outbound row names. A gRPC client names the service and the
 inbound path adds `/<Method>`; an actor key or topic is named whole on both sides. A row
 matches only a served identity of its own protocol.
 """
@@ -45,7 +48,7 @@ from sextant.application.resolve.base.run import After, Pass
 # OI-198: the other protocols' self-calls are re-checked under this rule as their own item.
 # Each protocol maps to the separator between the identity an outbound row names and the
 # method an inbound path adds after it; None where the inbound path is the identity whole.
-_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None}
+_PROTOCOLS: dict[str, str | None] = {"grpc": "/", "actor": None, "celery": None}
 
 # The hosts that name this module itself. IPv6 loopback appears both bare and bracketed.
 _LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"})

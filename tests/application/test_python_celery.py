@@ -357,3 +357,25 @@ def test_a_task_on_an_imported_app_takes_sends_and_direct_calls(tmp_path, librar
         ("app/emails#run", "celery", "app.emails.send_email", "app/emails#send_email")
     ]
     assert ("app/emails#now", "app/emails#send_email") in _edges(workspace)
+
+
+@pytest.mark.parametrize(
+    "send",
+    [
+        "app.send_task('app.tasks.send_email')",
+        "app.send_task(name='app.tasks.send_email')",
+        "app.send_task(NAME)",
+    ],
+    ids=["position", "keyword", "constant"],
+)
+def test_a_send_task_to_a_task_the_module_serves_is_a_hop_and_no_outbound_row(
+    tmp_path, libraries, send
+):
+    workspace = _send(
+        tmp_path,
+        libraries,
+        f"def run():\n    {send}\n",
+        _TASK + "NAME = 'app.tasks.send_email'\n",
+    )
+    assert _hops(workspace) == [_hop()]
+    assert [row[0] for row in _rows(workspace)] == ["inbound"]
