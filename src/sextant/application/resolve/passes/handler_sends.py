@@ -96,10 +96,20 @@ def _sends_by_name(
             continue
         words = words_of(catalog)
         named = {row.name: row.channel_arg for row in words.methods if row.channel_arg}
+        # A call through a subclass runs the owner's method, as the engine that writes the
+        # outbound row reads it (`Dispatch.heirs`).
+        owners = set(words.owners)
+        if index.dispatch is not None:
+            owners.update(
+                heir
+                for owner in words.owners
+                for name in named
+                for heir in index.dispatch.heirs(owner, name)
+            )
         for key, site in index.calls.sites.items():
             channel = named.get(str(site.get("name")))
             owner = site.get("owner") or index.calls.bound_owners.get(key)
-            if channel is None or owner not in words.owners:
+            if channel is None or owner not in owners:
                 continue
             slot = argument_slot(site["arguments"] or [], channel.reference)
             if slot is None or slot == UNPACKED_SLOT:

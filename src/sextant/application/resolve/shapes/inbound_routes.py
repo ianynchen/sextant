@@ -206,7 +206,8 @@ def fallback_word(rule: WordFallback, handler: str) -> str:
     the name has a `-` (click 8.5.0's `command`: `init_data_command` is `init-data`)."""
     name = method_name(handler)
     if rule.qualified:
-        return f"{dotted_type(owner_of(handler) or '')}.{name}"
+        # A function made inside another goes by its own name (`__name__`), not the chain.
+        return f"{dotted_type(owner_of(handler) or '')}.{name.rpartition('$')[2]}"
     word = name.lower() if rule.lower else name
     for old, new in rule.replace.items():
         word = word.replace(old, new)

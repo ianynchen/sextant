@@ -379,3 +379,28 @@ def test_a_send_task_to_a_task_the_module_serves_is_a_hop_and_no_outbound_row(
     )
     assert _hops(workspace) == [_hop()]
     assert [row[0] for row in _rows(workspace)] == ["inbound"]
+
+
+_SUBCLASS = "from celery import Celery\nclass App(Celery):\n    pass\napp = App('p')\n"
+
+
+@pytest.mark.parametrize("imported", [False, True], ids=["same-module", "imported"])
+def test_an_app_of_a_celery_subclass_takes_sends_and_direct_calls(tmp_path, libraries, imported):
+    body = (
+        _FACTORY + "def run():\n    send_email.delay(1)\n"
+        "def by_name():\n    app.send_task('app.emails.send_email')\n"
+        "def now():\n    send_email(1)\n"
+    )
+    head = "from app.tasks import app\n" if imported else _SUBCLASS
+    workspace = _program(tmp_path, libraries, {"tasks.py": _SUBCLASS, "emails.py": head + body})
+    hop = ("celery", "app.emails.send_email", "app/emails#send_email")
+    assert _hops(workspace) == [("app/emails#by_name", *hop), ("app/emails#run", *hop)]
+    assert [row[0] for row in _rows(workspace)] == ["inbound"]
+    assert ("app/emails#now", "app/emails#send_email") in _edges(workspace)
+
+
+def test_a_task_defined_in_a_function_is_named_by_its_own_name(tmp_path, libraries):
+    # Celery forms the name from `__module__` and `__name__`, never the enclosing function.
+    body = "def make():\n    @shared_task\n    def inner(): pass\n"
+    workspace = _program(tmp_path, libraries, {"tasks.py": _APP + body})
+    assert [row[1] for row in _rows(workspace)] == ["app.tasks.inner"]

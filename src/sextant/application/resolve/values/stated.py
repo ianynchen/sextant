@@ -59,19 +59,44 @@ class StatedValues:
     def named(
         self, method: str, row: Mapping[str, Any], trail: Trail, frames: "Frames"
     ) -> Mapping[str, Any]:
-        """`row` with its owner, where a value model states a method of that name and the
-        facts give no owner (a call on another file's object): the one type every path of its
-        receiver ends at. Read by the walk, so it is known during the binding too."""
-        if (
-            row.get("owner") is not None
-            or row.get("receiver") is None
-            or row["name"] not in self._statements.methods
-        ):
+        """`row` with the owner a value model states its method on, where the facts do not
+        give that owner: a call on another file's object names none (the one type every path
+        of its receiver ends at is read), and a call on a subclass names the subclass (its
+        lookup order is searched). Read by the walk, so it is known during the binding too."""
+        name = str(row["name"])
+        if row.get("receiver") is None or name not in self._statements.methods:
             return row
-        receiver = (SLOT, method, int(str(row["ordinal"])), RECEIVER)
-        owners = {bound_owner(a) for _, a in self._walk.resolve(receiver, trail, frames)}
-        owner = owners.pop() if len(owners) == 1 else None
-        return row if owner is None else {**row, "owner": owner}
+        owner = row.get("owner")
+        if owner is None:
+            receiver = (SLOT, method, int(str(row["ordinal"])), RECEIVER)
+            owners = {bound_owner(a) for _, a in self._walk.resolve(receiver, trail, frames)}
+            owner = owners.pop() if len(owners) == 1 else None
+        if owner is None:
+            return row
+        stated = self._statement_owner(str(owner), name)
+        return row if stated == row.get("owner") else {**row, "owner": stated}
+
+    def _statement_owner(self, owner: str, name: str) -> str:
+        """The type whose decorator statement a call of `name` on `owner` is read by:
+        `owner`, or the first ancestor in its lookup order that states one, where no type
+        nearer in the order defines the method. The other forms are `_stated_on_ancestor`'s."""
+        stated, dispatch = self._statements.by_call, self._index.dispatch
+        if (owner, name) in stated or dispatch is None or not self._index.rules.c3_order:
+            return owner
+        for type_ in dispatch.order_through_headers(owner)[0]:
+            own = stated.get((type_, name))
+            if own is not None:
+                return type_ if own[0] in (RESULT_CALLS, RESULT_RETURNS) else owner
+            if (
+                self._classes.named_functions.get((type_, name))
+                or (
+                    type_,
+                    name,
+                )
+                in self._types.header_methods
+            ):
+                break
+        return owner
 
     def stated_value(
         self,
