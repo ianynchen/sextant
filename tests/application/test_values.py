@@ -1841,22 +1841,6 @@ def _facts() -> list[Fact]:
                 )
             ],
         ),
-        _declared(_FORKED, "same", "()V"),
-        _site(
-            _symbol(_FORKED, "same", "()V"),
-            0,
-            _ONE_TARGET,
-            kind="virtual",
-            arguments=[
-                CallArgument(
-                    kind="merge",
-                    candidates=[
-                        CallArgument(kind="number", value=1),
-                        CallArgument(kind="number", value=1),
-                    ],
-                )
-            ],
-        ),
     ]
     return facts
 
@@ -3685,15 +3669,6 @@ def test_a_branch_whose_candidate_reads_no_literal_stays_non_enumerable(walked):
     bindings = _bindings(walked, _symbol(_FORKED, "unreadable", "()V"), 0)
     assert [(b.slots[0].kind, b.slots[0].reason, b.slots[0].narrowed) for b in bindings] == [
         ("unresolved", "non_enumerable", False)
-    ]
-
-
-@pytest.mark.pins("values.a-BRANCH-of-one-value-is-that-value-exactly")
-def test_a_branch_whose_candidates_are_one_value_is_that_value_exactly(walked):
-    """`c ? 1 : 1L` is `1` on every branch: one answer, exact, with no choice on its path."""
-    bindings = _bindings(walked, _symbol(_FORKED, "same", "()V"), 0)
-    assert [(b.slots[0].kind, b.slots[0].value, b.slots[0].narrowed, b.path) for b in bindings] == [
-        ("literal", 1, False, ())
     ]
 
 

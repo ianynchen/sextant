@@ -256,9 +256,6 @@ class Merges:
         context and are held to one choice too; that can drop a real pairing and never
         invents one, which is the direction the walk is allowed to err in. Branches with
         different candidates are independent, as nothing in the facts says otherwise.
-
-        **Candidates answering ONE value are that value, exactly** — `c ? 1 : 1L` is `1` on
-        every branch, so there is no choice to record and nothing to narrow.
         """
         if not self._walk.reader.branches:
             return only(trail, unresolved(NON_ENUMERABLE))
@@ -275,9 +272,6 @@ class Merges:
         ]
         if any(answer.kind != LITERAL or crossed != trail for _, crossed, answer in reached):
             return only(trail, unresolved(NON_ENUMERABLE))
-        distinct = list(dict.fromkeys(answer for _, _, answer in reached))
-        if len(distinct) == 1:
-            return only(trail, distinct[0])
         branch = (BRANCH_OF, method, json.dumps(list(candidates), sort_keys=True, default=str))
         chosen: list[Reached] = []
         for index, _, answer in reached:

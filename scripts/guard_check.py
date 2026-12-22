@@ -1758,18 +1758,6 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
-    "values.a-BRANCH-of-one-value-is-that-value-exactly": Guard(
-        what="a branch whose candidates answer one value answers it exactly, unmarked",
-        why="`c ? 1 : 1L` is `1` on every branch; `narrowed` would call a known value one of "
-        "several",
-        edits=(
-            Edit(
-                path="sextant/application/resolve/values/merges.py",
-                find="        if len(distinct) == 1:\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
-            ),
-        ),
-    ),
     "chains.a-repeats-capture-keeps-every-value-in-call-order": Guard(
         what="a capture a step declares `repeats` reaches the chain's end as a tuple of every "
         "value, oldest first, instead of the last one (Vert.x spec 2026-10-30 §3g item 1)",
