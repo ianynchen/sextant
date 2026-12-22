@@ -104,3 +104,124 @@ def test_a_root_metadata_keyword_becomes_a_metadata_row(tmp_path, libraries):
     assert [(r["kind"], r["name"], r["value"]) for r in workspace.query("endpoint_metadata")] == [
         ("task_queue", "queue", "emails")
     ]
+
+
+# --- D1: tasks are inbound rows and roots; a direct call reaches the function -----------------
+
+
+def _rows(workspace) -> list[tuple[str, str | None, str | None, str, str]]:
+    return sorted(
+        (
+            row["direction"],
+            row["path"],
+            row["method"],
+            str(_bare(row["handler"] or row["caller"])).split("(")[0],
+            row["resolution"],
+        )
+        for row in workspace.query("endpoints")
+        if row["protocol"] == "celery"
+    )
+
+
+def _task_row(path: str, handler: str = "app/tasks#send_email"):
+    return ("inbound", path, "task", handler, "resolved")
+
+
+_APP = "from celery import Celery, Task, shared_task\napp = Celery('p')\n"
+_BARE = "@app.task\ndef send_email(x): pass\n"
+_FACTORY = "@app.task(queue='emails')\ndef send_email(x): pass\n"
+
+
+def test_a_factory_task_is_one_inbound_row_named_by_its_module(tmp_path, libraries):
+    workspace = _program(tmp_path, libraries, {"tasks.py": _APP + _FACTORY})
+    assert _rows(workspace) == [_task_row("app.tasks.send_email")]
+    assert [(r["kind"], r["value"]) for r in workspace.query("endpoint_metadata")] == [
+        ("task_queue", "emails")
+    ]
+
+
+def test_a_bare_task_is_one_inbound_row(tmp_path, libraries):
+    workspace = _program(tmp_path, libraries, {"tasks.py": _APP + _BARE})
+    assert _rows(workspace) == [_task_row("app.tasks.send_email")]
+
+
+def test_a_named_task_takes_its_name(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {"tasks.py": _APP + "@app.task(name='export-products')\ndef send_email(x): pass\n"},
+    )
+    assert _rows(workspace) == [_task_row("export-products")]
+
+
+def test_a_shared_task_bare_and_with_keywords(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": _APP + "@shared_task\ndef one(): pass\n"
+            "@shared_task(queue='q')\ndef two(): pass\n"
+        },
+    )
+    assert _rows(workspace) == [
+        _task_row("app.tasks.one", "app/tasks#one"),
+        _task_row("app.tasks.two", "app/tasks#two"),
+    ]
+
+
+def test_a_task_on_a_subscripted_app_is_a_row(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": "from celery import Celery, Task\napp = Celery[Task]('p')\n" + _FACTORY,
+        },
+    )
+    assert _rows(workspace) == [_task_row("app.tasks.send_email")]
+
+
+def test_a_task_defined_under_a_test_is_a_row(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": "import os\n" + _APP + "if os.environ.get('X'):\n"
+            "    @shared_task\n    def send_email(x): pass\n"
+        },
+    )
+    assert [row[1] for row in _rows(workspace)] == ["app.tasks.send_email"]
+
+
+def test_every_task_is_a_root(tmp_path, libraries):
+    workspace = _program(tmp_path, libraries, {"tasks.py": _APP + _FACTORY})
+    assert [
+        str(_bare(row["handler"])).split("(")[0]
+        for row in workspace.query("roots")
+        if row["root_kind"] == "inbound_endpoint"
+    ] == ["app/tasks#send_email"]
+
+
+@pytest.mark.parametrize(
+    "task",
+    [_BARE, _FACTORY, "@shared_task\ndef send_email(x): pass\n"],
+    ids=["bare", "factory", "shared"],
+)
+def test_a_direct_call_of_a_task_is_an_edge_to_its_function(tmp_path, libraries, task):
+    workspace = _program(
+        tmp_path, libraries, {"tasks.py": _APP + task + "def run():\n    send_email(1)\n"}
+    )
+    assert ("app/tasks#run", "app/tasks#send_email") in _edges(workspace)
+
+
+@pytest.mark.declines("celery-tasks")
+@pytest.mark.pins("fluent.root-owner-is-the-declared-type")
+def test_a_task_decorator_of_the_modules_own_is_no_task(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": "class Jobs:\n    def task(self, fn): return fn\n"
+            "app = Jobs()\n@app.task\ndef send_email(x): pass\n"
+        },
+    )
+    assert _rows(workspace) == []

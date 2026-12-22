@@ -83,6 +83,10 @@ class Protocol(StrEnum):
     JMS = "jms"
     SQS = "sqs"
     PUBSUB = "pubsub"
+    # A Celery task (design 2026-12-21 D1): a message to a queue a worker takes from,
+    # addressed by the task's name. Named for the wire's own protocol, not a broker, as
+    # `amqp` is.
+    CELERY = "celery"
     # 2H design §1. The three HTTP-adjacent protocols, added in one edit
     # because the set is closed (NFR-5): a member the phase has not reached
     # yet costs one line here, while adding them one task at a time costs

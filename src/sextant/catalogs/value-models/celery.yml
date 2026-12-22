@@ -1,0 +1,15 @@
+id: celery
+displayName: Celery's task decorators
+
+# `@app.task` and `@shared_task` make a task object from the function; calling the object runs
+# the function in the calling process (`scripts/probes/celery_rules.md`, "calling the task
+# runs the function"), so the decorated name stands for the function (design 2026-12-21 §5b):
+# `result_calls` for the bare form, `result_returns` for the form with arguments
+# (django.yml's `login_required` form).
+
+measured:
+  - { artifact: celery, versions: ["5.7.0"], identity: reported, by: scripts/probes/celery_rules.md }
+
+returns_argument:
+  - { owner: celery.app.base.Celery, method: task, result_calls: arg0, result_returns: arg0, by: scripts/probes/celery_rules.md }
+  - { owner: celery.app, method: shared_task, result_calls: arg0, result_returns: arg0, by: scripts/probes/celery_rules.md }

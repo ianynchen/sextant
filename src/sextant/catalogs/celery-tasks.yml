@@ -1,0 +1,35 @@
+id: celery-tasks
+displayName: Celery tasks
+style: fluent
+protocol: celery
+direction: inbound
+
+# A task is a function a worker runs when a message with its name arrives (design
+# 2026-12-21 §5a). Its name is `name=` where the decorator writes it, else
+# `<module>.<function>`; `queue=` is its queue. Measured in `scripts/probes/celery_rules.md`.
+# The role on the JVM is `@ActivityMethod` on a Temporal activity (`temporal-activity.yml`).
+#
+# Both decorator uses: `@app.task` calls the root with the function, so the root reads its
+# handler at argument 0; `@app.task(queue=...)` gives a decorator, whose call is the step.
+#
+# Not read: `CELERY_TASK_ROUTES`, a settings value a deployment can change.
+
+detect:
+  coordinates: [celery]
+
+measured:
+  - { artifact: celery, versions: ["5.7.0"], identity: reported, by: scripts/probes/celery_rules.md }
+
+matches:
+  path_fallback: { name: qualified_construct_name }
+  roots:
+    - { owner: celery.app.base.Celery, method: task,
+        captures: { http_method: task, url: { keyword: name }, handler: arg0 },
+        metadata: [{ keyword: queue, kind: task_queue }] }
+    - { owner: [celery.app, celery], method: shared_task,
+        captures: { http_method: task, url: { keyword: name }, handler: arg0 },
+        metadata: [{ keyword: queue, kind: task_queue }] }
+  steps:
+    - { method: __call__, captures: { handler: arg0 } }
+  # The last terminal reached wins: the root for `@app.task`, `__call__` for `@app.task(...)`.
+  terminal: [task, shared_task, __call__]

@@ -45,6 +45,7 @@ FRAMEWORKS = {
 # were the only protocol names `storage/` was free to mention.
 PROTOCOLS = {
     "http",
+    "celery",
     "kafka",
     "jms",
     "grpc",

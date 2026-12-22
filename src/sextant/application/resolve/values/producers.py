@@ -97,6 +97,31 @@ class Producers:
             (path, one) for path, answer in reached for one in self._returns.awaited(row, answer)
         )
 
+    def _read_before_body(
+        self, made: tuple[str, int], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...] | None:
+        """What the call at `made` hands back where its callee's body is not what says it.
+        None where the body does."""
+        row = self._index.calls.sites.get(made)
+        if row is None:
+            return None
+        # **What a value model states of a call on the stated type itself is read before
+        # that library method's body**: the body is read where a module class extends the
+        # library class, and the entry is the measured statement of what it hands back
+        # (`BaseRouter.urls`, a property whose body builds a list no fact names).
+        if self._statements.of(row) is not None:
+            stated = self._stated.stated_value(made, row, trail, frames)
+            if stated is not None:
+                return stated
+        # **A subscripted class is the class** (D5, as type erasure has it): `C[T]` is read
+        # as `C#__class_getitem__`, and calling what it hands back constructs `C` (R37).
+        if row["name"] != _SUBSCRIPTED or row.get("owner") is None:
+            return None
+        owner = str(row["owner"])
+        return only(
+            trail, Answer(kind=LITERAL, value=owner, literal_kind=SYMBOL, class_object=True)
+        )
+
     def _produced(
         self, method: str, value: int, trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...]:
@@ -125,30 +150,9 @@ class Producers:
                 return self._along(stopped, trail, frames)
         reached: list[Reached] = []
         if producers:
-            # **What a value model states of a call on the stated type itself is read before
-            # that library method's body**: the body is read where a module class extends the
-            # library class, and the entry is the measured statement of what it hands back
-            # (`BaseRouter.urls`, a property whose body builds a list no fact names).
-            made = (method, min(producers))
-            stated_row = self._index.calls.sites.get(made)
-            if stated_row is not None and self._statements.of(stated_row) is not None:
-                stated_first = self._stated.stated_value(made, stated_row, trail, frames)
-                if stated_first is not None:
-                    return stated_first
-            # **A subscripted class is the class** (D5, Java's erasure): `C[T]` is read as
-            # `C#__class_getitem__`, and calling what it hands back constructs `C` (R37).
-            if stated_row is not None and stated_row["name"] == _SUBSCRIPTED:
-                owner = stated_row.get("owner")
-                if owner is not None:
-                    return only(
-                        trail,
-                        Answer(
-                            kind=LITERAL,
-                            value=str(owner),
-                            literal_kind=SYMBOL,
-                            class_object=True,
-                        ),
-                    )
+            first = self._read_before_body((method, min(producers)), trail, frames)
+            if first is not None:
+                return first
         for ordinal, callee in self._index.edges.returns.get((method, value), ()):
             row = self._index.calls.sites.get((method, ordinal))
             selfish = (

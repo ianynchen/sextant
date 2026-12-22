@@ -17,7 +17,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.call_urls import HOLE, UNREADABLE_HOST
 from sextant.domain.closed_sets import ANY_METHOD
 from sextant.domain.paths import EXPRESSION_OPENS
-from sextant.domain.symbols import method_name
+from sextant.domain.symbols import dotted_type, method_name, owner_of
 
 # The one `path_join` a catalog may declare, beside "absent" (verbatim). Named once so the
 # engine that validates the catalog and the engine that applies it read the same word.
@@ -206,7 +206,7 @@ def fallback_word(rule: WordFallback, handler: str) -> str:
     the name has a `-` (click 8.5.0's `command`: `init_data_command` is `init-data`)."""
     name = method_name(handler)
     if rule.qualified:
-        return f"{handler.split('#', 1)[0].replace('/', '.')}.{name}"
+        return f"{dotted_type(owner_of(handler) or '')}.{name}"
     word = name.lower() if rule.lower else name
     for old, new in rule.replace.items():
         word = word.replace(old, new)

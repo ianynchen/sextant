@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
+from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.values import argument_reference
 
 # The capture fields whose declared value is an `argN` reference into
@@ -237,3 +238,35 @@ def capture_reference(value: Any) -> Any:
     `{arg: N, keyword: name}` (design 2026-11-06-reading-decorators §3a); None for anything
     else, `{bean_via: argN}` among them."""
     return argument_reference(value, spelled=True)
+
+
+def root_method(root: dict[str, Any], catalog: Catalog, where: str) -> str:
+    """The method a root entry names, refused when missing: an entry without
+    one would match no site and derive nothing with nothing saying why — the
+    `beans:` list is where that first mattered, being reachable through no
+    chain a test could observe start."""
+    method = root.get("method")
+    if not isinstance(method, str) or not method:
+        raise CatalogError(
+            f"loading catalog {catalog.source}: a `{where}` entry names no `method` — "
+            f"got {root!r} (D02 §2's `fluent` style)"
+        )
+    return method
+
+
+def validated_root_metadata(
+    root: dict[str, Any], catalog: Catalog, method: str
+) -> tuple[tuple[str, str], ...]:
+    """A root's `metadata` entries as `(keyword, kind)`, checked."""
+    declared = root.get("metadata", [])
+    if not isinstance(declared, list) or not all(
+        isinstance(entry, dict)
+        and set(entry) == {"keyword", "kind"}
+        and all(isinstance(value, str) and value for value in entry.values())
+        for entry in declared
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: root `{method}`'s `metadata` is "
+            f"`[{{keyword: name, kind: word}}]`, got {declared!r}"
+        )
+    return tuple((entry["keyword"], entry["kind"]) for entry in declared)

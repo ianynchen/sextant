@@ -1134,6 +1134,26 @@ baseline:
     - protected
     - public
 approvals:
+- word: celery
+  where: src/sextant/domain/closed_sets.py::Protocol
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D1
+- word: celery
+  where: 'catalog value: protocol'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D1
+- word: task
+  where: 'catalog value: http_method'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §5a (the method column of a task row, approved with A)
+- word: metadata
+  where: catalog key
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D3
 - word: element
   where: catalog key
   approved_by: user
