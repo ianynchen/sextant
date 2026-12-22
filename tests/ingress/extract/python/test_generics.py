@@ -79,7 +79,7 @@ def test_an_element_of_a_list_takes_the_lists_type_argument(tmp_path: Path):
     get, save, iterate, step, save_again = _sites(tree, "app/run#f")
     assert (get.target.owner, get.target.name) == (LIST, "__getitem__")
     assert get.receiver_parameter == 0
-    assert [a.kind for a in get.arguments] == ["int"]
+    assert [a.kind for a in get.arguments] == ["number"]
     assert (save.target.owner, save.receiver) == (USER, get.result)
     assert (iterate.target.owner, iterate.target.name) == (LIST, "__iter__")
     assert (step.target.owner, step.target.name, step.receiver) == (

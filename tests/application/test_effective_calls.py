@@ -179,7 +179,7 @@ def test_a_bridge_call_reaches_engines_as_the_function_with_the_defaulted_argume
     unresolved argument, never a guessed default (spec §3a, user ruling) — and the row
     still says where it came from."""
     workspace = _workspace(
-        tmp_path, _greet_facts(_greet_bridge_call(CallArgument(kind="int", value=2)))
+        tmp_path, _greet_facts(_greet_bridge_call(CallArgument(kind="number", value=2)))
     )
 
     row = _only(workspace)
@@ -203,7 +203,7 @@ def test_mask_zero_keeps_every_argument_and_a_receiver_value_becomes_the_row_rec
         tmp_path,
         _greet_facts(
             _greet_bridge_call(
-                CallArgument(kind="int", value=0), CallArgument(kind="instance", source=7)
+                CallArgument(kind="number", value=0), CallArgument(kind="instance", source=7)
             )
         ),
     )
@@ -217,7 +217,7 @@ def test_mask_zero_keeps_every_argument_and_a_receiver_value_becomes_the_row_rec
 
 def test_mask_three_marks_both_arguments_defaulted(tmp_path: Path):
     workspace = _workspace(
-        tmp_path, _greet_facts(_greet_bridge_call(CallArgument(kind="int", value=3)))
+        tmp_path, _greet_facts(_greet_bridge_call(CallArgument(kind="number", value=3)))
     )
 
     assert _only(workspace)["arguments"] == [DEFAULTED, DEFAULTED]
@@ -243,8 +243,8 @@ def test_a_static_sibling_moves_no_receiver(tmp_path: Path):
                 descriptor=bridge,
                 arguments=[
                     CallArgument(kind="string", value="q"),
-                    CallArgument(kind="int", value=0),
-                    CallArgument(kind="int", value=2),
+                    CallArgument(kind="number", value=0),
+                    CallArgument(kind="number", value=2),
                     CallArgument(kind="null"),
                 ],
             ),
@@ -273,9 +273,9 @@ def test_a_thirty_three_parameter_function_reads_its_second_mask(tmp_path: Path)
     bridge = "(Lcom/x/Wide;" + "I" * declared + "II" + "Ljava/lang/Object;)V"
     arguments = [
         CallArgument(kind="parameter", value=0),
-        *(CallArgument(kind="int", value=index) for index in range(declared)),
-        CallArgument(kind="int", value=0),
-        CallArgument(kind="int", value=1),
+        *(CallArgument(kind="number", value=index) for index in range(declared)),
+        CallArgument(kind="number", value=0),
+        CallArgument(kind="number", value=1),
         CallArgument(kind="null"),
     ]
     workspace = _workspace(
@@ -353,7 +353,7 @@ def test_a_static_siblings_extension_receiver_is_not_a_mask_bit(tmp_path: Path):
                     CallArgument(kind="string", value="/d"),
                     CallArgument(kind="null"),
                     CallArgument(kind="lambda", symbol=FACADE + "body(sig_b).", captures=0),
-                    CallArgument(kind="int", value=2),
+                    CallArgument(kind="number", value=2),
                     CallArgument(kind="null"),
                 ],
             ),
@@ -401,8 +401,8 @@ def test_a_member_siblings_extension_receiver_is_not_a_mask_bit_either(tmp_path:
                 arguments=[
                     CallArgument(kind="parameter", value=0),
                     CallArgument(kind="string", value="s"),
-                    CallArgument(kind="int", value=0),
-                    CallArgument(kind="int", value=1),
+                    CallArgument(kind="number", value=0),
+                    CallArgument(kind="number", value=1),
                     CallArgument(kind="null"),
                 ],
             ),
@@ -429,8 +429,8 @@ def test_thirty_two_declared_parameters_after_an_extension_receiver_need_one_mas
     bridge = "(" + STRING + "I" * declared + "ILjava/lang/Object;)V"
     arguments = [
         CallArgument(kind="string", value="r"),
-        *(CallArgument(kind="int", value=index) for index in range(declared)),
-        CallArgument(kind="int", value=1 << 31),
+        *(CallArgument(kind="number", value=index) for index in range(declared)),
+        CallArgument(kind="number", value=1 << 31),
         CallArgument(kind="null"),
     ]
     workspace = _workspace(
@@ -461,7 +461,7 @@ def test_a_default_call_whose_bridge_carries_no_bridge_of_is_left_alone(tmp_path
     exactly as the bytecode said, rather than being re-derived from its name (spec §3a)."""
     workspace = _workspace(
         tmp_path,
-        _greet_facts(_greet_bridge_call(CallArgument(kind="int", value=2)), bridge_of=None),
+        _greet_facts(_greet_bridge_call(CallArgument(kind="number", value=2)), bridge_of=None),
     )
 
     assert effective_call_sites(workspace) == workspace.query("call_sites")
@@ -471,7 +471,7 @@ def test_both_candidate_siblings_declared_leaves_the_site_untouched(tmp_path: Pa
     """A5: the bridge's descriptor fits an instance `greet(String, boolean)` AND a static
     `greet(Api, String, boolean)` — both declared, so which slot is the receiver is a guess.
     Ambiguity is not a guess: the site is left as it is."""
-    facts = _greet_facts(_greet_bridge_call(CallArgument(kind="int", value=2)))
+    facts = _greet_facts(_greet_bridge_call(CallArgument(kind="number", value=2)))
     facts.append(
         _method(API, "greet", "(Lcom/x/Api;Ljava/lang/String;Z)Ljava/lang/String;", static=True)
     )
@@ -493,7 +493,7 @@ def test_a_declared_sibling_whose_static_ness_contradicts_its_slot_reading_is_no
             _method_symbol(CALLER),
             _method(API, "greet", GREET, static=True),
             _method(API, "greet$default", GREET_BRIDGE, bridge_of="greet", static=True),
-            _greet_bridge_call(CallArgument(kind="int", value=2)),
+            _greet_bridge_call(CallArgument(kind="number", value=2)),
         ],
     )
 
@@ -509,7 +509,7 @@ def test_a_bridge_whose_sibling_is_not_declared_leaves_the_site_untouched(tmp_pa
         [
             _method_symbol(CALLER),
             _method(API, "greet$default", GREET_BRIDGE, bridge_of="greet", static=True),
-            _greet_bridge_call(CallArgument(kind="int", value=2)),
+            _greet_bridge_call(CallArgument(kind="number", value=2)),
         ],
     )
 
@@ -531,7 +531,7 @@ def test_the_raw_call_sites_are_not_changed_by_the_projection(tmp_path: Path):
     """`call_sites` is the exported bundle's and the graph readers' statement of the
     bytecode; the projection copies a row before changing it, never writes into the
     cached list or its dicts."""
-    site = _greet_bridge_call(CallArgument(kind="int", value=2))
+    site = _greet_bridge_call(CallArgument(kind="number", value=2))
     workspace = _workspace(tmp_path, _greet_facts(site))
     before = [dict(row) for row in workspace.query("call_sites")]
 
@@ -766,7 +766,7 @@ def test_a_bridge_call_handing_a_lambda_class_gets_both_projections(tmp_path: Pa
                     CallArgument(kind="parameter", value=0),
                     CallArgument(kind="instance", symbol=LAMBDA_CLASS, source=4),
                     CallArgument(kind="boolean", value=False),
-                    CallArgument(kind="int", value=2),
+                    CallArgument(kind="number", value=2),
                     CallArgument(kind="null"),
                 ],
             ),
@@ -830,7 +830,7 @@ def test_a_boxed_int_argument_reads_as_the_int(tmp_path: Path):
     workspace = _workspace(
         tmp_path,
         _boxing_facts(
-            _boxed(1, CallArgument(kind="int", value=3)),
+            _boxed(1, CallArgument(kind="number", value=3)),
             _site(
                 CALLER,
                 1,
@@ -842,7 +842,7 @@ def test_a_boxed_int_argument_reads_as_the_int(tmp_path: Path):
         ),
     )
 
-    assert _the_call(workspace, "f")["arguments"] == [{"kind": "int", "value": 3}]
+    assert _the_call(workspace, "f")["arguments"] == [{"kind": "number", "value": 3}]
 
 
 @pytest.mark.pins("effective-calls.AUTOBOXING-reads-as-its-constant")
@@ -851,8 +851,8 @@ def test_boxed_varargs_elements_read_as_their_ints(tmp_path: Path):
     workspace = _workspace(
         tmp_path,
         _boxing_facts(
-            _boxed(1, CallArgument(kind="int", value=3)),
-            _boxed(2, CallArgument(kind="int", value=5), ordinal=1),
+            _boxed(1, CallArgument(kind="number", value=3)),
+            _boxed(2, CallArgument(kind="number", value=5), ordinal=1),
             _site(
                 CALLER,
                 2,
@@ -873,7 +873,10 @@ def test_boxed_varargs_elements_read_as_their_ints(tmp_path: Path):
     )
 
     assert _the_call(workspace, "days")["arguments"] == [
-        {"kind": "array", "elements": [{"kind": "int", "value": 3}, {"kind": "int", "value": 5}]}
+        {
+            "kind": "array",
+            "elements": [{"kind": "number", "value": 3}, {"kind": "number", "value": 5}],
+        }
     ]
 
 
@@ -902,7 +905,7 @@ def test_a_string_valueOf_is_not_boxing(tmp_path: Path):
         _boxing_facts(
             _boxed(
                 1,
-                CallArgument(kind="int", value=3),
+                CallArgument(kind="number", value=3),
                 owner="java/lang/String#",
                 descriptor="(I)Ljava/lang/String;",
             ),
@@ -924,11 +927,11 @@ def test_a_string_valueOf_is_not_boxing(tmp_path: Path):
     ("wrapper", "primitive", "kind", "value"),
     [
         ("Boolean", "Z", "boolean", True),
-        ("Byte", "B", "int", 1),
-        ("Character", "C", "int", 65),
-        ("Short", "S", "int", 2),
-        ("Integer", "I", "int", 3),
-        ("Long", "J", "long", 4),
+        ("Byte", "B", "number", 1),
+        ("Character", "C", "number", 65),
+        ("Short", "S", "number", 2),
+        ("Integer", "I", "number", 3),
+        ("Long", "J", "number", 4),
     ],
 )
 def test_every_integral_boxing_method_reads_as_its_constant(
@@ -966,7 +969,7 @@ def test_a_boxing_result_of_another_method_is_not_joined(tmp_path: Path):
                 "valueOf",
                 descriptor=INTEGER_VALUE_OF,
                 result=1,
-                arguments=[CallArgument(kind="int", value=3)],
+                arguments=[CallArgument(kind="number", value=3)],
             ),
             _site(
                 CALLER,
@@ -986,7 +989,7 @@ def test_the_raw_call_sites_are_not_changed_by_the_boxing_projection(tmp_path: P
     workspace = _workspace(
         tmp_path,
         _boxing_facts(
-            _boxed(1, CallArgument(kind="int", value=3)),
+            _boxed(1, CallArgument(kind="number", value=3)),
             _site(
                 CALLER,
                 1,

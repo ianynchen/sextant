@@ -15,6 +15,11 @@ here would restate those documents rather than add anything.
 
 ## [Unreleased]
 
+### Changed
+
+- **A written number is one fact kind, `number`, in place of `int` and `long`** (fact schema 30): every module
+  is read again once, and a rendered argument says `number`. A Python decimal is now read (`10.0`).
+
 ### Added
 
 - **Python Celery periodic tasks in code are read.** Each `add_periodic_task(...)` is one `scheduled_work` row

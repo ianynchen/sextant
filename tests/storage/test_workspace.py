@@ -3609,7 +3609,7 @@ def _value_edge_facts(root: Path) -> None:
             CallArgument(kind="field", symbol="com/acme/Registrar#name."),
             CallArgument(kind="class", symbol="com/acme/OrderWorker#"),
             CallArgument(kind="unresolved", source=4),
-            CallArgument(kind="int", value=7),
+            CallArgument(kind="number", value=7),
         ],
     )
     assembled = CallSiteFact(

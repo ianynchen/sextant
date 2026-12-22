@@ -94,7 +94,7 @@ def test_a_literal_default_is_the_parameter_default(tmp_path: Path):
     tree = _scan(tmp_path, {"run.py": "def f(limit: int = 10, name=None):\n    pass\n"})
 
     limit = _parameter(tree, "app/run#f", "limit")
-    assert limit.default == CallArgument(kind="int", value=10)
+    assert limit.default == CallArgument(kind="number", value=10)
     assert limit.declares_default
     assert limit.type.symbol == "builtins/int#"
     named = _parameter(tree, "app/run#f", "name")
@@ -111,8 +111,8 @@ def test_a_parameter_without_a_default_declares_none(tmp_path: Path):
         parameter = _parameter(tree, "app/run#f", name)
         assert parameter.default is None
         assert not parameter.declares_default
-    assert _parameter(tree, "app/run#f", "b").default == CallArgument(kind="int", value=1)
-    assert _parameter(tree, "app/run#f", "d").default == CallArgument(kind="int", value=2)
+    assert _parameter(tree, "app/run#f", "b").default == CallArgument(kind="number", value=1)
+    assert _parameter(tree, "app/run#f", "d").default == CallArgument(kind="number", value=2)
 
 
 def test_a_call_default_names_its_call_in_the_body_that_runs_the_def(tmp_path: Path):

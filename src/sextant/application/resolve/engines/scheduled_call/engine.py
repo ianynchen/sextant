@@ -26,8 +26,8 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import (
-    INT,
     LITERAL,
+    NUMBER,
     STRING,
     Trail,
     ValueIndex,
@@ -132,7 +132,7 @@ def _schedules(
         elif (
             ended is not None
             and ended.kind == LITERAL
-            and ended.literal_kind == INT
+            and ended.literal_kind == NUMBER
             and not ended.inexact
         ):
             yield (words.number_kind, str(ended.value), None, _RESOLVED), path.trail
@@ -161,7 +161,7 @@ def _arguments(index: ValueIndex, made: Mapping[str, Any]) -> list[Mapping[str, 
                 (ended.literal_kind, ended.value)
                 if (ended := producer.ended_at) is not None
                 and ended.kind == LITERAL
-                and ended.literal_kind in (INT, STRING)
+                and ended.literal_kind in (NUMBER, STRING)
                 and not ended.inexact
                 else None
                 for producer, _ in producer_paths(index, made, slot, PRODUCER)

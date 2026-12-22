@@ -108,7 +108,7 @@ def test_a_nested_generator_yields_for_itself_and_yield_from_is_no_value(tmp_pat
     assert [one.yielded for one in outer] == [False]
     inner = [one for one in _returns(tree, f"app/gen#outer$inner({DIS}).")]
     assert [(one.yielded, one.value) for one in inner] == [
-        (True, CallArgument(kind="int", value=1)),
+        (True, CallArgument(kind="number", value=1)),
         (False, CallArgument(kind="unresolved")),
     ]
     chained = _returns(tree, f"app/gen#chained({DIS}).")

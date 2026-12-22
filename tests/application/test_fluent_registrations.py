@@ -2580,7 +2580,10 @@ def test_a_sibling_constructor_with_a_string_at_the_same_position_is_not_the_top
         descriptor="(Ljava/lang/String;I)V",
         receiver=40,
         result=None,
-        arguments=[CallArgument(kind="string", value="group"), CallArgument(kind="int", value=3)],
+        arguments=[
+            CallArgument(kind="string", value="group"),
+            CallArgument(kind="number", value=3),
+        ],
         invoke_kind="special",
     )
     workspace = _run(tmp_path, _props_flow(constructor), _catalog(_PROPS_MATCHES))
@@ -3119,7 +3122,7 @@ def _vertx_chain(*, with_handler: bool, owner: str = _VERTX_BUS) -> list:
                 1,
                 receiver=5,
                 result=6,
-                arguments=[CallArgument(kind="int", value=16)],
+                arguments=[CallArgument(kind="number", value=16)],
             )
         )
     return facts

@@ -282,7 +282,7 @@ def test_a_wrapper_handing_both_verb_and_path_through_publishes_each_callers_pai
             receiver=None,
             receiver_parameter=1,
             result=10,
-            arguments=[CallArgument(kind="int", value=1)],
+            arguments=[CallArgument(kind="number", value=1)],
         ),
         # base + path — the concat whose second operand is the MERGE
         CallSiteFact(
@@ -11567,7 +11567,7 @@ def test_a_rabbit_receive_from_the_default_queue_derives_nothing(tmp_path: Path)
             ordinal=0,
             receiver=3,
             result=None,
-            arguments=[CallArgument(kind="long", value=500)],
+            arguments=[CallArgument(kind="number", value=500)],
         )
     ]
     workspace = _resolve(tmp_path, facts, _rabbit_template_catalog())

@@ -34,7 +34,7 @@ AWAIT = "__await__"
 # What the overload choice reads of an argument (`argument_value`), for the scanner's library
 # calls and the resolver's header methods alike (U1): the call-argument kinds that state a
 # value, and the values that stand for one not known.
-ARGUMENT_VALUE_KINDS = frozenset({"string", "int", "long", "boolean", "null", "concat"})
+ARGUMENT_VALUE_KINDS = frozenset({"string", "number", "boolean", "null", "concat"})
 UNKNOWN_VALUE = object()
 # A text argument whose value is not known (an f-string): it is a `str`, of no one literal.
 SOME_TEXT = object()

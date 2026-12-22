@@ -345,7 +345,7 @@ def _with_default(
         text = "None"
     elif written is not None and written.get("kind") == "array":
         elements = written.get("elements") or []
-        if all(e.get("kind") in ("string", "int", "long", "boolean") for e in elements):
+        if all(e.get("kind") in ("string", "number", "boolean") for e in elements):
             text = json.dumps([e.get("value") for e in elements])
     elif site is not None:
         answers = list(

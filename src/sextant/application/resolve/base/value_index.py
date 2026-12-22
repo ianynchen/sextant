@@ -39,7 +39,7 @@ UNRESOLVED = "unresolved"
 
 
 STRING = "string"
-INT = "int"
+NUMBER = "number"
 BOOL = "bool"
 # **The fourth `literal_kind` — and `kind` is still the set the spec pins.** §1b's answer
 # kinds are what they were; this is the `literal_kind` vocabulary gaining a member, and the

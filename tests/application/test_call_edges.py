@@ -663,7 +663,7 @@ def _bridged_edges(tmp_path: Path, *extra: object) -> list[dict[str, object]]:
                 arguments=[
                     CallArgument(kind="parameter", value=0),
                     CallArgument(kind="string", value="y"),
-                    CallArgument(kind="int", value=0),
+                    CallArgument(kind="number", value=0),
                     CallArgument(kind="null"),
                 ],
             ),

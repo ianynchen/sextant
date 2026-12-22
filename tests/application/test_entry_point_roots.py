@@ -251,7 +251,7 @@ def test_a_position_counts_positional_arguments_only():
     assert argument_slot(arguments, {"keyword": "is_flag"}) == 1
     assert argument_slot(arguments, {"arg": 1, "keyword": "is_flag"}) == 1
     # A JVM argument has no `keyword`: a position is its index, as before.
-    assert argument_slot([{"kind": "string"}, {"kind": "int"}], 1) == 1
+    assert argument_slot([{"kind": "string"}, {"kind": "number"}], 1) == 1
 
 
 def test_an_unpacked_argument_makes_the_reference_not_readable():

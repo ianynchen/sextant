@@ -436,8 +436,9 @@ class CallArgument(BaseModel):
     model_config = {"frozen": True}
     kind: Literal[
         "string",
-        "int",
-        "long",
+        # One kind for every number written: which of a language's number types holds it is
+        # not a fact any reader uses [ruled 2026-12-22 by the user].
+        "number",
         "boolean",
         "enum",
         "class",

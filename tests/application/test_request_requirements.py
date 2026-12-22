@@ -1280,7 +1280,7 @@ def test_then_makes_the_read_required_only_where_the_result_reaches_the_named_me
         _site(0, REQUEST, "typed", _literal("n"), CallArgument(kind="class"), result=5),
         _site(1, VALIDATOR, "get", receiver=5, result=6),
         _site(2, REQUEST, "typed", _literal("page"), CallArgument(kind="class"), result=7),
-        _site(3, VALIDATOR, "getOrDefault", CallArgument(kind="int", value=1), receiver=7),
+        _site(3, VALIDATOR, "getOrDefault", CallArgument(kind="number", value=1), receiver=7),
         _site(4, REQUEST, "typed", _literal("unread"), CallArgument(kind="class"), result=8),
     ]
     assert _reads(tmp_path, sites) == {

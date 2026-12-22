@@ -105,8 +105,8 @@ class MethodFlowTest {
     @Test
     void captures_an_int_a_long_and_a_boolean_by_their_declared_argument_types() throws Exception {
         String line = callSites("primitives").get(0);
-        assertTrue(line.contains("\"arguments\":[{\"kind\":\"int\",\"value\":7},"
-            + "{\"kind\":\"long\",\"value\":9000000000},"
+        assertTrue(line.contains("\"arguments\":[{\"kind\":\"number\",\"value\":7},"
+            + "{\"kind\":\"number\",\"value\":9000000000},"
             + "{\"kind\":\"boolean\",\"value\":true}]"), line);
     }
 
@@ -812,7 +812,7 @@ class MethodFlowTest {
     void reads_the_elements_of_a_primitive_varargs_array() throws Exception {
         String line = last(callSites("varargsPrimitives"));
         assertTrue(line.contains("\"arguments\":[{\"elements\":["
-            + "{\"kind\":\"int\",\"value\":1},{\"kind\":\"int\",\"value\":2}],"
+            + "{\"kind\":\"number\",\"value\":1},{\"kind\":\"number\",\"value\":2}],"
             + "\"kind\":\"array\"}]"), line);
     }
 

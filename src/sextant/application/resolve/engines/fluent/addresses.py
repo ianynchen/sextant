@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sextant.application.resolve.base.value_index import EXPRESSION, INT, LITERAL, STRING, Answer
+from sextant.application.resolve.base.value_index import EXPRESSION, LITERAL, NUMBER, STRING, Answer
 from sextant.application.resolve.engines.fluent.context import DeriveContext
 from sextant.application.resolve.engines.fluent.parts import (
     DESTINATION,
@@ -237,7 +237,7 @@ def _stated_part(captures: dict[str, Any], field: str, context: DeriveContext) -
 def _part_text(argument: dict[str, Any]) -> str | None:
     """A `host` or `port` argument's own literal text: a string, or a port's integer."""
     value = argument.get("value")
-    if argument.get("kind") == "int" and isinstance(value, int) and not isinstance(value, bool):
+    if argument.get("kind") == "number" and isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     return string_value(argument)
 
@@ -248,7 +248,7 @@ def _part_answer(answer: "Answer | None") -> tuple[str | None, str | None, str]:
     names; every other answer, a branch among several included, is not read."""
     if answer is None or answer.narrowed or answer.inexact:
         return None, None, str(Resolution.UNRESOLVED)
-    if answer.kind == LITERAL and answer.literal_kind in (STRING, INT):
+    if answer.kind == LITERAL and answer.literal_kind in (STRING, NUMBER):
         return None, str(answer.value), str(Resolution.RESOLVED)
     if answer.kind == EXPRESSION and not holes(str(answer.value)):
         return None, str(answer.value), str(Resolution.RESOLVED)
@@ -357,9 +357,9 @@ def with_request_options(
 
 def _part_argument(text: str) -> dict[str, Any]:
     """A part read off an options object as the argument a capture would hold: a port's
-    digits as an `int`, everything else a string — what `_stated_part` and `url_of` read."""
+    digits as a `number`, everything else a string — what `_stated_part` and `url_of` read."""
     if text.isdigit():
-        return {"kind": "int", "value": int(text)}
+        return {"kind": "number", "value": int(text)}
     return {"kind": "string", "value": text}
 
 

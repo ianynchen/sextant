@@ -474,7 +474,7 @@ def test_a_self_returning_router_call_is_the_same_router(tmp_path: Path):
         ROUTER,
         "errorHandler",
         "(ILio/vertx/core/Handler;)Lio/vertx/ext/web/Router;",
-        [CallArgument(kind="int", value=500), _parameter(0)],
+        [CallArgument(kind="number", value=500), _parameter(0)],
         receiver=sub,
     )
     module.sub_router(wire, "/api/*", _value(same), receiver_parameter=1)

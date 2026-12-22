@@ -100,8 +100,8 @@ def _argument(
     kind = argument.get("kind")
     if kind == "string":
         return json.dumps(str(argument["value"]), ensure_ascii=False)
-    if kind in ("int", "long"):
-        return str(int(argument["value"]))
+    if kind == "number":
+        return str(argument["value"])
     if kind == "boolean":
         return "true" if argument["value"] else "false"
     if kind == "class":

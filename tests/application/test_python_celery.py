@@ -493,6 +493,14 @@ def _beat(tmp_path, libraries, call: str) -> list[tuple]:
             (_CLEANUP, "crontab", "m", "crontab(hour=120)", "resolved"),
         ),
         (
+            'sender.add_periodic_task(10.0, cleanup.s(), name="f")',
+            (_CLEANUP, "interval", "f", "10.0", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(timedelta(hours=1.5), cleanup.s(), name="t15")',
+            (_CLEANUP, "interval", "t15", "timedelta(hours=1.5)", "resolved"),
+        ),
+        (
             "sig = cleanup.s()\n    sender.add_periodic_task(60, sig)",
             (_CLEANUP, "interval", "", "60", "resolved"),
         ),
