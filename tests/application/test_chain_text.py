@@ -240,3 +240,26 @@ def test_a_nested_type_is_written_with_a_dot() -> None:
         "dailyTimeIntervalSchedule().withInterval(1, DateBuilder.IntervalUnit.HOUR)"
         ".of(Jobs.Nightly, Outer.Inner.of())"
     )
+
+
+def _crontab(*arguments: dict[str, Any]) -> list[dict[str, Any]]:
+    return [_site("celery/schedules#", "crontab", *arguments)]
+
+
+def test_a_keyword_argument_keeps_its_keyword() -> None:
+    sites = _crontab({**_int(3), "keyword": "hour"}, {**_int(0), "keyword": "minute"})
+
+    assert chain_text(sites, {}) == "crontab(hour=3, minute=0)"
+
+
+def test_an_unread_argument_is_the_hole_where_one_is_given() -> None:
+    sites = _crontab(
+        {"kind": "unresolved", "keyword": "hour"},
+        {**_int(0), "keyword": "minute"},
+        {"kind": "unresolved", "keyword": "**"},
+    )
+
+    assert chain_text(sites, {}, hole="<not read>") == (
+        "crontab(hour=<not read>, minute=0, **<not read>)"
+    )
+    assert chain_text(sites, {}) is None

@@ -19,21 +19,28 @@ _NESTED = "unresolved"
 
 
 def chain_text(
-    sites: Sequence[Mapping[str, Any]], effective: Mapping[Any, Mapping[str, Any]]
+    sites: Sequence[Mapping[str, Any]],
+    effective: Mapping[Any, Mapping[str, Any]],
+    hole: str | None = None,
 ) -> str | None:
     """`sites` (root to last step) as `root(args).step(args)…`, or `None` when any argument
     is neither a constant nor a nested call whose own arguments are. `effective` maps a
-    value id to the call site that produced it, for a nested call argument."""
-    steps = [_call(site, effective, qualified=False) for site in sites]
+    value id to the call site that produced it, for a nested call argument. With a `hole`,
+    such an argument is written as that text, and the caller says the text is not the whole."""
+    steps = [_call(site, effective, hole, qualified=False) for site in sites]
     if not steps or any(step is None for step in steps):
         return None
     return ".".join(str(step) for step in steps)
 
 
 def _call(
-    site: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]], *, qualified: bool
+    site: Mapping[str, Any],
+    effective: Mapping[Any, Mapping[str, Any]],
+    hole: str | None,
+    *,
+    qualified: bool,
 ) -> str | None:
-    arguments = [_argument(argument, effective) for argument in site["arguments"]]
+    arguments = [_written(argument, effective, hole) for argument in site["arguments"]]
     if any(argument is None for argument in arguments):
         return None
     written = ", ".join(str(argument) for argument in arguments)
@@ -44,11 +51,13 @@ def _call(
     # call on what it was called on.
     if name == "<init>":
         return f"new {short_class_name(str(site['owner']))}({written})"
-    receiver = _receiver(site, effective)
+    receiver = _receiver(site, effective, hole)
     return None if receiver is None else f"{receiver}.{name}({written})"
 
 
-def _receiver(site: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]]) -> str | None:
+def _receiver(
+    site: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]], hole: str | None
+) -> str | None:
     """What a nested call was called on, written: its type for a static call; a named
     constant of the call's own type read by `getstatic` (`TimeUnit.MINUTES`, the `enum`
     argument's own rule: a static field whose type is its owner); a nested call that is
@@ -70,11 +79,23 @@ def _receiver(site: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]
     if field is not None:
         return None
     producer = effective.get(site.get("receiver")) if site.get("receiver") is not None else None
-    return None if producer is None else _call(producer, effective, qualified=True)
+    return None if producer is None else _call(producer, effective, hole, qualified=True)
+
+
+def _written(
+    argument: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]], hole: str | None
+) -> str | None:
+    """One argument as the call writes it: `value`, `keyword=value`, `*value`, `**value`."""
+    value = _argument(argument, effective, hole)
+    value = hole if value is None else value
+    keyword = argument.get("keyword")
+    if value is None or keyword is None:
+        return value
+    return f"{keyword}{value}" if keyword in ("*", "**") else f"{keyword}={value}"
 
 
 def _argument(
-    argument: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]]
+    argument: Mapping[str, Any], effective: Mapping[Any, Mapping[str, Any]], hole: str | None
 ) -> str | None:
     kind = argument.get("kind")
     if kind == "string":
@@ -96,7 +117,9 @@ def _argument(
             return None
         return f"{short_class_name(owner)}.{constant}"
     if kind == "array":
-        elements = [_argument(element, effective) for element in argument.get("elements") or []]
+        elements = [
+            _written(element, effective, hole) for element in argument.get("elements") or []
+        ]
         return (
             None
             if any(element is None for element in elements)
@@ -104,5 +127,5 @@ def _argument(
         )
     if kind == _NESTED and argument.get("source") is not None:
         producer = effective.get(argument["source"])
-        return None if producer is None else _call(producer, effective, qualified=True)
+        return None if producer is None else _call(producer, effective, hole, qualified=True)
     return None
