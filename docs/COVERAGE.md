@@ -66,7 +66,7 @@ and each protocol's own per-framework table opens its §5 section.
 | **Go** | 1A | 2A | 1A | 1A | 1B | 2A |
 | **TypeScript** | 2B | 1A | 1A | 1A | 1B | 1A |
 | **JavaScript** | 2B | 1A | 1A | 1A | 1B | 1A |
-| **Python** | 1A | 2A | 1A | 1C | ✅ | 2A |
+| **Python** | 1A | 2A | 1A | 1C | ✅ | ◐ (1 limited, 1A) |
 | **Rust** | 1A | 1A | 1A | 1B | 1B | 2A 1B |
 | **Swift** | 1A | 1A | — | 1B | — | 1B |
 | **C# / .NET** | · | · | · | · | · | · |

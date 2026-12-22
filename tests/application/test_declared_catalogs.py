@@ -201,8 +201,8 @@ def test_every_shipped_catalog_is_read(shipped: list[Catalog]):
     for the catalogs that state registrations, which the dispatch passes read."""
     declared = declared_catalogs(Resolve(None, shipped))
 
-    assert len(shipped) == 150
-    assert len(declared) == 149
+    assert len(shipped) == 152
+    assert len(declared) == 151
     assert [one.catalog for one in declared] == [catalog for catalog in shipped if catalog.style]
     assert all(one.engine.style == one.catalog.style for one in declared)
     assert {one.catalog.id for one in declared if not one.runs} == {

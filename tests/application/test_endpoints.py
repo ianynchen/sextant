@@ -8516,8 +8516,9 @@ def test_every_shipped_alternate_owner_is_a_distinct_resolvable_symbol():
     # that silently found none would pass forever once the key was renamed. `requests.yml`
     # and `httpx.yml` (plan 3 Task 2) and `aiohttp.yml` and `urllib3.yml` make thirteen: each names one library's module functions
     # and its client classes, the same functions under two (three) owners. `google-cloud-pubsub.yml`
-    # (2026-12-02) makes fourteen: the publisher and subscriber clients.
-    assert listed == 14, f"expected fourteen catalogs with an owner list, found {listed}"
+    # (2026-12-02) makes fourteen: the publisher and subscriber clients. `celery-send-task.yml`
+    # (2026-12-21) makes fifteen: the app class under its definer's name.
+    assert listed == 15, f"expected fifteen catalogs with an owner list, found {listed}"
 
 
 def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_path):

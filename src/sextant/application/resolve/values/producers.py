@@ -116,7 +116,11 @@ class Producers:
                 return stated
         # **A subscripted class is the class** (D5, as type erasure has it): `C[T]` is read
         # as `C#__class_getitem__`, and calling what it hands back constructs `C` (R37).
-        if row["name"] != _SUBSCRIPTED or row.get("owner") is None:
+        if (
+            row["name"] != _SUBSCRIPTED
+            or row.get("owner") is None
+            or not self._walk.reader.functions
+        ):
             return None
         owner = str(row["owner"])
         return only(

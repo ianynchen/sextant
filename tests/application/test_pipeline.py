@@ -4706,6 +4706,9 @@ def test_every_resolve_pass_logs_its_seconds_at_info(
         # Each inbound key row named by its handlers (spec 2026-11-04 §3d item 6): after the
         # registrations, and after `record_self_calls`, which read the key as served off its row.
         "record_key_handlers",
+        # A send on a handler the module serves (design 2026-12-21 §5c): the last writer of
+        # `hops`.
+        "record_handler_sends",
         # The module's own server prefix, between the rows existing and anything copying
         # an address (spec 2026-10-18 §3) — `record_roots` and `record_routing_conflicts`
         # key on the path, so the order here is a correctness property, not a listing.
