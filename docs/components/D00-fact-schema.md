@@ -732,7 +732,7 @@ OI-328; approved by the user 2026-11-08), in the call-argument grammar (§5 `cal
 two values `inspect.signature` gives a framework:
 
 - `default`: the default's value, set wherever `declares_default` is. `limit: int = 10` is
-  `{kind: int, value: 10}`; `db = Depends(get_db)` is `{kind: unresolved, source: n}`.
+  `{kind: number, value: 10}`; `db = Depends(get_db)` is `{kind: unresolved, source: n}`.
 - `annotation_value`: the annotation's value, written only where it is not a plain type. An
   `Annotated[...]` is the result of the call that makes it (below). A name bound to a
   module-level type alias is `{kind: field, symbol: <the alias's field>}`, in this file or in
@@ -1278,7 +1278,7 @@ recovered later. Kinds:
 | Kind | Source instruction | Notes |
 |---|---|---|
 | `string` | LDC (incl. javac-folded constants) | the URL/topic carrier |
-| `int` / `long` / `boolean` | constant instructions | |
+| `number` / `boolean` | constant instructions | a `number` is any number written, whole or decimal: which of a language's number types holds it is not recorded (fact schema 30, ruled 2026-12-22). The Python scanner reads a finite decimal; the JVM extractor does not read a `float` or a `double` constant, which stays `unresolved` |
 | `enum` | GETSTATIC of a **named constant of its own type** | symbol reference — `HttpMethod.POST`. Structural, not `ACC_ENUM`: an enum-like — a closed set of static final constants typed as their own owner — reads as `enum` here too, deliberately, because libraries move between the two spellings without changing what a constant means. A Kotlin `object`'s `INSTANCE` and constants such as `BigDecimal.ZERO` match the same shape; the referenced type's own `construct_kind` settles true enum-ness (§5b), so the distinction is a join away rather than a guess made where the answer is not available |
 | `class` | LDC of a class constant | symbol reference — the shape root |
 | `lambda` | invokedynamic via `LambdaMetafactory` | symbol reference to the lambda's synthetic body method — method references resolve the same way. Also carries `captures`, the number of captured values that lead the body's parameters (below) |

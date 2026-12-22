@@ -1426,7 +1426,7 @@ def _facts() -> list[Fact]:
             kind="virtual",
             receiver=50,
             result=51,
-            arguments=[CallArgument(kind="int", value=0)],
+            arguments=[CallArgument(kind="number", value=0)],
         ),
         _site(
             _symbol(_PRESERVED, "single", "()V"),
@@ -1453,7 +1453,7 @@ def _facts() -> list[Fact]:
             kind="virtual",
             receiver=60,
             result=61,
-            arguments=[CallArgument(kind="int", value=0)],
+            arguments=[CallArgument(kind="number", value=0)],
         ),
         _site(
             _symbol(_PRESERVED, "enumerating", "()V"),
@@ -1645,7 +1645,7 @@ def _facts() -> list[Fact]:
             kind="virtual",
             receiver_parameter=0,
             result=10,
-            arguments=[CallArgument(kind="int", value=1)],
+            arguments=[CallArgument(kind="number", value=1)],
         ),
         _site(
             _symbol(_WRAPPER, "send", _TAKES_STRING),
@@ -1841,22 +1841,6 @@ def _facts() -> list[Fact]:
                 )
             ],
         ),
-        _declared(_FORKED, "same", "()V"),
-        _site(
-            _symbol(_FORKED, "same", "()V"),
-            0,
-            _ONE_TARGET,
-            kind="virtual",
-            arguments=[
-                CallArgument(
-                    kind="merge",
-                    candidates=[
-                        CallArgument(kind="int", value=1),
-                        CallArgument(kind="long", value=1),
-                    ],
-                )
-            ],
-        ),
     ]
     return facts
 
@@ -1924,7 +1908,7 @@ def _bridge_facts(mask: int) -> list[Fact]:
                 CallArgument(kind="instance", symbol=_API, source=70),
                 CallArgument(kind="string", value="y"),
                 CallArgument(kind="boolean", value=False),
-                CallArgument(kind="int", value=mask),
+                CallArgument(kind="number", value=mask),
                 CallArgument(kind="null"),
             ],
         ),
@@ -1948,7 +1932,7 @@ def _bridge_facts(mask: int) -> list[Fact]:
             arguments=[
                 CallArgument(kind="instance", symbol=_API, source=70),
                 CallArgument(kind="string", value="z"),
-                CallArgument(kind="int", value=0),
+                CallArgument(kind="number", value=0),
                 CallArgument(kind="null"),
             ],
         ),
@@ -3685,15 +3669,6 @@ def test_a_branch_whose_candidate_reads_no_literal_stays_non_enumerable(walked):
     bindings = _bindings(walked, _symbol(_FORKED, "unreadable", "()V"), 0)
     assert [(b.slots[0].kind, b.slots[0].reason, b.slots[0].narrowed) for b in bindings] == [
         ("unresolved", "non_enumerable", False)
-    ]
-
-
-@pytest.mark.pins("values.a-BRANCH-of-one-value-is-that-value-exactly")
-def test_a_branch_whose_candidates_are_one_value_is_that_value_exactly(walked):
-    """`c ? 1 : 1L` is `1` on every branch: one answer, exact, with no choice on its path."""
-    bindings = _bindings(walked, _symbol(_FORKED, "same", "()V"), 0)
-    assert [(b.slots[0].kind, b.slots[0].value, b.slots[0].narrowed, b.path) for b in bindings] == [
-        ("literal", 1, False, ())
     ]
 
 
@@ -5517,7 +5492,7 @@ def _fix_round_facts() -> list[Fact]:
                 0,
                 _SET_PORT,
                 kind="virtual",
-                arguments=[CallArgument(kind="int", value=1)],
+                arguments=[CallArgument(kind="number", value=1)],
             ),
         ),
         *_setup("ownCall", _site(own, 0, (_SETUP, "helper", "()V"), kind="virtual")),
@@ -5530,7 +5505,11 @@ def _fix_round_facts() -> list[Fact]:
         *_setup(
             "storeResult",
             _on_parameter(
-                stored_result, 0, _SET_PORT, arguments=[CallArgument(kind="int", value=1)], result=3
+                stored_result,
+                0,
+                _SET_PORT,
+                arguments=[CallArgument(kind="number", value=1)],
+                result=3,
             ),
         ),
         FieldWriteFact(
@@ -5570,7 +5549,7 @@ def _fix_round_facts() -> list[Fact]:
                 _symbol(_USES, "lambda$lambdas$0", _TAKES_OPTIONS),
                 0,
                 _SET_PORT,
-                arguments=[CallArgument(kind="int", value=443)],
+                arguments=[CallArgument(kind="number", value=443)],
             ),
             owner=_USES,
         ),
@@ -5604,8 +5583,8 @@ def _fix_round_facts() -> list[Fact]:
                 arguments=[
                     CallArgument(kind="instance", symbol=_TUNING, source=70),
                     CallArgument(kind="unresolved", source=1),
-                    CallArgument(kind="int", value=0),
-                    CallArgument(kind="int", value=2),
+                    CallArgument(kind="number", value=0),
+                    CallArgument(kind="number", value=2),
                     CallArgument(kind="null"),
                 ],
             ),
@@ -5640,7 +5619,7 @@ def _handoff_facts() -> list[Fact]:
         *_setup(
             "configure",
             _on_parameter(
-                configure, 0, _SET_PORT, arguments=[CallArgument(kind="int", value=9090)]
+                configure, 0, _SET_PORT, arguments=[CallArgument(kind="number", value=9090)]
             ),
         ),
         # `relay(o) { configure(o); o.setHost("relayed"); }` — hands it on again.
@@ -5654,7 +5633,7 @@ def _handoff_facts() -> list[Fact]:
         # `loop(o) { o.setPort(1); loop(o); }`
         *_setup(
             "loop",
-            _on_parameter(loop, 0, _SET_PORT, arguments=[CallArgument(kind="int", value=1)]),
+            _on_parameter(loop, 0, _SET_PORT, arguments=[CallArgument(kind="number", value=1)]),
             _hands_parameter(loop, 1, (_SETUP, "loop", _TAKES_OPTIONS)),
         ),
         # `store(o) { this.options = o; }`
@@ -5668,7 +5647,7 @@ def _handoff_facts() -> list[Fact]:
         # `Tuner.tune(o) { o.setPort(8080); }` and `SilentTuner.tune(o) { }`.
         *_setup(
             "tune",
-            _on_parameter(tune, 0, _SET_PORT, arguments=[CallArgument(kind="int", value=8080)]),
+            _on_parameter(tune, 0, _SET_PORT, arguments=[CallArgument(kind="number", value=8080)]),
             owner=_TUNER,
         ),
         *_setup("tune", owner=_SILENT_TUNER),
@@ -5718,7 +5697,7 @@ def _handoff_facts() -> list[Fact]:
                 _symbol(_USES, "lambda$capturedBusy$0", _TAKES_OPTIONS),
                 0,
                 _SET_PORT,
-                arguments=[CallArgument(kind="int", value=443)],
+                arguments=[CallArgument(kind="number", value=443)],
             ),
         ),
         *_capture("capturedUnmapped", mapped=False),
@@ -6162,7 +6141,7 @@ def _frame_facts() -> list[Fact]:
     via_make = _symbol(_USES, "viaMake", "()V")
     boomed = _symbol(_USES, "boomed", "()V")
     boom = _symbol(_SETUP, "boom", "()V")
-    one = CallArgument(kind="int", value=1)
+    one = CallArgument(kind="number", value=1)
     return [
         *_setup(
             "send",
@@ -6214,7 +6193,7 @@ def _frame_facts() -> list[Fact]:
         _declared(_USES, "boomed", "()V"),
         _placed(_site(boomed, 0, _CREATE, result=1), None, True, 3, True),
         _placed(
-            _set("boomed", 1, _SET_PORT, CallArgument(kind="int", value=443), result=2),
+            _set("boomed", 1, _SET_PORT, CallArgument(kind="number", value=443), result=2),
             0,
             False,
             2,
@@ -6251,7 +6230,7 @@ def _loop_facts() -> list[Fact]:
       time round, so the setter's object is never used again;
     - `sendLooped`: `o = create(); for (…) { sendIt(o); o.setPort(443); }`, where
       `sendIt(o) { Client.of(o); }` — the use in a callee called from the loop."""
-    port = CallArgument(kind="int", value=443)
+    port = CallArgument(kind="number", value=443)
     facts: list[Fact] = []
     for name, groups in (
         ("looped", (None, 1, 1)),
@@ -6296,7 +6275,9 @@ def _loop_facts() -> list[Fact]:
         facts += [
             _declared(_USES, name, "()V"),
             _placed(_site(caller, 0, _CREATE, result=1), None, True, None, True),
-            in_loop(_set(name, 1, _SET_PORT, CallArgument(kind="int", value=80), result=2), 0, 2),
+            in_loop(
+                _set(name, 1, _SET_PORT, CallArgument(kind="number", value=80), result=2), 0, 2
+            ),
             in_loop(_site(caller, 2, _CLIENT_OF, arguments=_results(1)), 1, 3),
             in_loop(_set(name, 3, target, argument, receiver=2, result=3), 2, None),
         ]
@@ -6332,7 +6313,7 @@ def _rerun_facts() -> list[Fact]:
       the producer and the use share one loop group with the inner setter."""
     reset = _symbol(_USES, "resetExitMid", "()V")
     nested = _symbol(_USES, "nestedProducer", "()V")
-    port = {value: CallArgument(kind="int", value=value) for value in (80, 443)}
+    port = {value: CallArgument(kind="number", value=value) for value in (80, 443)}
 
     def at(fact: Fact, dominator, every, post, group) -> Fact:
         assert isinstance(fact, CallSiteFact)
@@ -6369,7 +6350,7 @@ def _guarded(method: str, ordinals: range, held: dict[str, Any], last: int) -> l
                 at,
                 _SET_PORT,
                 kind="virtual",
-                arguments=[CallArgument(kind="int", value=at)],
+                arguments=[CallArgument(kind="number", value=at)],
                 result=100 + at,
                 **held,
             ),
@@ -6434,7 +6415,7 @@ def _many_facts(count: int) -> list[Fact]:
         _placed(_site(caller, 0, _CREATE, result=1), None, True, last, True),
         *[
             _placed(
-                _set(name, at, _SET_PORT, CallArgument(kind="int", value=at), result=100 + at),
+                _set(name, at, _SET_PORT, CallArgument(kind="number", value=at), result=100 + at),
                 0,
                 False,
                 last,
@@ -6455,7 +6436,7 @@ def _branch_facts() -> list[Fact]:
         name: _symbol(_SETUP, name, _MAKES)
         for name in ("make", "makeLogged", "makeOther", "makeThrows")
     }
-    port = {value: CallArgument(kind="int", value=value) for value in (1, 2, 443)}
+    port = {value: CallArgument(kind="number", value=value) for value in (1, 2, 443)}
 
     def on_made(name: str, ordinal: int) -> Fact:
         return _site(

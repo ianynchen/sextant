@@ -67,11 +67,11 @@ _INSTANCE = "instance"
 _MODULE = ConstructKind.MODULE.value
 _BOXING: dict[str, tuple[str, ...]] = {
     "(Z)Ljava/lang/Boolean;": ("boolean",),
-    "(B)Ljava/lang/Byte;": ("int",),
-    "(C)Ljava/lang/Character;": ("int",),
-    "(S)Ljava/lang/Short;": ("int",),
-    "(I)Ljava/lang/Integer;": ("int",),
-    "(J)Ljava/lang/Long;": ("long",),
+    "(B)Ljava/lang/Byte;": ("number",),
+    "(C)Ljava/lang/Character;": ("number",),
+    "(S)Ljava/lang/Short;": ("number",),
+    "(I)Ljava/lang/Integer;": ("number",),
+    "(J)Ljava/lang/Long;": ("number",),
     "(F)Ljava/lang/Float;": (),
     "(D)Ljava/lang/Double;": (),
 }
@@ -474,7 +474,7 @@ def _through_bridge(site: dict[str, Any], bridge: _Bridge) -> dict[str, Any] | N
         return None
     masks: list[int] = []
     for argument in arguments[bridge.receiver + bridge.slots : -1]:
-        if argument.get("kind") != "int":
+        if argument.get("kind") != "number":
             return None
         masks.append(int(str(argument["value"])))
     # A fresh dict per defaulted slot: rows are shared by every engine, and one dict

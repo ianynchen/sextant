@@ -38,7 +38,7 @@ CONFIG_MODEL_FORM = "config_model"
 _DECLARED_NAME = "name"
 # A class body's own method (D00 §5a): a class-body value is written there.
 _CLASS_BODY = "<clinit>("
-_LITERALS = ("string", "int", "long", "boolean")
+_LITERALS = ("string", "number", "boolean")
 
 
 def config_call_forms(dotted: str) -> set[tuple[str, str]]:

@@ -632,8 +632,8 @@ def test_an_array_argument_prints_its_elements_including_an_empty_one():
     `[]` is printed rather than skipped."""
     assert _returned_value({"kind": "array", "elements": []}, REDACTOR) == "array []"
     assert (
-        _returned_value({"kind": "array", "elements": [{"kind": "int", "value": 1}]}, REDACTOR)
-        == "array [int 1]"
+        _returned_value({"kind": "array", "elements": [{"kind": "number", "value": 1}]}, REDACTOR)
+        == "array [number 1]"
     )
 
 

@@ -108,7 +108,7 @@ def _string(value: str) -> CallArgument:
 
 
 def _int(value: int) -> CallArgument:
-    return CallArgument(kind="int", value=value)
+    return CallArgument(kind="number", value=value)
 
 
 def _verb(name: str) -> CallArgument:
@@ -634,7 +634,7 @@ def test_a_statement_style_wrapper_request_keeps_what_each_statement_set(
     strings = "Ljava/lang/String;Ljava/lang/String;"
     calls.step(request, "putHeader", strings, [_string("X-Tenant"), _string("acme")])
     calls.step(request, "addQueryParam", strings, [_string("a"), _string("b")])
-    calls.step(request, "timeout", "J", [CallArgument(kind="long", value=5)])
+    calls.step(request, "timeout", "J", [CallArgument(kind="number", value=5)])
     typed = calls.step(
         request,
         "as",

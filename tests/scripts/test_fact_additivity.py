@@ -28,7 +28,7 @@ _BEFORE_SITE = {
     "ordinal": 0,
     "receiver": 4,
     "arguments": [
-        {"kind": "int", "value": 0},
+        {"kind": "number", "value": 0},
         {"kind": "lambda", "symbol": "a/B#c().", "source": 2},
     ],
 }
@@ -36,7 +36,7 @@ _AFTER_SITE = {
     **_BEFORE_SITE,
     "receiver_field": "a/B#client.",
     "arguments": [
-        {"kind": "int", "value": 0},
+        {"kind": "number", "value": 0},
         {"kind": "lambda", "symbol": "a/B#c().", "source": 2, "captures": 1},
     ],
 }
@@ -67,7 +67,7 @@ def test_a_keyed_line_compares_as_additive_and_a_changed_argument_does_not(tmp_p
     assert (problems, identical, keyed, added) == ([], 0, 1, 0)
     changed = {
         **_AFTER_SITE,
-        "arguments": [{"kind": "int", "value": 9}, _AFTER_SITE["arguments"][1]],
+        "arguments": [{"kind": "number", "value": 9}, _AFTER_SITE["arguments"][1]],
     }
     moved = _tree(tmp_path / "moved", [changed])
     problems, _, keyed, _, _ = harness.compare_trees(before, moved)

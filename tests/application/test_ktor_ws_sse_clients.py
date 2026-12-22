@@ -85,7 +85,7 @@ def _ws_address_call(caller: str, name: str, address: str) -> CallSiteFact:
             _NULL,
             CallArgument(kind="instance", source=5, symbol="com/acme/kt/ClientsKt$chat$2#"),
             CallArgument(kind="parameter", value=0),
-            CallArgument(kind="int", value=2),
+            CallArgument(kind="number", value=2),
             _NULL,
         ],
     )
@@ -108,7 +108,7 @@ def _ws_parts_call(caller: str, host: CallArgument, path: str) -> CallSiteFact:
             _NULL,
             CallArgument(kind="instance", source=9, symbol="com/acme/kt/ClientsKt$parts$2#"),
             CallArgument(kind="parameter", value=0),
-            CallArgument(kind="int", value=17 if host.kind != "null" else 23),
+            CallArgument(kind="number", value=17 if host.kind != "null" else 23),
             _NULL,
         ],
     )
@@ -129,7 +129,7 @@ def _sse_call(caller: str, address: str) -> CallSiteFact:
             _NULL,
             CallArgument(kind="instance", source=8, symbol="com/acme/kt/ClientsKt$events$2#"),
             CallArgument(kind="parameter", value=0),
-            CallArgument(kind="int", value=30),
+            CallArgument(kind="number", value=30),
             _NULL,
         ],
     )
@@ -223,7 +223,7 @@ def test_wss_and_a_session_set_their_own_port(tmp_path: Path):
                 CallArgument(kind="string", value="/session"),
                 _NULL,
                 CallArgument(kind="parameter", value=0),
-                CallArgument(kind="int", value=2),
+                CallArgument(kind="number", value=2),
                 _NULL,
             ],
         ),
@@ -291,7 +291,7 @@ def test_the_other_sse_overload_sharing_the_name_is_not_read(tmp_path: Path):
                 _NULL,
                 CallArgument(kind="instance", source=8, symbol="com/acme/kt/ClientsKt$l$2#"),
                 CallArgument(kind="parameter", value=0),
-                CallArgument(kind="int", value=56),
+                CallArgument(kind="number", value=56),
                 _NULL,
             ],
         ),
@@ -391,7 +391,7 @@ def _sse_parts_call(caller: str, path: str) -> CallSiteFact:
             _NULL,
             CallArgument(kind="instance", source=12, symbol="com/acme/kt/ClientsKt$p$2#"),
             CallArgument(kind="parameter", value=0),
-            CallArgument(kind="int", value=495),
+            CallArgument(kind="number", value=495),
             _NULL,
         ],
     )

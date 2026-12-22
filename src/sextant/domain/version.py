@@ -398,6 +398,9 @@ SEXTANT_VERSION = version("sextant")
 #             2026-11-05-one-reason-list §3a, §4; the bump ruled by the user 2026-11-05). A
 #             consumer comparing two bundles would otherwise read a change of wording as a
 #             change of the value.
-FACT_SCHEMA_VERSION = 29
+# 30        — a call argument that states a number is `kind: number`, whole or decimal, in place of
+#             `int` and `long`; the Python scanner reads a decimal one (ruled 2026-12-22 by
+#             the user). Every module's facts are read again once.
+FACT_SCHEMA_VERSION = 30
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

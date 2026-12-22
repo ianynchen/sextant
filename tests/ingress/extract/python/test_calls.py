@@ -146,7 +146,7 @@ def test_a_keyword_is_written_as_written_even_where_the_signature_is_known(tmp_p
     assert send.invoke_kind == "static"
     assert send.arguments == [
         CallArgument(kind="string", value="/a"),
-        CallArgument(kind="int", value=9, keyword="timeout"),
+        CallArgument(kind="number", value=9, keyword="timeout"),
     ]
 
 
@@ -157,12 +157,12 @@ def test_implicit_return_none_is_a_method_return(tmp_path: Path):
     )
 
     assert [(r.ordinal, r.value) for r in _returns(tree, f"app/m#f({DIS}).")] == [
-        (0, CallArgument(kind="int", value=1)),
+        (0, CallArgument(kind="number", value=1)),
         (1, CallArgument(kind="null")),
     ]
     # A body that always returns has no implicit return.
     assert [r.value for r in _returns(tree, f"app/m#g({DIS}).")] == [
-        CallArgument(kind="int", value=2)
+        CallArgument(kind="number", value=2)
     ]
 
 
@@ -223,7 +223,9 @@ def test_field_write_to_another_objects_attribute_is_not_written_until_ruled(tmp
         kind="unresolved", source=getenv.result
     )
     configure = f"app/m#configure({DIS})."
-    assert writes[("app/m/Client#default.", configure)].value == CallArgument(kind="int", value=3)
+    assert writes[("app/m/Client#default.", configure)].value == CallArgument(
+        kind="number", value=3
+    )
     assert [key for key in writes if key[1] == configure] == [("app/m/Client#default.", configure)]
 
 
@@ -642,7 +644,7 @@ def test_super_call_is_special_on_the_first_parent(tmp_path: Path):
 
     init = next(c for c in _facts(tree, CallSiteFact) if c.target.name == "<init>")
     assert (init.target.owner, init.invoke_kind) == ("app/m/Base#", "special")
-    assert init.arguments == [CallArgument(kind="int", value=1, keyword="x")]
+    assert init.arguments == [CallArgument(kind="number", value=1, keyword="x")]
 
 
 def test_lists_are_arrays_and_a_local_function_reference_is_a_lambda(tmp_path: Path):
@@ -859,7 +861,7 @@ def test_an_element_store_and_delete_are_the_calls_the_language_makes(tmp_path: 
             if c.receiver_field == "app/m#VERBS." and c.target.owner == "builtins/list#"
         ]
 
-    zero = CallArgument(kind="int", value=0)
+    zero = CallArgument(kind="number", value=0)
     module = on_verbs(f"app/m#<clinit>({DIS}).")
     assert [name for name, _ in module] == [
         "__setitem__",

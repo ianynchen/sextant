@@ -8,8 +8,8 @@ from typing import Any
 from sextant.application.resolve.base.index_records import CallSites
 from sextant.application.resolve.base.value_index import (
     EXPRESSION,
-    INT,
     LITERAL,
+    NUMBER,
     STRING,
     ValueIndex,
     object_of,
@@ -354,7 +354,7 @@ class _Options:
         texts: set[str] = set()
         for reached in resolve_positions(self._values, {"value": position}, within=path):
             answer = reached["value"]
-            stated = answer.kind == LITERAL and answer.literal_kind in (STRING, INT)
+            stated = answer.kind == LITERAL and answer.literal_kind in (STRING, NUMBER)
             keyed = answer.kind == EXPRESSION and carries_expression(str(answer.value))
             if answer.narrowed or answer.inexact or not (stated or keyed):
                 return None

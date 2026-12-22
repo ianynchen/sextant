@@ -102,7 +102,7 @@ final class ArgumentJson {
         }
         if (producer instanceof IntInsnNode push
                 && (push.getOpcode() == Opcodes.BIPUSH || push.getOpcode() == Opcodes.SIPUSH)) {
-            return argument("int", String.valueOf(push.operand), null, null);
+            return argument("number", String.valueOf(push.operand), null, null);
         }
         // GETSTATIC of a field whose type is its own owner: a **named constant of
         // its own type** — an enum, or something shaped exactly like one. That,
@@ -257,10 +257,10 @@ final class ArgumentJson {
                 int number = producer.getOpcode() - Opcodes.ICONST_0;
                 yield declaredType.getSort() == Type.BOOLEAN
                     ? argument("boolean", String.valueOf(number != 0), null, null)
-                    : argument("int", String.valueOf(number), null, null);
+                    : argument("number", String.valueOf(number), null, null);
             }
             case Opcodes.LCONST_0, Opcodes.LCONST_1 ->
-                argument("long", String.valueOf(producer.getOpcode() - Opcodes.LCONST_0), null, null);
+                argument("number", String.valueOf(producer.getOpcode() - Opcodes.LCONST_0), null, null);
             default -> argument("unresolved", null, null, null);
         };
     }
@@ -471,9 +471,9 @@ final class ArgumentJson {
         if (literal instanceof Integer number) {
             return declaredType != null && declaredType.getSort() == Type.BOOLEAN
                 ? argument("boolean", String.valueOf(number.intValue() != 0), null, null)
-                : argument("int", String.valueOf(number), null, null);
+                : argument("number", String.valueOf(number), null, null);
         }
-        if (literal instanceof Long number) return argument("long", String.valueOf(number), null, null);
+        if (literal instanceof Long number) return argument("number", String.valueOf(number), null, null);
         // An LDC of a Type is a class constant *only* for the two sorts a class constant can
         // have. ASM models a MethodType constant — legal in any class file since Java 7, and
         // what a method-handle-shaped call site loads — as a Type of sort METHOD, on which

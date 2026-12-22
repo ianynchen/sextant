@@ -779,6 +779,7 @@ baseline:
     - all_strings
     namespace_default:
     - reversed_package
+    number_kind: []
     object:
     - receiver
     operation:
@@ -1294,6 +1295,31 @@ approvals:
   approved_by: user
   approved_on: 2026-11-30
   reference: 'approved by the user 2026-11-30 ("A1" of Django admin: `case: lower` on a `class_path` capture); docs/components/D02-catalog-schema.md `captures.url.class_path`; `django-admin.yml`'
+- word: scheduled_call
+  where: 'catalog value: style'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D9
+- word: number_kind
+  where: 'catalog key'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D9
+- word: crontab
+  where: 'catalog value: kinds'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
+- word: interval
+  where: 'catalog value: kinds'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
+- word: interval
+  where: 'catalog value: number_kind'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
 exemptions:
   data_keyed_mappings:
     client_base.default_ports: 'D02 client model: `{scheme: port}`'

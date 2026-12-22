@@ -24,6 +24,7 @@ OWNERS: set[str] = {
     "sextant.application.resolve.engines.fluent.words",
     "sextant.application.resolve.engines.injected_client.words",
     "sextant.application.resolve.engines.interface_implementation.words",
+    "sextant.application.resolve.engines.scheduled_call.words",
     "sextant.application.resolve.engines.scheduled_chain.words",
     "sextant.application.resolve.engines.scheduled_work.words",
     "sextant.application.resolve.engines.schema_operations.words",
@@ -97,6 +98,12 @@ SAME_NAME_OTHER_STYLE: dict[str, set[str]] = {
     "dispatch": {
         "sextant.application.resolve.engines.fluent.words",
         "sextant.application.resolve.engines.supertype_dispatch.words",
+    },
+    # The kind of a schedule by what made it: a `scheduled_chain`'s by the type of the chain,
+    # a `scheduled_call`'s by the class constructed (design 2026-12-21 §6 D9).
+    "kinds": {
+        "sextant.application.resolve.engines.scheduled_call.words",
+        "sextant.application.resolve.engines.scheduled_chain.words",
     },
     # The path of one item: a `fluent` class dispatch's, a `derived_resource` repository's.
     "item_segment": {

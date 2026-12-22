@@ -37,4 +37,4 @@ matches:
   # signature of the task, whose `delay` sends the same task.
   handler_sends:
     methods: [delay, apply_async, apply, delay_on_commit, apply_async_on_commit]
-    views: [s, si, signature]
+    views: [s, si, signature, set]

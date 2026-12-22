@@ -10,6 +10,7 @@ Values are D00 §5's argument grammar:
 """
 
 import ast
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -112,12 +113,11 @@ class Expressions:
         return self._jobs.containers.sum(parts, scope)
 
     def _unary(self, node: ast.UnaryOp, scope: Scope) -> CallArgument:
-        if (
-            isinstance(node.op, ast.USub)
-            and isinstance(node.operand, ast.Constant)
-            and type(node.operand.value) is int
-        ):
-            return CallArgument(kind="int", value=-node.operand.value)
+        if isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+            value = node.operand.value
+            # `type`, not `isinstance`: `-True` is no number the code writes.
+            if type(value) is int or (type(value) is float and math.isfinite(value)):
+                return CallArgument(kind="number", value=-value)
         return self._parts(node, scope)
 
     def _name(self, node: ast.Name, scope: Scope) -> CallArgument:
@@ -355,8 +355,9 @@ _READS: dict[type[ast.expr], Callable[[Expressions, Any, Scope], CallArgument]] 
 def _constant(value: object) -> CallArgument:
     if isinstance(value, bool):
         return CallArgument(kind="boolean", value=value)
-    if isinstance(value, int):
-        return CallArgument(kind="int", value=value)
+    # An infinite float (`1e999`) is no number a fact can hold.
+    if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
+        return CallArgument(kind="number", value=value)
     if isinstance(value, str):
         return CallArgument(kind="string", value=value)
     if value is None:

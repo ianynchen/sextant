@@ -114,7 +114,7 @@ class Protocols:
             held is not None
             and held.symbol == TUPLE
             and len(held.arguments) > 1
-            and index.kind == "int"
+            and index.kind == "number"
             and isinstance(index.value, int)
             and -len(held.arguments) <= index.value < len(held.arguments)
             and result.source is not None

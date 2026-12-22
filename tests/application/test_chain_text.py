@@ -23,7 +23,7 @@ def _site(
 
 
 def _int(value: int) -> dict[str, Any]:
-    return {"kind": "int", "value": value}
+    return {"kind": "number", "value": value}
 
 
 def test_a_simple_schedule_chain_reads_as_written() -> None:
@@ -90,7 +90,7 @@ def test_a_class_a_boolean_and_a_long_read_as_written() -> None:
             "of",
             {"kind": "class", "symbol": "org/acme/Job#"},
             {"kind": "boolean", "value": True},
-            {"kind": "long", "value": 5000},
+            {"kind": "number", "value": 5000},
         )
     ]
 
@@ -146,7 +146,7 @@ def test_a_nested_call_on_an_enum_constant_is_written_with_it() -> None:
     on a constant of its own type, read by `getstatic`, so the receiver is written too.
     Written without it, `TimeUnit.toMillis(5)` would be a call nobody wrote."""
     nested = {
-        **_site(TIME_UNIT, "toMillis", {"kind": "long", "value": 5}, result=7),
+        **_site(TIME_UNIT, "toMillis", {"kind": "number", "value": 5}, result=7),
         "invoke_kind": "virtual",
         "receiver": 6,
         "receiver_field": f"{TIME_UNIT}MINUTES.",
@@ -195,7 +195,7 @@ def test_a_nested_call_on_a_nested_call_is_written_with_it() -> None:
 )
 def test_a_nested_call_on_a_receiver_not_written_gives_none(receiver: dict[str, Any]) -> None:
     nested = {
-        **_site(TIME_UNIT, "toMillis", {"kind": "long", "value": 5}, result=7),
+        **_site(TIME_UNIT, "toMillis", {"kind": "number", "value": 5}, result=7),
         "invoke_kind": "virtual",
         **receiver,
     }
@@ -240,3 +240,26 @@ def test_a_nested_type_is_written_with_a_dot() -> None:
         "dailyTimeIntervalSchedule().withInterval(1, DateBuilder.IntervalUnit.HOUR)"
         ".of(Jobs.Nightly, Outer.Inner.of())"
     )
+
+
+def _crontab(*arguments: dict[str, Any]) -> list[dict[str, Any]]:
+    return [_site("celery/schedules#", "crontab", *arguments)]
+
+
+def test_a_keyword_argument_keeps_its_keyword() -> None:
+    sites = _crontab({**_int(3), "keyword": "hour"}, {**_int(0), "keyword": "minute"})
+
+    assert chain_text(sites, {}) == "crontab(hour=3, minute=0)"
+
+
+def test_an_unread_argument_is_the_hole_where_one_is_given() -> None:
+    sites = _crontab(
+        {"kind": "unresolved", "keyword": "hour"},
+        {**_int(0), "keyword": "minute"},
+        {"kind": "unresolved", "keyword": "**"},
+    )
+
+    assert chain_text(sites, {}, hole="<not read>") == (
+        "crontab(hour=<not read>, minute=0, **<not read>)"
+    )
+    assert chain_text(sites, {}) is None

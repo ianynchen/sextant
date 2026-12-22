@@ -1758,18 +1758,6 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
-    "values.a-BRANCH-of-one-value-is-that-value-exactly": Guard(
-        what="a branch whose candidates answer one value answers it exactly, unmarked",
-        why="`c ? 1 : 1L` is `1` on every branch; `narrowed` would call a known value one of "
-        "several",
-        edits=(
-            Edit(
-                path="sextant/application/resolve/values/merges.py",
-                find="        if len(distinct) == 1:\n",
-                replace="        if False:  # guard disabled by scripts/guard_check.py\n",
-            ),
-        ),
-    ),
     "chains.a-repeats-capture-keeps-every-value-in-call-order": Guard(
         what="a capture a step declares `repeats` reaches the chain's end as a tuple of every "
         "value, oldest first, instead of the last one (Vert.x spec 2026-10-30 §3g item 1)",
@@ -5127,6 +5115,20 @@ GUARDS: dict[str, Guard] = {
                 path="sextant/application/resolve/shapes/chain_match.py",
                 find='            and site["name"] == root.method\n',
                 replace="            and True  # guard disabled by scripts/guard_check.py\n",
+            ),
+        ),
+    ),
+    "scheduled_call.call-site-owner": Guard(
+        what="a call registers a schedule only when its receiver's type is one the catalog "
+        "declares",
+        why="`add_periodic_task` is a name any class may have: without the owner test a "
+        "module's own method would publish scheduled work that nothing runs on a clock",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/engines/scheduled_call/engine.py",
+                find='        if (claim := claims.get((str(receiver), str(site["name"])))) is not None:\n',
+                replace='        if (claim := next((v for (_, m), v in claims.items() if m == site["name"]), '
+                "None)) is not None:  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

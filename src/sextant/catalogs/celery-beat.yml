@@ -1,0 +1,31 @@
+id: celery-beat
+displayName: Celery periodic tasks (add_periodic_task)
+style: scheduled_call
+
+# `sender.add_periodic_task(30.0, cleanup.s(), name="x")` makes Beat send the task on that
+# schedule (design 2026-12-21 §5e). Measured in `scripts/probes/celery_rules.md`. The role on
+# the JVM is Quartz's `scheduleJob(job, trigger)`.
+#
+# A `sender` with no written type binds to nothing and is not read. A database scheduler
+# (`CELERY_BEAT_SCHEDULER`) lets an administrator change a schedule at run time.
+
+detect:
+  coordinates: [celery]
+
+measured:
+  - { artifact: celery, versions: ["5.7.0"], identity: reported, by: scripts/probes/celery_rules.md }
+
+matches:
+  # `s`/`si`/`signature` give a signature of the task; `set` hands the signature back.
+  views: [s, si, signature, set]
+  calls:
+    # RULE: Celery.add_periodic_task takes `schedule` and `sig` as parameters 0 and 1, and `name`
+    - { owner: celery.app.base.Celery, method: add_periodic_task,
+        schedule: { arg: 0, keyword: schedule }, handler: { arg: 1, keyword: sig },
+        name: { keyword: name } }
+  # RULE: a number as a schedule is an interval in seconds, the same type a timedelta gives
+  number_kind: interval
+  kinds:
+    celery.schedules.crontab: crontab
+    celery.schedules.schedule: interval
+    datetime.timedelta: interval

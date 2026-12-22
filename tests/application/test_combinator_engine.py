@@ -7165,7 +7165,7 @@ def _session_call(
     ]
     if mask is not None:
         types += "ILjava/lang/Object;"
-        arguments += [CallArgument(kind="int", value=mask), CallArgument(kind="null")]
+        arguments += [CallArgument(kind="number", value=mask), CallArgument(kind="null")]
     return _site(
         body,
         ordinal,
@@ -7554,7 +7554,7 @@ def test_an_unresolved_websocket_row_keeps_its_protocol(tmp_path: Path):
                 _literal("/stray"),
                 CallArgument(kind="null"),
                 CallArgument(kind="instance", symbol=_SUSPEND_HANDLER, source=50),
-                CallArgument(kind="int", value=2),
+                CallArgument(kind="number", value=2),
                 CallArgument(kind="null"),
             ],
         )

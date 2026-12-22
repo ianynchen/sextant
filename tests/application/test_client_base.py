@@ -992,7 +992,7 @@ def test_a_call_that_sets_no_base_keeps_the_read_base(tmp_path: Path):
                     CallArgument(kind="parameter", value=0),
                     _WEBSOCKETS_PLUGIN,
                     CallArgument(kind="null"),
-                    CallArgument(kind="int", value=2),
+                    CallArgument(kind="number", value=2),
                     CallArgument(kind="null"),
                 ],
             )

@@ -438,7 +438,7 @@ def test_a_builder_chain_continued_on_a_helpers_parameter_is_written_whole(tmp_p
                     f"(I){_SIMPLE_TYPE}",
                     receiver=3,
                     result=4,
-                    arguments=(CallArgument(kind="int", value=30),),
+                    arguments=(CallArgument(kind="number", value=30),),
                 ),
                 _site(
                     caller,

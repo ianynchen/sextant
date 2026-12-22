@@ -545,7 +545,7 @@ def test_a_parameter_type_the_rule_cannot_read_leaves_the_closed_list(tmp_path: 
     )
     libraries = Libraries((shapes,), typeshed_dir())
 
-    found = libraries.call_returns("shapes#", "make", [_argument("int", 5)])
+    found = libraries.call_returns("shapes#", "make", [_argument("number", 5)])
 
     assert _returns(found) == ("narrowed", [("shapes/A#", []), ("shapes/B#", [])])
 

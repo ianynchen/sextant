@@ -472,10 +472,10 @@ def test_a_merge_with_no_test_has_no_guards(tmp_path: Path):
     ]
 
 
-def test_fact_schema_is_29():
+def test_fact_schema_is_30():
     from sextant.domain.version import FACT_SCHEMA_VERSION
 
-    assert FACT_SCHEMA_VERSION == 29
+    assert FACT_SCHEMA_VERSION == 30
 
 
 def test_one_value_under_both_arms_of_one_test_is_one_value(tmp_path: Path):

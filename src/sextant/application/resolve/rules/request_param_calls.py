@@ -116,7 +116,7 @@ def body_field_requirement(
 
 
 # The literal kinds (D00 §5) an `optional_when` value is read from.
-OPTIONAL_VALUE_KINDS = frozenset({"string", "int", "long", "float", "double", "boolean"})
+OPTIONAL_VALUE_KINDS = frozenset({"string", "number", "boolean"})
 
 
 def literal(argument: Mapping[str, Any] | None, kind: str) -> Any:

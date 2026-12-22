@@ -160,7 +160,7 @@ def _facts() -> list:
             _FAIL,
             kind="interface",
             receiver_parameter=0,
-            arguments=[CallArgument(kind="int", value=500)],
+            arguments=[CallArgument(kind="number", value=500)],
         ),
         # `drains(ctx) { parked.forEach(other -> other.next()); ctx.response().end("x"); }`:
         # the `next()` is on contexts the lambda is handed by `forEach`, not on `ctx`.
@@ -816,7 +816,12 @@ class _Routes:
                 value = self._call(caller, ROUTE, "handler", _HANDLER, value, [argument])
             elif step == "order":
                 value = self._call(
-                    caller, ROUTE, "order", _ORDER, value, [CallArgument(kind="int", value=operand)]
+                    caller,
+                    ROUTE,
+                    "order",
+                    _ORDER,
+                    value,
+                    [CallArgument(kind="number", value=operand)],
                 )
             else:
                 value = self._call(caller, ROUTE, "last", _LAST, value, [])

@@ -7,12 +7,14 @@ No broker is used: nothing is sent.
 
 import ast
 import inspect
+from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
 
 import celery
 from celery import Celery, shared_task
 from celery.app.task import Task
+from celery.schedules import crontab, maybe_schedule
 
 print("celery", version("celery"))
 
@@ -78,4 +80,23 @@ assert params[1] == "name", params
 rule("Celery.send_task takes the task name as parameter 0, `name`")
 assert type(Celery[object]("subscripted")) is Celery
 rule("Celery[T](...) constructs a Celery")
+params = inspect.signature(Celery.add_periodic_task).parameters
+assert list(params)[1:3] == ["schedule", "sig"] and "name" in params, list(params)
+rule("Celery.add_periodic_task takes `schedule` and `sig` as parameters 0 and 1, and `name`")
+assert maybe_schedule(30).run_every == timedelta(seconds=30)
+assert type(maybe_schedule(30)) is type(maybe_schedule(timedelta(seconds=30)))
+rule("a number as a schedule is an interval in seconds, the same type a timedelta gives")
+assert str(crontab()) == "<crontab: * * * * * (m/h/dM/MY/d)>", str(crontab())
+rule("each crontab field not given is `*`")
+periodic = Celery("beat", broker="memory://", set_as_current=False)
+periodic.finalize()
+signature = bare.s(1)
+periodic.add_periodic_task(30, signature)
+assert repr(signature) in periodic.conf.beat_schedule, list(periodic.conf.beat_schedule)
+rule("add_periodic_task with no name stores the entry under repr(sig)")
+assert signature.set(queue="q") is signature
+rule("Signature.set hands the same signature back")
+periodic.add_periodic_task(30, bare, args=(1,), name="object")
+assert periodic.conf.beat_schedule["object"]["task"] == bare.name
+rule("add_periodic_task takes a task itself and stores its name")
 print("OK")

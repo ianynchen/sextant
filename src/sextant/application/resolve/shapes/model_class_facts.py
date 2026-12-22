@@ -140,7 +140,7 @@ def literal_of(argument: dict[str, Any] | None) -> Any:
     where it is written as anything else."""
     if argument is None or argument.get("kind") == "null":
         return None
-    if argument.get("kind") in ("string", "int", "long", "boolean"):
+    if argument.get("kind") in ("string", "number", "boolean"):
         return argument.get("value")
     return UNREAD
 

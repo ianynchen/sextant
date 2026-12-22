@@ -99,7 +99,7 @@ def test_the_defaulted_dsl_call_reaches_engines_as_mount_with_version_unresolved
         ("mount", MOUNT),
     ]
     assert raw[0]["arguments"][1:3] == [{"kind": "string", "value": "/d"}, {"kind": "null"}]
-    assert raw[0]["arguments"][4:] == [{"kind": "int", "value": 2}, {"kind": "null"}]
+    assert raw[0]["arguments"][4:] == [{"kind": "number", "value": 2}, {"kind": "null"}]
 
     defaulted, plain = projected
     assert (defaulted["owner"], defaulted["name"], defaulted["descriptor"]) == (

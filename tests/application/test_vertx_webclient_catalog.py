@@ -72,7 +72,7 @@ def _string(value: str) -> CallArgument:
 
 
 def _int(value: int) -> CallArgument:
-    return CallArgument(kind="int", value=value)
+    return CallArgument(kind="number", value=value)
 
 
 class _Body:
@@ -507,7 +507,7 @@ def test_a_statement_style_request_keeps_what_each_statement_set(tmp_path: Path)
     request = body.call(CLIENT, "postAbs", _URI, 90, [_string("http://prometheus:9090/q")])
     body.call(REQUEST, "putHeader", _STRING_STRING, request, [_string("X-Tenant"), _string("acme")])
     body.call(REQUEST, "addQueryParam", _STRING_STRING, request, [_string("a"), _string("b")])
-    body.call(REQUEST, "timeout", f"(J){_RETURNS}", request, [CallArgument(kind="long", value=5)])
+    body.call(REQUEST, "timeout", f"(J){_RETURNS}", request, [CallArgument(kind="number", value=5)])
     typed = body.call(
         REQUEST,
         "as",

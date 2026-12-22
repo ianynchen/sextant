@@ -15,8 +15,17 @@ here would restate those documents rather than add anything.
 
 ## [Unreleased]
 
+### Changed
+
+- **A written number is one fact kind, `number`, in place of `int` and `long`** (fact schema 30): every module
+  is read again once, and a rendered argument says `number`. A Python decimal is now read (`10.0`).
+
 ### Added
 
+- **Python Celery periodic tasks in code are read.** Each `add_periodic_task(...)` is one `scheduled_work` row
+  with its task, kind (`crontab`, or `interval` in seconds), expression as written and name, and the task is a
+  scheduled root. A part not read is written `<not read>` and the row is `partial`; arithmetic (`15 * 60`)
+  is not read. A `sender` with no written type is not read. Schedules in `CELERY_BEAT_SCHEDULE` are not yet read.
 - **Python Celery tasks and sends are read** (protocol `celery`; celery 5.7.0). `@app.task` and `@shared_task`
   are inbound rows named as Celery names them, with `queue=` kept; `.delay(...)`, `.apply_async(...)` and the
   other send methods on a task are hops to its function; a direct call is a call edge; `app.send_task(name)`

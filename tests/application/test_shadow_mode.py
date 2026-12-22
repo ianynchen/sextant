@@ -458,6 +458,7 @@ _ASKS_PER_CATALOG = {
     "requests": (16, 16),
     "aiohttp": (10, 10),
     "aiohttp-server": (13, 13),
+    "celery-beat": (2, 2),
     "celery-send-task": (1, 1),
     "celery-tasks": (3, 3),
     "google-cloud-pubsub": (3, 3),
@@ -544,7 +545,7 @@ def test_the_ask_reader_still_sees_every_position_the_shipped_catalogs_spell():
     # **+3 on 2026-12-02**: the two `apache-beam-pubsub-*` catalogs' channel positions (a list
     # counts each slot).
     assert (
-        sum(asks for asks, _ in counted.values()) == 1652
+        sum(asks for asks, _ in counted.values()) == 1654
     )  # +4 on 2026-12-21: the two Celery catalogs
 
 

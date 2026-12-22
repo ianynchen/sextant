@@ -95,7 +95,7 @@
    "captures": null,
    "elements": null,
    "keyword": null,
-   "kind": "int",
+   "kind": "number",
    "source": null,
    "symbol": null,
    "value": 1
@@ -146,7 +146,7 @@
    "captures": null,
    "elements": null,
    "keyword": null,
-   "kind": "int",
+   "kind": "number",
    "source": null,
    "symbol": null,
    "value": 1
@@ -196,7 +196,7 @@
    "captures": null,
    "elements": null,
    "keyword": null,
-   "kind": "int",
+   "kind": "number",
    "source": null,
    "symbol": null,
    "value": 2
@@ -1317,7 +1317,7 @@
     "captures": null,
     "elements": null,
     "keyword": null,
-    "kind": "int",
+    "kind": "number",
     "source": null,
     "symbol": null,
     "value": 0
@@ -1922,7 +1922,7 @@
     "captures": null,
     "elements": null,
     "keyword": null,
-    "kind": "int",
+    "kind": "number",
     "source": null,
     "symbol": null,
     "value": 0

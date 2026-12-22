@@ -472,7 +472,7 @@ def _bridge_call() -> CallSiteFact:
         arguments=[
             CallArgument(kind="parameter", value=0),
             CallArgument(kind="string", value="y"),
-            CallArgument(kind="int", value=0),
+            CallArgument(kind="number", value=0),
             CallArgument(kind="null"),
         ],
     )
