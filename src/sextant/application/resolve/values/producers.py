@@ -39,6 +39,9 @@ from sextant.application.resolve.values.terms import (
 from sextant.application.resolve.values.walking import Walking
 from sextant.application.resolve.values.windows import Windows, construction
 
+# The static call a subscripted type form is read as (`ingress/extract/python/protocols.py`).
+_SUBSCRIPTED = "__class_getitem__"
+
 
 class Producers:
     """Reads the call that produced a value id.
@@ -132,6 +135,20 @@ class Producers:
                 stated_first = self._stated.stated_value(made, stated_row, trail, frames)
                 if stated_first is not None:
                     return stated_first
+            # **A subscripted class is the class** (D5, Java's erasure): `C[T]` is read as
+            # `C#__class_getitem__`, and calling what it hands back constructs `C` (R37).
+            if stated_row is not None and stated_row["name"] == _SUBSCRIPTED:
+                owner = stated_row.get("owner")
+                if owner is not None:
+                    return only(
+                        trail,
+                        Answer(
+                            kind=LITERAL,
+                            value=str(owner),
+                            literal_kind=SYMBOL,
+                            class_object=True,
+                        ),
+                    )
         for ordinal, callee in self._index.edges.returns.get((method, value), ()):
             row = self._index.calls.sites.get((method, ordinal))
             selfish = (
