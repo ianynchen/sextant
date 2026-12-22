@@ -89,6 +89,8 @@ _NO_OVERLOADS_IN_THIS_LANGUAGE = frozenset(
     {
         "requests",
         "httpx",
+        "celery-tasks",
+        "celery-send-task",
         "aiohttp",
         "urllib3",
         "google-cloud-pubsub",

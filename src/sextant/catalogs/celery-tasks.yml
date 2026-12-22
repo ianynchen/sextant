@@ -33,3 +33,8 @@ matches:
     - { method: __call__, captures: { handler: arg0 } }
   # The last terminal reached wins: the root for `@app.task`, `__call__` for `@app.task(...)`.
   terminal: [task, shared_task, __call__]
+  # A send through the task itself is a hop to its function; `s`/`si`/`signature` give a
+  # signature of the task, whose `delay` sends the same task.
+  handler_sends:
+    methods: [delay, apply_async, apply, delay_on_commit, apply_async_on_commit]
+    views: [s, si, signature]

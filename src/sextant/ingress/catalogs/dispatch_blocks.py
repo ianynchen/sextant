@@ -458,3 +458,25 @@ def check_mechanisms(catalogs: list[Catalog]) -> None:
             f"(registrations, implementations, receives or an annotation mapping); its sends "
             f"or keys would reach nothing. Registering mechanisms: {sorted(registering)}"
         )
+
+
+def handler_sends(matches: Any, path: Path) -> dict[str, tuple[str, ...]] | None:
+    """`matches.handler_sends` (design 2026-12-21 §5c, D4): `{methods, views}`, each a list of
+    method names, `methods` not empty. None for a catalog declaring none."""
+    declared = matches.get("handler_sends") if isinstance(matches, dict) else None
+    if declared is None:
+        return None
+    if (
+        not isinstance(declared, dict)
+        or not set(declared) <= {"methods", "views"}
+        or not declared.get("methods")
+        or not all(
+            isinstance(names, list) and all(isinstance(name, str) and name for name in names)
+            for names in declared.values()
+        )
+    ):
+        raise CatalogError(
+            f"loading catalog {path}: `handler_sends` is `{{methods: [name], views: [name]}}` "
+            f"with at least one method, got {declared!r}"
+        )
+    return {key: tuple(declared.get(key, ())) for key in ("methods", "views")}

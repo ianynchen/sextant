@@ -5130,6 +5130,21 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
+    "handler-sends.the-receiver-is-a-task": Guard(
+        what="a call of a send method is a hop only where its receiver is a handler of the "
+        "catalog's own rows",
+        why="`delay` or `apply` is a name any object may have: without the test a send on a "
+        "plain function, or on any value, would publish a hop to a task it never calls",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/passes/handler_sends.py",
+                find="                for path, handler in handlers.get(function, ()):\n",
+                replace="                for path, handler in [  # guard disabled by scripts/guard_check.py\n"
+                "                    one for found in handlers.values() for one in found\n"
+                "                ]:\n",
+            ),
+        ),
+    ),
     "fluent.root-owner-is-the-declared-type": Guard(
         what="a chain roots only on a call whose OWNER is one the root declares — the "
         "other half of the pair above",

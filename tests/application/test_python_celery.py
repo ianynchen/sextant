@@ -225,3 +225,116 @@ def test_a_task_decorator_of_the_modules_own_is_no_task(tmp_path, libraries):
         },
     )
     assert _rows(workspace) == []
+
+
+# --- D4: a send on a task is a hop to its function -------------------------------------------
+
+_TASK = _APP + _FACTORY
+
+
+def _hops(workspace) -> list[tuple[str, str, str, str]]:
+    return sorted(
+        (
+            str(_bare(row["caller"])).split("(")[0],
+            row["protocol"],
+            row["path"],
+            str(_bare(row["handler"])).split("(")[0],
+        )
+        for row in workspace.query("hops")
+    )
+
+
+def _hop(caller: str = "app/tasks#run", name: str = "send_email"):
+    return (caller, "celery", f"app.tasks.{name}", f"app/tasks#{name}")
+
+
+def _send(tmp_path, libraries, body: str, task: str = _TASK):
+    return _program(tmp_path, libraries, {"tasks.py": task + body})
+
+
+def test_a_delay_on_a_task_is_a_hop_to_its_function(tmp_path, libraries):
+    workspace = _send(tmp_path, libraries, "def run():\n    send_email.delay(1)\n")
+    assert _hops(workspace) == [_hop()]
+    assert [row[0] for row in _rows(workspace)] == ["inbound"]
+
+
+@pytest.mark.parametrize(
+    "send",
+    [
+        "send_email.apply_async(args=(1,), queue='q')",
+        "send_email.apply()",
+        "send_email.delay_on_commit(1)",
+        "send_email.apply_async_on_commit()",
+        "send_email.s(1).delay()",
+        "send_email.si(1).apply_async()",
+        "send_email.signature((1,)).delay()",
+    ],
+)
+def test_each_send_form_is_a_hop(tmp_path, libraries, send):
+    assert _hops(_send(tmp_path, libraries, f"def run():\n    {send}\n")) == [_hop()]
+
+
+@pytest.mark.parametrize("task", [_BARE, "@shared_task\ndef send_email(x): pass\n"])
+def test_each_decorator_form_reaches_the_function(tmp_path, libraries, task):
+    workspace = _send(tmp_path, libraries, "def run():\n    send_email.delay(1)\n", _APP + task)
+    assert _hops(workspace) == [_hop()]
+
+
+def test_a_send_on_an_imported_task_is_a_hop(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": _TASK,
+            "views.py": "from app.tasks import send_email\ndef view():\n    send_email.delay(1)\n",
+        },
+    )
+    assert _hops(workspace) == [
+        ("app/views#view", "celery", "app.tasks.send_email", "app/tasks#send_email")
+    ]
+
+
+def test_a_send_on_a_parameter_follows_its_callers(tmp_path, libraries):
+    workspace = _send(
+        tmp_path, libraries, "def later(t):\n    t.delay()\ndef run():\n    later(send_email)\n"
+    )
+    assert _hops(workspace) == [_hop("app/tasks#later")]
+
+
+def test_a_send_on_an_unread_receiver_gives_no_hop(tmp_path, libraries):
+    assert _hops(_send(tmp_path, libraries, "def later(t):\n    t.delay()\n")) == []
+
+
+@pytest.mark.declines("celery-tasks")
+@pytest.mark.pins("handler-sends.the-receiver-is-a-task")
+def test_a_delay_on_a_function_that_is_no_task_gives_no_hop(tmp_path, libraries):
+    body = "def plain(): pass\ndef later(t):\n    t.delay()\ndef run():\n    later(plain)\n"
+    assert _hops(_send(tmp_path, libraries, body)) == []
+
+
+def test_a_signature_held_in_a_name_is_a_hop(tmp_path, libraries):
+    body = "def run():\n    sig = send_email.s(1)\n    sig.delay()\n"
+    assert _hops(_send(tmp_path, libraries, body)) == [_hop()]
+
+
+# --- §5d: send_task ----------------------------------------------------------------------
+
+
+def test_a_send_task_to_a_name_the_module_does_not_serve_is_outbound(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {"tasks.py": _APP + "def run():\n    app.send_task('billing.charge')\n"},
+    )
+    assert _rows(workspace) == [("outbound", "billing.charge", None, "app/tasks#run", "resolved")]
+    assert _hops(workspace) == []
+
+
+@pytest.mark.declines("celery-send-task")
+@pytest.mark.pins("single_call.call-site-owner")
+def test_a_send_task_on_the_modules_own_class_derives_nothing(tmp_path, libraries):
+    body = (
+        "class Bus:\n    def send_task(self, name): pass\n"
+        "def run():\n    Bus().send_task('billing.charge')\n"
+    )
+    assert _rows(_program(tmp_path, libraries, {"tasks.py": body})) == []
