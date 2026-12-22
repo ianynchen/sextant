@@ -5,3 +5,4 @@ fixtures/orders-fastapi/
 fixtures/orders-flask/
 fixtures/orders-django/
 fixtures/orders-pubsub/
+fixtures/orders-celery/

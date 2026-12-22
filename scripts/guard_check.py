@@ -12863,10 +12863,11 @@ def copy_tree(destination: Path) -> Path:
         # The Python fixture's locked environment: the Python readers' tests scan against the
         # libraries installed in it (`orders_fastapi_env`), so a pinned one needs it.
         "orders-fastapi",
-        # The Django, Flask and Pub/Sub fixtures' locked environments, for the same reason.
+        # The Django, Flask, Pub/Sub and Celery fixtures' locked environments, for the same reason.
         "orders-django",
         "orders-flask",
         "orders-pubsub",
+        "orders-celery",
     ):
         # `orders-pathprefixes` is here for one guard: the prefix/pattern PAIRING, whose
         # failure shape is two real packages served under each other's prefix. Nothing

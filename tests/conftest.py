@@ -143,3 +143,11 @@ def orders_pubsub_env() -> Path:
     root = FIXTURES / "orders-pubsub"
     fixture_python.synced(root, offline=True)
     return fixture_python.interpreter(root)
+
+
+@pytest.fixture(scope="session")
+def orders_celery_env() -> Path:
+    """`fixtures/orders-celery`'s own interpreter, from its locked environment (as above)."""
+    root = FIXTURES / "orders-celery"
+    fixture_python.synced(root, offline=True)
+    return fixture_python.interpreter(root)
