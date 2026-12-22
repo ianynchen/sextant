@@ -35,6 +35,8 @@ class StatedReturns:
         self.names = frozenset(
             str(entry["method"]) for entry in returns_arguments if entry["form"] in INHERITED_FORMS
         )
+        # The method names of every `by_call` entry (`StatedValues.named`).
+        self.methods = frozenset(method for _, method in self.by_call)
         # `returns: { arg, element }`: the element of a written tuple argument the call returns.
         self.elements = {
             (str(entry["owner"]), str(entry["method"])): int(entry["element"])

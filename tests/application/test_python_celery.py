@@ -338,3 +338,22 @@ def test_a_send_task_on_the_modules_own_class_derives_nothing(tmp_path, librarie
         "def run():\n    Bus().send_task('billing.charge')\n"
     )
     assert _rows(_program(tmp_path, libraries, {"tasks.py": body})) == []
+
+
+@pytest.mark.parametrize("decorator", ["@app.task", "@app.task(queue='q')"], ids=["bare", "args"])
+def test_a_task_on_an_imported_app_takes_sends_and_direct_calls(tmp_path, libraries, decorator):
+    # The app object is another module's: the facts name no owner at the decorator call, and
+    # the owner the binding settled is what the value model is read by.
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": _APP,
+            "emails.py": f"from app.tasks import app\n{decorator}\ndef send_email(x): pass\n"
+            "def run():\n    send_email.delay(1)\ndef now():\n    send_email(1)\n",
+        },
+    )
+    assert _hops(workspace) == [
+        ("app/emails#run", "celery", "app.emails.send_email", "app/emails#send_email")
+    ]
+    assert ("app/emails#now", "app/emails#send_email") in _edges(workspace)

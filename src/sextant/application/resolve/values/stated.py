@@ -56,6 +56,23 @@ class StatedValues:
         self._types = walk.index.code.fold(TypeReads)
         self._statements = walk.index.code.fold(StatedReturns)
 
+    def named(
+        self, method: str, row: Mapping[str, Any], trail: Trail, frames: "Frames"
+    ) -> Mapping[str, Any]:
+        """`row` with its owner, where a value model states a method of that name and the
+        facts give no owner (a call on another file's object): the one type every path of its
+        receiver ends at. Read by the walk, so it is known during the binding too."""
+        if (
+            row.get("owner") is not None
+            or row.get("receiver") is None
+            or row["name"] not in self._statements.methods
+        ):
+            return row
+        receiver = (SLOT, method, int(str(row["ordinal"])), RECEIVER)
+        owners = {bound_owner(a) for _, a in self._walk.resolve(receiver, trail, frames)}
+        owner = owners.pop() if len(owners) == 1 else None
+        return row if owner is None else {**row, "owner": owner}
+
     def stated_value(
         self,
         site: tuple[str, int],
@@ -85,6 +102,7 @@ class StatedValues:
         if not stated:
             return None
         method = site[0]
+        row = self.named(method, row, trail, frames)
         own = self._statements.of(row)
         if own is None and row["name"] in self._statements.names:
             inherited = self._stated_on_ancestor(site, row, trail, frames)
@@ -122,6 +140,7 @@ class StatedValues:
             return None
         made = self._index.edges.producers.get((method, int(str(receiver))))
         maker = self._index.calls.sites.get((method, min(made))) if made else None
+        maker = None if maker is None else self.named(method, maker, trail, frames)
         applied = None if maker is None else self._statements.of(maker)
         if maker is None or applied is None or applied[0] != RESULT_RETURNS:
             return self._applied_elsewhere(site, row, trail, frames)

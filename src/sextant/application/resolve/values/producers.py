@@ -105,6 +105,7 @@ class Producers:
         row = self._index.calls.sites.get(made)
         if row is None:
             return None
+        row = self._stated.named(made[0], row, trail, frames)
         # **What a value model states of a call on the stated type itself is read before
         # that library method's body**: the body is read where a module class extends the
         # library class, and the entry is the measured statement of what it hands back
