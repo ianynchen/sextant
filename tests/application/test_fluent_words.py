@@ -14,7 +14,11 @@ from sextant.application.resolve.engines.fluent.words import (
     words_of,
 )
 from sextant.application.resolve.shapes.chain_entries import NO_CHAIN, chain_words
-from sextant.application.resolve.shapes.inbound_routes import WordFallback
+from sextant.application.resolve.shapes.inbound_routes import (
+    WordFallback,
+    fallback_word,
+    validated_word_fallback,
+)
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.resources import catalogs_dir
 
@@ -210,3 +214,20 @@ def test_a_chain_word_that_nothing_uses_is_not_read(
 def test_a_command_word_is_refused_where_the_chains_are_routes(shipped: dict[str, Catalog]):
     with pytest.raises(CatalogError, match="only a `root_kind: entry_point` catalog reads"):
         words_of(_says(shipped["fastapi"], path_fallback="construct_name"))
+
+
+def test_a_route_catalog_may_name_the_qualified_fallback(shipped: dict[str, Catalog]):
+    words = words_of(_says(shipped["fastapi"], path_fallback={"name": "qualified_construct_name"}))
+    assert words.path_fallback is not None
+    assert words.path_fallback.catalog.qualified
+
+
+def test_the_qualified_fallback_joins_module_and_function():
+    rule = validated_word_fallback({"name": "qualified_construct_name"}, "here")
+    assert rule is not None
+    assert fallback_word(rule, "app/tasks#send_email(sig_1).") == "app.tasks.send_email"
+
+
+def test_a_respelling_is_refused_on_the_qualified_fallback():
+    with pytest.raises(CatalogError, match="path_fallback"):
+        validated_word_fallback({"name": "qualified_construct_name", "lower": True}, "here")

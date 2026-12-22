@@ -60,3 +60,47 @@ def test_a_subscripted_library_class_binds_its_methods(tmp_path, libraries):
         if "app/main#run" in row["caller"] and row["owner"] is not None
     )
     assert (bound["owner"], bound["resolution"]) == ("celery/app/base/Celery#", "resolved")
+
+
+# --- D3: a root's keyword written beside the row --------------------------------------------
+
+_ROOT_METADATA = """\
+id: throwaway-tasks
+style: fluent
+protocol: temporal
+direction: inbound
+detect: { coordinates: [celery] }
+measured: [{ artifact: celery, versions: ["5.7.0"], identity: reported, by: scripts/probes/celery_rules.md }]
+matches:
+  path_fallback: { name: qualified_construct_name }
+  roots:
+    - { owner: app.main.App, method: task,
+        captures: { http_method: task, url: { keyword: name }, handler: arg0 },
+        metadata: [{ keyword: queue, kind: task_queue }] }
+  steps:
+    - { method: __call__, captures: { handler: arg0 } }
+  terminal: [task, __call__]
+"""
+
+
+def test_a_root_metadata_keyword_becomes_a_metadata_row(tmp_path, libraries):
+    catalogs = tmp_path / "catalogs"
+    catalogs.mkdir()
+    (catalogs / "throwaway-tasks.yml").write_text(_ROOT_METADATA, encoding="utf-8")
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": "class App:\n    def task(self, **options): pass\n"
+            "EMAILS = 'emails'\napp = App()\n"
+            "@app.task(queue=EMAILS)\ndef send_email(x): pass\n"
+        },
+        catalogs=catalogs,
+        locked=_LOCKED_CELERY,
+    )
+    assert [(r["path"], r["resolution"]) for r in workspace.query("endpoints")] == [
+        ("app.main.send_email", "resolved")
+    ]
+    assert [(r["kind"], r["name"], r["value"]) for r in workspace.query("endpoint_metadata")] == [
+        ("task_queue", "queue", "emails")
+    ]

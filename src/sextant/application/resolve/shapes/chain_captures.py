@@ -165,7 +165,22 @@ def root_captures(root: Root, site: dict[str, Any], context: ChainContext) -> di
         captures[DIRECTION] = root.direction
     if root.compose is not None:
         captures[COMPOSE] = root.compose
+    written = _root_metadata_entries(root, site)
+    if written:
+        captures[COLLECTED] = written
     return captures
+
+
+def _root_metadata_entries(root: Root, site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    """The entries a root's `metadata` reads off its own call: each written keyword, its
+    argument read by the value walk where the entry is made (`walk`)."""
+    entries = []
+    for keyword, kind in root.metadata:
+        read = resolve_captures({"value": {"keyword": keyword}}, site)["value"]
+        if read is not None:
+            name = {"kind": "string", "value": keyword}
+            entries.append({"kind": kind, "name": name, "value": read, "walk": True})
+    return tuple(entries)
 
 
 def fold_captures(

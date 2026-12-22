@@ -17,6 +17,7 @@ from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.call_urls import HOLE, UNREADABLE_HOST
 from sextant.domain.closed_sets import ANY_METHOD
 from sextant.domain.paths import EXPRESSION_OPENS
+from sextant.domain.symbols import method_name
 
 # The one `path_join` a catalog may declare, beside "absent" (verbatim). Named once so the
 # engine that validates the catalog and the engine that applies it read the same word.
@@ -145,6 +146,9 @@ def join_prefix(prefix: str | None, path: str, rule: str | None) -> str:
 # The one name a `path_fallback` names on a chain (design 2026-11-06-reading-decorators §3c):
 # the construct the registration receives, its handler.
 CONSTRUCT_NAME = "construct_name"
+# The handler's module and name joined by `.`, as Python spells what it imports: the default
+# name a framework gives what it registers (Celery's `gen_task_name`, design 2026-12-21 D2).
+QUALIFIED_CONSTRUCT_NAME = "qualified_construct_name"
 _WORD_FALLBACK_KEYS = frozenset({"name", "lower", "replace", "drop_suffixes"})
 
 
@@ -156,18 +160,23 @@ class WordFallback:
     # Each text to the text that stands for it, applied in the file's order.
     replace: Mapping[str, str]
     drop_suffixes: tuple[str, ...]
+    # `qualified_construct_name`: the module too, and no respelling.
+    qualified: bool = False
 
 
 def validated_word_fallback(declared: Any, where: str) -> WordFallback | None:
     """A `fluent` catalog's `path_fallback` (design 2026-11-06-reading-decorators §3c,
     approved): what a chain's own word is where its root's `url` capture reads no argument —
     `construct_name`, the handler's own name, or the mapping `{name: construct_name, lower,
-    replace, drop_suffixes}` stating the framework's respelling of it. None where nothing is
+    replace, drop_suffixes}` stating the framework's respelling of it, or `{name:
+    qualified_construct_name}`, the handler's module and name. None where nothing is
     declared. Anything else is refused, `where` naming the catalog."""
     if declared is None:
         return None
     if declared == CONSTRUCT_NAME:
         return WordFallback(lower=False, replace={}, drop_suffixes=())
+    if declared == {"name": QUALIFIED_CONSTRUCT_NAME}:
+        return WordFallback(lower=False, replace={}, drop_suffixes=(), qualified=True)
     replace = declared.get("replace", {}) if isinstance(declared, dict) else None
     suffixes = declared.get("drop_suffixes", []) if isinstance(declared, dict) else None
     if (
@@ -182,17 +191,22 @@ def validated_word_fallback(declared: Any, where: str) -> WordFallback | None:
     ):
         raise CatalogError(
             f"{where}: `path_fallback` is `{CONSTRUCT_NAME}` or `{{name: {CONSTRUCT_NAME}, "
-            f"lower: bool, replace: {{from: to}}, drop_suffixes: [word]}}`, got {declared!r}"
+            f"lower: bool, replace: {{from: to}}, drop_suffixes: [word]}}` or "
+            f"`{{name: {QUALIFIED_CONSTRUCT_NAME}}}`, got {declared!r}"
         )
     return WordFallback(
         lower=declared.get("lower", False), replace=replace, drop_suffixes=tuple(suffixes)
     )
 
 
-def fallback_word(rule: WordFallback, name: str) -> str:
-    """`name` respelled as a `path_fallback` states, each part in order: lower case, each
+def fallback_word(rule: WordFallback, handler: str) -> str:
+    """The word `rule` makes of `handler`, a method symbol without its package prefix
+    (`app/tasks#send_email(sig_…).`): its name respelled as a `path_fallback` states, each part in order: lower case, each
     `replace` pair, then a last part in `drop_suffixes` removed with the `-` before it, where
     the name has a `-` (click 8.5.0's `command`: `init_data_command` is `init-data`)."""
+    name = method_name(handler)
+    if rule.qualified:
+        return f"{handler.split('#', 1)[0].replace('/', '.')}.{name}"
     word = name.lower() if rule.lower else name
     for old, new in rule.replace.items():
         word = word.replace(old, new)

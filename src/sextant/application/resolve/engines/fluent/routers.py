@@ -30,7 +30,7 @@ from sextant.application.resolve.values import (
     producer_paths,
 )
 from sextant.domain.closed_sets import PATH_KIND_PATTERN
-from sextant.domain.symbols import bare_descriptor, method_name
+from sextant.domain.symbols import bare_descriptor
 
 
 def _fallback_word(end: ChainEnd, entry_points: EntryPoints) -> str | None:
@@ -40,7 +40,7 @@ def _fallback_word(end: ChainEnd, entry_points: EntryPoints) -> str | None:
     handler = handler_symbol(end.captures.get("handler"), dict(entry_points.method_symbols))
     if fallback is None or handler is None:
         return None
-    return fallback_word(fallback, method_name(bare_descriptor(handler)))
+    return fallback_word(fallback, bare_descriptor(handler))
 
 
 def mounts_of(

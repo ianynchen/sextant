@@ -103,6 +103,9 @@ class Root:
     # `path_fallback`: how a command's word is made from its handler's name, which only a
     # `root_kind: entry_point` catalog reads (`fluent`); None for the root that declares none.
     path_fallback: WordFallback | None = None
+    # `metadata: [{keyword, kind}]` (design 2026-12-21 D3): each written keyword is one
+    # `endpoint_metadata` entry beside the row.
+    metadata: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -385,6 +388,7 @@ _ROOT_ONLY_WORDS = (
     "via_argument_of",
     "continue",
     "path_fallback",
+    "metadata",
 )
 
 
@@ -457,7 +461,26 @@ def _root(root: dict[str, Any], catalog: Catalog, declared: Declared, where: str
         path_fallback=validated_word_fallback(
             root.get("path_fallback"), f"loading catalog {catalog.source}"
         ),
+        metadata=_root_metadata(root, catalog, method),
     )
+
+
+def _root_metadata(
+    root: dict[str, Any], catalog: Catalog, method: str
+) -> tuple[tuple[str, str], ...]:
+    """A root's `metadata` entries as `(keyword, kind)`, checked."""
+    declared = root.get("metadata", [])
+    if not isinstance(declared, list) or not all(
+        isinstance(entry, dict)
+        and set(entry) == {"keyword", "kind"}
+        and all(isinstance(value, str) and value for value in entry.values())
+        for entry in declared
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: root `{method}`'s `metadata` is "
+            f"`[{{keyword: name, kind: word}}]`, got {declared!r}"
+        )
+    return tuple((entry["keyword"], entry["kind"]) for entry in declared)
 
 
 def _root_method(root: dict[str, Any], catalog: Catalog, where: str) -> str:
