@@ -404,3 +404,162 @@ def test_a_task_defined_in_a_function_is_named_by_its_own_name(tmp_path, librari
     body = "def make():\n    @shared_task\n    def inner(): pass\n"
     workspace = _program(tmp_path, libraries, {"tasks.py": _APP + body})
     assert [row[1] for row in _rows(workspace)] == ["app.tasks.inner"]
+
+
+# --- D6, D9: periodic tasks in code -----------------------------------------------------------
+
+_BEAT = """\
+from datetime import timedelta
+from celery import Celery
+from celery.schedules import crontab, solar
+app = Celery("p")
+FREQ = 120
+@app.task
+def cleanup(a=None): pass
+@app.task
+def report(): pass
+@app.on_after_configure.connect
+def setup(sender: Celery, **kwargs):
+    {call}
+"""
+_CLEANUP = "app/tasks#cleanup"
+
+
+def _scheduled(workspace) -> list[tuple]:
+    return sorted(
+        (
+            (
+                None if row["handler"] is None else _bare(row["handler"]).split("(")[0],
+                row["trigger"],
+                row["name"],
+                row["expression"],
+                row["resolution"],
+            )
+            for row in workspace.query("scheduled_work")
+        ),
+        key=repr,
+    )
+
+
+def _beat(tmp_path, libraries, call: str) -> list[tuple]:
+    return _scheduled(_program(tmp_path, libraries, {"tasks.py": _BEAT.format(call=call)}))
+
+
+@pytest.mark.parametrize(
+    ("call", "row"),
+    [
+        (
+            'sender.add_periodic_task(3600, cleanup.s(), name="a")',
+            (_CLEANUP, "interval", "a", "3600", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(FREQ, cleanup.s(1), name="b")',
+            (_CLEANUP, "interval", "b", "120", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(crontab(hour=3, minute=0), cleanup.s(), name="c")',
+            (_CLEANUP, "crontab", "c", "crontab(hour=3, minute=0)", "resolved"),
+        ),
+        (
+            "sender.add_periodic_task(timedelta(days=1), cleanup.si())",
+            (_CLEANUP, "interval", "", "timedelta(days=1)", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(schedule=60, sig=cleanup.s(), name="k")',
+            (_CLEANUP, "interval", "k", "60", "resolved"),
+        ),
+        (
+            'sender.add_periodic_task(crontab(hour=hash("x") % 24, minute=0), cleanup.s(), name="h")',
+            (_CLEANUP, "crontab", "h", "crontab(hour=<not read>, minute=0)", "partial"),
+        ),
+        (
+            'sender.add_periodic_task(15 * 60, cleanup.s(), name="e")',
+            (_CLEANUP, None, "e", None, "partial"),
+        ),
+        (
+            'sender.add_periodic_task(solar("sunset", 1, 2), cleanup.s(), name="s")',
+            (_CLEANUP, None, "s", None, "unresolved"),
+        ),
+        (
+            "sig = cleanup.s()\n    sender.add_periodic_task(60, sig)",
+            (_CLEANUP, "interval", "", "60", "resolved"),
+        ),
+    ],
+)
+def test_a_periodic_task_is_scheduled_work(tmp_path, libraries, call, row):
+    assert _beat(tmp_path, libraries, call) == [row]
+
+
+def test_a_periodic_task_is_a_scheduled_root(tmp_path, libraries):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {"tasks.py": _BEAT.format(call="sender.add_periodic_task(60, cleanup.s())")},
+    )
+    assert any(
+        row["root_kind"] == "scheduled" and _CLEANUP in row["handler"]
+        for row in workspace.query("roots")
+    )
+
+
+def test_a_helper_pairs_each_schedule_with_its_own_task(tmp_path, libraries):
+    body = (
+        _BEAT.format(call="every(sender, 60, cleanup.s())\n    every(sender, 90, report.s())")
+        + "def every(sender: Celery, seconds, sig):\n    sender.add_periodic_task(seconds, sig)\n"
+    )
+    assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == [
+        (_CLEANUP, "interval", "", "60", "resolved"),
+        ("app/tasks#report", "interval", "", "90", "resolved"),
+    ]
+
+
+def test_an_imported_task_is_the_handler(tmp_path, libraries):
+    files = {
+        "tasks.py": "from celery import Celery\napp = Celery('p')\n@app.task\ndef cleanup(): pass\n",
+        "beat.py": "from celery import Celery\nfrom app.tasks import app, cleanup\n"
+        "@app.on_after_configure.connect\ndef setup(sender: Celery, **kwargs):\n"
+        "    sender.add_periodic_task(60, cleanup.s())\n",
+    }
+    assert _scheduled(_program(tmp_path, libraries, files)) == [
+        (_CLEANUP, "interval", "", "60", "resolved")
+    ]
+
+
+def test_a_subclass_app_schedules_as_celery_does(tmp_path, libraries):
+    body = (
+        "from celery import Celery\nclass Own(Celery): pass\napp = Own('p')\n"
+        "@app.task\ndef cleanup(): pass\n"
+        "def run():\n    app.add_periodic_task(60, cleanup.s())\n"
+    )
+    assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == [
+        (_CLEANUP, "interval", "", "60", "resolved")
+    ]
+
+
+def test_an_unread_signature_is_a_row_with_no_handler(tmp_path, libraries):
+    body = (
+        "from celery import Celery\n"
+        "def add(sender: Celery, sig):\n    sender.add_periodic_task(60, sig, name='n')\n"
+    )
+    assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == [
+        (None, "interval", "n", "60", "resolved")
+    ]
+
+
+def test_an_untyped_sender_gives_no_row(tmp_path, libraries):
+    body = _BEAT.format(call="sender.add_periodic_task(60, cleanup.s())").replace(
+        "sender: Celery", "sender"
+    )
+    assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == []
+
+
+@pytest.mark.declines("celery-beat")
+@pytest.mark.pins("scheduled_call.call-site-owner")
+def test_an_add_periodic_task_of_the_modules_own_class_derives_nothing(tmp_path, libraries):
+    body = (
+        "from celery import Celery\n"
+        "class Bus:\n    def add_periodic_task(self, schedule, sig): pass\n"
+        "app = Celery('p')\n@app.task\ndef cleanup(): pass\n"
+        "def run():\n    Bus().add_periodic_task(60, cleanup.s())\n"
+    )
+    assert _scheduled(_program(tmp_path, libraries, {"tasks.py": body})) == []

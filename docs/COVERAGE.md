@@ -845,7 +845,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**138 of 152 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**139 of 153 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
@@ -872,6 +872,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `cdi-events` | `io.quarkus.arc:arc` | 3.17.5 |
 |  | `jakarta.enterprise:jakarta.enterprise.cdi-api` | 4.1.0 |
 |  | `javax.enterprise:cdi-api` | 1.0.0, 2.0.0 |
+| `celery-beat` | `celery` | 5.7.0 |
 | `celery-send-task` | `celery` | 5.7.0 |
 | `celery-tasks` | `celery` | 5.7.0 |
 | `click` | `click` | 8.5.0 |

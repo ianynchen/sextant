@@ -5130,6 +5130,20 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
+    "scheduled_call.call-site-owner": Guard(
+        what="a call registers a schedule only when its receiver's type is one the catalog "
+        "declares",
+        why="`add_periodic_task` is a name any class may have: without the owner test a "
+        "module's own method would publish scheduled work that nothing runs on a clock",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/engines/scheduled_call/engine.py",
+                find='        if (claim := claims.get((str(owner), str(site["name"])))) is not None:\n',
+                replace='        if (claim := next((v for (_, m), v in claims.items() if m == site["name"]), '
+                "None)) is not None:  # guard disabled by scripts/guard_check.py\n",
+            ),
+        ),
+    ),
     "handler-sends.the-receiver-is-a-task": Guard(
         what="a call of a send method is a hop only where its receiver is a handler of the "
         "catalog's own rows",

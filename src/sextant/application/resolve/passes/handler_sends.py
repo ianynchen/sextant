@@ -34,11 +34,10 @@ from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argum
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import LITERAL, ValueIndex
 from sextant.application.resolve.engines.single_call.words import words_of
+from sextant.application.resolve.shapes.sent_functions import sent_functions
 from sextant.application.resolve.values.index_build import shared_index
 from sextant.application.resolve.values.readers import producer_paths
-from sextant.application.resolve.values.rows import called_function
-from sextant.application.resolve.values.terms import RECEIVER
-from sextant.application.resolve.values.walking import PRODUCER, PRODUCER_CALLED_OBJECT
+from sextant.application.resolve.values.walking import PRODUCER
 from sextant.domain.symbols import bare_descriptor
 
 
@@ -68,7 +67,7 @@ def record_handler_sends(resolve: Resolve) -> None:
         for site in index.calls.sites.values():
             if site.get("name") not in methods or site.get("receiver") is None:
                 continue
-            for function in _received(index, site, views, set()):
+            for function, _ in sent_functions(index, site, views, set()):
                 for path, handler in handlers.get(function, ()):
                     row = _hop(site, catalog.protocol, path, handler)
                     rows.setdefault(tuple(row.values()), row)
@@ -131,31 +130,6 @@ def _hop(site: Mapping[str, Any], protocol: str, path: str, handler: str) -> dic
         "handler": handler,
         "evidence": "compiler",
     }
-
-
-def _received(
-    index: ValueIndex,
-    site: Mapping[str, Any],
-    views: set[str],
-    seen: set[tuple[str, int]],
-) -> Iterator[str]:
-    """The functions `site`'s receiver is, through any view call it is the result of."""
-    caller = str(site["caller"])
-    ordinals = index.edges.producers.get((caller, int(str(site["receiver"]))), ())
-    made = [index.calls.sites.get((caller, ordinal)) for ordinal in ordinals]
-    viewed = [m for m in made if m and m.get("name") in views and m.get("receiver") is not None]
-    for view in viewed:
-        key = (caller, int(str(view["ordinal"])))
-        if key not in seen:
-            seen.add(key)
-            yield from _received(index, view, views, seen)
-    if viewed:
-        return
-    for producer, _ in producer_paths(index, site, RECEIVER, PRODUCER_CALLED_OBJECT):
-        ended = producer.ended_at
-        function = None if ended is None else called_function(ended)
-        if function is not None:
-            yield function
 
 
 PASS = Pass(
