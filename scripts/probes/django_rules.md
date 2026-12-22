@@ -265,6 +265,7 @@ variable that holds a decorator, not a `def` of that name.
 | `condition` | factory | `django.views.decorators.http` (function) |
 | `etag` | factory | `django.views.decorators.http` (function) |
 | `last_modified` | factory | `django.views.decorators.http` (function) |
+| `atomic` | decorator and factory | `django.db.transaction` (function) |
 
 - `login_required` and `staff_member_required` also accept keyword arguments alone
   (`login_required(login_url=...)`). That call returns the decorator, not a wrapped view.
@@ -272,6 +273,9 @@ variable that holds a decorator, not a `def` of that name.
   and calls it as the bare use does: over `require_POST(ok)`, GET gave 405 and POST 200, for
   both names (measured 2026-11-25). So each has two uses: argument 0 written, the "decorator"
   form; argument 0 not written, the "factory" form.
+- `transaction.atomic` has the same two uses (measured 2026-12-21): `atomic(view)`, and
+  `atomic()(view)` or `atomic(using="default")(view)`. It wraps the view in a transaction and
+  calls it.
 - What each decorator answers when its own check fails (a redirect to the login page, 403 on
   a missing CSRF token, 304 on a matching ETag) was not measured. That is the view's own
   behaviour, not a route.

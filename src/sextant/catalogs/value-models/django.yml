@@ -12,7 +12,7 @@ displayName: Django's view decorators, which hand the view on
 #   result runs the view.
 # - Called first, the result applied to the view (`d(args)(view)`, the table's "factory"):
 #   `result_returns: arg0`, the decorator's result stands for the view.
-# - Both uses (`login_required`, `staff_member_required`; ruled 2026-11-25, OI-557): the entry
+# - Both uses (`login_required`, `staff_member_required`, `transaction.atomic`; ruled 2026-11-25, OI-557): the entry
 #   states the two forms of argument 0. Where the call writes it (`login_required(view)`),
 #   `result_calls`; where it does not (`login_required(login_url=...)`, `login_required()`),
 #   `result_returns`: the call made a decorator that hands the view on. Both measured.
@@ -40,6 +40,7 @@ returns_argument:
   - { owner: django.contrib.auth.decorators, method: permission_required, result_returns: arg0, by: scripts/probes/django_rules.md }
   - { owner: django.contrib.auth.decorators, method: user_passes_test, result_returns: arg0, by: scripts/probes/django_rules.md }
   - { owner: django.contrib.admin.views.decorators, method: staff_member_required, result_calls: arg0, result_returns: arg0, by: scripts/probes/django_rules.md }
+  - { owner: django.db.transaction, method: atomic, result_calls: arg0, result_returns: arg0, by: scripts/probes/django_rules.md }
   - { owner: django.urls.conf, method: include, returns: { arg: 0, element: 0 }, by: scripts/probes/django_rules.md }
   - { owner: django.views.generic.base.View, method: as_view, returns_receiver: true, by: scripts/probes/django_rules.md }
   - { owner: django.contrib.admin.sites.AdminSite, method: urls, returns_receiver: true, by: scripts/probes/django_admin_rules.md }

@@ -1319,3 +1319,22 @@ def test_a_helper_that_reads_the_method_is_the_code_the_question_names(tmp_path:
 
 def test_a_view_no_code_doubts_files_no_not_read_question(tmp_path: Path, libraries):
     assert _doubted(tmp_path, libraries, _DEF) == []
+
+
+@pytest.mark.parametrize("decorator", ["@atomic\n", "@atomic()\n", "@atomic(using='default')\n"])
+def test_a_view_under_atomic_is_the_view(tmp_path: Path, libraries, decorator: str):
+    """`django.db.transaction.atomic` wraps the function and runs it, bare or with arguments
+    (probe, "View decorators that hand the view on")."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "urls.py": _HTTP
+            + "from django.db.transaction import atomic\n"
+            + decorator
+            + _DEF
+            + "urlpatterns = [path('x/', v)]\n"
+        },
+    )
+
+    assert _rows(workspace) == [(None, "any", "/x/", _handler("v"), "resolved")]
