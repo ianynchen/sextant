@@ -2382,3 +2382,44 @@ def test_a_descriptor_two_branches_name_is_not_read_as_what_an_object_holds(tmp_
     site = _site(workspace, "app/c#on_class(sig_dd69782a).", "go")
     assert {row["target"] for row in _edges(workspace, site)} == {None}
     workspace.close()
+
+
+def test_a_parameter_that_gathers_arguments_is_a_tuple_or_a_dict(tmp_path: Path):
+    """`*many: M` holds a tuple of `M`, `**named: M` a dict of them, written type or none;
+    `**options: Unpack[Options]` holds an `Options`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import Callable, ParamSpec, TypedDict, Unpack\n"
+            "P = ParamSpec('P')\n"
+            "class M:\n    def go(self):\n        pass\n"
+            "class Options(TypedDict):\n    size: M\n"
+            "def values(**named: M):\n    named.values()\n"
+            "def value(**named: M):\n    named['a'].go()\n"
+            "def part(*many: M):\n    many[0].go()\n"
+            "def each(*many: M):\n    for one in many:\n        one.go()\n"
+            "def many_of(*many: M):\n    many.count(1)\n"
+            "def bare(**named):\n    named.get('a')\n"
+            "def bare_many(*many):\n    many.count(1)\n"
+            "def lists(**named: list[M]):\n    for one in named.values():\n        one.append(1)\n"
+            "def options(**named: Unpack[Options]):\n    named.copy()\n"
+            "def passed(f: Callable[P, M], *many: P.args, **named: P.kwargs):\n"
+            "    named.pop('a')\n",
+        },
+    )
+    for caller, name, wanted in (
+        ("values", "values", "builtins/dict#"),
+        ("value", "go", "app/a/M#"),
+        ("part", "go", "app/a/M#"),
+        ("each", "go", "app/a/M#"),
+        ("many_of", "count", "builtins/tuple#"),
+        ("bare", "get", "builtins/dict#"),
+        ("bare_many", "count", "builtins/tuple#"),
+        ("lists", "append", "builtins/list#"),
+        ("options", "copy", "app/a/Options#"),
+        ("passed", "pop", "builtins/dict#"),
+    ):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
+        found = {(row["target"] or "#").split("#")[0] + "#" for row in _edges(workspace, site)}
+        assert {one.split(" ")[-1] for one in found} == {wanted}, caller
+    workspace.close()

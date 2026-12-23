@@ -1054,7 +1054,14 @@ PINNED: dict[str, list[tuple[object, ...]]] = {
             "app/routing#router_class",
             "resolved",
         ),
-        ("app/routing/router_class$Router#<init>", 0, "virtual", None, None, "unresolved"),
+        (
+            "app/routing/router_class$Router#<init>",
+            0,
+            "virtual",
+            "builtins/dict#setdefault",
+            None,
+            "resolved",
+        ),
         (
             "app/schemas/Base#<clinit>",
             0,
@@ -1393,10 +1400,6 @@ PINNED: dict[str, list[tuple[object, ...]]] = {
         ("app/orders#create", 0, "app/services/OrderService#", "resolved", None),
         ("app/orders#create", 4, "app/schemas/OrderOut#", "resolved", None),
         ("app/orders#get", 0, "app/schemas/OrderOut#", "resolved", None),
-        # `kwargs.setdefault(...)` in the router class's `__init__`, once per construction that
-        # now reaches it (`admin`, `orders`): `kwargs` is a `**` mapping, so not readable.
-        ("app/routing/router_class$Router#<init>", 0, None, "unresolved", "not_readable"),
-        ("app/routing/router_class$Router#<init>", 0, None, "unresolved", "not_readable"),
     ],
     # No open question: a new refusal or question on the fixture fails here.
     "open_questions": [],
