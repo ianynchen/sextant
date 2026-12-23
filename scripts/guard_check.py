@@ -5132,6 +5132,18 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
+    "settings-entries.changed-inside": Guard(
+        what="a settings dict that code changes at a depth (`S['a']['b'] = v`) is not read",
+        why="the entries are read from the writes the facts state: without the test an entry "
+        "replaced or removed inside the dict would be published with its old value",
+        edits=(
+            Edit(
+                path="sextant/application/resolve/values/writes.py",
+                find="            self._changed_lists |= walk.index.fold(_changed_inside)\n",
+                replace="            pass  # guard disabled by scripts/guard_check.py\n",
+            ),
+        ),
+    ),
     "handler-sends.the-receiver-is-a-task": Guard(
         what="a call of a send method is a hop only where its receiver is a handler of the "
         "catalog's own rows",

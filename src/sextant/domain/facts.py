@@ -452,6 +452,11 @@ class CallArgument(BaseModel):
         # own element arguments in `elements`. Never N arguments — unpacking
         # would renumber every slot after it and make arity unreadable.
         "array",
+        # A dict literal whose every key is a written text (fact schema 31, ruled 2026-12-22
+        # by the user): one element per entry, its key in `keyword`; `**` on a `field`
+        # element is that name's own entries. Python alone writes it, for a value written to
+        # a module-level name.
+        "map",
         # W4: an address the code ASSEMBLES rather than states. javac does not
         # build `"/api/" + version + "/orders"` in the bytecode — it emits one
         # `invokedynamic` plus a recipe holding the literal parts — so `value`

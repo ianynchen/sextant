@@ -23,6 +23,11 @@ matches:
     - { owner: celery.app.base.Celery, method: add_periodic_task,
         schedule: { arg: 0, keyword: schedule }, handler: { arg: 1, keyword: sig },
         name: { keyword: name } }
+  # `CELERY_BEAT_SCHEDULE = {"cleanup": {"task": "app.tasks.cleanup", "schedule": ...}}`: each
+  # entry is a job, its task named as a send names it (design 2026-12-21 §5f, D10).
+  # `app.conf.beat_schedule` is not read.
+  settings_entries:
+    - { key: CELERY_BEAT_SCHEDULE, protocol: celery, handler_name: task, schedule: schedule }
   # RULE: a number as a schedule is an interval in seconds, the same type a timedelta gives
   number_kind: interval
   kinds:

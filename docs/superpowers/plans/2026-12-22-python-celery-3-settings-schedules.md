@@ -18,6 +18,21 @@
 
 **Also note:** D7 flattens EVERY upper-case dict setting (`DATABASES`, `LOGGING`, `CACHES`), so each Django project gets new configuration rows. Task 4 counts them.
 
+## Principles check
+
+Compared with `docs/value-reading-scenarios.md` and the code, shape by shape:
+
+| Shape | Existing mechanism reused | New |
+|---|---|---|
+| An entry of a settings dict | the list rule `K[0]`: the value walk's `ELEMENT_OF` steps, `settings_modules._keys` | kind `map`; `Reader.entries` |
+| `S["k"] = v` | `x.append(v)` as a write of the name (`Stores.added`) | none |
+| A star import, a write under a test | the walk's own (`Path.written_under`, `config_existence`) | none |
+| A dict changed in a way not stated | `escapes` (`_changed_lists`) | a change inside a held dict counts too |
+| `crontab(...)`, `timedelta(...)`, a number | `scheduled_call/schedules.py` (part 2) | none |
+| A schedule per environment | `resolved_schedules` (Spring) | `settings_entries` (D10, approved) |
+
+The first draft wrote its own reader of dict entries and its own text of a call; both were removed as duplicates of the rows above.
+
 ## Global Constraints
 
 - `CELERY_BEAT_SCHEDULE.<entry>.task`, `….schedule` are the keys; only upper-case root names in a settings module (`key_names: upper_case`); names below the root keep their case.

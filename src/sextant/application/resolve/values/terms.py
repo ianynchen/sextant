@@ -138,6 +138,8 @@ READ_LISTS = "lists"
 OBJECT_OF = "object-of"
 WRITE_OF = "write-of"
 ELEMENT_OF = "element-of"
+# What the label of such a step starts with where the member is an entry of a dict: its key follows.
+ENTRY = "entry "
 # A write of a binding the path read its value from, where that write runs under tests of its
 # own body (D00 §5 `field_write.guards`, ruling R1 of 2026-11-25): one context per writing
 # method and test set, so two paths through one such write agree and two writes never

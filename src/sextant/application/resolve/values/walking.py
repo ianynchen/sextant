@@ -72,6 +72,9 @@ class Reader:
     # declared return does. False for every other reader, which never reads a declaration as a
     # value.
     declared_types: bool = False
+    # The settings reader: a dict a name holds is read entry by entry, one path each
+    # (`Path.place`). False for every other reader, for which a dict is no one value.
+    entries: bool = False
 
     def __post_init__(self) -> None:
         for name in (
@@ -103,6 +106,8 @@ PRODUCER_CALLED_OBJECT = Reader(parameters_apart=True, functions=True, which_obj
 TYPE = Reader(parameters_apart=True, functions=True, which_object=True, declared_types=True)
 # The chain reader (`shapes.chains`, `scheduled_chain.schedules`): along receivers.
 CHAIN = Reader(parameters_apart=True, along_receivers=True)
+# The settings schedule reader: the call that made each entry of a dict.
+PRODUCER_ENTRIES = Reader(parameters_apart=True, entries=True)
 
 
 class Walking(Protocol):

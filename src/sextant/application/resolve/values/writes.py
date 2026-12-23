@@ -5,7 +5,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE, call_slots
+from sextant.application.resolve.base.argument_slots import (
+    UNFILLED,
+    UNPACKED_MAPPING,
+    UNPACKED_SEQUENCE,
+    call_slots,
+)
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     GUARDS,
@@ -75,19 +80,15 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
     callees = index.call_edges.callees
     call_parameters = index.declared.call_parameters
 
-    def changes(site: Mapping[str, Any]) -> bool:
-        name = str(site["name"])
-        return not name.startswith("__") or name in ("__setitem__", "__delitem__")
-
     changed = {
         str(site["receiver_field"])
         for site in sites.values()
-        if site.get("receiver_field") is not None and changes(site)
+        if site.get("receiver_field") is not None and _changes(site)
     }
     parameters = {
         (method, int(str(site["receiver_parameter"])))
         for (method, _), site in sites.items()
-        if site.get("receiver_parameter") is not None and changes(site)
+        if site.get("receiver_parameter") is not None and _changes(site)
     }
     # The calls that hand a field or a parameter whole to a body, with the parameter it fills.
     handed: list[tuple[str, int, Mapping[str, Any], str]] = []
@@ -122,6 +123,13 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
                 if giver not in parameters:
                     parameters.add(giver)
                     grown = True
+    return _with_other_names(changed, constants)
+
+
+def _with_other_names(
+    changed: set[str], constants: Mapping[str, Sequence[tuple[str | None, Mapping[str, Any]]]]
+) -> frozenset[str]:
+    """`changed` with each name whose value a changed name was written as (`T = S`)."""
     pending = list(changed)
     while pending:
         for _, entry in constants.get(pending.pop(), ()):
@@ -130,6 +138,33 @@ def _changed_lists(index: ValueIndex) -> frozenset[str]:
                 changed.add(str(other))
                 pending.append(str(other))
     return frozenset(changed)
+
+
+def _changes(site: Mapping[str, Any]) -> bool:
+    """Whether a call made on a list or a dict may change it: a written method, or a store or
+    a delete of an element. A read the language makes (`for v in x`, `x[0]`) is none."""
+    name = str(site["name"])
+    return not name.startswith("__") or name in ("__setitem__", "__delitem__")
+
+
+def _changed_inside(index: ValueIndex) -> frozenset[str]:
+    """The fields holding a dict changed at a depth: a call that changes what an element read
+    of the field gives (`S["a"]["b"] = v`, `S["a"].update(m)`), in any body."""
+    sites, producers = index.calls.sites, index.edges.producers
+    changed: set[str] = set()
+    for (caller, _), site in sites.items():
+        if not _changes(site):
+            continue
+        read: Mapping[str, Any] | None = site
+        while read is not None and read.get("receiver_field") is None:
+            receiver = read.get("receiver")
+            made = () if receiver is None else producers.get((caller, int(str(receiver))), ())
+            read = sites.get((caller, min(made))) if made else None
+            if read is not None and read["name"] != "__getitem__":
+                read = None
+        if read is not None and read is not site:
+            changed.add(str(read["receiver_field"]))
+    return _with_other_names(changed, index.writes.constants)
 
 
 def _lists_compared(before: frozenset[str], after: frozenset[str]) -> frozenset[Any]:
@@ -151,6 +186,8 @@ class BindingWrites:
         self._index = walk.index
         self._classes = walk.index.code.fold(ClassReads)
         self._changed_lists = walk.index.fold(_changed_lists, compared=_lists_compared)
+        if walk.reader.entries:
+            self._changed_lists |= walk.index.fold(_changed_inside)
 
     def binding_writes(
         self,
@@ -346,26 +383,18 @@ class BindingWrites:
                         writer,
                     )
                 )
-            elif entry.get("kind") == "array" and writer is not None:
+            elif writer is not None and (
+                entry.get("kind") == "array" or (entry.get("kind") == "map" and reader.entries)
+            ):
+                # A dict as a list: `S["k"] = v` is a write of its own, `{**S, "k": v}`.
                 if self._list_changed(symbol):
                     reached.append((here, unresolved(ESCAPES)))
                     continue
-                own = {
-                    **entry,
-                    "elements": [
-                        e
-                        for e in entry.get("elements") or []
-                        if not (
-                            e.get("keyword") == UNPACKED_SEQUENCE
-                            and e.get("kind") == "field"
-                            and e.get("symbol") == symbol
-                        )
-                    ],
-                }
+                own = _added(entry, symbol)
                 held = on_own(
                     self._walk.entry(own, writer, (BINDING, symbol, writer), here, frames), writer
                 )
-                # The members of one written list are one value, not alternatives: they do
+                # The members of one written list or dict are one value, not alternatives: they do
                 # not count against the path cap (ruled 2026-11-23).
                 members += len(held)
                 reached.extend(held)
@@ -558,6 +587,23 @@ class BindingWrites:
         if any(len(arms) == 2 for arms in flipped.values()):
             return None, False
         return found, opened
+
+
+def _added(entry: Mapping[str, Any], symbol: str) -> dict[str, Any]:
+    """The list or the dict `entry` without the unpacked `symbol` itself (`[*x, v]` written to
+    `x`): what `x` held is read at its other writes."""
+    return {
+        **entry,
+        "elements": [
+            e
+            for e in entry.get("elements") or []
+            if not (
+                e.get("keyword") in (UNPACKED_SEQUENCE, UNPACKED_MAPPING)
+                and e.get("kind") == "field"
+                and e.get("symbol") == symbol
+            )
+        ],
+    }
 
 
 def _names_a_list(index: ValueIndex, symbol: str, seen: set[str]) -> bool:

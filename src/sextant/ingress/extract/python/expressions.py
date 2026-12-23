@@ -193,7 +193,14 @@ class Expressions:
             elements = [read[id(e)] for e in node.elts]
             return part(containers.literal_type(node, node.elts, elements, scope))
         keys = [None if k is None else read[id(k)] for k in node.keys]
-        return part(containers.dict_type(node, keys, [read[id(v)] for v in node.values], scope))
+        found = Part(kind="unresolved")
+        found._typed = containers.dict_type(node, keys, [read[id(v)] for v in node.values], scope)
+        texts = [k.value if isinstance(k, ast.Constant) else None for k in node.keys]
+        if all(isinstance(text, str) for text in texts):
+            found._entries = {
+                str(text): read[id(v)] for text, v in zip(texts, node.values, strict=True)
+            }
+        return found
 
     def _lambda(self, node: ast.Lambda, scope: Scope) -> CallArgument:
         return self._jobs.bodies.read_lambda(node, scope)

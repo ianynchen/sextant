@@ -33,6 +33,7 @@ from sextant.application.resolve.values.rows import called_function, nested_entr
 from sextant.application.resolve.values.terms import (
     CALL,
     ELEMENT_OF,
+    ENTRY,
     HOLE,
     NON_ENUMERABLE,
     NOT_READABLE,
@@ -265,6 +266,28 @@ class Elements:
             trail,
             "element",
         )
+
+    def entries(
+        self,
+        argument: Mapping[str, Any],
+        method: str,
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
+        """Every entry of a dict, each answer with the step naming its key (`Path.place`). An
+        entry not read keeps its own reason: its key names it. An empty dict is `absent`, as
+        an empty list is."""
+        reached: list[Reached] = []
+        for entry in argument["elements"]:
+            step = Step((ELEMENT_OF, *origin), f"{ENTRY}{entry['keyword']}")
+            for path, answer in self._walk.entry(
+                entry, method, (*origin, str(entry["keyword"])), trail, frames
+            ):
+                merged = combine(path, (step,))
+                if merged is not None:
+                    reached.append((merged, answer))
+        return tuple(reached) or only(trail, Answer(kind=ABSENT))
 
     def _unpacked(
         self,

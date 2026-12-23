@@ -17,13 +17,14 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.engines.scheduled_call.words import ScheduledCallWords
 from sextant.application.resolve.shapes.chain_text import chain_text
 from sextant.application.resolve.values.readers import producer_paths
+from sextant.application.resolve.values.terms import Producer
 from sextant.application.resolve.values.walking import PRODUCER
 from sextant.domain.symbols import method_descriptor, short_class_name
 
 _HOLE = "<not read>"
 _RESOLVED, _PARTIAL, _UNRESOLVED = "resolved", "partial", "unresolved"
 # One reading of the schedule: `(trigger, expression, expression_source, resolution)`.
-_Schedule = tuple[str | None, str | None, str | None, str]
+Schedule = tuple[str | None, str | None, str | None, str]
 
 
 def schedules_of(
@@ -32,23 +33,30 @@ def schedules_of(
     slot: int,
     words: ScheduledCallWords,
     reader: Any,
-) -> Iterator[tuple[_Schedule, Trail]]:
+) -> Iterator[tuple[Schedule, Trail]]:
     for producer, path in producer_paths(index, site, slot, reader):
-        ended = producer.ended_at
-        if producer.caller is not None and producer.ordinal is not None:
-            yield _built(index, producer.caller, producer.ordinal, words), path.trail
-        elif (
-            ended is not None
-            and ended.kind == LITERAL
-            and ended.literal_kind == NUMBER
-            and not ended.inexact
-        ):
-            yield (words.number_kind, str(ended.value), None, _RESOLVED), path.trail
-        else:
-            yield _unread(index, site, slot), path.trail
+        yield schedule_of(index, producer, words) or _unread(index, site, slot), path.trail
 
 
-def _built(index: ValueIndex, caller: str, ordinal: int, words: ScheduledCallWords) -> _Schedule:
+def schedule_of(
+    index: ValueIndex, producer: Producer, words: ScheduledCallWords
+) -> Schedule | None:
+    """The schedule at the end of one path, or None where it is neither a call of a known kind
+    nor a number."""
+    if producer.caller is not None and producer.ordinal is not None:
+        return _built(index, producer.caller, producer.ordinal, words)
+    ended = producer.ended_at
+    if (
+        ended is not None
+        and ended.kind == LITERAL
+        and ended.literal_kind == NUMBER
+        and not ended.inexact
+    ):
+        return words.number_kind, str(ended.value), None, _RESOLVED
+    return None
+
+
+def _built(index: ValueIndex, caller: str, ordinal: int, words: ScheduledCallWords) -> Schedule:
     """The schedule a call of a known kind makes, written as the code writes it. A nested call
     is a part not read: `effective` is empty, so no receiver is guessed."""
     made = index.calls.sites[(caller, ordinal)]
@@ -80,7 +88,7 @@ def _arguments(index: ValueIndex, made: Mapping[str, Any]) -> list[Mapping[str, 
     return written
 
 
-def _unread(index: ValueIndex, site: Mapping[str, Any], slot: int) -> _Schedule:
+def _unread(index: ValueIndex, site: Mapping[str, Any], slot: int) -> Schedule:
     """No kind and no expression. Where a call of this method made the argument, it is named."""
     source = site["arguments"][slot].get("source")
     caller = str(site["caller"])

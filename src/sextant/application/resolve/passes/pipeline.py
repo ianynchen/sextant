@@ -34,6 +34,7 @@ from sextant.application.resolve.passes import (
     self_exchange,
     service_identity,
     settings_modules,
+    settings_schedules,
     shadow,
 )
 from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
@@ -67,6 +68,7 @@ PASSES: tuple[Pass, ...] = (
     request_requirements.PASS,
     bean_conditions.PASS,
     resolved_schedules.PASS,
+    settings_schedules.PASS,
     endpoint_attributes.PASS,
     self_exchange.PASS,
     routing_conflicts.PASS,

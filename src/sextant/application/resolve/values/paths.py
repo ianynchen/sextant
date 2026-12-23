@@ -21,6 +21,7 @@ from sextant.application.resolve.values.terms import (
     A_WRITE,
     CALLER_OF,
     ELEMENT_OF,
+    ENTRY,
     FILLED_BY,
     FRAMEWORK_CALL,
     GATHERED,
@@ -89,6 +90,20 @@ class Path:
             return None
         return tuple(
             int(index) if (index := step.label.split()[-1]).isdigit() else None for step in steps
+        )
+
+    def place(self) -> tuple[int | str | None, ...]:
+        """Where in a written dict this path read its value: the key or the index at each
+        depth, outermost first (`K["a"][0]` is `("a", 0)`), None in the place of a list member
+        not read. A step is added once what is inside it was read, so the last is outermost."""
+        labels = [step.label for step in reversed(self.trail) if step.context[0] == ELEMENT_OF]
+        return tuple(
+            label.removeprefix(ENTRY)
+            if label.startswith(ENTRY)
+            else int(index)
+            if (index := label.split()[-1]).isdigit()
+            else None
+            for label in labels
         )
 
     def written_under(self) -> tuple[tuple[str, str], ...]:
