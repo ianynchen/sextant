@@ -22,6 +22,12 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **A Python call on a value a library gives names its method, also where the library writes no types.** The
+  types come from the project's installed type files, else from a copy of `django-stubs` in Sextant, read
+  beside the library's source: `Check.objects.get(pk=1).flip()` reaches `Check.flip`. Also resolved now: a
+  value from a `with` block, a `next(...)` or a type parameter's default, an attribute read on a class
+  (`Order.objects`, `Config.client`), also of a class in another file, and a task below a second decorator,
+  which has its name and handler.
 - **Python Celery periodic tasks in settings are read.** Each entry of `CELERY_BEAT_SCHEDULE` is one
   `scheduled_work` row with its task and kind, and the schedule each settings module gives it, read as the
   schedule of `add_periodic_task(...)` is. `app.conf.beat_schedule` is not read.

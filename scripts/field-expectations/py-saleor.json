@@ -5,7 +5,7 @@
   "build": "uv",
   "python": "3.12",
   "oracle": "The jobs are compared one by one with the source, `saleor/settings.py:673-820`: 20 entries of the dict and one stored under `if OBSERVABILITY_ACTIVE:`.",
-  "notes": "Pinned 2026-12-22 for the periodic tasks of a setting (Python Celery part 3). 21 jobs: 6 `crontab`, 5 whole `timedelta`, 4 `timedelta` whose number comes from the environment (`<not read>`), 6 of saleor's own schedule classes (no kind, no value). 13 jobs name no handler: their tasks have a second decorator below `@app.task` (`@allow_writer()`, a `@contextmanager` function), and such a task's row has no path and no handler (50 of the 100 `celery` rows; the same before part 3). GraphQL is not read for Python, so the 9 inbound HTTP rows are Django's alone.",
+  "notes": "Pinned 2026-12-22 for the periodic tasks of a setting (Python Celery part 3). 21 jobs: 6 `crontab`, 5 whole `timedelta`, 4 `timedelta` whose number comes from the environment (`<not read>`), 6 of saleor's own schedule classes (no kind, no value). Every job names its handler, and each is the function its `task` names in the source. A task with a second decorator below `@app.task` (`@allow_writer()`, a `@contextmanager` function) has its name and handler from 2026-12-23 on. GraphQL is not read for Python, so the 9 inbound HTTP rows are Django's alone.",
   "endpoints": {
     "inbound": {
       "celery": 100,
@@ -28,54 +28,6 @@
       "any ^thumbnail/(?P<instance_id>[.0-9A-Za-z_=\\-]+)/(?P<size>\\d+)/(?:(?P<format>[a-zA-Z]+)/)? (pattern)",
       "celery (unresolved)",
       "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
-      "celery (unresolved)",
       "celery .semgrep.correctness.celery.celery-migration-task-missing-dedicated-queue.migration_task_with_arg",
       "celery .semgrep.correctness.celery.celery-migration-task-missing-dedicated-queue.migration_task_with_args_and_kwargs",
       "celery .semgrep.correctness.celery.celery-migration-task-missing-dedicated-queue.migration_task_with_args_kwargs_and_queue_set_to_raw_value",
@@ -88,6 +40,21 @@
       "celery .semgrep.correctness.celery.celery-migration-task-missing-dedicated-queue.migration_task_with_queue_set_to_raw_value",
       "celery .semgrep.correctness.celery.celery-migration-task-missing-dedicated-queue.migration_task_without_queue_set",
       "celery export-products",
+      "celery saleor.account.migrations.tasks.saleor3_22.populate_user_number_of_orders_task",
+      "celery saleor.account.migrations.tasks.saleor3_23.assign_default_customer_type_to_users_task",
+      "celery saleor.account.migrations.tasks.saleor3_23.delete_digital_customer_events",
+      "celery saleor.account.tasks.finish_creating_user",
+      "celery saleor.account.tasks.trigger_send_password_reset_notification",
+      "celery saleor.app.installation_utils.fetch_brand_data_task",
+      "celery saleor.app.migrations.tasks.saleor3_23.fill_app_extension_settings_task",
+      "celery saleor.app.tasks.install_app_task",
+      "celery saleor.app.tasks.remove_apps_task",
+      "celery saleor.attribute.migrations.tasks.saleor3_22.fulfill_attribute_value_numeric_field",
+      "celery saleor.checkout.migrations.tasks.saleor3_20.clean_duplicated_gift_lines_task",
+      "celery saleor.checkout.migrations.tasks.saleor3_21.fix_shared_address_instances_task",
+      "celery saleor.checkout.migrations.tasks.saleor3_23.propagate_checkout_deliveries_task",
+      "celery saleor.checkout.tasks.automatic_checkout_completion_task",
+      "celery saleor.checkout.tasks.delete_expired_checkouts",
       "celery saleor.checkout.tasks.trigger_automatic_checkout_completion_task",
       "celery saleor.checkout.tasks.update_checkouts_search_vector_task",
       "celery saleor.checkout.tasks.update_checkouts_search_vector_task_batch_process",
@@ -98,17 +65,33 @@
       "celery saleor.core.tasks.delete_files_from_private_storage_task",
       "celery saleor.core.tasks.delete_files_from_storage_task",
       "celery saleor.core.tasks.delete_from_storage_task",
+      "celery saleor.csv.tasks.delete_old_export_files",
       "celery saleor.discount.migrations.tasks.saleor3_17.set_promotion_rule_variants",
       "celery saleor.discount.migrations.tasks.saleor3_17.update_discounted_prices_task",
+      "celery saleor.discount.tasks.clear_promotion_rule_variants_task",
+      "celery saleor.discount.tasks.decrease_voucher_codes_usage_task",
+      "celery saleor.discount.tasks.disconnect_voucher_codes_from_draft_orders_task",
+      "celery saleor.discount.tasks.handle_promotion_toggle",
+      "celery saleor.discount.tasks.release_voucher_code_usage_of_draft_orders",
+      "celery saleor.giftcard.migrations.tasks.saleor3_22.mark_gift_cards_search_index_as_dirty_task",
+      "celery saleor.giftcard.tasks.deactivate_expired_cards_task",
       "celery saleor.giftcard.tasks.update_gift_cards_search_vector_task",
+      "celery saleor.order.migrations.tasks.saleor3_20.clean_duplicated_gift_lines_task",
+      "celery saleor.order.migrations.tasks.saleor3_22.populate_order_line_product_type_id_task",
+      "celery saleor.order.migrations.tasks.saleor3_23.delete_digital_order_events",
       "celery saleor.order.tasks.delete_expired_orders_task",
       "celery saleor.order.tasks.expire_orders_task",
+      "celery saleor.order.tasks.recalculate_orders_task",
+      "celery saleor.order.tasks.send_order_updated",
+      "celery saleor.page.tasks.mark_pages_search_vector_as_dirty",
       "celery saleor.page.tasks.update_pages_search_vector_task",
+      "celery saleor.payment.tasks.transaction_release_funds_for_checkout_task",
       "celery saleor.plugins.admin_email.tasks.send_email_with_link_to_download_file_task",
       "celery saleor.plugins.admin_email.tasks.send_export_failed_email_task",
       "celery saleor.plugins.admin_email.tasks.send_set_staff_password_email_task",
       "celery saleor.plugins.admin_email.tasks.send_staff_order_confirmation_email_task",
       "celery saleor.plugins.admin_email.tasks.send_staff_password_reset_email_task",
+      "celery saleor.plugins.avatax.tasks.api_post_request_task",
       "celery saleor.plugins.user_email.tasks.send_account_confirmation_email_task",
       "celery saleor.plugins.user_email.tasks.send_account_delete_confirmation_email_task",
       "celery saleor.plugins.user_email.tasks.send_fulfillment_confirmation_email_task",
@@ -124,8 +107,25 @@
       "celery saleor.plugins.user_email.tasks.send_request_email_change_email_task",
       "celery saleor.plugins.user_email.tasks.send_set_user_password_email_task",
       "celery saleor.plugins.user_email.tasks.send_user_change_email_notification_task",
+      "celery saleor.product.migrations.tasks.saleor3_23.mark_products_search_index_as_dirty_task",
+      "celery saleor.product.tasks.collection_product_updated_task",
+      "celery saleor.product.tasks.deactivate_preorder_for_variants_task",
+      "celery saleor.product.tasks.fetch_product_media_image_task",
+      "celery saleor.product.tasks.mark_products_search_vector_as_dirty",
+      "celery saleor.product.tasks.recalculate_discounted_price_for_products_task",
       "celery saleor.product.tasks.update_products_search_vector_task",
-      "celery saleor.product.tasks.update_variants_names"
+      "celery saleor.product.tasks.update_variant_relations_for_active_promotion_rules_task",
+      "celery saleor.product.tasks.update_variants_names",
+      "celery saleor.shipping.tasks.drop_invalid_shipping_methods_relations_for_given_channels",
+      "celery saleor.warehouse.tasks.delete_empty_allocations_task",
+      "celery saleor.warehouse.tasks.delete_expired_reservations_task",
+      "celery saleor.warehouse.tasks.update_stocks_quantity_allocated_task",
+      "celery saleor.webhook.transport.asynchronous.transport.generate_deferred_payloads",
+      "celery saleor.webhook.transport.asynchronous.transport.observability_reporter_task",
+      "celery saleor.webhook.transport.asynchronous.transport.observability_send_events",
+      "celery saleor.webhook.transport.asynchronous.transport.send_webhook_request_async",
+      "celery saleor.webhook.transport.asynchronous.transport.send_webhooks_async_for_app",
+      "celery saleor.webhook.transport.synchronous.transport.handle_transaction_request_task"
     ],
     "outbound": [
       "DELETE ",
@@ -137,6 +137,16 @@
     ]
   },
   "scheduled_work": {
+    "remove-apps-marked-as-removed": [
+      "crontab",
+      "saleor/app/tasks#remove_apps_task(sig_dd69782a).",
+      "saleor.settings: crontab(hour=3, minute=0)"
+    ],
+    "delete-expired-checkouts": [
+      "crontab",
+      "saleor/checkout/tasks#delete_expired_checkouts(sig_dd69782a).",
+      "saleor.settings: crontab(hour=0, minute=0)"
+    ],
     "checkout-automatic-completion": [
       null,
       "saleor/checkout/tasks#trigger_automatic_checkout_completion_task(sig_dd69782a).",
@@ -151,6 +161,21 @@
       "interval",
       "saleor/core/tasks#delete_event_payloads_task(sig_dd69782a).",
       "saleor.settings: timedelta(days=1)"
+    ],
+    "delete-old-export-files": [
+      "crontab",
+      "saleor/csv/tasks#delete_old_export_files(sig_dd69782a).",
+      "saleor.settings: crontab(hour=1, minute=0)"
+    ],
+    "handle-promotion-toggle": [
+      null,
+      "saleor/discount/tasks#handle_promotion_toggle(sig_dd69782a).",
+      "saleor.settings: not_readable"
+    ],
+    "deactivate-expired-gift-cards": [
+      "crontab",
+      "saleor/giftcard/tasks#deactivate_expired_cards_task(sig_dd69782a).",
+      "saleor.settings: crontab(hour=0, minute=0)"
     ],
     "update-gift-cards-search-vectors": [
       null,
@@ -172,75 +197,50 @@
       "saleor/page/tasks#update_pages_search_vector_task(sig_dd69782a).",
       "saleor.settings: not_readable"
     ],
+    "release-funds-for-abandoned-checkouts": [
+      "interval",
+      "saleor/payment/tasks#transaction_release_funds_for_checkout_task(sig_dd69782a).",
+      "saleor.settings: timedelta(minutes=10)"
+    ],
+    "deactivate-preorder-for-variants": [
+      "interval",
+      "saleor/product/tasks#deactivate_preorder_for_variants_task(sig_dd69782a).",
+      "saleor.settings: timedelta(hours=1)"
+    ],
+    "recalculate-discounted-price-for-products": [
+      "interval",
+      "saleor/product/tasks#recalculate_discounted_price_for_products_task(sig_dd69782a).",
+      "saleor.settings: timedelta(seconds=<not read>)"
+    ],
     "update-products-search-vectors": [
       null,
       "saleor/product/tasks#update_products_search_vector_task(sig_dd69782a).",
       "saleor.settings: not_readable"
     ],
-    "deactivate-expired-gift-cards": [
-      "crontab",
-      null,
-      "saleor.settings: crontab(hour=0, minute=0)"
-    ],
-    "delete-expired-checkouts": [
-      "crontab",
-      null,
-      "saleor.settings: crontab(hour=0, minute=0)"
-    ],
-    "delete-old-export-files": [
-      "crontab",
-      null,
-      "saleor.settings: crontab(hour=1, minute=0)"
-    ],
-    "remove-apps-marked-as-removed": [
-      "crontab",
-      null,
-      "saleor.settings: crontab(hour=3, minute=0)"
-    ],
-    "update-stocks-quantity-allocated": [
-      "crontab",
-      null,
-      "saleor.settings: crontab(hour=0, minute=0)"
-    ],
-    "deactivate-preorder-for-variants": [
+    "recalculate-promotion-rules": [
       "interval",
-      null,
-      "saleor.settings: timedelta(hours=1)"
+      "saleor/product/tasks#update_variant_relations_for_active_promotion_rules_task(sig_dd69782a).",
+      "saleor.settings: timedelta(seconds=<not read>)"
     ],
     "delete-empty-allocations": [
       "interval",
-      null,
+      "saleor/warehouse/tasks#delete_empty_allocations_task(sig_dd69782a).",
       "saleor.settings: timedelta(days=1)"
     ],
     "delete-expired-reservations": [
       "interval",
-      null,
+      "saleor/warehouse/tasks#delete_expired_reservations_task(sig_dd69782a).",
       "saleor.settings: timedelta(days=1)"
+    ],
+    "update-stocks-quantity-allocated": [
+      "crontab",
+      "saleor/warehouse/tasks#update_stocks_quantity_allocated_task(sig_dd69782a).",
+      "saleor.settings: crontab(hour=0, minute=0)"
     ],
     "observability-reporter": [
       "interval",
-      null,
+      "saleor/webhook/transport/asynchronous/transport#observability_reporter_task(sig_dd69782a).",
       "saleor.settings: timedelta(seconds=<not read>)"
-    ],
-    "recalculate-discounted-price-for-products": [
-      "interval",
-      null,
-      "saleor.settings: timedelta(seconds=<not read>)"
-    ],
-    "recalculate-promotion-rules": [
-      "interval",
-      null,
-      "saleor.settings: timedelta(seconds=<not read>)"
-    ],
-    "release-funds-for-abandoned-checkouts": [
-      "interval",
-      null,
-      "saleor.settings: timedelta(minutes=10)"
-    ],
-    "handle-promotion-toggle": [
-      null,
-      null,
-      "saleor.settings: not_readable"
     ]
   }
 }
