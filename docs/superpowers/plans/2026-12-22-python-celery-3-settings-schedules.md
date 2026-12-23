@@ -4,19 +4,17 @@
 
 **Goal:** Each entry of `CELERY_BEAT_SCHEDULE` is one `scheduled_work` row with its task, kind and per-environment value.
 
-**Architecture:** The Python scanner keeps the entries of a module-level dict literal (D7). The settings-module pass flattens them into `resolved_config` as a YAML map is. A new pass reads the `scheduled_call` catalog's `settings_entries` (D10) and writes the jobs; the existing `record_resolved_schedules` pass fills each environment's value.
+**Architecture:** Reuse, not new readers. The Python scanner keeps the entries of a module-level dict as it keeps a list's elements, and writes `S["k"] = v` as it writes `x.append(v)`. The value walk enumerates the entries as list members, for the readers that ask (`Reader.entries`). `settings_modules` names each member a key. A new pass turns the entries a catalog names (`settings_entries`, D10) into jobs with part 2's schedule reader.
 
 **Tech Stack:** Python, DuckDB workspace, YAML catalogs.
 
 **Spec:** `docs/superpowers/specs/2026-12-21-python-celery-design.md` §5f, §6 D7, D10.
 
-## Decisions for the user (the design does not settle them)
+## Rulings (user, 2026-12-22)
 
-**P1. A new fact argument kind, `map`.** `elements` holds the values; each element's `keyword` is its key. D7 approved the reading, not the spelling.
-Looked up: a map literal as a value → "A map or dict as a value source" (a LOOKUP, not supported); JVM: bytecode has no map literal; the nearest is the YAML map (`ingress/read/yaml_config.py`). Rejected: kind `array` with keys, because every list reader would then read a dict as a list.
+**P1. A new fact argument kind, `map`: approved.** `elements` holds the values; each element's `keyword` is its key.
 
-**P2. A dict entry that is a call is stated as the code writes it.** `resolved_config` gets value `crontab(hour=0, minute=0)`, reason `not_readable`, detail "the value of K is a call, stated as the code writes it". Of saleor's 21 entries, 13 write a call and 8 write a name; without this, `resolved_schedules` has no value for the 13 calls.
-Looked up: a schedule as configuration → Spring `scheduling.cron: "0 0 * * *"` (a text in a file; no call there); the partial settings row (text plus `not_readable`, `settings_modules._stated`). It applies to every call in a settings dict, not only schedules.
+**P2 (a call stated as written, as a new configuration rule): withdrawn.** The user: "you should be able to understand this. Two parameters with name and value. We can parse them and record." and "I told you to reuse existing rather than reinvent". Part 2's reader (`scheduled_call/schedules.py`) reads the schedule. Verified by a trial on seven forms: `crontab(...)`, `timedelta(days=1)`, a number and a name for a number are read; an argument from the environment is `<not read>`, `partial`; a project's own class gives no kind and no expression.
 
 **Also note:** D7 flattens EVERY upper-case dict setting (`DATABASES`, `LOGGING`, `CACHES`), so each Django project gets new configuration rows. Task 4 counts them.
 
@@ -40,7 +38,7 @@ Looked up: a schedule as configuration → Spring `scheduling.cron: "0 0 * * *"`
 4. A dict name used as an ordinary value (`f(MAPPING)`, `MAPPING["a"]`): the same answer as before. Test in Task 1.
 5. A large `LOGGING` dict or a big table of constants: time and row count stay small. Measured in Task 4.
 
-**Stated limit (no test):** `.update(...)`, `.pop(...)` and `del` on the dict are not followed; entries are stated as written.
+**A change the facts do not state (`.update(...)`, `.pop(...)`):** the dict is not read (`escapes`), the rule lists have. Test in Task 2.
 
 ## Test setup (all tasks)
 
@@ -53,110 +51,30 @@ Run command (worktree W):
 
 ### Task 1: the scanner keeps a module-level dict's entries
 
-**Files:**
-- Modify: `src/sextant/domain/facts.py` (kind `map`), `src/sextant/domain/version.py` (31, history line)
-- Modify: `src/sextant/ingress/extract/python/expressions.py` (`_collection`)
-- Modify: the D00 argument-grammar table
-- Test: the new test file
+**Files:** `domain/facts.py`, `domain/version.py` (31), `ingress/extract/python/expressions.py` (`_collection`), `ingress/extract/python/stores.py` (`in_order`, and the item write beside `added`), D00 table. Test: the new test file.
 
-**Interfaces:**
-- Produces: `CallArgument(kind="map", elements=[...])`, element `keyword` = the key, a nested dict is a nested `map`. Written only for a dict literal in a module body whose every key is a written text and that has no `**`. Otherwise as today (`unresolved`). The value's type stays the `dict[K, V]` it is today.
+**Produces:** `CallArgument(kind="map", elements=[...])`, element `keyword` = key, nested dicts nested; only in a module body, every key a written text, no `**`; the last of two equal keys is kept. `S["k"] = v` on a module-level name that holds a map is the field write `{**S, "k": v}` under the write's guards: the name's own entries are the element `{kind: field, symbol: S, keyword: "**"}`, replaced in straight-line code by the entries held at that line.
 
-- [ ] **Step 1: Write the failing tests**
+- [ ] Tests first: entries and nesting kept; `**B` and a name as key stay `unresolved`; an item write in straight-line code gives one merged map; an item write under a test keeps its `guards`; a dict inside a function is as before.
+- [ ] Implement; run the new tests, `tests/ingress`, `tests/application/test_values.py`, `tests/architecture`. Commit.
 
-```python
-def test_a_module_level_dict_keeps_its_entries(tmp_path, libraries):
-    ws = _settings(tmp_path, libraries, 'S = {"a": {"b": 1}}\n')
-    value = _written(ws, "app/settings#S.")  # the field_write's value, parsed
-    assert value["kind"] == "map"
-    assert value["elements"][0]["keyword"] == "a"
-    assert value["elements"][0]["elements"][0] | {"keyword": "b", "value": 1} == value["elements"][0]["elements"][0]
+### Task 2: the walk enumerates entries; a settings dict is one key per leaf
 
-@pytest.mark.parametrize("body", ['B = {}\nS = {**B, "a": 1}\n', 'K = "k"\nS = {K: 1}\n'])
-def test_a_dict_with_an_unwritten_key_is_not_read(tmp_path, libraries, body):
-    assert _written(_settings(tmp_path, libraries, body), "app/settings#S.")["kind"] == "unresolved"
-```
+**Files:** `values/walking.py` (`Reader.entries: bool = False`), `values/core.py`, `values/elements.py`, `values/writes.py`, `values/paths.py` (`members()` gives the key text for an entry), `passes/settings_modules.py` (`_keys`, existence per key).
 
-Add one test that a call taking the dict (`f(S)`) and `S["a"]` give the same resolved value and reason as on `main` (write the expected rows from a run before the change).
+**Produces:** with `entries`, a `map` answers one path per entry; without it, `not_readable` as before. Keys: `K.a.b`, and `K.a[0]` for a list inside.
 
-- [ ] **Step 2:** Run. Expected: the first test fails (`unresolved` != `map`).
-- [ ] **Step 3:** Implement. Module body = the `<clinit>` of a module, not of a class.
-- [ ] **Step 4:** Run the new tests, `tests/ingress`, `tests/application/test_values.py`, `tests/architecture`. Expected: pass, except the vocabulary test if it needs the P1 approval entry; add it with the user's words and date.
-- [ ] **Step 5:** Commit `feat: a module-level dict keeps its entries (fact schema 31)`.
-
-### Task 2: a settings module's dict is flattened into `resolved_config`
-
-**Files:**
-- Create: `src/sextant/application/resolve/shapes/written_maps.py` (the entries of one written name)
-- Create: `src/sextant/application/resolve/passes/settings_maps.py` (their configuration rows)
-- Modify: `src/sextant/application/resolve/passes/settings_modules.py` (hands a map name to `settings_maps`)
-- Test: the new test file
-
-**Interfaces:**
-- Consumes: kind `map` (Task 1).
-- Produces:
-  `written_entries(index: ValueIndex, symbol: str) -> Iterator[Entry]` with
-  `Entry(suffix: str, argument: Mapping, writer: str, site: Mapping | None)`: `suffix` is `.a.b` as the YAML reader joins map keys (a list member `[0]`); `argument` is a leaf; `writer` the module body; `site` the `__setitem__` call that wrote it, else None. It follows: the name's own map writes; `NAME["k"] = v` in the same module; a name taken from another module (`from base import *`); and, for a leaf that is a module constant holding one call, that call's `source`.
-
-- [ ] **Step 1: Write the failing tests** (rows as `(key, value, environment, unresolved_reason)` from `resolved_config`)
-
-```python
-_BEAT = '''import datetime
-from celery.schedules import crontab
-PERIOD = 30
-CELERY_BEAT_SCHEDULE = {
-    "a": {"task": "app.tasks.send_email", "schedule": crontab(hour=1, minute=0)},
-    "b": {"task": "app.tasks.send_email", "schedule": PERIOD},
-}
-'''
-```
-
-- `test_each_leaf_is_a_key`: `("CELERY_BEAT_SCHEDULE.a.task", "app.tasks.send_email", "app.settings", None)`, `(….a.schedule, "crontab(hour=1, minute=0)", …, "not_readable")`, `(….b.schedule, "30", …, None)`; no row with key `CELERY_BEAT_SCHEDULE`.
-- `test_an_argument_not_read_is_a_hole`: `timedelta(seconds=int(os.environ["X"]))` → value `timedelta(seconds=<not read>)`, `not_readable`.
-- `test_an_item_write_under_a_test_is_not_evaluated`: `if PERIOD:\n    CELERY_BEAT_SCHEDULE["c"] = {...}` → the key `….c.task` exists with a `config_existence` entry whose evidence names `` `PERIOD` ``.
-- `test_a_star_import_brings_the_entries`: `base.py` holds `CELERY_BEAT_SCHEDULE`, `settings.py` does `from app.base import *` → rows for environment `app.settings`.
-- `test_a_written_secret_is_masked`: `DATABASES = {"default": {"PASSWORD": "hunter2"}}` → the text `hunter2` is in neither the exported bundle nor the module document.
-
-- [ ] **Step 2:** Run. Expected: fail (one row `CELERY_BEAT_SCHEDULE`, `not_readable`).
-- [ ] **Step 3:** Implement. A leaf's value is `settings_modules._stated` over the walk, as a name's is; a leaf that is a call result is written by `shapes/chain_text.chain_text([site], {}, hole="<not read>")` with the class's short name, per P2.
-- [ ] **Step 4:** Run the new tests, `tests/architecture`, and the settings tests (`grep -rl resolved_config tests/application`). Expected: pass.
-- [ ] **Step 5:** Commit `feat: a settings dict is flattened into configuration keys (D7)`.
+- [ ] Tests first: one row per leaf and none for the name; a star import; an entry written under a test has a `config_existence` entry and the others none; `.update(...)` leaves the name unread; `f(MAPPING)` as before; a password in `DATABASES` is masked in the bundle and the document.
+- [ ] Implement; run the new tests, the settings tests, `tests/architecture`. Commit.
 
 ### Task 3: `settings_entries` writes the jobs
 
-**Files:**
-- Modify: `src/sextant/application/resolve/engines/scheduled_call/words.py`
-- Create: `src/sextant/application/resolve/passes/settings_schedules.py`; add its `PASS` to `passes/pipeline.py`
-- Modify: `src/sextant/catalogs/celery-beat.yml`:
+**Files:** `engines/scheduled_call/words.py`, `engines/scheduled_call/schedules.py` (the reading of one producer is a function both callers use), `shapes/settings_sources.py` (which modules are settings and what each holds, moved out of `settings_modules.py`), create `passes/settings_schedules.py`, `passes/pipeline.py`, `catalogs/celery-beat.yml`, word lists, `scripts/guard_check.py`.
 
-```yaml
-protocol: celery
-matches:
-  settings_entries:
-    - { key: CELERY_BEAT_SCHEDULE, handler_name: task, schedule: schedule }
-```
+**Produces:** `SettingsEntries(key, handler_name, schedule)`. The pass runs after `record_resolved_schedules` (which empties `resolved_schedules`) and inserts one `scheduled_work` row per entry (expression `${KEY.<entry>.schedule}`, `unresolved`) and one `resolved_schedules` row per environment with the text part 2's reader gives; an environment without the entry is `external`.
 
-- Modify: `tests/architecture` word lists; `scripts/guard_check.py`
-- Test: the new test file
-
-**Interfaces:**
-- Consumes: `written_entries` (Task 2); `engines/scheduled_call/schedules.schedules_of(index, site, slot, words, reader)` with the synthetic site `{"caller": writer, "ordinal": -1, "arguments": [leaf]}`.
-- Produces: `ScheduledCallWords.settings_entries: tuple[SettingsEntries, ...]`, `SettingsEntries(key: str, handler_name: str, schedule: str)`; a row with other keys, or a catalog with `settings_entries` and no `protocol`, is a `CatalogError`.
-- The pass runs after `derive_endpoints` (the served rows) and before `record_resolved_schedules`. It reads served rows as `passes/handler_sends.py` does.
-
-- [ ] **Step 1: Write the failing tests** (rows as `(handler, trigger, name, expression, resolution)` from `scheduled_work`; env rows as `(name, environment, value)` from `resolved_schedules`)
-
-- `test_each_entry_is_a_job` (with `_BEAT`): `("app/tasks#send_email", "crontab", "a", "${CELERY_BEAT_SCHEDULE.a.schedule}", "unresolved")` and `(…, "interval", "b", "${CELERY_BEAT_SCHEDULE.b.schedule}", "unresolved")`.
-- `test_each_environment_has_its_value`: `("a", "app.settings", "crontab(hour=1, minute=0)")`, `("b", "app.settings", "30")`.
-- `test_a_task_name_no_row_serves_keeps_the_name`: `"task": "other.thing"` → handler None, name kept.
-- `test_a_schedule_of_the_projects_own_class_has_no_kind`: `"schedule": Mine(60)` → trigger None, value `Mine(60)`.
-- `test_one_entry_in_two_modules_is_one_job`: two settings modules write entry `a`, one with `crontab`, one with `30` → one row, trigger None; two env rows.
-- words: `test_a_settings_entry_needs_its_three_keys` → `CatalogError`.
-
-- [ ] **Step 2:** Run. Expected: fail (no `scheduled_work` rows).
-- [ ] **Step 3:** Implement. Any module that writes the named setting gives entries; the row is one per `(handler, name, expression)`.
-- [ ] **Step 4:** Run the new tests, `tests/architecture`, `tests/application/test_python_celery.py`, the scheduled-work render tests, and `python scripts/guard_check.py <the new guard>`. Expected: pass, guard killed.
-- [ ] **Step 5:** Commit `feat: CELERY_BEAT_SCHEDULE entries are scheduled work (D10)`.
+- [ ] Tests first: each entry is a job with its handler, kind and name; each environment has its value; a task name no row serves keeps the job with no handler; an own schedule class has no kind and no value; one entry in two modules with two kinds is one job with no kind; a settings row without its three keys is a `CatalogError`.
+- [ ] Implement; run the new tests, `tests/architecture`, the Celery and scheduled-work tests, the new guard. Commit.
 
 ### Task 4: measure on real projects, pins, docs
 
@@ -164,7 +82,7 @@ matches:
 - Create: `scripts/field-expectations/py-saleor.json` (and its `.uv.lock` if saleor's lock needs one)
 - Modify: `docs/COVERAGE.md` (Celery row; the Django row still says "not merged"), `docs/coverage/python.md`, `docs/value-reading-scenarios.md`, `CHANGELOG.md`, the spec's State line
 
-- [ ] **Step 1:** Run saleor. Expected: 21 jobs. Read every row against `saleor/settings.py`; record kind and handler counts.
+- [ ] **Step 1:** Run saleor. Expected: 20 jobs (6 `crontab`, 5 whole `timedelta`, 3 `timedelta` from the environment, 6 of its own class). Read every row against `saleor/settings.py`; record kind and handler counts.
 - [ ] **Step 2:** Run all field pins with the worktree code. Expected: no lost row. Count new `resolved_config` rows per Django project and the change in time; read every changed count. Report both to the user.
 - [ ] **Step 3:** Full suite on 3.14 and 3.12 (`uv sync --extra dev` for the 3.12 environment), guard check, ruff.
 - [ ] **Step 4:** Write the docs with the measured numbers. Commit `docs: Celery part 3 — COVERAGE, scenarios, CHANGELOG`.
