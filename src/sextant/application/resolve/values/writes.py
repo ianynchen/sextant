@@ -222,7 +222,15 @@ class BindingWrites:
                 if entry.get("kind") == "field" and entry.get("symbol") is not None
                 else None
             )
-            if literal_kind is not None and entry.get("value") is not None:
+            if (
+                reader.entries
+                and entry.get("kind") in ("map", "field")
+                and _written_anew(constants, symbol) > 1
+            ):
+                # The facts give the writes no order, and the keys of two dicts do not tell
+                # that one replaced the other, as two values of one name do.
+                reached.append((here, unresolved(NOT_READABLE)))
+            elif literal_kind is not None and entry.get("value") is not None:
                 reached.append(
                     (here, Answer(kind=LITERAL, value=entry["value"], literal_kind=literal_kind))
                 )
@@ -279,11 +287,6 @@ class BindingWrites:
                 # A dict as a list: `S["k"] = v` is a write of its own, `{**S, "k": v}`.
                 if self._list_changed(symbol):
                     reached.append((here, unresolved(ESCAPES)))
-                    continue
-                if entry.get("kind") == "map" and _written_anew(constants, symbol) > 1:
-                    # The facts give the two writes no order, and their keys do not tell that
-                    # one replaced the other, as two values of one name do.
-                    reached.append((here, unresolved(NOT_READABLE)))
                     continue
                 own = _added(entry, symbol)
                 held = on_own(

@@ -128,13 +128,25 @@ class Decided:
     def _may_decide(self, guards: str, method: str) -> bool:
         """Whether a test of `guards` reads a value that something writes as a literal one
         step away: a parameter one caller passes a written value for (or leaves to a written
-        default), a name one write gives a written value. Read off the index, no walk: the
-        cost bound of a write's tests (`ran`). A value that reaches its literal through two
-        steps is not decided for a write (OI-563)."""
+        default), a name one write gives a written value, itself or as another such name (`from
+        .base import *` writes the module's `DEBUG` from `base`'s). Read off the index, no
+        walk: the cost bound of a write's tests (`ran`). A value that reaches its literal
+        through two calls is not decided for a write (OI-563)."""
 
         def written(entry: Mapping[str, Any] | None) -> bool:
             kind = None if entry is None else str(entry.get("kind"))
             return kind in ANSWER_KIND_OF or kind in ("null", "lambda", "class")
+
+        def named(symbol: str, seen: frozenset[str]) -> bool:
+            return symbol not in seen and any(
+                written(entry)
+                or (
+                    entry.get("kind") == "field"
+                    and entry.get("symbol") is not None
+                    and named(str(entry["symbol"]), seen | {symbol})
+                )
+                for _, entry in self._index.writes.constants.get(symbol, ())
+            )
 
         for guard in guards_of(guards):
             value = guard.get("value")
@@ -142,10 +154,8 @@ class Decided:
                 continue
             if written(value):
                 return True
-            if value.get("kind") == "field" and value.get("symbol") is not None:
-                writes = self._index.writes.constants.get(str(value["symbol"]), ())
-                if any(written(entry) for _, entry in writes):
-                    return True
+            if value.get("kind") == "field" and named(str(value.get("symbol")), frozenset()):
+                return True
             if value.get("kind") == "parameter" and value.get("value") is not None:
                 index = int(str(value["value"]))
                 self._walk.depends((READ_CALLERS, method))

@@ -1,6 +1,6 @@
 """Which fields hold a list or a dict that a call changes in a way the facts do not state."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import (
@@ -29,7 +29,7 @@ def changed_lists(index: ValueIndex) -> frozenset[str]:
     what it changed (`lists_compared`)."""
     if not index.rules.lists_change_in_place:
         return frozenset()
-    sites, constants = index.calls.sites, index.writes.constants
+    sites = index.calls.sites
     changed = {
         str(site["receiver_field"])
         for site in sites.values()
@@ -41,7 +41,7 @@ def changed_lists(index: ValueIndex) -> frozenset[str]:
         if site.get("receiver_parameter") is not None and _changes(site)
     }
     changed |= _handed_on(index, index.call_edges.callees, parameters)
-    return _with_other_names(changed, constants)
+    return _with_other_names(index, changed)
 
 
 # A field, or a parameter of a method (`_whole_of`).
@@ -122,16 +122,27 @@ def _whole_of(index: ValueIndex, caller: str, value: object) -> _Holder | None:
 
 
 def _with_other_names(
-    changed: set[str], constants: Mapping[str, Sequence[tuple[str | None, Mapping[str, Any]]]]
+    index: ValueIndex, changed: set[str], *, inside: bool = False
 ) -> frozenset[str]:
-    """`changed` with each name whose value a changed name was written as (`T = S`)."""
+    """`changed` with each name whose value a changed name was written as (`T = S`), and,
+    `inside`, each whose element one was written as (`T = S["a"]`)."""
     pending = list(changed)
     while pending:
-        for _, entry in constants.get(pending.pop(), ()):
-            other = entry.get("symbol")
-            if entry.get("kind") == "field" and other is not None and str(other) not in changed:
-                changed.add(str(other))
-                pending.append(str(other))
+        name = pending.pop()
+        others: list[object] = [
+            entry.get("symbol")
+            for _, entry in index.writes.constants.get(name, ())
+            if entry.get("kind") == "field"
+        ]
+        if inside:
+            others += [
+                _whole_of(index, writer, entry.get("source"))
+                for writer, entry in index.writes.produced.get(name, ())
+            ]
+        for other in others:
+            if isinstance(other, str) and other not in changed:
+                changed.add(other)
+                pending.append(other)
     return frozenset(changed)
 
 
@@ -164,15 +175,7 @@ def changed_inside(index: ValueIndex) -> frozenset[str]:
         elif held is not None:
             parameters.add(held)
     changed |= _handed_on(index, index.call_edges.callees, parameters, inside=True)
-    # The names an element of a dict was written to, each with that dict.
-    pending = list(changed)
-    while pending:
-        for writer, entry in index.writes.produced.get(pending.pop(), ()):
-            whole = _whole_of(index, writer, entry.get("source"))
-            if isinstance(whole, str) and whole not in changed:
-                changed.add(whole)
-                pending.append(whole)
-    return _with_other_names(changed, index.writes.constants)
+    return _with_other_names(index, changed, inside=True)
 
 
 def lists_compared(before: frozenset[str], after: frozenset[str]) -> frozenset[Any]:

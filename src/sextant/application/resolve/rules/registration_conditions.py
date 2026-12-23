@@ -154,6 +154,10 @@ class Conditions:
     _methods: dict[tuple[str, bool], Alternatives] = field(default_factory=dict)
     _entered: set[str] = field(default_factory=set)
 
+    def undecided(self) -> "Conditions":
+        """These conditions with every test left open."""
+        return Conditions(self.guards, self.callers)
+
     def setting_holds(self, guard: Guard, key: str, environment: str) -> bool | None:
         """Whether `guard`, a test on the one key `key`, goes its way in `environment` (the
         approved note of R3, 2026-11-25): decided where the test has one of the R2 forms and

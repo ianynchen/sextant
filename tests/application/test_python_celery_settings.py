@@ -154,6 +154,7 @@ def test_a_list_a_star_import_brings_and_this_module_changes(tmp_path, libraries
     "change",
     [
         "d = S['b']\nd['c'] = 2",
+        "d = S['b']\ne = d\ne['c'] = 2",
         "def f(d):\n    d['c'] = 2\nf(S['b'])",
         "def f(d):\n    d['b']['c'] = 2\nf(S)",
         "def g(d):\n    d['c'] = 2\ndef f(d):\n    g(d['b'])\nf(S)",
@@ -166,10 +167,41 @@ def test_a_dict_changed_through_another_name_is_not_read(tmp_path, libraries, ch
 
 
 @pytest.mark.parametrize("first", ["{'a': 1}", "BASE"])
-def test_a_dict_written_twice_is_not_the_two_joined(tmp_path, libraries, first):
-    body = f"BASE = {{'a': 1}}\nS = {first}\nS = {{'b': 2}}\n"
+@pytest.mark.parametrize("second", ["{'b': 2}", "OTHER"])
+def test_a_dict_written_twice_is_not_the_two_joined(tmp_path, libraries, first, second):
+    body = f"BASE = {{'a': 1}}\nOTHER = {{'b': 2}}\nS = {first}\nS = {second}\n"
     found = _config(_settings(tmp_path, libraries, body), "S")
     assert found == {"S": (None, "not_readable")}
+
+
+@pytest.mark.parametrize(
+    "debug",
+    [
+        "from app.base import *",
+        "from app.base import DEBUG",
+        "OFF = False\nDEBUG = OFF",
+        "def off():\n    return False\nDEBUG = off()",
+    ],
+)
+def test_what_a_test_the_code_decides_keeps_out_is_not_shown_as_set(tmp_path, libraries, debug):
+    body = (
+        f"{debug}\nS = {{'a': 1}}\nif DEBUG:\n    X = 1\n    S['b'] = 2\nif not DEBUG:\n    Z = 3\n"
+    )
+    workspace = _settings(tmp_path, libraries, body, base="DEBUG = False\n")
+    assert _config(workspace, "Z") == {"Z": ("3", None)}
+    # Not read, or said to depend on the test: never a value that is always set.
+    tested = _tested(workspace)
+    for name in ("X", "S.b"):
+        value, _ = _config(workspace, name.split(".")[0]).get(name, (None, None))
+        assert value is None or tested.get(name) == "DEBUG"
+
+
+def test_a_debug_job_the_code_turns_off_is_no_job(tmp_path, libraries):
+    body = (
+        "from app.base import *\nCELERY_BEAT_SCHEDULE = {}\nif DEBUG:\n"
+        "    CELERY_BEAT_SCHEDULE['a'] = {'task': 'app.tasks.clean', 'schedule': 5}\n"
+    )
+    assert _jobs(_settings(tmp_path, libraries, body, base="DEBUG = False\n")) == []
 
 
 def test_an_empty_inner_dict_filled_later_is_its_entries(tmp_path, libraries):
@@ -203,6 +235,9 @@ def test_a_secret_in_a_settings_dict_leaves_the_bundle_masked(tmp_path, librarie
         "DATABASES['other'] = {'PASSWORD': 'shown-3', 'HOST': 'db.local'}\n"
         "API_TOKENS = {'stripe': 'shown-4', 'more': {'x': ['shown-5']}}\n"
         "def connect(password): pass\nconnect(password='shown-6')\n"
+        "import os\nX = os.environ['X']\n"
+        "MORE = {'token': 'shown-7' + X, 'secret': f'shown-8{X}', 'my password': 'shown-9',\n"
+        "  'db/password': 'shown-10', 'pin_token': 987654321}\n"
     )
     workspace = _settings(tmp_path, libraries, body)
     out = tmp_path / "bundle"
@@ -214,7 +249,7 @@ def test_a_secret_in_a_settings_dict_leaves_the_bundle_masked(tmp_path, librarie
         str(file.name): str(duckdb.sql(f"SELECT * FROM '{file}'").fetchall())
         for file in out.rglob("*.parquet")
     }
-    assert {name for name, held in text.items() if "shown-" in held} == set()
+    assert {n for n, held in text.items() if "shown-" in held or "987654321" in held} == set()
     assert {"field_writes.parquet", "raw_facts.parquet"} <= {
         name for name, held in text.items() if "db.local" in held
     }

@@ -147,7 +147,10 @@ def _existence(
     it under no test. A test of the code: not evaluated."""
     found: set[Conjunction] = set()
     for path in paths:
-        found |= conditions.of_sites(path.writes_under(), path.calls_into(), on=path)
+        read = path.writes_under(), path.calls_into()
+        # The value was read on this path, so a test decided against it here (one the walk
+        # leaves open, OI-563) is shown as the open test: never as no test at all.
+        found |= conditions.of_sites(*read, on=path) or conditions.undecided().of_sites(*read)
     if not found or () in found or frozenset(found) == UNCONDITIONAL:
         return []
     # Written in both arms of one test (`if T: K = a` / `else: K = b`): always written.
