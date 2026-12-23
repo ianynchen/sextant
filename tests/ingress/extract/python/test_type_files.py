@@ -58,6 +58,24 @@ def test_a_library_that_ships_its_types_is_its_own(tmp_path: Path, shipped: Path
     assert _types(files, "lib") is None
 
 
+def test_own_type_files_without_the_marker_come_after_the_shipped_copy(
+    tmp_path: Path, shipped: Path
+):
+    """pycurl ships `_pycurl.pyi` with one line, `def __getattr__(name) -> Any`, and no
+    `py.typed`: by PEP 561 its types are the stub package's."""
+    placeholder = "from typing import Any\ndef __getattr__(name: str) -> Any: ...\n"
+    library = _install(
+        tmp_path / "site",
+        "lib",
+        "2.0",
+        {**_SOURCE, "lib/only.pyi": placeholder, "lib/own.pyi": "def h() -> int: ...\n"},
+    )
+    files = _files(library, shipped)
+    only, own = files.source("lib/only"), files.source("lib/own")
+    assert only is not None and only.provider.origin == "typeshed@c0/lib@1.0"
+    assert own is not None and own.provider.origin == "lib"
+
+
 def test_an_installed_stub_package_comes_first(tmp_path: Path, shipped: Path):
     site = tmp_path / "site"
     library = _install(site, "lib", "2.0", {**_SOURCE, "lib/py.typed": ""})

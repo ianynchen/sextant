@@ -10,9 +10,9 @@ the pinned typeshed copy Sextant ships (`resources/typeshed`).
   library that is not installed has no symbols, so a name imported from it stays as the
   import line writes it (the detector says it is not installed).
 - **Which files:** the source file, and beside it the type file (`Source.types`) that states
-  its types: of a stub package the environment holds (`django-stubs`), else the library's own
-  (`.pyi`), else, for a distribution that ships no types (no `py.typed` marker), of the stub
-  package Sextant ships for it (`requests`). A module with a type file alone (the standard
+  its types: of a stub package the environment holds (`django-stubs`), else, for a distribution
+  that ships no types (no `py.typed` marker), of the stub package Sextant ships for it
+  (`requests`), else the library's own (`.pyi`). A module with a type file alone (the standard
   library, a compiled module) is read from that file.
 """
 
@@ -236,7 +236,6 @@ class LibraryFiles:
         if folder in self._names(provider.root, files=False):
             origin = _distribution_of(provider.root, folder) or folder
             found.append(replace(provider, origin=origin, folder=folder))
-        found.append(provider)
         stub = self._stubs.get(_normalize(provider.package))
         typed = (provider.root / top / _TYPED_MARKER).is_file()
         if stub is not None and not typed and _covers(stub, top):
@@ -247,6 +246,9 @@ class LibraryFiles:
                     origin=f"typeshed@{self._commit}/{stub.name}@{_stub_version(stub)}",
                 )
             )
+        # Type files with no `py.typed` beside them are not the library's types (PEP 561): read
+        # where nothing else states a module's.
+        found.append(provider)
         self._type_providers[top] = found
         return found
 
