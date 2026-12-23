@@ -7,11 +7,13 @@
   library's bodies are read only when the module opts in (`extract_libraries`, D04 §2a).
 """
 
+import ast
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
+    AnnotationUse,
     CallArgument,
     CallSiteFact,
     Fact,
@@ -50,6 +52,7 @@ _PACKAGE_MANAGER = "pypi"
 # Python's root type: every class has it and no base list writes it, so it gets no header,
 # as the JVM's root type gets none (D00 §5 `type_header`).
 _C3_ROOT = "builtins/object#"
+_CHECKER_ONLY = "typing/type_check_only#"
 # The kinds of library declaration a header is written for: a type (a Python module is a
 # type, ruling R4), never a member.
 _TYPE_KINDS = frozenset(
@@ -70,6 +73,13 @@ class _Declared:
     # The class's path in its module where one class statement holds it, so its body can be
     # read (fact schema 12); None where only a whole-module read answers.
     body: tuple[str, str] | None = None
+    annotations: tuple[AnnotationUse, ...] = ()
+
+
+def _checker_only(statement: ast.ClassDef) -> tuple[AnnotationUse, ...]:
+    """The mark of a class only a type checker sees, which no program can name."""
+    marked = any(ast.unparse(d).endswith("type_check_only") for d in statement.decorator_list)
+    return (AnnotationUse(annotation=_CHECKER_ONLY),) if marked else ()
 
 
 @dataclass(frozen=True)
@@ -198,6 +208,7 @@ class LibraryHeaders:
                     construct_kind=declared.construct_kind,
                     superclass=declared.superclass,
                     interfaces=declared.interfaces,
+                    annotations=list(declared.annotations),
                     origin=provider.origin,
                     version=provider.version,
                     methods=None if body is None or owner is None else body.methods.get(owner, []),
@@ -302,6 +313,7 @@ class LibraryHeaders:
             [prefix + parent for parent in written[1:]],
             parents_unread,
             (source.module, target.member),
+            _checker_only(chain[-1]),
         )
 
     @staticmethod

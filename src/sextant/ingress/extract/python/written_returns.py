@@ -97,7 +97,11 @@ class WrittenReturns:
             first = each[0] if each else None
             return first if first is not None and all(t == first for t in each) else None
         receiver = typed if typed is not None and typed.symbol == owner else TypeRef(symbol=owner)
-        return self.returns_on(receiver, name, arguments, types, unpacked=unpacked)
+        # `super().m()` runs the parent's `m` on an object of the class that calls it.
+        itself = typed if callee.invoke_kind == "special" else None
+        return self.returns_on(
+            receiver, name, arguments, types, unpacked=unpacked, self_type=itself
+        )
 
     def _constructed(
         self,
@@ -168,8 +172,10 @@ class WrittenReturns:
         types: list[TypeRef | None],
         *,
         unpacked: bool,
+        self_type: TypeRef | None = None,
     ) -> TypeRef | CallableType | None:
-        """What `name` called on a value of type `receiver` returns. A class of this file is
+        """What `name` called on a value of type `receiver` returns, `Self` being `self_type`
+        where it is another (`super().m()`). A class of this file is
         looked up through its written bases (C3): a method it or a base of this file defines
         is a body, which the resolver follows; one a library class defines is read there,
         with what the receiver's type arguments give that class's type parameters."""
@@ -195,11 +201,17 @@ class WrittenReturns:
                 unpacked=unpacked,
                 receiver=instance,
                 argument_types=types,
-                self_type=receiver,
+                self_type=self_type or receiver,
             )
         else:
             found = libraries.call_returns(
-                owner, name, arguments, unpacked=unpacked, receiver=receiver, argument_types=types
+                owner,
+                name,
+                arguments,
+                unpacked=unpacked,
+                receiver=receiver,
+                argument_types=types,
+                self_type=self_type,
             )
         if found is None or found.resolution != "resolved" or len(found.types) != 1:
             return None
@@ -230,11 +242,15 @@ class WrittenReturns:
             receiver = (
                 typed if typed is not None and typed.symbol == owner else TypeRef(symbol=owner)
             )
-            return self._declared_on(receiver, name)
+            itself = typed if callee.invoke_kind == "special" else None
+            return self._declared_on(receiver, name, itself)
         return None
 
-    def _declared_on(self, receiver: TypeRef, name: str) -> TypeRef | None:
-        """What `name` called on a `receiver` of a class of this file declares it returns."""
+    def _declared_on(
+        self, receiver: TypeRef, name: str, self_type: TypeRef | None = None
+    ) -> TypeRef | None:
+        """What `name` called on a `receiver` of a class of this file declares it returns,
+        `Self` being `self_type` where it is another (`super().m()`)."""
         owner = receiver.symbol
         shape = self.project_shape(owner)
         if shape is None:
@@ -253,7 +269,7 @@ class WrittenReturns:
         instance = substitute(defining, parameter_mapping(receiver, shape)) or defining
         mapping = parameter_mapping(instance, defining_shape)
         # `Self` is the receiver's own class (the class the call was made through).
-        return a_class(substitute(written, {**mapping, SELF: receiver}))
+        return a_class(substitute(written, {**mapping, SELF: self_type or receiver}))
 
     def project_shape(self, symbol: str) -> ClassShape | None:
         """A class of the module: this file's, else another file's by its header."""

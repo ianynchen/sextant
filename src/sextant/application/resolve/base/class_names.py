@@ -11,6 +11,7 @@ from sextant.domain.symbols import bare_descriptor, field_type, is_type_descript
 
 # A library module's construct kind (D00 §5 `type_header`).
 _MODULE = ConstructKind.MODULE.value
+_CHECKER_ONLY = "typing/type_check_only#"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,16 @@ class ClassNames:
         first."""
         type_ = field_type(field)
         return type_ if type_ in self._types and field not in self._variables else None
+
+
+def checker_only(workspace: Workspace) -> frozenset[str]:
+    """The library classes only a type checker sees (`@type_check_only`): a type file states
+    them, and no program makes an object of one."""
+    return frozenset(
+        bare_descriptor(str(row["target"]))
+        for row in workspace.query("type_header_annotations")
+        if row["annotation"] == _CHECKER_ONLY
+    )
 
 
 def class_names(workspace: Workspace) -> ClassNames:

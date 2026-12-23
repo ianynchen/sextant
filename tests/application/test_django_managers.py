@@ -143,3 +143,99 @@ def test_a_manager_a_library_model_declares_is_read_on_the_model(tmp_path, libra
         "django/contrib/sites/models/SiteManager#get_current",
         "django/contrib/sites/models/Site#natural_key",
     }
+
+
+_READS = {
+    "models.py": (
+        "from django.db import models, transaction\n"
+        "class LiveMgr(models.Manager):\n"
+        "    def live(self):\n        return self.filter(on=True)\n"
+        "class TreeQS(models.QuerySet):\n"
+        "    def filter(self, *a, **k):\n        return super().filter(*a, **k)\n"
+        "    def roots(self):\n        return self.filter(p=None)\n"
+        "    def opened(self):\n        return super().filter(o=1).roots()\n"
+        "class TreeMgr(models.Manager):\n"
+        "    def get_queryset(self):\n        return TreeQS(self.model)\n"
+        "    def roots(self):\n        return self.get_queryset().roots()\n"
+        "class Base(models.Model):\n"
+        "    class Meta:\n        abstract = True\n"
+        "    @classmethod\n    def not_written(cls):\n        cls.objects.live()\n"
+        "    @classmethod\n    def common(cls):\n        cls.objects.filter(x=1)\n"
+        "    @classmethod\n    def only_below(cls):\n        cls.live_objects.live()\n"
+        "class Doc(Base):\n    objects = LiveMgr()\n    live_objects = LiveMgr()\n"
+        "class Named(models.Model):\n    objects = TreeMgr()\n"
+        "    @classmethod\n    def replaced(cls):\n        cls.objects.roots()\n"
+        "class RootMgr(models.Manager):\n    def roots(self):\n        pass\n"
+        "class NamedDoc(Named):\n    objects = RootMgr()\n"
+        "class Node(models.Model):\n"
+        "    objects = TreeMgr()\n"
+        "    docs = models.ManyToManyField(Doc)\n"
+        "    def go(self):\n        pass\n"
+        "    def related(self):\n        self.docs.live()\n"
+        "    def related_all(self):\n        self.docs.all()\n"
+        "    def related_add(self):\n        self.docs.add(1)\n"
+        "@transaction.atomic\n"
+        "def create_node() -> Node:\n    return Node()\n"
+        "def decorated():\n    create_node().go()\n"
+    ),
+    "use.py": (
+        "from django.http import HttpRequest\n"
+        "from app.models import Doc, Named, Node\n"
+        "def tree():\n    Node.objects.roots().opened()\n"
+        "def explicit():\n    Named.objects.roots()\n"
+        "def default():\n    Doc._default_manager.live()\n"
+        "def posted(request: HttpRequest):\n    request.POST.get('x')\n"
+        "def item(request: HttpRequest):\n    request.POST['x'].strip()\n"
+    ),
+}
+_LIVE = "app/models/LiveMgr#live"
+_ROOTS = "app/models/TreeMgr#roots"
+
+
+@pytest.fixture(scope="module")
+def reads(tmp_path_factory: pytest.TempPathFactory, libraries):
+    files = {"urls.py": "urlpatterns = []\n", **_READS}
+    workspace = _resolved(tmp_path_factory.mktemp("reads"), libraries, files)
+    yield workspace
+    workspace.close()
+
+
+@pytest.mark.parametrize(
+    ("caller", "name", "targets"),
+    [
+        # A decorator that hands the function back keeps its written return in its own file.
+        ("models#decorated", "go", {"app/models/Node#go"}),
+        ("models#decorated", "__call__", {"app/models#create_node"}),
+        # `cls` is the class or one below it: a manager only a class below writes answers.
+        ("models/Base#not_written", "live", {_LIVE}),
+        ("models/Base#only_below", "live", {_LIVE}),
+        ("models/Named#replaced", "roots", {"app/models/RootMgr#roots", _ROOTS}),
+        ("use#explicit", "roots", {_ROOTS}),
+        ("models/Base#common", "filter", {"app/models/LiveMgr#filter", "Manager#filter"}),
+        # `Self` past `super()` is the class that calls it.
+        ("models/TreeQS#opened", "roots", {"app/models/TreeQS#roots"}),
+        ("use#tree", "opened", {"app/models/TreeQS#opened"}),
+        # A method no class of the lookup order has is no target.
+        ("models/Node#related", "live", set()),
+        ("use#default", "live", set()),
+        ("models/Node#related_add", "add", {"ManyRelatedManager#add"}),
+        # A class only the type checker sees is no target: the class it stands for is.
+        ("models/Node#related_all", "all", {"Manager#all"}),
+        ("use#posted", "get", {"QueryDict#get"}),
+        ("use#item", "strip", {"builtins/str#strip"}),
+    ],
+)
+def test_a_target_is_a_method_that_runs(reads, caller: str, name: str, targets: set[str]):
+    site = next(
+        (str(row["caller"]), int(row["ordinal"]))
+        for row in reads.query("call_sites")
+        if f"app/{caller}(" in row["caller"] and row["name"] == name
+    )
+    found = {
+        str(row["target"]).split(_PREFIX)[-1].split("(")[0]
+        for row in reads.query("call_edges")
+        if (row["caller"], row["ordinal"]) == site and row["target"] is not None
+    }
+    assert {
+        one if one.startswith(("app/", "builtins/")) else one.rsplit("/", 1)[-1] for one in found
+    } == targets

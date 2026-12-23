@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.class_names import checker_only
 from sextant.application.resolve.base.value_index import INIT
 from sextant.domain.json_texts import decoded
 from sextant.domain.symbols import (
@@ -141,6 +142,16 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     from the module's method facts and the library classes whose header read their body."""
     gets: dict[str, Mapping[str, Any] | None] = {}
     conflicting: set[str] = set()
+    headers = workspace.query("type_header_bodies")
+    bodies = decoded(raw for row in headers if isinstance(raw := row["methods"], str))
+    stated_only = checker_only(workspace) if headers else frozenset()
+    # The classes of nothing a type file states: a type checker's name for "no value".
+    empty = {
+        bare
+        for row in headers
+        if (bare := bare_descriptor(str(row["symbol"]))) in stated_only
+        and not (bodies[raw] if isinstance(raw := row["methods"], str) else raw)
+    }
     callables: set[str] = set()
     returns: dict[tuple[str, str], Mapping[str, Any] | None] = {}
 
@@ -155,8 +166,10 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
         if name == GET:
             # Declared more than once with different returns (overloads that differ by
             # access, review R2-1): which one a read runs is not read here, so none is taken.
-            # An implementation written with no return beside its overloads says nothing.
+            # An implementation written with no return beside its overloads says nothing, nor
+            # does an overload that gives no value (`empty`: a manager read on an object).
             given = written if isinstance(written, dict) else None
+            given = None if given is not None and given.get("symbol") in empty else given
             if owner not in gets:
                 gets[owner] = given
             elif given is not None and gets[owner] is not None and gets[owner] != given:
@@ -196,8 +209,6 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     header_methods: set[tuple[str, str]] = set()
     header_bodies: set[str] = set()
     overloads: dict[tuple[str, str], list[tuple[tuple[Any, ...], Mapping[str, Any] | None]]] = {}
-    headers = workspace.query("type_header_bodies")
-    bodies = decoded(raw for row in headers if isinstance(raw := row["methods"], str))
     for row in headers:
         owner = bare_descriptor(str(row["symbol"]))
         raw = row["methods"]

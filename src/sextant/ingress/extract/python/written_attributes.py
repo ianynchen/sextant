@@ -51,9 +51,10 @@ class WrittenAttributes:
         return None if found is None else (found[0], self._read_through(found[1], receiver))
 
     def class_attribute(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
-        """The field a class has as the attribute `name` of the class `owner` itself, where it is a descriptor, with what its `__get__` is written to return for no
-        object (`Order.owner`, where `owner = Link(C)`): never the type a read on an object
-        has. None for any other attribute."""
+        """The field a class has as the attribute `name` of the class `owner` itself, where it
+        is a descriptor, with what its `__get__` is written to return for no object
+        (`Order.owner`, where `owner = Link(C)`): never the type a read on an object has. None
+        for any other attribute."""
         found = self._written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
         if found is not None and found[1] is None:
             made = self._constructed_on(owner, name)
@@ -149,8 +150,9 @@ class WrittenAttributes:
 
     def _got(self, declared: TypeRef, held: list[TypeRef], owner: str) -> TypeRef | None:
         """What `declared`'s `__get__` is written to return for an object of the class `owner`
-        that is each of the classes `held` (`None` for a read on the class). An overload one of them fits comes
-        before the one that takes any `object`; two overloads that two of them fit give none."""
+        that is each of the classes `held` (`None` for a read on the class). An overload one of
+        them fits comes before the one that takes any `object`; two overloads that two of them
+        fit give none."""
         cls = TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=owner)])
         gives: list[TypeRef | None] = []
         fallback: TypeRef | None = None
@@ -181,11 +183,11 @@ class WrittenAttributes:
             )
         return any(_GET in members(self._state.hierarchy.shape_of(entry.symbol)) for entry in order)
 
-    def metaclass_attribute(self, owner: str, name: str) -> tuple[str, TypeRef] | None:
+    def metaclass_attribute(self, owner: str, name: str) -> tuple[str | None, TypeRef] | None:
         """The attribute `name` read on the class `owner` itself, where no class of its lookup
-        order writes it: what a library metaclass's property of that name, else its
-        `__getattr__`, is written to give for that class (Python's data model), with the
-        metaclass. None where neither takes the name or its type names no class."""
+        order writes it: what a library metaclass's property of that name, with the metaclass,
+        else its `__getattr__`, with none, is written to give for that class (Python's data
+        model). None where neither takes the name or its type names no class."""
         libraries = self._state.context.index.libraries
         hierarchy = self._state.hierarchy
         order = hierarchy.order(owner)
@@ -211,7 +213,9 @@ class WrittenAttributes:
         if found is None or found.resolution != "resolved" or len(found.types) != 1:
             return None
         (typed,) = found.types
-        return (metaclass, typed) if isinstance(typed, TypeRef) and class_of(typed) else None
+        if not isinstance(typed, TypeRef) or class_of(typed) is None:
+            return None
+        return (None if writes is None else metaclass), typed
 
     def _project_field(self, field: str) -> TypeRef | None:
         """The type a class body of the module declares for an attribute."""

@@ -257,8 +257,8 @@ class ClassReads:
 
     def declaring(self, symbol: str) -> tuple[tuple[str, str | None], ...]:
         """The fields whose written type a read of `symbol` has, each with the class it is read
-        on: for its class and each subtype, the first in its lookup order that writes one (`objects: Mine` on `Site` replaces
-        `objects: Manager` of its parent). A decorated name's type (`f = dec(f)`, U4) answers its
+        on: for its class and each subtype, the first in its lookup order that writes one
+        (`objects: Mine` on `Site` replaces `objects: Manager` of its parent). A decorated name's type (`f = dec(f)`, U4) answers its
         call (`declared_answers`), not a read of it: a `@property` reads its getter. `symbol` alone
         where no class is read."""
         cached = self._declaring.get(symbol)

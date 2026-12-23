@@ -8,8 +8,9 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.declared_types import written_parameter_types
 from sextant.application.resolve.base.dispatch import VIRTUAL
+from sextant.application.resolve.base.reads_below import WRITTEN_OWNER
 from sextant.application.resolve.base.run import Resolve
-from sextant.application.resolve.base.value_index import ABSENT, ValueIndex
+from sextant.application.resolve.base.value_index import ABSENT, Answer, ValueIndex
 from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.passes.handed_on_values import (
     function_of,
@@ -29,6 +30,7 @@ from sextant.application.resolve.values import (
     never_return,
     producer_paths,
 )
+from sextant.application.resolve.values.paths import Path
 from sextant.domain.closed_sets import Evidence
 from sextant.domain.symbols import (
     ANY_TYPE,
@@ -147,6 +149,9 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
         if union is not None:
             return _members(index, site, name, union)
     found: list[Found] = []
+    if site.get(WRITTEN_OWNER) is not None:
+        # The class the method is called through may be one that takes the attribute as is.
+        found.append(("", str(site[WRITTEN_OWNER]), None, None))
     depends_on: set[Any] = set()
     handed_on = context.handed_on
     functions: list[str] = []
@@ -195,27 +200,7 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
             if body not in functions:
                 functions.append(body)
         elif ended is not None and ended.kind == ABSENT:
-            # The code states the value on this path: `None` (a default the call leaves, `=
-            # None`, ruling R16, or a `None` written), which has no method to bind, or an
-            # empty collection (`()`, `[]`), whose type the facts do not write.
-            # A `None` read through a test not decided (`Path.written_under`: an arm of `x if
-            # c else None`, a class attribute an unrun write would replace) is a known value,
-            # one of several on the site's paths, not an open path (ruling R18 (c)).
-            found.append(
-                (
-                    path_id,
-                    None,
-                    NOT_READABLE,
-                    (
-                        f"receiver of {name} {NONE_ON_A_BRANCH}"
-                        if path.written_under()
-                        else f"receiver of {name} is None on this path"
-                    )
-                    if ended.null
-                    else f"receiver of {name} is an empty collection on this path, of a type "
-                    "the facts do not write",
-                )
-            )
+            found.append((path_id, None, NOT_READABLE, _absent_detail(name, ended, path)))
         else:
             found.append(
                 (
@@ -241,6 +226,23 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
             if function_of(method) in handed_on:
                 found.append(_escapes(name, method))
     return Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
+
+
+def _absent_detail(name: str, ended: Answer, path: Path) -> str:
+    """Why a path whose value the code states binds nothing: `None` (a default the call leaves,
+    `= None`, ruling R16, or a `None` written), which has no method to bind, or an empty
+    collection (`()`, `[]`), whose type the facts do not write. A `None` read through a test not
+    decided (`Path.written_under`: an arm of `x if c else None`, a class attribute an unrun write
+    would replace) is a known value, one of several on the site's paths, not an open path (ruling
+    R18 (c))."""
+    if not ended.null:
+        return (
+            f"receiver of {name} is an empty collection on this path, of a type "
+            "the facts do not write"
+        )
+    if path.written_under():
+        return f"receiver of {name} {NONE_ON_A_BRANCH}"
+    return f"receiver of {name} is None on this path"
 
 
 def _members(

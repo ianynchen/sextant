@@ -1,11 +1,12 @@
 """Effective call sites (spec 2026-09-19 §3): the `call_sites` facts as every ENGINE reads
-them, with five projections applied once per load — a compiler-emitted `$default` bridge call
+them, with six projections applied once per load — a compiler-emitted `$default` bridge call
 re-targeted to the function it stands for (§3a, T4), a class-compiled lambda argument
 read as the `lambda` it is (§3b, T5), a boxed constant read as the constant the source
 wrote, a static call naming a type read as that type's construction (spec 2026-11-06
 §3b), and a call naming a member of the caller's own class that no class in its lookup
 order defines as a method, where the module writes or declares that attribute, read as a
-call of the attribute's value (U2). The first two join on shared fields the extractor
+call of the attribute's value (U2), and a call on an attribute of `cls` that a class below
+writes again, its owner left to the binder (`reads_below.py`). The first two join on shared fields the extractor
 publishes on the declaration it scanned (`bridge_of`, `lambda_body`); the third on the boxing
 call's own site, whose vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on
 the types the workspace holds; the fifth on the owner's lookup order (the load's `Dispatch`:
@@ -27,6 +28,7 @@ from typing import Any
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.class_names import class_names
 from sextant.application.resolve.base.dispatch import VIRTUAL, dispatch_of
+from sextant.application.resolve.base.reads_below import as_read_below, reads_below
 from sextant.application.resolve.base.run import Resolve
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -128,7 +130,8 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
     boxed = _boxed_constants(sites)
     classes = _class_calls(workspace, sites)
     attributes = _attribute_calls(workspace, sites)
-    if not bridges and not bodies and not boxed and not classes and not attributes:
+    below = reads_below(workspace, sites)
+    if not (bridges or bodies or boxed or classes or attributes or below):
         return list(sites)
     declared = (
         {
@@ -169,6 +172,8 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
             row = _as_construction(row, classes)
         if attributes:
             row = _as_attribute_call(row, attributes)
+        if below:
+            row = as_read_below(row, below)
         rows.append(row)
     return rows
 

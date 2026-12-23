@@ -15,15 +15,15 @@ from sextant.ingress.extract.python.module_header import HeaderTypes
 from sextant.ingress.extract.python.module_names import names
 from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
-from sextant.ingress.extract.python.version_tests import every_statement, live_arm
+from sextant.ingress.extract.python.version_tests import live_arm
 
 
 def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bool) -> HeaderTypes:
     """What another file's header says (`project.ProjectHeaders`): its class shapes, the
     returns its `def`s declare, the attributes its class bodies declare, the type each
     module-level type alias is, the function each module-level name is written from
-    (`factory_calls`) and the construction of each class attribute, read as this file's own are. An alias bound two ways, or whose
-    type the file does not name, has none."""
+    (`factory_calls`) and the construction of each class attribute, read as this file's own
+    are. An alias bound two ways, or whose type the file does not name, has none."""
     classes = class_shapes(tree.body, module, types.names, types)
     returns, fields = declared_types(
         tree.body, module, types, is_package=is_package, index=types.index
@@ -50,26 +50,22 @@ def single_classes(
     """Each class the file's facts name by its statement alone (ruling R20), by its path
     (`Outer.Inner`), with the class statements from the outermost to it: one at module or
     class-body level, through `if`, `try`, `with`, loops and `match` as `file_facts` reads
-    them, whose name no other class statement of the file holds. A class defined twice, or
-    beside one of its name inside a function, is not here: which statement the facts keep
-    is the whole file's question. Beside them, the name of every class statement: a name
-    none holds is no class of the file's facts. An arm of a version test the read does not
-    run (`version_tests.live_arm`) holds no class statement."""
-    counts: dict[str, int] = {}
-    for every in every_statement(tree.body, index, here):
-        if isinstance(every, ast.ClassDef):
-            counts[every.name] = counts.get(every.name, 0) + 1
-    found: dict[str, list[ast.ClassDef]] = {}
+    them, whose path no other class statement of the file holds (one inside a function has
+    that function's name in its own, `outer$Local`). A class defined twice is not here:
+    which statement the facts keep is the whole file's question. Beside them, the name of
+    every such statement: a name none holds is no class of the file's facts. An arm of a
+    version test the read does not run (`version_tests.live_arm`) holds no class statement."""
+    every: dict[str, list[list[ast.ClassDef]]] = {}
     pending: list[tuple[list[ast.ClassDef], list[ast.stmt]]] = [([], tree.body)]
     while pending:
         outer, body = pending.pop()
         for statement in _scope_statements(body, index, here):
             if isinstance(statement, ast.ClassDef):
                 chain = [*outer, statement]
-                if counts[statement.name] == 1:
-                    found[".".join(part.name for part in chain)] = chain
+                every.setdefault(".".join(part.name for part in chain), []).append(chain)
                 pending.append((chain, statement.body))
-    return found, frozenset(counts)
+    found = {path: chains[0] for path, chains in every.items() if len(chains) == 1}
+    return found, frozenset(path.rpartition(".")[2] for path in every)
 
 
 def _scope_statements(body: list[ast.stmt], index: ModuleIndex, here: str) -> Iterator[ast.stmt]:

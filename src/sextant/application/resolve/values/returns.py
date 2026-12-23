@@ -228,7 +228,7 @@ class Returns:
             in self._index.declared.static_fields
         ):
             return ()
-        named = str(owner)
+        named = _made_on(row) or str(owner)
         if (
             row.get("invoke_kind") == "virtual"
             and row.get("receiver") is None
@@ -343,7 +343,9 @@ class Returns:
         name = str(row["name"])
         written = None if body is None else self._index.declared.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
-            written = self._types.mapped(written, owner, owner_of(body), arguments)
+            written = self._types.mapped(
+                written, owner, owner_of(body), arguments, self_type=_made_on(row)
+            )
         if written is not None and callee is not None:
             written = self._types.solved(written, row, callee)
         if written is None and owner is not None:
@@ -364,7 +366,9 @@ class Returns:
                 )
             body = method_descriptor(declaring, name, str(row["descriptor"]))
             if written is not None:
-                written = self._types.mapped(written, owner, declaring, arguments)
+                written = self._types.mapped(
+                    written, owner, declaring, arguments, self_type=_made_on(row)
+                )
         if body is None:
             return ()
         decorated = f"{owner_of(body)}{name}."
@@ -507,6 +511,13 @@ def _wrapped(index: ValueIndex, statements: StatedReturns, path: Trail) -> bool:
         if stated is not None and stated[0] == RESULT_CALLS:
             return True
     return False
+
+
+def _made_on(row: Mapping[str, Any]) -> str | None:
+    """The class of the object `super().m()` runs its parent's `m` on, the one that makes the
+    call; None for any other call, made on an object of the class it names."""
+    special = row.get("invoke_kind") == "special" and row.get("receiver") is None
+    return owner_of(bare_descriptor(str(row["caller"]))) if special else None
 
 
 def _listed(index: ValueIndex, types: TypeReads, owner: str, name: str) -> tuple[str, str] | None:

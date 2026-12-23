@@ -19,8 +19,8 @@ from itertools import zip_longest
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type, without_type_marker
+from sextant.domain.type_solving import CALLABLE_TYPES, solve_type_variables
 from sextant.domain.type_solving import argument_value as _value
-from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.class_hierarchy import (
     ClassShape,
     completed,
@@ -389,6 +389,9 @@ class LibraryCalls:
                 if filled is None or not self._gives_a_class(filled, _symbols_of(given)):
                     return None
                 returned = filled
+                if filled.symbol in CALLABLE_TYPES and filled.arguments:
+                    # `atomic(using: _C) -> _C` given a function: what it hands back is called.
+                    returned = CallableType(None, filled.arguments[-1])
             elif not self._gives_a_class(returned, frozenset()):
                 return None
             else:

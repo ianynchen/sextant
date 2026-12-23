@@ -248,21 +248,20 @@ class Bindings:
                 written = self._types.mapped(written, reader, owner_of(one))
             if written is None:
                 continue
-            members = tuple(
-                read
-                for member in self._types.declared_classes_of(written)
-                for read in self._read_on_object(reader, *member) or (member,)
-            )
+            held = self._types.declared_classes_of(written)
+            given = [self._read_on_object(reader, *member) for member in held]
             # A class object read off an attribute is the class: its own `__get__` runs only
-            # for an object of it.
-            if not members or not all(
-                of_class
+            # for an object of it; and what a `__get__` gives is the value, read no further.
+            if not held or not all(
+                read
+                or of_class
                 or self._types.plain_attribute(member)
                 or (on_instance and self._types.descriptor_of(member) is None)
-                for member, of_class, _ in members
+                for (member, of_class, _), read in zip(held, given, strict=True)
             ):
                 return ()
-            found.update(dict.fromkeys(members))
+            for member, read in zip(held, given, strict=True):
+                found.update(dict.fromkeys(read or (member,)))
         return tuple(
             Answer(
                 kind=LITERAL,

@@ -1233,7 +1233,8 @@ def test_a_name_of_another_file_that_is_not_only_a_class_fills_nothing(tmp_path:
 
 def test_an_argument_fills_a_type_variable_through_the_union_member_it_fits(tmp_path: Path):
     """Django's `get_object_or_404(klass: type[T] | Manager[T] | QuerySet[T]) -> T`: the class,
-    or a box of its objects, fills `T` with the class. `type[T] | T` given the class has two
+    or a box of its objects (what a function or a parameter is written to be), fills `T` with
+    the class; what a decorator not read makes of a function fills nothing. `type[T] | T` given the class has two
     answers, `str | T` given a text has a member with no variable that takes it, and neither
     gives a type."""
     workspace = _resolved(
@@ -1241,19 +1242,22 @@ def test_an_argument_fills_a_type_variable_through_the_union_member_it_fits(tmp_
         {
             "a.py": _HANDLED + "class Box[T]: pass\nclass Bag[T]: pass\n"
             "def boxed() -> Box[Model]:\n    return unknown()\n"
+            "@unknown\ndef replaced() -> Box[Model]:\n    return unknown()\n"
             "def pick[T](k: type[T] | Box[T] | Bag[T]) -> T:\n    return unknown()\n"
             "def either[T](k: type[T] | T) -> T:\n    return unknown()\n"
             "def text[T](k: Model | T) -> T:\n    return unknown()\n",
-            "b.py": "from app.a import Model, boxed, either, pick, text\n"
+            "b.py": "from app.a import Box, Model, boxed, either, pick, replaced, text\n"
             "def g(u):\n    pick(Model).get(u)\n"
             "def h(u):\n    pick(boxed()).get(u)\n"
+            "def p(b: Box[Model], u):\n    pick(b).get(u)\n"
+            "def r(u):\n    pick(replaced()).get(u)\n"
             "def e(u):\n    either(Model).get(u)\n"
             "def t(u):\n    text(Model()).get(u)\n",
         },
     )
-    for caller in ("g", "h"):
+    for caller in ("g", "h", "p"):
         assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") == ["app/a/Model#"]
-    for caller in ("e", "t"):
+    for caller in ("e", "t", "r"):
         assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") != ["app/a/Model#"]
     workspace.close()
 
@@ -2104,6 +2108,7 @@ _LINKS = {
     "G = TypeVar('G', default=S)\n"
     "M = TypeVar('M', bound='Base')\n"
     "class Base: ...\n"
+    "class Mark: ...\n"
     "class Info(Generic[S]):\n    def field(self) -> S: ...\n"
     "class Link(Generic[S, G]):\n"
     "    @overload\n"
@@ -2117,13 +2122,20 @@ _LINKS = {
     "    @overload\n"
     "    def __get__(self, instance: Base, owner: Any) -> G: ...\n"
     "    @overload\n"
+    "    def __get__(self, instance: Mark, owner: Any) -> Info[S]: ...\n"
+    "    @overload\n"
     "    def __get__(self, instance: Any, owner: Any) -> Self: ...\n"
-    "    def __set__(self, instance: Any, value: S) -> None: ...\n",
+    "    def __set__(self, instance: Any, value: S) -> None: ...\n"
+    "class Once(Generic[S]):\n"
+    "    def __init__(self: 'Once[M]', to: type[M]) -> None: ...\n"
+    "    def __get__(self, instance: Any, owner: Any) -> S: ...\n",
     "linklib/py.typed": "",
 }
 _LINKED = (
-    "from linklib import Base, Link\nfrom app.a import C\n"
+    "from linklib import Base, Link, Once\nfrom app.a import C\n"
     "class Order(Base):\n"
+    "    once = Once(C)\n"
+    "    def __init__(self, given):\n        self.once = given\n"
     "    owner = Link(C)\n"
     "    maybe = Link(C, null=True)\n"
     "    text = Link('C')\n"
@@ -2133,6 +2145,7 @@ _READS = (
     "def nullable(o: Order):\n    o.maybe.go()\n"
     "def by_text(o: Order):\n    o.text.go()\n"
     "def on_class():\n    Order.owner.go()\n"
+    "def replaced(o: Order):\n    o.once.go()\n"
 )
 
 
@@ -2149,7 +2162,9 @@ def test_a_class_attribute_its_constructor_types_reads_as_its_descriptor_states(
             "b.py": _LINKED
             + "    def on_self(self):\n        self.owner.go()\n"
             + _READS
-            + "class Written(Base):\n    owner = Link(C)\n"
+            + "class Both(Mark, Base):\n    owner = Link(C)\n"
+            "    def on_self(self):\n        self.owner.go()\n"
+            "class Written(Base):\n    owner = Link(C)\n"
             "    def give(self, other):\n        self.owner = other\n"
             "    def on_self(self):\n        self.owner.go()\n",
             "c.py": "from app.b import Order\n" + _READS,
@@ -2161,23 +2176,26 @@ def test_a_class_attribute_its_constructor_types_reads_as_its_descriptor_states(
             ("nullable", [_GO_OF_C]),
             ("by_text", []),
             ("on_class", []),
+            # `Once` has no `__set__`: what `__init__` writes on the object is read, not `C`.
+            ("replaced", []),
         ):
             site = _site(workspace, f"app/{file}#{caller}(sig_dd69782a).", "go")
             assert _callees(workspace, site) == wanted, (file, caller)
-    for owner in ("Order", "Written"):
-        # A write on an object goes through `Link.__set__`: what is read stays a `C`.
+    # A write on an object goes through `Link.__set__`: what is read stays a `C`. An object of
+    # two classes that two overloads name fits both: not known.
+    of_c = "app/a/C#go(sig_dd69782a)."
+    for owner, target in (("Order", of_c), ("Written", of_c), ("Both", None)):
         site = _site(workspace, f"app/b/{owner}#on_self(sig_dd69782a).", "go")
-        assert {row["target"] for row in _edges(workspace, site)} == {
-            "app/a/C#go(sig_dd69782a)."
-        }, owner
+        assert {row["target"] for row in _edges(workspace, site)} == {target}, owner
     workspace.close()
 
 
 _MANY = (
     "from typing import Any, Generic, TypeVar\n"
-    "T = TypeVar('T', bound='Base')\n"
+    "T = TypeVar('T', bound='Base', default='Common')\n"
     "H = TypeVar('H', bound='Base')\n"
     "class Base: ...\n"
+    "class Common(Base):\n    def go(self) -> int: ...\n"
     "class Held(Generic[T, H]):\n    def add(self, one: T) -> None: ...\n"
     "    def first(self) -> T: ...\n    def by(self) -> H: ...\n"
     "class Many(Generic[T, H]):\n"
@@ -2190,7 +2208,8 @@ _MANY = (
 def test_a_type_parameter_no_argument_states_leaves_the_others_known(tmp_path: Path):
     """`items = Many(C)`: nothing states `H`, so it is any type (the typing specification) and
     what is read is a `Held[C, Any]`: a method of `Held` and of `C` is found, one on the `H` is
-    not. `Many('C')` is a `Held` of any type."""
+    not. `Many('C')` is a `Held` of any type: the argument states a `T` that is not read, so the
+    default of `T`, a `Common`, is not it."""
     library = _installed(
         tmp_path / "site", "manylib", {"manylib/__init__.py": _MANY, "manylib/py.typed": ""}
     )

@@ -200,7 +200,8 @@ class Callees:
         the receiver, as `aload_0` is, and is not written."""
         method = INIT if name == "__init__" else name
         if scope.super_owner is not None:
-            return Callee(target(scope.super_owner, method), "special")
+            itself = None if scope.owner is None else TypeRef(symbol=scope.owner)
+            return Callee(target(scope.super_owner, method), "special", typed=itself)
         return Callee(target(None, method), "virtual", scope.body.value_id())
 
     def on_value(
@@ -392,7 +393,15 @@ class Callees:
             read._typed = typed
             return read
         found = self._attributes.metaclass_attribute(named, node.attr)
-        return None if found is None else self._getter(node, scope, *found)
+        if found is None:
+            return None
+        metaclass, typed = found
+        if metaclass is not None:
+            return self._getter(node, scope, metaclass, typed)
+        # No method the class has: what its type file says every attribute it lacks holds.
+        read = Part(kind="field", symbol=f"{named}{node.attr}.")
+        read._typed = typed
+        return read
 
     def _getter(
         self,

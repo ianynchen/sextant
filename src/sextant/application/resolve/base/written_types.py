@@ -435,14 +435,17 @@ class TypeReads:
         owner: str,
         declaring: str | None,
         arguments: tuple[str, ...] = (),
+        *,
+        self_type: str | None = None,
     ) -> Mapping[str, Any] | None:
-        """`written`, declared on `declaring`, as it reads on an `owner`: each type variable
+        """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as
+        `self_type`, where the object is of another class): each type variable
         of `declaring` replaced by what `owner`'s written parents give it (`_mapping`), and
         `owner`'s own type variables by the receiver's type `arguments` (A12: `dict[str,
         Client]` gives `dict`'s `_VT` `Client`, by position as `_mapping` gives a parent's, the
         first ones where fewer are written). None where two parents give one variable two
         types: no one answer."""
-        own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": owner}}
+        own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": self_type or owner}}
         given = {
             name: _parsed(text)
             for name, text in zip(self.class_parameters.get(owner, ()), arguments, strict=False)

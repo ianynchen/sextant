@@ -942,9 +942,9 @@ _KINDS = {
 }
 _SINGLE = (
     "Box, Box.Lid, Box.Lid.Hinge, Colour, Typed, Tried, FromCall, Paired, Branchy, UsesLate, "
-    "ViaStar, ViaHidden, Future, ByModuleAlias, ByValue"
+    "ViaStar, ViaHidden, Future, ByModuleAlias, ByValue, Local"
 )
-_AMBIGUOUS = "Twice, Local"
+_AMBIGUOUS = "Twice"
 
 
 def _kinds_app(names: str) -> dict[str, str]:
