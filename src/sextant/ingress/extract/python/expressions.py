@@ -196,7 +196,8 @@ class Expressions:
         found = Part(kind="unresolved")
         found._typed = containers.dict_type(node, keys, [read[id(v)] for v in node.values], scope)
         texts = [k.value if isinstance(k, ast.Constant) else None for k in node.keys]
-        if all(isinstance(text, str) for text in texts):
+        module_level = scope.frame is None and scope.class_path is None
+        if module_level and all(isinstance(text, str) for text in texts):
             found._entries = {
                 str(text): read[id(v)] for text, v in zip(texts, node.values, strict=True)
             }

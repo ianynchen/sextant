@@ -93,3 +93,12 @@ def test_an_entry_stored_under_a_test_keeps_the_test(tmp_path):
 def test_a_store_the_facts_cannot_place_stays_a_call(tmp_path, store):
     assert _written(tmp_path, f'X = "x"\nS = {{"a": 1}}\n{store}\n') == [({"a": 1}, False)]
     assert _stores(tmp_path) == 1
+
+
+def test_a_local_name_two_arms_write_as_dicts_keeps_its_type(tmp_path):
+    """The entries are read for a module-level name alone: two dicts with other entries are
+    one type to a function's body."""
+    body = 'def f(a):\n    if a:\n        x = {"k": 1}\n    else:\n        x = {"j": 2}\n    x.items()\n'
+    tree = _scan(tmp_path, {"m.py": body})
+    (call,) = [c for c in _facts(tree, CallSiteFact) if c.target.name == "items"]
+    assert call.target.owner == "builtins/dict#"
