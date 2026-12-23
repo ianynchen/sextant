@@ -15,7 +15,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.resolve.base.run import After, Pass, Resolve
-from sextant.application.resolve.base.value_index import LITERAL, STRING, ValueIndex
+from sextant.application.resolve.base.value_index import ABSENT, LITERAL, STRING, ValueIndex
 from sextant.application.resolve.engines import scheduled_call
 from sextant.application.resolve.engines.scheduled_call.schedules import Schedule, schedule_of
 from sextant.application.resolve.engines.scheduled_call.words import (
@@ -38,6 +38,15 @@ class _Entry:
     schedules: set[Schedule | None] = field(default_factory=set)
 
 
+@dataclass(frozen=True)
+class _Held:
+    """What one settings module gives the setting: its entries by name, and why it holds more
+    than was read, None where it does not."""
+
+    entries: dict[str, _Entry] = field(default_factory=dict)
+    unread: str | None = None
+
+
 def record_settings_schedules(resolve: Resolve) -> None:
     """Adds the jobs of every named setting to `scheduled_work`, and the schedule each
     settings module gives them to `resolved_schedules`."""
@@ -58,12 +67,12 @@ def record_settings_schedules(resolve: Resolve) -> None:
     for catalog, words, entries in named:
         served = _served(resolve, entries.protocol)
         read = {s.environment: _read(index, s, words, entries) for s in sources}
-        for name in sorted({name for found in read.values() for name in found}):
+        for name in sorted({name for found in read.values() for name in found.entries}):
             key = f"{entries.key}.{name}.{entries.schedule}"
             # handler -> the settings modules whose entry names it.
             named_by: dict[str | None, list[str]] = {}
             for environment, found in read.items():
-                for task in found[name].tasks or {None} if name in found else ():
+                for task in found.entries[name].tasks or {None} if name in found.entries else ():
                     for handler in served.get(task, [None]):
                         named_by.setdefault(handler, []).append(environment)
             for handler in sorted(named_by, key=str):
@@ -71,7 +80,7 @@ def record_settings_schedules(resolve: Resolve) -> None:
                 kinds = {
                     None if schedule is None else schedule[0]
                     for environment in writers
-                    for schedule in read[environment][name].schedules or {None}
+                    for schedule in read[environment].entries[name].schedules or {None}
                 }
                 job: dict[str, object] = {
                     "handler": handler,
@@ -85,11 +94,11 @@ def record_settings_schedules(resolve: Resolve) -> None:
                         **job,
                         "environment": environment,
                         "keys": json.dumps([key]),
-                        **_value(key, found.get(name)),
+                        **_value(entries.key, key, found, name),
                     }
                     for environment, found in sorted(read.items())
                     # A module whose entry names another task has another job.
-                    if environment in writers or name not in found
+                    if environment in writers or name not in found.entries
                 ]
     if jobs:
         resolve.workspace.derive("scheduled_work_insert", rows=jobs)
@@ -111,30 +120,36 @@ def _served(resolve: Resolve, protocol: str) -> dict[str | None, list[str | None
 
 def _read(
     index: ValueIndex, source: SettingsSource, words: ScheduledCallWords, entries: SettingsEntries
-) -> dict[str, _Entry]:
-    """Each entry the settings module gives the setting, by its name."""
+) -> _Held:
+    """What the settings module gives the setting."""
     if entries.key not in source.held:
-        return {}
+        return _Held()
     reader = replace(PRODUCER_ENTRIES, declared=frozenset(words.kinds))
     found: dict[str, _Entry] = {}
+    unread: str | None = None
     for producer, path in producer_paths(index, source.read_of(entries.key), 0, reader):
         place = path.place()
-        if len(place) < 2 or not isinstance(place[0], str):
+        ended = producer.ended_at
+        if not place or not isinstance(place[0], str):
+            if ended is None or ended.kind != ABSENT:  # `K = {}` holds no entry
+                unread = producer.reason or NOT_READABLE
             continue
         entry = found.setdefault(place[0], _Entry())
         if place[1:] == (entries.handler_name,):
-            ended = producer.ended_at
             text = ended is not None and ended.kind == LITERAL and ended.literal_kind == STRING
             entry.tasks.add(str(ended.value) if ended is not None and text else None)
         elif place[1:] == (entries.schedule,):
             entry.schedules.add(schedule_of(index, producer, words))
-    return found
+    return _Held(found, unread)
 
 
-def _value(key: str, entry: _Entry | None) -> dict[str, Any]:
-    """The schedule one settings module gives the entry, or why it has none."""
+def _value(setting: str, key: str, held: _Held, name: str) -> dict[str, Any]:
+    """The schedule one settings module gives the entry `name`, or why it has none."""
     value, reason, detail = None, None, None
-    if entry is None:
+    entry = held.entries.get(name)
+    if entry is None and held.unread is not None:
+        reason, detail = held.unread, f"the value written to {setting} was not read"
+    elif entry is None:
         reason, detail = EXTERNAL, not_set(key)
     elif len(entry.schedules) > 1:
         reason, detail = NOT_READABLE, f"{key} has {len(entry.schedules)} values in this module"

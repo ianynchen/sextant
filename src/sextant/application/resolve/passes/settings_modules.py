@@ -197,7 +197,13 @@ def _entries(
         for part in takewhile(lambda part: part is not None, place):
             name += f".{part}" if isinstance(part, str) else f"[{part}]"
         found.setdefault(name, []).append((path, answer))
-    return found
+    # `K = {"a": {}}`, then `K["a"]["b"] = v`: the entries of `K.a` say what it holds.
+    return {
+        name: read
+        for name, read in found.items()
+        if any(answer.kind != ABSENT for _, answer in read)
+        or not any(other.startswith(f"{name}.") for other in found)
+    }
 
 
 def _keys(key: str, reached: Sequence[tuple[Path, Answer]], spread: bool) -> dict[str, _Stated]:

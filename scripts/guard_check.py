@@ -5139,7 +5139,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/writes.py",
-                find="            self._changed_lists |= walk.index.fold(_changed_inside)\n",
+                find="            self._changed_lists |= inside\n",
                 replace="            pass  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

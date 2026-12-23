@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass
 
 from sextant.domain.config_keys import normalize_key
+from sextant.domain.symbols import member_name
 
 REDACTED = "«redacted»"
 
@@ -317,6 +318,11 @@ def _string_literal(node: object) -> str | None:
     return None
 
 
+def _as_given(text: str, parsed: object, masked: object) -> str:
+    """`masked` as JSON text, or `text` itself where no rule touched it."""
+    return text if masked == parsed else json.dumps(masked, ensure_ascii=False)
+
+
 @dataclass(frozen=True)
 class RedactionRules:
     """What a repository ADDS to the built-in set (`.sextant.yml`'s `redact:`).
@@ -466,8 +472,14 @@ class Redactor:
         evidence available: the grammar records an argument list, not a map,
         and `.header(name, value)` is where the pairing lives.
 
-        **The boundary is the grammar.** Only `{"kind": "string"}` entries pair
-        and only within one list, so `annotations.args` — plain JSON with no
+        An entry can also carry its name itself, in `keyword`: a keyword argument
+        (`connect(password="…")`) and the entry of a written dict (`{"PASSWORD": "…"}`,
+        a `map`'s element). That is the same pair with no position to read, so such an
+        entry is masked by the same test. A dict written to a field is masked whole where
+        the field's own name is the secret's (`API_TOKENS = {"stripe": "…"}`).
+
+        **The boundary is the grammar.** Only `{"kind": "string"}` entries pair by
+        position, and only within one list, so `annotations.args` — plain JSON with no
         such entries — is untouched, and two adjacent bare strings are not
         read as a pair. A credential passed as anything but a literal beside
         its literal name is not reached here.
@@ -483,10 +495,23 @@ class Redactor:
         exported byte would move for nothing.
         """
         parsed = json.loads(text)
-        masked = self._masked(parsed)
-        if masked == parsed:
-            return text
-        return json.dumps(masked, ensure_ascii=False)
+        return _as_given(text, parsed, self._masked(parsed))
+
+    def redact_field_value(self, field: str, text: str) -> str:
+        """`redact_json` of the value a `field_write` writes to `field`, where a row holds the
+        two apart: the same mask the whole fact takes."""
+        parsed = json.loads(text)
+        return _as_given(text, parsed, self._written(field, parsed))
+
+    def _written(self, field: str, value: object) -> object:
+        """A value written to `field`, whole where it is a dict under a secret's name."""
+        if (
+            isinstance(value, dict)
+            and value.get("kind") == "map"
+            and self._names_a_secret(member_name(field))
+        ):
+            return self._masked_whole(value)
+        return self._masked(value)
 
     def _masked(self, node: object) -> object:
         """`redact_json`'s walk: `redact_text` over every string leaf, and the
@@ -506,7 +531,16 @@ class Redactor:
                 masked.append(self._masked(item))
             return masked
         if isinstance(node, dict):
-            return {key: self._masked(value) for key, value in node.items()}
+            keyword = node.get("keyword")
+            if isinstance(keyword, str) and self._names_a_secret(keyword):
+                return self._masked_whole(node)
+            written = str(node["field"]) if node.get("kind") == "field_write" else None
+            return {
+                key: self._masked(value)
+                if written is None or key != "value"
+                else self._written(written, value)
+                for key, value in node.items()
+            }
         if isinstance(node, str):
             return self.redact_text(node)
         return node
@@ -566,7 +600,8 @@ class Redactor:
         characters in either case with `-` and `_` allowed between them, which
         is `normalize_key` run backwards over a `_KEY_TOKEN` literal; and for
         every value pattern its literal prefix, spelled case-insensitively
-        when the pattern is. The paired rule's other conditions (the token
+        when the pattern is. A name in `keyword` or in `field` stands in the text as
+        one written beside its value does. The paired rule's other conditions (the token
         shape, an argument following) and a value pattern's remainder are not
         restated: leaving a condition out widens the match, and this only has
         to be wide enough.

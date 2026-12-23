@@ -8,6 +8,7 @@ lock."""
 import json
 from dataclasses import replace
 
+import duckdb
 import pytest
 from resolving import resolve_site
 from test_fastapi_routes import _bare, _resolved
@@ -122,6 +123,68 @@ def test_a_dict_changed_in_a_way_not_stated_is_not_read(tmp_path, libraries, cha
     assert found == {"S": (None, "escapes")}
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        "S['b']['c'] = 2",
+        "S['a'] = 2",
+        "S['new'] = 2",
+        "S.update(a=2)",
+        "del S['a']",
+        "if ON:\n    S['b']['c'] = 2",
+        "def f():\n    S['b']['c'] = 2\nf()",
+    ],
+)
+@pytest.mark.parametrize("name", ["*", "S, ON"])
+def test_a_dict_an_import_brings_and_this_module_changes(tmp_path, libraries, name, change):
+    """The usual split settings package: `prod.py` takes `base.py` and changes one entry."""
+    base = "import os\nON = os.environ.get('ON')\nS = {'a': 1, 'b': {'c': 1}}\n"
+    body = f"from app.base import {name}\n{change}\n"
+    found = _config(_settings(tmp_path, libraries, body, base=base), "S")
+    assert found == {"S": (None, "escapes")}
+
+
+def test_a_list_a_star_import_brings_and_this_module_changes(tmp_path, libraries):
+    body = "from app.base import *\nL.remove('a')\n"
+    found = _config(_settings(tmp_path, libraries, body, base="L = ['a', 'b']\n"), "L")
+    assert found == {"L": (None, "escapes")}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "d = S['b']\nd['c'] = 2",
+        "def f(d):\n    d['c'] = 2\nf(S['b'])",
+        "def f(d):\n    d['b']['c'] = 2\nf(S)",
+        "def g(d):\n    d['c'] = 2\ndef f(d):\n    g(d['b'])\nf(S)",
+    ],
+)
+def test_a_dict_changed_through_another_name_is_not_read(tmp_path, libraries, change):
+    body = f"S = {{'a': 1, 'b': {{'c': 1}}}}\n{change}\n"
+    found = _config(_settings(tmp_path, libraries, body), "S")
+    assert found == {"S": (None, "escapes")}
+
+
+@pytest.mark.parametrize("first", ["{'a': 1}", "BASE"])
+def test_a_dict_written_twice_is_not_the_two_joined(tmp_path, libraries, first):
+    body = f"BASE = {{'a': 1}}\nS = {first}\nS = {{'b': 2}}\n"
+    found = _config(_settings(tmp_path, libraries, body), "S")
+    assert found == {"S": (None, "not_readable")}
+
+
+def test_an_empty_inner_dict_filled_later_is_its_entries(tmp_path, libraries):
+    body = "S = {'a': {}, 'b': {}}\nS['a']['k'] = 1\n"
+    assert _config(_settings(tmp_path, libraries, body), "S") == {
+        "S.a.k": ("1", None),
+        "S.b": (None, "not_readable"),
+    }
+
+
+def test_a_list_that_holds_a_dict_keeps_its_other_members(tmp_path, libraries):
+    body = "I = {'k': 'w'}\nS = [I, 'x']\n"
+    assert _config(_settings(tmp_path, libraries, body), "S")["S[1]"] == ("x", None)
+
+
 def test_a_dict_read_as_a_value_is_as_before(tmp_path, libraries):
     """`f(S)` and `f(S['a'])` take no entry for the value."""
     body = "S = {'a': 1}\ndef f(x): pass\nf(S)\nf(S['a'])\n"
@@ -133,12 +196,28 @@ def test_a_dict_read_as_a_value_is_as_before(tmp_path, libraries):
     ] == [[("unresolved", "not_readable")], [("unresolved", "external")]]
 
 
-def test_a_secret_in_a_settings_dict_is_masked(tmp_path, libraries):
-    body = "DATABASES = {'default': {'PASSWORD': 'hunter2'}}\n"
-    assert _config(_settings(tmp_path, libraries, body), "DATABASES") == {
-        "DATABASES.default.PASSWORD": ("hunter2", None)
+def test_a_secret_in_a_settings_dict_leaves_the_bundle_masked(tmp_path, libraries):
+    """At any depth, stored later, and under a name that itself says it holds secrets."""
+    body = (
+        "DATABASES = {'default': {'PASSWORD': 'shown-1', 'OPTIONS': {'api_token': 'shown-2'}}}\n"
+        "DATABASES['other'] = {'PASSWORD': 'shown-3', 'HOST': 'db.local'}\n"
+        "API_TOKENS = {'stripe': 'shown-4', 'more': {'x': ['shown-5']}}\n"
+        "def connect(password): pass\nconnect(password='shown-6')\n"
+    )
+    workspace = _settings(tmp_path, libraries, body)
+    out = tmp_path / "bundle"
+    (out / "facts").mkdir(parents=True)
+    (out / "graph").mkdir()
+    workspace.export_tables(out / "graph", Redactor.from_rules())
+    workspace.export_facts(out / "facts", Redactor.from_rules())
+    text = {
+        str(file.name): str(duckdb.sql(f"SELECT * FROM '{file}'").fetchall())
+        for file in out.rglob("*.parquet")
     }
-    assert Redactor.from_rules().masks_key("DATABASES.default.PASSWORD")
+    assert {name for name, held in text.items() if "shown-" in held} == set()
+    assert {"field_writes.parquet", "raw_facts.parquet"} <= {
+        name for name, held in text.items() if "db.local" in held
+    }
 
 
 # --- D10: each entry of `CELERY_BEAT_SCHEDULE` is a job ---------------------------------------
@@ -240,6 +319,30 @@ def test_each_settings_module_gives_its_own_value(tmp_path, libraries):
 def test_a_schedule_dict_changed_in_a_way_not_stated_gives_no_job(tmp_path, libraries):
     changed = "CELERY_BEAT_SCHEDULE.pop('a')\n"
     assert _jobs(_beat(tmp_path, libraries, _entry("a", "PERIOD"), after=changed)) == []
+
+
+def test_a_job_in_a_dict_this_module_did_not_read_is_not_called_unset(tmp_path, libraries):
+    base = f"CELERY_BEAT_SCHEDULE = {{\n{_entry('a', '60')}}}\n"
+    prod = (
+        f"{_ROOT}from app.base import *\n"
+        "CELERY_BEAT_SCHEDULE = {**CELERY_BEAT_SCHEDULE, 'b': {'schedule': 5}}\n"
+    )
+    workspace = _beat(tmp_path, libraries, _entry("a", "PERIOD"), prod=prod, base=base)
+    assert _values(workspace) == {
+        ("a", "app.prod"): (None, "not_readable"),
+        ("a", "app.settings"): ("30", None),
+    }
+
+
+@pytest.mark.parametrize("entry", ["entry()", "{**COMMON, 'schedule': 3}"])
+def test_an_entry_not_read_is_a_job_with_no_handler(tmp_path, libraries, entry):
+    body = (
+        "COMMON = {'task': 'app.tasks.clean'}\ndef entry(): return dict(COMMON)\n"
+        f"CELERY_BEAT_SCHEDULE = {{'a': {entry}}}\n"
+    )
+    workspace = _settings(tmp_path, libraries, body)
+    assert _jobs(workspace) == [("a", None, None)]
+    assert _values(workspace) == {("a", "app.settings"): (None, "not_readable")}
 
 
 def test_a_settings_entry_states_its_four_words(tmp_path):

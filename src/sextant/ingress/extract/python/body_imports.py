@@ -4,7 +4,7 @@ import ast
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.ingress.extract.python.frames import Scope
-from sextant.ingress.extract.python.imports import Target, bind_names, star_base
+from sextant.ingress.extract.python.imports import Binding, Target, bind_names, star_base
 from sextant.ingress.extract.python.names import reference
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.stores import Stores
@@ -114,7 +114,11 @@ class BodyImports:
     def _starred_variable(
         self, name: str, target: Target, node: ast.ImportFrom | ast.Import, scope: Scope
     ) -> None:
-        """One name a star import binds: this module's field, written from `target`."""
+        """One name a star import binds: this module's field, written from `target`. The
+        module's own body and its functions then read that field by the name, so a call that
+        changes what it holds (`DATABASES["default"]["HOST"] = …`) says on which name."""
+        here = self._state.context.here
+        scope.types.names.setdefault(name, Binding((Target(here, name, "variable"),)))
         descriptor = f"{scope.owner}{name}."
         if descriptor not in scope.fields:
             scope.fields.add(descriptor)

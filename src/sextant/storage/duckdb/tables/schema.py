@@ -129,7 +129,7 @@ class Schema:
             if isinstance(mask, Keyed):
                 joins.append(
                     f'LEFT JOIN {mask.mask.staged_as} {alias} ON {alias}.key = t."{mask.key}" '
-                    f"AND {alias}.value = t.{column.quoted}"
+                    f"AND {alias}.value = t.{column.quoted}::VARCHAR"
                 )
             else:
                 joins.append(

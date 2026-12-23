@@ -29,6 +29,9 @@ here would restate those documents rather than add anything.
   `DATABASES.default.HOST`), as a map in a YAML file is, where it was one key with no value. A dict the code
   changes in a way that is not a new entry stays unread. The scanner keeps the entries of a module-level
   dict (argument kind `map`, fact schema 31): every module is read again once.
+- **A bundle masks a value written under a secret's name in code**: a keyword argument
+  (`connect(password="…")`), an entry of a dict (`{"PASSWORD": "…"}`) and a dict under such a name
+  (`API_TOKENS = {…}`), in the facts and in the graph tables.
 - **Python Celery periodic tasks in code are read.** Each `add_periodic_task(...)` is one `scheduled_work` row
   with its task, kind (`crontab`, or `interval` in seconds), expression as written and name, and the task is a
   scheduled root. A part not read is written `<not read>` and the row is `partial`; arithmetic (`15 * 60`)
@@ -181,6 +184,9 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **Python: a list or a dict that `from .base import *` gives a module, and that module changes, is no longer
+  shown with its old value.** After the import, `MIDDLEWARE.remove("…")` left the list of `base.py` in
+  `resolved_config`; the setting is now not read.
 - **`module analyze` works on DuckDB 2.0** (OI-634). A fresh install takes DuckDB 2.0.1, which
   refuses the old lambda syntax of the endpoint derivation, so each analysis stopped with a
   `Binder Error`. The lambdas are written in the syntax that DuckDB 1.5 and 2.0 accept. The

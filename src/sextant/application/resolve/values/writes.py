@@ -6,10 +6,8 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import (
-    UNFILLED,
     UNPACKED_MAPPING,
     UNPACKED_SEQUENCE,
-    call_slots,
 )
 from sextant.application.resolve.base.value_index import (
     ABSENT,
@@ -24,6 +22,11 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.changes import (
+    changed_inside,
+    changed_lists,
+    lists_compared,
+)
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.guards import (
@@ -59,120 +62,6 @@ from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
-def _changed_lists(index: ValueIndex) -> frozenset[str]:
-    """The fields whose list is not exactly known from its writes, because a call is made ON
-    the field (`x.remove(v)`, `x.sort()`) that the facts do not state as a write: a written
-    method, or a store or a delete of an element (`__setitem__` / `__delitem__`). A read the
-    language makes (`for v in x`, `x[0]`, `v in x`) is none. A list handed to a call is still
-    read (ruled 2026-11-23): the walk reads a field's writes and tracks no hand-over of a
-    field. Where the body the call enters is read and makes such a call on the parameter the
-    field fills, there or in a body it hands that parameter on to, the field is changed too
-    (`keep(VERBS)`, `def keep(v): v.append(x)`, OI-510). A field written as another name's
-    list (`VERBS = BASE`) is that list, so a call that changes it through the second name
-    changes the first too (`VERBS.remove(v)`: `BASE` is changed, OI-516). Empty where the
-    module's lists do not change in place (`CallRules.lists_change_in_place`). A fold of the
-    index: a binding round changes the bodies a call enters, so a walk records its read of a
-    field's answer (`READ_LISTS`), and the round puts each field whose answer it changed into
-    what it changed (`_lists_compared`)."""
-    if not index.rules.lists_change_in_place:
-        return frozenset()
-    sites, constants = index.calls.sites, index.writes.constants
-    callees = index.call_edges.callees
-    call_parameters = index.declared.call_parameters
-
-    changed = {
-        str(site["receiver_field"])
-        for site in sites.values()
-        if site.get("receiver_field") is not None and _changes(site)
-    }
-    parameters = {
-        (method, int(str(site["receiver_parameter"])))
-        for (method, _), site in sites.items()
-        if site.get("receiver_parameter") is not None and _changes(site)
-    }
-    # The calls that hand a field or a parameter whole to a body, with the parameter it fills.
-    handed: list[tuple[str, int, Mapping[str, Any], str]] = []
-    if parameters:
-        for key, site in sites.items():
-            arguments = site.get("arguments") or []
-            if not any(
-                a.get("kind") in ("field", "parameter") and a.get("keyword") != UNPACKED_SEQUENCE
-                for a in arguments
-            ):
-                continue
-            for callee in callees.get(key, ()):
-                declared = call_parameters.get(callee)
-                if declared is None:
-                    continue
-                through = (
-                    key in index.calls.class_receivers and callee in index.declared.instance_methods
-                )
-                for position, slot in enumerate(call_slots(arguments, declared, through)):
-                    if slot != UNFILLED and arguments[slot].get("keyword") != UNPACKED_SEQUENCE:
-                        handed.append((callee, position, arguments[slot], key[0]))
-    grown = True
-    while grown:
-        grown = False
-        for callee, position, entry, caller in handed:
-            if (callee, position) not in parameters:
-                continue
-            if entry.get("kind") == "field" and entry.get("symbol") is not None:
-                changed.add(str(entry["symbol"]))
-            elif entry.get("kind") == "parameter" and entry.get("value") is not None:
-                giver = (caller, int(str(entry["value"])))
-                if giver not in parameters:
-                    parameters.add(giver)
-                    grown = True
-    return _with_other_names(changed, constants)
-
-
-def _with_other_names(
-    changed: set[str], constants: Mapping[str, Sequence[tuple[str | None, Mapping[str, Any]]]]
-) -> frozenset[str]:
-    """`changed` with each name whose value a changed name was written as (`T = S`)."""
-    pending = list(changed)
-    while pending:
-        for _, entry in constants.get(pending.pop(), ()):
-            other = entry.get("symbol")
-            if entry.get("kind") == "field" and other is not None and str(other) not in changed:
-                changed.add(str(other))
-                pending.append(str(other))
-    return frozenset(changed)
-
-
-def _changes(site: Mapping[str, Any]) -> bool:
-    """Whether a call made on a list or a dict may change it: a written method, or a store or
-    a delete of an element. A read the language makes (`for v in x`, `x[0]`) is none."""
-    name = str(site["name"])
-    return not name.startswith("__") or name in ("__setitem__", "__delitem__")
-
-
-def _changed_inside(index: ValueIndex) -> frozenset[str]:
-    """The fields holding a dict changed at a depth: a call that changes what an element read
-    of the field gives (`S["a"]["b"] = v`, `S["a"].update(m)`), in any body."""
-    sites, producers = index.calls.sites, index.edges.producers
-    changed: set[str] = set()
-    for (caller, _), site in sites.items():
-        if not _changes(site):
-            continue
-        read: Mapping[str, Any] | None = site
-        while read is not None and read.get("receiver_field") is None:
-            receiver = read.get("receiver")
-            made = () if receiver is None else producers.get((caller, int(str(receiver))), ())
-            read = sites.get((caller, min(made))) if made else None
-            if read is not None and read["name"] != "__getitem__":
-                read = None
-        if read is not None and read is not site:
-            changed.add(str(read["receiver_field"]))
-    return _with_other_names(changed, index.writes.constants)
-
-
-def _lists_compared(before: frozenset[str], after: frozenset[str]) -> frozenset[Any]:
-    """The fields a binding round made changed or not changed (`_changed_lists`), as a walk
-    records reading them (`READ_LISTS`)."""
-    return frozenset((READ_LISTS, field) for field in before ^ after)
-
-
 class BindingWrites:
     """Reads the writes of one binding.
 
@@ -185,9 +74,10 @@ class BindingWrites:
         self._identity = identity
         self._index = walk.index
         self._classes = walk.index.code.fold(ClassReads)
-        self._changed_lists = walk.index.fold(_changed_lists, compared=_lists_compared)
+        self._changed_lists = walk.index.fold(changed_lists, compared=lists_compared)
         if walk.reader.entries:
-            self._changed_lists |= walk.index.fold(_changed_inside)
+            inside = walk.index.fold(changed_inside, compared=lists_compared)
+            self._changed_lists |= inside
 
     def binding_writes(
         self,
@@ -390,6 +280,11 @@ class BindingWrites:
                 if self._list_changed(symbol):
                     reached.append((here, unresolved(ESCAPES)))
                     continue
+                if entry.get("kind") == "map" and _written_anew(constants, symbol) > 1:
+                    # The facts give the two writes no order, and their keys do not tell that
+                    # one replaced the other, as two values of one name do.
+                    reached.append((here, unresolved(NOT_READABLE)))
+                    continue
                 own = _added(entry, symbol)
                 held = on_own(
                     self._walk.entry(own, writer, (BINDING, symbol, writer), here, frames), writer
@@ -495,7 +390,7 @@ class BindingWrites:
 
     def _list_changed(self, symbol: str) -> bool:
         """Whether a call the facts do not state as a write changes the list `symbol` holds
-        (`_changed_lists`), the read recorded: a binding round can change the answer."""
+        (`changes.py`), the read recorded: a binding round can change the answer."""
         self._walk.depends((READ_LISTS, symbol))
         return symbol in self._changed_lists
 
@@ -594,16 +489,27 @@ def _added(entry: Mapping[str, Any], symbol: str) -> dict[str, Any]:
     `x`): what `x` held is read at its other writes."""
     return {
         **entry,
-        "elements": [
-            e
-            for e in entry.get("elements") or []
-            if not (
-                e.get("keyword") in (UNPACKED_SEQUENCE, UNPACKED_MAPPING)
-                and e.get("kind") == "field"
-                and e.get("symbol") == symbol
-            )
-        ],
+        "elements": [e for e in entry.get("elements") or [] if not _unpacks(e, symbol)],
     }
+
+
+def _unpacks(element: Mapping[str, Any], symbol: str) -> bool:
+    return (
+        element.get("keyword") in (UNPACKED_SEQUENCE, UNPACKED_MAPPING)
+        and element.get("kind") == "field"
+        and element.get("symbol") == symbol
+    )
+
+
+def _written_anew(writes: Sequence[tuple[str | None, Mapping[str, Any]]], symbol: str) -> int:
+    """How many of the writes of `symbol` give it a new value under no test, and do not add to
+    the one it holds."""
+    return sum(
+        entry.get(GUARDS) is None
+        and entry.get("kind") != "null"
+        and not any(_unpacks(e, symbol) for e in entry.get("elements") or [])
+        for _, entry in writes
+    )
 
 
 def _names_a_list(index: ValueIndex, symbol: str, seen: set[str]) -> bool:
