@@ -9,9 +9,11 @@ the pinned typeshed copy Sextant ships (`resources/typeshed`).
   (its `VERSIONS` file says which modules the environment's Python has). A declared
   library that is not installed has no symbols, so a name imported from it stays as the
   import line writes it (the detector says it is not installed).
-- **Which files:** a type file (`.pyi`) before a source file. A distribution that ships
-  no types (no `py.typed` marker) is read from its typeshed stub package where typeshed
-  has one (`requests`).
+- **Which files:** the source file, and beside it the type file (`Source.types`) that states
+  its types: of a stub package the environment holds (`django-stubs`), else the library's own
+  (`.pyi`), else, for a distribution that ships no types (no `py.typed` marker), of the stub
+  package Sextant ships for it (`requests`). A module with a type file alone (the standard
+  library, a compiled module) is read from that file.
 """
 
 import hashlib
@@ -20,7 +22,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
@@ -29,7 +31,10 @@ from sextant.ingress.extract.python.imports import Target
 
 _TYPED_MARKER = "py.typed"
 _STUB_METADATA = "METADATA.toml"
-_SOURCE_SUFFIXES = (".pyi", ".py")
+_SOURCE_SUFFIXES = (".py", ".pyi")
+_TYPE_SUFFIXES = (".pyi",)
+# The folder of a stub package for the import name `x` (PEP 561).
+_STUB_FOLDER = "-stubs"
 # One line of typeshed's `stdlib/VERSIONS`: `module: 3.7-` or `module: 3.0-3.11`.
 _VERSIONS_LINE = re.compile(r"\s*([\w.]+)\s*:\s*(\d+\.\d+)\s*-\s*(\d+\.\d+)?")
 
@@ -44,6 +49,8 @@ class Provider:
     origin: str
     package: str
     version: str
+    # The folder that holds the import name, where it is not of that name (`django-stubs`).
+    folder: str | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +59,8 @@ class Source:
     path: Path
     is_package: bool
     provider: Provider
+    # The type file that states this source's types; None where there is none beside it.
+    types: "Source | None" = None
 
 
 class LibraryFiles:
@@ -82,6 +91,7 @@ class LibraryFiles:
         # re-export of a declared one leads, and listed on first need.
         self._others: dict[str, LibraryRoot] | None = None
         self._providers: dict[str, Provider | None] = {}
+        self._type_providers: dict[str, list[Provider]] = {}
         self._sources: dict[str, Source | None] = {}
         # The file names, and the folder names, in each folder a module was looked for in, read
         # once.
@@ -130,20 +140,36 @@ class LibraryFiles:
     def source(self, module: str) -> Source | None:
         if module in self._sources:
             return self._sources[module]
+        top = module.partition("/")[0]
         found = None
-        provider = self.provider(module.partition("/")[0]) if module else None
+        provider = self.provider(top) if module else None
         if provider is not None and self._available(module, provider):
-            base = provider.root / module
-            candidates = [
-                (base.with_name(base.name + suffix), False) for suffix in _SOURCE_SUFFIXES
-            ]
-            candidates += [(base / f"__init__{suffix}", True) for suffix in _SOURCE_SUFFIXES]
-            for path, is_package in candidates:
-                if self._is_file(path):
-                    found = Source(module, path, is_package, provider)
-                    break
+            found = self._file(module, provider, _SOURCE_SUFFIXES)
+            types = next(
+                (
+                    one
+                    for typing in self._typed_by(top, provider)
+                    if (one := self._file(module, typing, _TYPE_SUFFIXES)) is not None
+                ),
+                None,
+            )
+            if found is None or types is None or found.path.suffix in _TYPE_SUFFIXES:
+                found = types or found
+            else:
+                found = replace(found, types=types)
         self._sources[module] = found
         return found
+
+    def _file(self, module: str, provider: Provider, suffixes: tuple[str, ...]) -> Source | None:
+        base = provider.root / module
+        if provider.folder is not None:
+            base = provider.root / provider.folder / module.partition("/")[2]
+        candidates = [(base.with_name(base.name + suffix), False) for suffix in suffixes]
+        candidates += [(base / f"__init__{suffix}", True) for suffix in suffixes]
+        for path, is_package in candidates:
+            if self._is_file(path):
+                return Source(module, path, is_package, provider)
+        return None
 
     def _is_file(self, path: Path) -> bool:
         """Whether `path` is a file, its name and its folder's name matched exactly: on a
@@ -193,32 +219,36 @@ class LibraryFiles:
                 NOT_APPLICABLE,
             )
         elif top in self._installed:
-            library = self._installed[top]
-            stub = self._stubs.get(_normalize(library.coordinate))
-            typed = (library.archive / top / _TYPED_MARKER).is_file()
-            if stub is not None and not typed and _covers(stub, top):
-                provider = Provider(
-                    stub,
-                    f"typeshed@{self._commit}/{stub.name}@{_stub_version(stub)}",
-                    library.coordinate,
-                    library.version,
-                )
-            else:
-                provider = Provider(
-                    library.archive,
-                    library.coordinate,
-                    library.coordinate,
-                    library.version,
-                )
+            provider = _provided(self._installed[top])
         elif (other := self._other_distributions().get(top)) is not None:
-            provider = Provider(
-                other.archive,
-                other.coordinate,
-                other.coordinate,
-                other.version,
-            )
+            provider = _provided(other)
         self._providers[top] = provider
         return provider
+
+    def _typed_by(self, top: str, provider: Provider) -> list[Provider]:
+        """Where the type files of the import name `top` come from, the first first."""
+        if provider.package == NOT_APPLICABLE:
+            return []
+        if top in self._type_providers:
+            return self._type_providers[top]
+        found: list[Provider] = []
+        folder = top + _STUB_FOLDER
+        if folder in self._names(provider.root, files=False):
+            origin = _distribution_of(provider.root, folder) or folder
+            found.append(replace(provider, origin=origin, folder=folder))
+        found.append(provider)
+        stub = self._stubs.get(_normalize(provider.package))
+        typed = (provider.root / top / _TYPED_MARKER).is_file()
+        if stub is not None and not typed and _covers(stub, top):
+            found.append(
+                replace(
+                    provider,
+                    root=stub,
+                    origin=f"typeshed@{self._commit}/{stub.name}@{_stub_version(stub)}",
+                )
+            )
+        self._type_providers[top] = found
+        return found
 
     def _other_distributions(self) -> dict[str, LibraryRoot]:
         """Every distribution of the environment the module does not declare, by import
@@ -234,6 +264,23 @@ class LibraryFiles:
                     if top not in self._installed:
                         self._others.setdefault(top, library)
         return self._others
+
+
+def _provided(library: LibraryRoot) -> Provider:
+    return Provider(library.archive, library.coordinate, library.coordinate, library.version)
+
+
+def _distribution_of(site: Path, folder: str) -> str | None:
+    """`name@version` of the distribution whose `RECORD` lists files of `folder`."""
+    for info in sorted(site.glob("*.dist-info")):
+        try:
+            record = (info / "RECORD").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if record.startswith(folder + "/") or f"\n{folder}/" in record:
+            name, version = _name_and_version(info)
+            return f"{name}@{version}"
+    return None
 
 
 def _normalize(name: str) -> str:

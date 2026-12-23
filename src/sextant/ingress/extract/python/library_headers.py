@@ -261,7 +261,7 @@ class LibraryHeaders:
             )
         if declared is None or declared.construct_kind not in _TYPE_KINDS:
             return None
-        return declared, table.source.provider
+        return declared, (table.source.types or table.source).provider
 
     def _class_declaration(
         self, table: Table, target: Target, symbol: str
@@ -352,7 +352,7 @@ class LibraryHeaders:
             self._core.index,
             _prefix(source.provider),
             document_id,
-            stub=source.path.suffix == ".pyi",
+            stub=source.types is not None or source.path.suffix == ".pyi",
         )
         recording, self._core.recording = self._core.recording, False
         inside, self._core.inside = self._core.inside, True

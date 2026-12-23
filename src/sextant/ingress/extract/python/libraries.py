@@ -18,7 +18,7 @@ A `sys.version_info` test in a type file is read against the environment's Pytho
 are read.
 
 The rest of the library read is in the collaborators each `Libraries` builds once:
-`library_files.py`, `library_tables.py`, `library_overloads.py`, `library_calls.py`,
+`library_files.py`, `type_overlay.py`, `library_tables.py`, `library_overloads.py`, `library_calls.py`,
 `library_attributes.py`, `library_headers.py`.
 """
 
@@ -29,7 +29,7 @@ from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.facts import CallArgument, Fact, TypeRef
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import PYTHON_OBJECT, ClassShape, Hierarchy
 from sextant.ingress.extract.python.generic_classes import class_shape
 from sextant.ingress.extract.python.imports import (
     Binding,
@@ -40,7 +40,7 @@ from sextant.ingress.extract.python.imports import (
 )
 from sextant.ingress.extract.python.library_attributes import LibraryAttributes
 from sextant.ingress.extract.python.library_calls import LibraryCalls
-from sextant.ingress.extract.python.library_files import LibraryFiles
+from sextant.ingress.extract.python.library_files import LibraryFiles, Source
 from sextant.ingress.extract.python.library_headers import LibraryHeaders
 from sextant.ingress.extract.python.library_overloads import LibraryOverloads
 from sextant.ingress.extract.python.library_tables import (
@@ -51,7 +51,8 @@ from sextant.ingress.extract.python.library_tables import (
     class_node,
     statements_of,
 )
-from sextant.ingress.extract.python.typing_rules import TypeScope
+from sextant.ingress.extract.python.type_overlay import with_types
+from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 from sextant.ingress.extract.python.version_tests import VersionTests, version_tests
 
 
@@ -64,8 +65,14 @@ class Libraries:
         typeshed: Path,
         environment: Path | None = None,
         table_cap: int | None = None,
+        source_only: bool = False,
     ) -> None:
         self._files = LibraryFiles(archives, typeshed, environment)
+        # The same libraries with no type file written into a source tree: what a class
+        # inherits when it runs (`_inherits`). Read on first need.
+        self._source_only = source_only
+        self._sources: Libraries | None = None
+        self._given = (archives, typeshed, environment, table_cap)
         # Where a name the scan follows is defined in a distribution that is not installed.
         self.notes: list[str] = []
         # Set while a library's own file is read: its names may lead into any installed
@@ -308,26 +315,65 @@ class Libraries:
         source = self._files.source(module)
         table = None
         if source is not None:
-            try:
-                tree = ast.parse(source.path.read_bytes(), filename=str(source.path))
-            except (OSError, SyntaxError, ValueError, RecursionError):
-                tree = None
+            tree = self._tree(source)
             if tree is not None:
                 table = Table(
                     source,
                     tree,
                     versions=version_tests(tree, self._files.python, self._files.release),
                 )
-                package = module if source.is_package else module.rpartition("/")[0]
                 self._binding.add(module)
                 try:
-                    bind(tree.body, table, package)
+                    bind(tree.body, table, _package(source))
                 finally:
                     self._binding.discard(module)
         self._tables[module] = table
         if self._table_cap is not None and len(self._tables) > self._table_cap:
             self._tables.popitem(last=False)
         return table
+
+    def _tree(self, source: Source) -> ast.Module | None:
+        """The module's source, with the types of its type file written into it
+        (`type_overlay.py`)."""
+        tree = _parsed(source)
+        types = None if source.types is None or self._source_only else _parsed(source.types)
+        if tree is None or types is None or source.types is None:
+            return tree
+        return with_types(
+            tree,
+            types,
+            source_package=_package(source),
+            types_package=_package(source.types),
+            inherited=lambda path, name: self._inherits(source.module, path, name),
+            versions=version_tests(types, self._files.python, self._files.release),
+        )
+
+    def _inherits(self, module: str, path: str, name: str) -> bool:
+        """Whether a class the source class `module.path` extends defines `name`: the member
+        that runs, which the type file's own statement of it must not hide. `object`'s are
+        every class's, and hide nothing."""
+        if self._sources is None:
+            archives, typeshed, environment, table_cap = self._given
+            self._sources = Libraries(archives, typeshed, environment, table_cap, source_only=True)
+        order = self._sources.hierarchy.order(type_symbol(Target(module, path)))
+        return any(
+            entry.symbol != PYTHON_OBJECT
+            and (shape := self._sources.shape_of(entry.symbol)) is not None
+            and name in shape.members
+            for entry in (order or [])[1:]
+        )
+
+
+def _parsed(source: Source) -> ast.Module | None:
+    try:
+        return ast.parse(source.path.read_bytes(), filename=str(source.path))
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def _package(source: Source) -> str:
+    """The package a relative import of `source` starts from."""
+    return source.module if source.is_package else source.module.rpartition("/")[0]
 
 
 def _distinct(targets: Iterable[Target]) -> tuple[Target, ...]:

@@ -1,0 +1,102 @@
+"""Which file states a library module's types, and the two files read together."""
+
+from pathlib import Path
+
+import pytest
+from test_libraries import _install, _write
+
+from sextant.ingress.extract.python.libraries import Libraries
+from sextant.ingress.extract.python.library_files import LibraryFiles
+from sextant.resources import typeshed_dir
+
+_SOURCE = {"lib/__init__.py": "", "lib/m.py": "def f():\n    return 1\n"}
+
+
+@pytest.fixture
+def shipped(tmp_path: Path) -> Path:
+    """A typeshed folder with a stub package for `lib`."""
+    folder = tmp_path / "typeshed"
+    folder.mkdir()
+    (folder / "COMMIT").write_text("c0\n")
+    (folder / "stdlib").symlink_to(typeshed_dir() / "stdlib")
+    _write(folder / "stubs/lib/METADATA.toml", 'version = "1.0"\n')
+    _write(folder / "stubs/lib/lib/__init__.pyi", "")
+    _write(folder / "stubs/lib/lib/m.pyi", "def f() -> int: ...\n")
+    _write(folder / "stubs/lib/lib/only.pyi", "def g() -> int: ...\n")
+    return folder
+
+
+def _files(library, typeshed: Path) -> LibraryFiles:
+    return LibraryFiles((library,), typeshed, None)
+
+
+def _types(files: LibraryFiles, module: str) -> str | None:
+    source = files.source(module)
+    assert source is not None
+    return None if source.types is None else source.types.provider.origin
+
+
+def test_the_shipped_copy_types_a_library_that_ships_none(tmp_path: Path, shipped: Path):
+    files = _files(_install(tmp_path / "site", "lib", "2.0", _SOURCE), shipped)
+    source = files.source("lib/m")
+    assert source is not None and source.path.name == "m.py"
+    assert source.provider.origin == "lib"
+    assert _types(files, "lib/m") == "typeshed@c0/lib@1.0"
+
+
+def test_a_library_that_ships_its_types_is_its_own(tmp_path: Path, shipped: Path):
+    files = _files(
+        _install(
+            tmp_path / "site",
+            "lib",
+            "2.0",
+            {**_SOURCE, "lib/py.typed": "", "lib/m.pyi": "def f() -> str: ...\n"},
+        ),
+        shipped,
+    )
+    assert _types(files, "lib/m") == "lib"
+    assert _types(files, "lib") is None
+
+
+def test_an_installed_stub_package_comes_first(tmp_path: Path, shipped: Path):
+    site = tmp_path / "site"
+    library = _install(site, "lib", "2.0", {**_SOURCE, "lib/py.typed": ""})
+    _install(site, "lib-stubs", "2.1", {"lib-stubs/m.pyi": "def f() -> bytes: ...\n"})
+    files = _files(library, shipped)
+    assert _types(files, "lib/m") == "lib-stubs@2.1"
+    # A module the stub package lacks is typed by nothing here: the library ships its own.
+    assert _types(files, "lib") is None
+
+
+def test_a_module_only_the_type_file_has_is_read_from_it(tmp_path: Path, shipped: Path):
+    files = _files(_install(tmp_path / "site", "lib", "2.0", _SOURCE), shipped)
+    source = files.source("lib/only")
+    assert source is not None and source.path.name == "only.pyi" and source.types is None
+
+
+def test_the_types_and_the_body_are_read_together(tmp_path: Path, shipped: Path):
+    """A call takes the written type, a function the type file lacks keeps what the source
+    says, and a method the class inherits in the source is not hidden by the type file."""
+    _write(
+        shipped / "stubs/lib/lib/m.pyi",
+        "class A:\n    def go(self) -> A: ...\nclass B(A):\n    def go(self) -> B: ...\n"
+        "def f() -> A: ...\n",
+    )
+    library = _install(
+        tmp_path / "site",
+        "lib",
+        "2.0",
+        {
+            "lib/__init__.py": "",
+            "lib/m.py": "class A:\n    def go(self):\n        return self\n"
+            "class B(A):\n    pass\n"
+            "def f():\n    return load()\ndef g() -> B:\n    return load()\n",
+        },
+    )
+    libraries = Libraries((library,), shipped)
+    returned = {
+        name: libraries.call_returns("lib/m#", name, []).types[0].symbol for name in ("f", "g")
+    }
+    assert returned == {"f": "lib/m/A#", "g": "lib/m/B#"}
+    shape = libraries.shape_of("lib/m/B#")
+    assert shape is not None and "go" not in shape.members

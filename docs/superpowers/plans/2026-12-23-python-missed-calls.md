@@ -4,7 +4,7 @@
 
 **Goal:** Resolve the calls of parts A and B of the design: a class given to a generic function, and types read from type files together with the source.
 
-**Architecture:** The scan holds two views of a library module: the source view says what exists and runs, the types view says the types. Each view is the existing library reader over its own choice of files. The type reader then learns five rules of Python's typing specification.
+**Architecture:** A library module is read as one syntax tree: its source, with the types of its type file written into it (`type_overlay.py`). Every reader of the tree stays as it is. The type reader then learns five rules of Python's typing specification.
 
 **Tech Stack:** Python 3.12+, `ast`, DuckDB, pytest.
 
@@ -53,25 +53,27 @@ Starts after PR #178 merges and this branch is rebased.
 - [ ] **Step 1: failing test**: `@app.task` above `@allow_writer()`, `allow_writer` a `@contextmanager` generator function of the project: the `scheduled_work` handler and the inbound row name the function `f`. The same for `@shared_task`.
 - [ ] **Step 2:** run, fails with no handler. **Step 3:** find the cause with systematic debugging, fix it by the stated `contextmanager` value model and the typed `ContextDecorator.__call__(self, func: _F) -> _F`. **Step 4:** green; saleor: 21 of 21 periodic jobs have a handler. **Step 5:** commit.
 
+Ruling (2026-12-23, while reading for Task 3): one merged tree in place of two library readers. Each reader (tables, shapes, overloads, headers, bodies) already works on one tree per module, so the merge is one new module and one call, and no reader must choose a view. It gives the same answers as the table in spec §5.2.
+
 ### Task 3: Which file states a module's types
 
-**Files:** Modify `src/sextant/ingress/extract/python/library_files.py`. Test: `tests/ingress/extract/python/test_libraries.py`.
+**Files:** Modify `src/sextant/ingress/extract/python/library_files.py`. Test: `tests/ingress/extract/python/test_type_files.py`.
 
 **Interfaces:**
-- Produces: `LibraryFiles(archives, typeshed, environment, *, types: bool)`: with `types=False`, `source(module)` prefers the source file of an installed library; with `types=True` it answers the type file by the spec's order, else the source file. The standard library has the same file in both.
+- Produces: `Source.types: Source | None`, the type file beside the source, by the spec's order: an installed stub package, the library's own `.pyi`, the copy in Sextant (not for a `py.typed` library). `Source.path` is the source file where there is one, else the type file.
 
-- [ ] **Step 1: failing tests**, on installed folders the tests write: an installed `x-stubs` package wins over a library with `py.typed`; `py.typed` wins over the shipped copy; the shipped copy wins over an untyped source; a module the type files lack answers its source; `types=False` never answers a stub of an installed library; the fingerprint changes when an installed stub package changes and when the shipped copy's version changes.
-- [ ] **Steps 2–5:** red, implement, green, commit.
+- [ ] **Step 1: failing tests**, on installed folders the tests write: each step of the order; a module the type files lack has no `types`; a module only the type file has is read from it; the fingerprint changes with an installed stub package.
+- [ ] **Steps 2–5:** red, implement, green, commit with Task 4 (the change alone would drop types).
 
-### Task 4: The reader asks each question of the right view
+### Task 4: The source tree with the types written into it
 
-**Files:** Create `src/sextant/ingress/extract/python/typed_libraries.py`. Modify `libraries.py`, `library_headers.py`, `scanner.py`, `written_returns.py` (only where it names a view). Test: `test_libraries.py`, `tests/application/test_declared_receivers.py`.
+**Files:** Create `src/sextant/ingress/extract/python/type_overlay.py`. Modify `libraries.py` (`table`), `library_headers.py` (origin, `stub`). Test: `test_type_overlay.py`, `test_type_files.py`.
 
 **Interfaces:**
-- Consumes: Task 3's `types` flag.
-- Produces: `TypedLibraries`, the `LibraryNames` protocol over two `Libraries`: `member` and header bodies from the source view; `call_returns`, `construct`, `metaclass_call`, `attribute_type`, `variable_type`, `shape_of` from the types view, else the source view where the types view does not define the class or function.
+- Consumes: `Source.types`.
+- Produces: `with_types(source: ast.Module, types: ast.Module, ...) -> ast.Module`.
 
-- [ ] **Step 1: failing tests**, a library `lib` with an untyped source and a stub: a call typed by the stub gives an owner; a function only the source has keeps its answer; a method only the stub has gives a type and no body; a library handler's body is still read; a class whose source parent is a call (`class M(B.make(Q))`) gets a header with the stub's parents; the parent order is the source's where it is readable; stub-only names (`_Private`) get no endpoint, no symbol.
+- [ ] **Step 1: failing tests**: a function gets the written types and keeps its body; overloads stand before the implementation; an attribute gets its type and keeps its value; a class gets type arguments for its parents and `Generic`, in the source's order; a parent that is a call is replaced by the type file's; a method only the type file has is added, unless a class of the source's lookup order defines it; a name the two files bind differently does not mix (`import datetime` against `from datetime import datetime`).
 - [ ] **Steps 2–5:** red, implement, green, commit. The `requests` and `yaml` tests stay green.
 
 ### Task 5: A union parameter
@@ -125,8 +127,8 @@ design's own check.
 
 | Rule | How the plan follows it |
 |---|---|
-| Reuse before new | Task 1 moves the existing rule of `_class_calls` to one place; Task 4 uses the existing reader twice; Tasks 5 to 8 extend the one solver |
-| One job per module | `class_names.py` (which names are classes), `typed_libraries.py` (which view answers) |
+| Reuse before new | Task 1 moves the existing rule of `_class_calls` to one place; Task 4 keeps every reader; Tasks 5 to 8 extend the one solver |
+| One job per module | `class_names.py` (which names are classes), `type_overlay.py` (types into a source tree) |
 | No new concept without the user | no catalog word, no fact key |
 | Tell the truth | the Review Focus cases each give no type |
 | Measured first | Task 10 repeats the design's count |
