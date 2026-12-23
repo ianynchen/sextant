@@ -70,6 +70,9 @@ Checks, per expectation:
   grouped by the verdict `candidate_presence` gives there (`holds/resolution`). Pinned
   because it is the only place a real module's per-environment answer for a call that
   several beans may serve is read off the analysed workspace.
+- **`scheduled_work`**, where the pin declares one (Python Celery §5f) — each job's name, to
+  its kind, its handler and the schedule each environment gives it. A schedule set in
+  configuration is no endpoint, so no other check here reads it.
 - **`contracts`**, where the pin declares one (F4 §5.2, F7 §8.4) — shape fields, open
   shapes and inheritance arrows. The inherited-field fix recovered 153 fields on
   `mall-admin` and 17 on `jhipster-sample-app`, and the class diagram draws one arrow on
@@ -439,6 +442,31 @@ def _narrowed_sites(module: Path) -> dict[str, int]:
     return {"in_graph": len(in_graph), "reached_by_a_trace": len(reached)}
 
 
+def _scheduled_work(module: Path) -> dict[str, list[str | None]]:
+    """`{name: [kind, handler, "<environment>: <value or reason>", ...]}` of each job."""
+    from sextant.domain.symbols import bare_descriptor
+    from sextant.storage.duckdb.workspace import DuckDbWorkspace
+
+    workspace = DuckDbWorkspace(module / ".sextant" / "workspace.duckdb")
+    try:
+        jobs = workspace.query("scheduled_work")
+        values = workspace.query("resolved_schedules")
+    finally:
+        workspace.close()
+    return {
+        str(job["name"]): [
+            None if job["trigger"] is None else str(job["trigger"]),
+            None if job["handler"] is None else bare_descriptor(str(job["handler"])),
+            *(
+                f"{row['environment']}: {row['value'] or row['unresolved_reason']}"
+                for row in values
+                if (row["name"], row["handler"]) == (job["name"], job["handler"])
+            ),
+        ]
+        for job in jobs
+    }
+
+
 def _candidate_presence(
     module: Path, sites: list[str]
 ) -> dict[str, dict[str, dict[str, list[str]]]]:
@@ -717,6 +745,12 @@ def _check_one(name: str) -> list[str]:
                 f"candidate presence: expected {expected_candidates!r}, got {counted!r} — "
                 f"this is where each candidate of a narrowed call exists, per environment"
             )
+
+    expected_jobs = expectation.get("scheduled_work")
+    if expected_jobs is not None:
+        jobs = _scheduled_work(module)
+        if jobs != expected_jobs:
+            problems.append(f"scheduled work: expected {expected_jobs!r}, got {jobs!r}")
 
     # F4 §5.2 / F7 §8.4. What the wire contracts and the contract diagram came out as:
     # how many shape fields, how many shapes still open, and how many inheritance arrows.

@@ -22,10 +22,17 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Python Celery periodic tasks in settings are read.** Each entry of `CELERY_BEAT_SCHEDULE` is one
+  `scheduled_work` row with its task and kind, and the schedule each settings module gives it, read as the
+  schedule of `add_periodic_task(...)` is. `app.conf.beat_schedule` is not read.
+- **A dict in a Django settings module is one configuration key per entry** (`LOGGING.version`,
+  `DATABASES.default.HOST`), as a map in a YAML file is, where it was one key with no value. A dict the code
+  changes in a way that is not a new entry stays unread. The scanner keeps the entries of a module-level
+  dict (argument kind `map`, fact schema 31): every module is read again once.
 - **Python Celery periodic tasks in code are read.** Each `add_periodic_task(...)` is one `scheduled_work` row
   with its task, kind (`crontab`, or `interval` in seconds), expression as written and name, and the task is a
   scheduled root. A part not read is written `<not read>` and the row is `partial`; arithmetic (`15 * 60`)
-  is not read. A `sender` with no written type is not read. Schedules in `CELERY_BEAT_SCHEDULE` are not yet read.
+  is not read. A `sender` with no written type is not read.
 - **Python Celery tasks and sends are read** (protocol `celery`; celery 5.7.0). `@app.task` and `@shared_task`
   are inbound rows named as Celery names them, with `queue=` kept; `.delay(...)`, `.apply_async(...)` and the
   other send methods on a task are hops to its function; a direct call is a call edge; `app.send_task(name)`

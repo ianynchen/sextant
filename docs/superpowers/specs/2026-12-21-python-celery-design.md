@@ -1,7 +1,7 @@
 # Python Celery: tasks, sends and periodic tasks
 
 Date: 2026-12-21. State: APPROVED by the user, 2026-12-21, with D1–D10 ("Approve"). Approach A and the periodic tasks
-were picked by the user on 2026-12-21. Part 1 (§5a–§5d) is built, with D8 narrowed to Celery by ruling; part 2 (§5e) is built; part 3 is not started; §6 lists the new words, all approved. A builder check (a fresh reader of this document and the code) found that four mechanisms the first draft reused cannot do the job; §5c–§5f now say so and name the new words (D4, D8, D9, D10).
+were picked by the user on 2026-12-21. Part 1 (§5a–§5d) is built, with D8 narrowed to Celery by ruling; part 2 (§5e) is built; part 3 (§5f) is built, a `settings_entries` row naming its `protocol` too (the loader allows none on a schedule catalog); §6 lists the new words, all approved. A builder check (a fresh reader of this document and the code) found that four mechanisms the first draft reused cannot do the job; §5c–§5f now say so and name the new words (D4, D8, D9, D10).
 
 ## 1. Why
 
@@ -236,7 +236,7 @@ positions `[N]` only, and writes no row where environments differ. So:
 
 ```yaml
   settings_entries:
-    - { key: CELERY_BEAT_SCHEDULE, handler_name: task, schedule: schedule }
+    - { key: CELERY_BEAT_SCHEDULE, protocol: celery, handler_name: task, schedule: schedule }
 ```
 
   One `scheduled_work` row per entry name. Handler: the handler of the served `celery` row

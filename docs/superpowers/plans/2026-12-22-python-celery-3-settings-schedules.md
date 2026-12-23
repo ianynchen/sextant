@@ -86,9 +86,9 @@ Run command (worktree W):
 
 **Files:** `engines/scheduled_call/words.py`, `engines/scheduled_call/schedules.py` (the reading of one producer is a function both callers use), `shapes/settings_sources.py` (which modules are settings and what each holds, moved out of `settings_modules.py`), create `passes/settings_schedules.py`, `passes/pipeline.py`, `catalogs/celery-beat.yml`, word lists, `scripts/guard_check.py`.
 
-**Produces:** `SettingsEntries(key, handler_name, schedule)`. The pass runs after `record_resolved_schedules` (which empties `resolved_schedules`) and inserts one `scheduled_work` row per entry (expression `${KEY.<entry>.schedule}`, `unresolved`) and one `resolved_schedules` row per environment with the text part 2's reader gives; an environment without the entry is `external`.
+**Produces:** `SettingsEntries(key, protocol, handler_name, schedule)`. The pass runs after `record_resolved_schedules` (which empties `resolved_schedules`) and inserts one `scheduled_work` row per entry (expression `${KEY.<entry>.schedule}`, `unresolved`) and one `resolved_schedules` row per environment with the text part 2's reader gives; an environment without the entry is `external`.
 
-- [ ] Tests first: each entry is a job with its handler, kind and name; each environment has its value; a task name no row serves keeps the job with no handler; an own schedule class has no kind and no value; one entry in two modules with two kinds is one job with no kind; a settings row without its three keys is a `CatalogError`.
+- [ ] Tests first: each entry is a job with its handler, kind and name; each environment has its value; a task name no row serves keeps the job with no handler; an own schedule class has no kind and no value; one entry in two modules with two kinds is one job with no kind; a settings row without its four keys is a `CatalogError`.
 - [ ] Implement; run the new tests, `tests/architecture`, the Celery and scheduled-work tests, the new guard. Commit.
 
 ### Task 4: measure on real projects, pins, docs
@@ -97,7 +97,7 @@ Run command (worktree W):
 - Create: `scripts/field-expectations/py-saleor.json` (and its `.uv.lock` if saleor's lock needs one)
 - Modify: `docs/COVERAGE.md` (Celery row; the Django row still says "not merged"), `docs/coverage/python.md`, `docs/value-reading-scenarios.md`, `CHANGELOG.md`, the spec's State line
 
-- [ ] **Step 1:** Run saleor. Expected: 20 jobs (6 `crontab`, 5 whole `timedelta`, 3 `timedelta` from the environment, 6 of its own class). Read every row against `saleor/settings.py`; record kind and handler counts.
+- [ ] **Step 1:** Run saleor. Expected: 21 jobs, 20 in the dict and one stored under a test (6 `crontab`, 5 whole `timedelta`, 4 `timedelta` from the environment, 6 of its own class). Read every row against `saleor/settings.py`; record kind and handler counts.
 - [ ] **Step 2:** Run all field pins with the worktree code. Expected: no lost row. Count new `resolved_config` rows per Django project and the change in time; read every changed count. Report both to the user.
 - [ ] **Step 3:** Full suite on 3.14 and 3.12 (`uv sync --extra dev` for the 3.12 environment), guard check, ruff.
 - [ ] **Step 4:** Write the docs with the measured numbers. Commit `docs: Celery part 3 — COVERAGE, scenarios, CHANGELOG`.
