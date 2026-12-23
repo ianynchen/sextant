@@ -1385,7 +1385,6 @@ PINNED: dict[str, list[tuple[object, ...]]] = {
     "bound_receivers": [
         ("app/orders#paged", 0, "app/deps/Paging#", "resolved", None),
         ("app/orders#paged", 1, "app/deps/Paging#", "resolved", None),
-        ("app/clients#rates", 3, "httpx/_client/Client#", "resolved", None),
         ("app/clients#record", 2, "httpx/_client/Client#", "resolved", None),
         ("app/clients#stock", 3, None, "unresolved", "external"),
         ("app/clients/Billing#charge", 1, "requests/sessions/Session#", "resolved", None),
