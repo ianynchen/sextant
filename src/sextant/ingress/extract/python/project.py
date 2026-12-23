@@ -26,15 +26,13 @@ from sextant.domain.symbols import (
     without_type_marker,
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
-from sextant.ingress.extract.python.imports import (
-    ModuleIndex,
-    Target,
-)
+from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import (
     HeaderTypes,
     ModuleHeader,
     read_header,
 )
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.project_types import ProjectTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 
@@ -440,6 +438,9 @@ class ProjectHeaders:
 
     def field(self, field: str) -> TypeRef | None:
         return self._types.field(field)
+
+    def class_field(self, field: str) -> TypeRef | None:
+        return self._types.class_field(field)
 
     def names_an_alias(self, module: str, name: str) -> bool:
         return self._types.names_an_alias(module, name)

@@ -123,7 +123,7 @@ class Bindings:
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
         declared = self._declared_field(
-            namespace, bool(written_ones) and not self._classes.class_body_only(written_ones)
+            symbol, bool(written_ones) and not self._classes.class_body_only(written_ones)
         )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
@@ -170,9 +170,8 @@ class Bindings:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
             # fills the type arguments a written value leaves open (`narrower_classes`: `XS: list[A]
-            # = [A(), B()]` is a `list[A]`). Not a narrower class: the declarations are those
-            # of the whole namespace, and a subclass's (`processor: GoveeProcessor`) is no
-            # type of the base class's objects.
+            # = [A(), B()]` is a `list[A]`). Not a narrower class: a subclass's declaration
+            # (`processor: GoveeProcessor`) is among them, and no type of the base's objects.
             reached = [
                 typed
                 for path, answer in reached
@@ -231,11 +230,9 @@ class Bindings:
         )
         return (*kept, *((trail, one) for one in declared))
 
-    def _declared_field(
-        self, namespace: tuple[str, ...], on_instance: bool = False
-    ) -> tuple[Answer, ...]:
-        """The classes the fields of `namespace` are declared to hold, for the type reader:
-        each declaration's class, or each class of its union. None where the reader is
+    def _declared_field(self, symbol: str, on_instance: bool = False) -> tuple[Answer, ...]:
+        """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
+        type reader: each declaration's class, or each class of its union. None where the reader is
         another, no field of it is declared, or one declaration names no class (`Any`, a
         type variable, a type the file did not name): the list would not be closed.
         `on_instance`: a method writes the attribute, so the object an instance holds is read
@@ -246,7 +243,7 @@ class Bindings:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
-        for one in namespace:
+        for one in self._classes.declaring(symbol):
             written = self._index.declared.declared_fields.get(one)
             if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
                 # A decorated name's type (`f = dec(f)`, U4) answers its call

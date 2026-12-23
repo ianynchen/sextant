@@ -4,8 +4,8 @@ import ast
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_files import Source
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import VersionTests, version_test
 

@@ -39,10 +39,10 @@ from sextant.domain.symbols import (
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.class_hierarchy import completed
 from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles, Provider
 from sextant.ingress.extract.python.library_tables import Table
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import type_symbol
 

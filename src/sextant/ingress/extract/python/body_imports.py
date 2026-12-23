@@ -4,7 +4,8 @@ import ast
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.ingress.extract.python.frames import Scope
-from sextant.ingress.extract.python.imports import Binding, Target, bind_names, star_base
+from sextant.ingress.extract.python.imports import bind_names, star_base
+from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.names import reference
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.stores import Stores

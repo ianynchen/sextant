@@ -21,8 +21,8 @@ from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
 from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -101,14 +101,16 @@ class LibraryOverloads:
         # protocol this rule does not read), decides nothing where every match gives its
         # parameter the same written type; then the first match is the one a type checker
         # takes. The receiver is one such argument: an overload that writes a type for
-        # `self` (`def lower(self: LiteralString)`) is chosen by it.
+        # `self` (`def lower(self: LiteralString)`) is chosen by it, and a first match that
+        # writes none takes every receiver.
         unknown = [
             p
             for p, argument in enumerate(arguments)
             if _value(argument) is _UNKNOWN_VALUE and type_at(argument_types, p) is None
         ]
         # A constructor's `self` states what it makes, and no argument is checked against it.
-        typed_receiver = [] if defined[0].name == "__init__" else [RECEIVER]
+        open_receiver = matches[0][1].get(RECEIVER) is None
+        typed_receiver = [] if defined[0].name == "__init__" or open_receiver else [RECEIVER]
         deciding = any(
             len({_text(bound.get(position)) for _, bound in matches}) > 1
             for position in [*typed_receiver, *unknown, *sorted(undecided)]

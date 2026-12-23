@@ -42,10 +42,11 @@ from sextant.ingress.extract.python.constructed_attributes import constructed, c
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
-from sextant.ingress.extract.python.imports import ProjectNames, Target, bind_names
+from sextant.ingress.extract.python.imports import bind_names
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.module_names import names
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import ProjectNames, Target
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
@@ -118,13 +119,14 @@ class Declarations:
             None if libraries is None else libraries.hierarchy,
             _ModuleClasses(self._state.local_classes, self._state.context.index.headers),
         )
-        for field, made in constructions(
+        self._state.own_constructions = constructions(
             tree.body,
             here,
             types,
             is_package=self._state.context.is_package,
             index=self._state.context.index,
-        ).items():
+        )
+        for field, made in self._state.own_constructions.items():
             typed = constructed(made, self._state.context.index.headers)
             if typed is not None:
                 self._state.own_fields.setdefault(field, typed)

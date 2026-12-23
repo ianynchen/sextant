@@ -18,14 +18,13 @@ from sextant.domain.facts import TypeRef
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.constructed_attributes import Construction
 from sextant.ingress.extract.python.imports import (
-    Binding,
     ModuleIndex,
-    Target,
     bind_names,
     star_bases,
     star_exports,
     tested_star_bases,
 )
+from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import every_statement
 
@@ -57,8 +56,8 @@ class ModuleHeader:
     # The function each module-level name is written from, where every write to it in the
     # file is a call of a named function (ruling R17), by name, as the file binds it.
     factories: dict[str, tuple[Target, ...]]
-    # The construction that makes each class attribute which is a data descriptor of a library
-    # (`constructed_attributes.constructions`), by field symbol.
+    # The call each class attribute is written from (`constructed_attributes.constructions`),
+    # by field symbol.
     constructed: dict[str, Construction]
     # The modules its top-level `from m import *` statements read, in written order, and the
     # names its `__all__` lists (None where it writes none): what a star import takes from it.

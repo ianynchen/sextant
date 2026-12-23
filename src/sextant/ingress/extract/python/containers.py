@@ -7,8 +7,8 @@ from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.calls import STRING, UNPACKED_POSITIONAL
 from sextant.ingress.extract.python.class_objects import TYPE_OF, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, part
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading

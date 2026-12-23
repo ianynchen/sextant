@@ -28,7 +28,7 @@ from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.symbols import NOT_APPLICABLE, without_type_marker
-from sextant.ingress.extract.python.imports import Target
+from sextant.ingress.extract.python.name_sources import Target
 
 _TYPED_MARKER = "py.typed"
 _STUB_METADATA = "METADATA.toml"

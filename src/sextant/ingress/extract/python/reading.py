@@ -14,6 +14,7 @@ from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import CallArgument, Fact, Signature, SymbolFact, TypeParameter, TypeRef
 from sextant.ingress.extract.python.calls import Callee, FileContext
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
+from sextant.ingress.extract.python.constructed_attributes import Construction
 from sextant.ingress.extract.python.frames import Body, Scope
 
 
@@ -79,6 +80,8 @@ class FileState:
     # The type each class of this file declares for an attribute in its body (`client:
     # HttpClient`, PEP 526), by bare field symbol (`app/m/C#client.`).
     own_fields: dict[str, TypeRef] = field(default_factory=dict)
+    # The call each class of this file writes an attribute from, by bare field symbol.
+    own_constructions: dict[str, Construction] = field(default_factory=dict)
     # The type parameters, written bases and members of each class this file defines, and
     # the lookup orders they and the libraries' classes give (`class_hierarchy.Hierarchy`).
     local_classes: dict[str, ClassShape] = field(default_factory=dict)

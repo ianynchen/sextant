@@ -30,7 +30,8 @@ from sextant.ingress.extract.python.class_hierarchy import (
 )
 from sextant.ingress.extract.python.class_objects import a_class, class_of, type_of
 from sextant.ingress.extract.python.frames import ModuleType, Scope
-from sextant.ingress.extract.python.imports import CallableType, Target, makes_a_class
+from sextant.ingress.extract.python.imports import makes_a_class
+from sextant.ingress.extract.python.name_sources import CallableType, Target
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import ANY, UNION
 from sextant.ingress.extract.python.typing_rules import SELF

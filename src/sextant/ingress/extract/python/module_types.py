@@ -10,7 +10,7 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_of, type_of
 from sextant.ingress.extract.python.frames import ModuleType, Scope, known_type
-from sextant.ingress.extract.python.imports import Target
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.typing_rules import type_symbol
 

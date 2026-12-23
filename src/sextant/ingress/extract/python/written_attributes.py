@@ -14,6 +14,7 @@ from sextant.ingress.extract.python.class_hierarchy import (
     substitute,
 )
 from sextant.ingress.extract.python.class_objects import TYPE_OF, a_class, class_of
+from sextant.ingress.extract.python.constructed_attributes import instance_made
 from sextant.ingress.extract.python.frames import UNKNOWN
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import NONE, UNION, known
@@ -49,11 +50,14 @@ class WrittenAttributes:
         return None if found is None else (found[0], self._read_through(found[1], receiver))
 
     def class_attribute(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
-        """The field a class of the module has as the attribute `name` of the class `owner`
-        itself, where it is a descriptor, with what its `__get__` is written to return for no
+        """The field a class has as the attribute `name` of the class `owner` itself, where it is a descriptor, with what its `__get__` is written to return for no
         object (`Order.owner`, where `owner = Link(C)`): never the type a read on an object
         has. None for any other attribute."""
-        found = self._written_on(TypeRef(symbol=owner), name)
+        found = self._written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
+        if found is not None and found[1] is None:
+            made = self._constructed_on(owner, name)
+            typed = None if made is None else self._got(made, [known(NONE, nullable=True)], owner)
+            return None if typed is None else (found[0], typed)
         declared = None if found is None else found[1]
         held = class_of(declared)
         if (
@@ -64,7 +68,35 @@ class WrittenAttributes:
             or not self._is_descriptor(declared)
         ):
             return None
-        return found[0], self._got(declared, [known(NONE, nullable=True)])
+        return found[0], self._got(declared, [known(NONE, nullable=True)], owner)
+
+    def _library_field(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
+        """The field the library class `owner` has for `name`, with the type its class body
+        writes; None for a property, which a read on the class does not run."""
+        libraries = self._state.context.index.libraries
+        order = None if libraries is None else libraries.hierarchy.order(owner)
+        if libraries is None or order is None or self._returns.project_shape(owner) is not None:
+            return None
+        shapes = (libraries.shape_of(entry.symbol) for entry in order)
+        writes = next((one for one in shapes if one is not None and name in one.members), None)
+        if writes is None or name in writes.properties:
+            return None
+        found = libraries.attribute_type(TypeRef(symbol=owner), name)
+        return None if found is None or found[1] is None else (f"{owner}{name}.", found[1])
+
+    def _constructed_on(self, owner: str, name: str) -> TypeRef | None:
+        """The descriptor the first class of `owner`'s lookup order that writes `name`
+        constructs for it (`objects = OrderManager()`); None for any other value."""
+        for entry in self._state.hierarchy.order(owner) or ():
+            if name not in members(self._state.hierarchy.shape_of(entry.symbol)):
+                continue
+            field, headers = f"{entry.symbol}{name}.", self._state.context.index.headers
+            own = self._state.own_constructions.get(field)
+            made = None if own is None else instance_made(own, headers)
+            if made is None and headers is not None:
+                made = headers.class_field(field)
+            return made if made is not None and self._is_descriptor(made) else None
+        return None
 
     def _written_on(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
         """The field `member_field` names, with the type written for it, before any read."""
@@ -108,17 +140,18 @@ class WrittenAttributes:
         order = self._state.hierarchy.order(receiver.symbol) or [receiver]
         # A library's `__get__` names library classes: which of them the object is.
         held = [one for one in order if self._returns.project_shape(one.symbol) is None]
-        return self._got(declared, held or [receiver])
+        return self._got(declared, held or [receiver], receiver.symbol)
 
-    def _got(self, declared: TypeRef, held: list[TypeRef]) -> TypeRef | None:
-        """What `declared`'s `__get__` is written to return for an object that is each of the
-        classes `held` (`None` for a read on the class). An overload one of them fits comes
+    def _got(self, declared: TypeRef, held: list[TypeRef], owner: str) -> TypeRef | None:
+        """What `declared`'s `__get__` is written to return for an object of the class `owner`
+        that is each of the classes `held` (`None` for a read on the class). An overload one of them fits comes
         before the one that takes any `object`; two overloads that two of them fit give none."""
+        cls = TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=owner)])
         gives: list[TypeRef | None] = []
         fallback: TypeRef | None = None
         for one in held:
             got = self._returns.returns_on(
-                declared, _GET, [UNKNOWN, UNKNOWN], [one, None], unpacked=False
+                declared, _GET, [UNKNOWN, UNKNOWN], [one, cls], unpacked=False
             )
             typed = a_class(got) if isinstance(got, TypeRef) else None
             if one.symbol == PYTHON_OBJECT:

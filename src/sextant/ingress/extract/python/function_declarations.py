@@ -22,13 +22,9 @@ from sextant.ingress.extract.python.class_objects import function_type
 from sextant.ingress.extract.python.declared_types import SETTER_SUFFIX, is_setter
 from sextant.ingress.extract.python.frames import Scope, callable_type, known_type
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
-from sextant.ingress.extract.python.imports import (
-    Target,
-    binds_as,
-    holds_decorated_value,
-    is_typing,
-)
+from sextant.ingress.extract.python.imports import binds_as, holds_decorated_value, is_typing
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.reachability import is_stub_body
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.signatures import signature

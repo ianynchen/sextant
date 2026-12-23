@@ -16,8 +16,9 @@ from sextant.domain.facts import CallArgument, MethodReturnFact, TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor, names_a_type
 from sextant.ingress.extract.python.calls import CLINIT, INIT, Callee, ParameterValues, target
 from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, Frame, Scope
-from sextant.ingress.extract.python.imports import Binding, bind_names, is_typing
+from sextant.ingress.extract.python.imports import bind_names, is_typing
 from sextant.ingress.extract.python.merging import arms
+from sextant.ingress.extract.python.name_sources import Binding
 from sextant.ingress.extract.python.names import Names, reference
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reachability import falls_through, is_stub_body

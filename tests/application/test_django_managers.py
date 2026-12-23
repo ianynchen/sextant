@@ -88,3 +88,58 @@ def test_a_call_on_a_queryset_or_a_relation_reaches_the_model(managers, caller: 
 def test_a_call_in_the_model_itself_reaches_the_model(managers, caller, name, owner):
     site = _site(managers, f"app/models/{caller}(sig_dd69782a).", name)
     assert _callees(managers, site) == [f"{_PREFIX}app/models/{owner}#{name}(sig_dd69782a)."]
+
+
+_OWN = (
+    "from django.db import models\n"
+    "class Mgr(models.Manager):\n    def zap(self):\n        pass\n"
+    "class Own(models.Model):\n    objects = Mgr()\n"
+    "class Sub(Own):\n"
+    "    @classmethod\n    def on_cls(cls):\n        cls.objects.zap()\n"
+)
+_ZAPS = {"own": "Own.objects.zap()", "sub": "Sub.objects.zap()"}
+
+
+def test_a_manager_of_the_project_is_read_on_its_model(tmp_path, libraries):
+    """`objects = Mgr()`: `__get__` of a manager gives the manager itself for a read on the
+    model, in the file that writes it and in another."""
+    zaps = "".join(f"def {name}():\n    {body}\n" for name, body in _ZAPS.items())
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "urls.py": "urlpatterns = []\n",
+            "own.py": _OWN + zaps,
+            "use.py": "from app.own import Own, Sub\n" + zaps,
+        },
+    )
+    reached = {
+        (row["caller"].split(_PREFIX)[-1].split("(")[0], (row["target"] or "").split("(")[0])
+        for row in workspace.query("call_edges")
+        if "Mgr#zap" in (row["target"] or "")
+    }
+    workspace.close()
+    assert len(reached) == 5, reached
+
+
+def test_a_manager_a_library_model_declares_is_read_on_the_model(tmp_path, libraries):
+    """`Site.objects` is the `SiteManager` that `Site` declares, not its parent's `Manager`."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "urls.py": "urlpatterns = []\n",
+            "use.py": "from django.contrib.sites.models import Site\n"
+            "def current():\n    Site.objects.get_current().natural_key()\n",
+        },
+    )
+    targets = {
+        (row["target"] or "").split(" ")[-1].split("(")[0]
+        for row in workspace.query("call_edges")
+        if "#current(" in row["caller"]
+    }
+    workspace.close()
+    assert targets == {
+        "django/contrib/sites/models/SiteManager#get_current",
+        "django/contrib/sites/models/Site#natural_key",
+    }

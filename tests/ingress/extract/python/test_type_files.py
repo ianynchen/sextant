@@ -3,10 +3,11 @@
 from pathlib import Path
 
 import pytest
-from test_libraries import _install, _write
+from test_libraries import _argument, _install, _write
 
 from sextant.ingress.extract.python.libraries import Libraries
 from sextant.ingress.extract.python.library_files import LibraryFiles
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.resources import typeshed_dir
 
 _SOURCE = {"lib/__init__.py": "", "lib/m.py": "def f():\n    return 1\n"}
@@ -142,3 +143,25 @@ def test_a_type_package_beside_typeshed_types_its_library(tmp_path: Path, shippe
     )
     assert _types(beside("1.0"), "other/m") == "other-stubs@1.0"
     assert beside("1.0").identity != beside("1.1").identity
+
+
+def test_a_name_from_a_compiled_module_has_the_types_the_type_file_states(tmp_path: Path):
+    """`bcrypt/__init__.py` takes `hashpw` from `_bcrypt.abi3.so`, which no reader reads, and
+    `__init__.pyi` states it. A name from a module that is read stays that module's."""
+    library = _install(
+        tmp_path / "site",
+        "crypt2",
+        "1.0",
+        {
+            "crypt2/__init__.py": "from ._c import digest, version as __version__\n"
+            "from .plain import other\n",
+            "crypt2/__init__.pyi": "def digest(a: bytes) -> bytes: ...\n"
+            "def other() -> bytes: ...\n",
+            "crypt2/plain.py": "def other() -> str:\n    return ''\n",
+            "crypt2/py.typed": "",
+        },
+    )
+    libraries = Libraries((library,), typeshed_dir(), None)
+    digested = libraries.call_returns("crypt2#", "digest", [_argument("unresolved")])
+    assert digested is not None and [one.symbol for one in digested.types] == ["builtins/bytes#"]
+    assert libraries.defining("crypt2", "other", set()) == (Target("crypt2/plain", "other"),)

@@ -29,13 +29,8 @@ from dataclasses import dataclass, field, replace
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
-from sextant.ingress.extract.python.imports import (
-    Binding,
-    ModuleIndex,
-    Target,
-    is_typing,
-    resolve,
-)
+from sextant.ingress.extract.python.imports import ModuleIndex, is_typing, resolve
+from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.type_refs import (
     ANY,
     BUILTINS,

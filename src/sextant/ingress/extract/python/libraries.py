@@ -31,13 +31,7 @@ from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.facts import CallArgument, Fact, TypeRef
 from sextant.ingress.extract.python.class_hierarchy import PYTHON_OBJECT, ClassShape, Hierarchy
 from sextant.ingress.extract.python.generic_classes import class_shape
-from sextant.ingress.extract.python.imports import (
-    Binding,
-    ModuleIndex,
-    Returned,
-    Target,
-    bind_names,
-)
+from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
 from sextant.ingress.extract.python.library_attributes import LibraryAttributes
 from sextant.ingress.extract.python.library_calls import LibraryCalls
 from sextant.ingress.extract.python.library_files import LibraryFiles, Source
@@ -51,6 +45,7 @@ from sextant.ingress.extract.python.library_tables import (
     class_node,
     statements_of,
 )
+from sextant.ingress.extract.python.name_sources import Binding, Returned, Target
 from sextant.ingress.extract.python.type_overlay import with_types
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 from sextant.ingress.extract.python.version_tests import VersionTests, version_tests
@@ -114,7 +109,7 @@ class Libraries:
             table = self.table(module)
         return None if table is None else table.versions
 
-    # -- the scanner's questions (`imports.LibraryNames`) ------------------------------
+    # -- the scanner's questions (`name_sources.LibraryNames`) ------------------------------
 
     def member(self, target: Target, name: str) -> tuple[Target, ...] | None:
         top = target.module.partition("/")[0]
@@ -347,6 +342,7 @@ class Libraries:
             types_package=_package(source.types),
             inherited=lambda path, name: self._inherits(source.module, path, name),
             versions=version_tests(types, self._files.python, self._files.release),
+            has_file=lambda module: self._files.source(module) is not None,
         )
 
     def _inherits(self, module: str, path: str, name: str) -> bool:

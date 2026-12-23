@@ -51,6 +51,8 @@ class ClassReads:
         self._namespaces: dict[str, tuple[tuple[str, ...], bool]] = {}
         # `bound_functions`' answers, per field symbol.
         self._bound: dict[str, tuple[str, ...]] = {}
+        # `declaring`'s answers, per field symbol.
+        self._declaring: dict[str, tuple[str, ...]] = {}
         # `own_object`'s answers, per reading method.
         self._own: dict[str, frozenset[str] | None] = {}
         # `_class_values`' answers, per attribute name and classes.
@@ -251,6 +253,41 @@ class ClassReads:
                 beyond = beyond or dispatch.order_boundary(type_) is not None
             found = (tuple(type_ + name for type_ in types), beyond)
         self._namespaces[symbol] = found
+        return found
+
+    def declaring(self, symbol: str) -> tuple[str, ...]:
+        """The fields whose written type a read of `symbol` has: for its class and each subtype,
+        the first in its lookup order that writes one (`objects: Mine` on `Site` replaces
+        `objects: Manager` of its parent). A decorated name's type (`f = dec(f)`, U4) answers its
+        call (`declared_answers`), not a read of it: a `@property` reads its getter. `symbol` alone
+        where no class is read."""
+        cached = self._declaring.get(symbol)
+        if cached is not None:
+            return cached
+        dispatch, declared = self._dispatch, self._declared.declared_fields
+        owner = owner_of(symbol)
+        found: tuple[str, ...] = (symbol,)
+        if (
+            dispatch is not None
+            and owner is not None
+            and self._rules.attributes_by_name
+            and (owner in dispatch.ancestors or owner in dispatch.subtypes)
+        ):
+            name = symbol[len(owner) :]
+            firsts = (
+                next(
+                    (
+                        e + name
+                        for e in dispatch.lookup_order(t)
+                        if e + name in declared
+                        and name.rstrip(".") not in dispatch.declared_names.get(e, ())
+                    ),
+                    None,
+                )
+                for t in (owner, *dispatch.subtypes.get(owner, ()))
+            )
+            found = tuple(dict.fromkeys(first for first in firsts if first is not None))
+        self._declaring[symbol] = found
         return found
 
     def bound_functions(self, symbol: str) -> tuple[str, ...]:

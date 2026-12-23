@@ -9,12 +9,12 @@ from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
 from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
-    Target,
     bind_names,
     calls_through,
     holds_decorated_value,
 )
 from sextant.ingress.extract.python.module_names import module_level, names, rebound_names
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     SELF,

@@ -9,7 +9,8 @@
   (`BaseManager.from_queryset(QuerySet)`) is the type file's.
 - **A name only the type file has** is added: what it needs to state its types, and a member the
   library makes when it runs. A member a class of the source inherits is not added: it would
-  hide the one that runs.
+  hide the one that runs. A name the source imports from a module that has no file (a compiled
+  one, `from ._bcrypt import hashpw`) is the type file's too, where that file states it.
 """
 
 import ast
@@ -56,14 +57,19 @@ def with_types(
     types_package: str,
     inherited: Inherited,
     versions: VersionTests | None = None,
+    has_file: Callable[[str], bool] = lambda module: True,
 ) -> ast.Module:
     """`source`, changed in place, with the types `types` states. The packages are the ones each
-    file's relative imports start from; `versions` decides the type file's version tests."""
+    file's relative imports start from; `versions` decides the type file's version tests, and
+    `has_file` says whether a module the source imports from can be read."""
     stated = [_absolute(node, types_package) for node in statements_of(types.body, versions)]
+    named = _bound(stated, types_package)
+    own = {name for name, keys in named.items() if _OWN in keys}
+    _drop_compiled(source.body, source_package, own, has_file)
     bound = _bound(statements_of(source.body, None), source_package)
     renamed = {
         name: _RENAMED + name
-        for name, keys in _bound(stated, types_package).items()
+        for name, keys in named.items()
         if name in bound and _OWN not in keys and not keys & bound[name]
     }
     if renamed:
@@ -242,6 +248,20 @@ def _blocks(node: ast.stmt) -> list[list[ast.stmt]]:
 
 
 # -- names ------------------------------------------------------------------------------------
+
+
+def _drop_compiled(
+    body: list[ast.stmt], package: str, own: set[str], has_file: Callable[[str], bool]
+) -> None:
+    """Takes the names in `own` out of the source's imports from a module that has no file."""
+    for node in statements_of(body, None):
+        if not isinstance(node, ast.ImportFrom) or own.isdisjoint(
+            alias.asname or alias.name for alias in node.names
+        ):
+            continue
+        base = from_base(node, package)
+        if base and not has_file(base):
+            node.names = [a for a in node.names if (a.asname or a.name) not in own]
 
 
 def _absolute(node: ast.stmt, package: str) -> ast.stmt:

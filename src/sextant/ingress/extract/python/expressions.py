@@ -31,8 +31,8 @@ from sextant.ingress.extract.python.containers import Containers
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, constant, hinted, part
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.guards import Guards
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.merging import merge, under
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.names import Names, is_dotted, reference
 from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.protocols import Protocols

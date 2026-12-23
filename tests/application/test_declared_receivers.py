@@ -2171,3 +2171,111 @@ def test_a_class_attribute_its_constructor_types_reads_as_its_descriptor_states(
             "app/a/C#go(sig_dd69782a)."
         }, owner
     workspace.close()
+
+
+_MANY = (
+    "from typing import Any, Generic, TypeVar\n"
+    "T = TypeVar('T', bound='Base')\n"
+    "H = TypeVar('H', bound='Base')\n"
+    "class Base: ...\n"
+    "class Held(Generic[T, H]):\n    def add(self, one: T) -> None: ...\n"
+    "    def first(self) -> T: ...\n    def by(self) -> H: ...\n"
+    "class Many(Generic[T, H]):\n"
+    "    def __init__(self, to: type[T] | str, by: type[H] | str | None = None) -> None: ...\n"
+    "    def __get__(self, instance: Any, owner: Any) -> Held[T, H]: ...\n"
+    "    def __set__(self, instance: Any, value: Any) -> None: ...\n"
+)
+
+
+def test_a_type_parameter_no_argument_states_leaves_the_others_known(tmp_path: Path):
+    """`items = Many(C)`: nothing states `H`, so it is any type (the typing specification) and
+    what is read is a `Held[C, Any]`: a method of `Held` and of `C` is found, one on the `H` is
+    not. `Many('C')` is a `Held` of any type."""
+    library = _installed(
+        tmp_path / "site", "manylib", {"manylib/__init__.py": _MANY, "manylib/py.typed": ""}
+    )
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from manylib import Base, Many\n"
+            "class C(Base):\n    def go(self):\n        return 1\n"
+            "class Order(Base):\n    items = Many(C)\n    text = Many('C')\n"
+            "def add(o: Order, c):\n    o.items.add(c)\n"
+            "def add_text(o: Order, c):\n    o.text.add(c)\n"
+            "def item(o: Order):\n    o.items.first().go()\n"
+            "def held_by(o: Order):\n    o.items.by().go()\n"
+            "def item_of_text(o: Order):\n    o.text.first().go()\n",
+        },
+    )
+    for caller, name, wanted in (
+        ("add", "add", {"manylib/Held#add(sig_dd69782a)."}),
+        ("add_text", "add", {"manylib/Held#add(sig_dd69782a)."}),
+        ("item", "go", {"app/a/C#go(sig_dd69782a)."}),
+        ("held_by", "go", {None}),
+        ("item_of_text", "go", {None}),
+    ):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
+        assert {row["target"] for row in _edges(workspace, site)} == wanted, caller
+    workspace.close()
+
+
+def test_a_member_of_a_class_of_another_file_is_read_as_in_its_own(tmp_path: Path):
+    """`Config.URL` and `Config.client.go()`, `Config` imported (directly, through a package that
+    re-exports it, or by its module's name): the read of the field its own file gives."""
+    config = (
+        "class Client:\n    def go(self):\n        return 1\n"
+        "class Config:\n    URL = 'http://a/b'\n    client = Client()\n"
+        "class Local(Config):\n    pass\n"
+    )
+    reads = "def go():\n    {0}.client.go()\ndef url():\n    print({0}.URL)\n"
+    workspace = _resolved_with(
+        tmp_path,
+        (),
+        {
+            "conf/a.py": config + reads.format("Config"),
+            "conf/__init__.py": "from app.conf.a import Config\n",
+            "direct.py": "from app.conf.a import Config\n" + reads.format("Config"),
+            "exported.py": "from app.conf import Config\n" + reads.format("Config"),
+            "dotted.py": "from app.conf import a\n" + reads.format("a.Config"),
+            "local.py": "from app.conf.a import Local\n" + reads.format("Local"),
+        },
+    )
+    sites = {
+        str(row["caller"]): row for row in workspace.query("call_sites") if row["name"] == "print"
+    }
+    for file, owner in (
+        ("conf/a", "Config"),
+        ("direct", "Config"),
+        ("exported", "Config"),
+        ("dotted", "Config"),
+        ("local", "Local"),
+    ):
+        site = _site(workspace, f"app/{file}#go(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == {
+            "app/conf/a/Client#go(sig_dd69782a)."
+        }, file
+        (read,) = sites[f"{_PREFIX}app/{file}#url(sig_dd69782a)."]["arguments"]
+        assert (read["kind"], read["symbol"]) == ("field", f"app/conf/a/{owner}#URL."), file
+    workspace.close()
+
+
+def test_a_declaration_of_a_subclass_replaces_the_one_of_its_parent(tmp_path: Path):
+    """`held: Two` on `Sub` replaces `held: One` of its `Base` (Python's lookup order):
+    `Sub.held` is a `Two` alone, `Base.held` either."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class One:\n    def go(self):\n        return 1\n"
+            "class Two:\n    def go(self):\n        return 2\n"
+            "class Base:\n    held: One\n"
+            "class Sub(Base):\n    held: Two\n"
+            "def sub():\n    Sub.held.go()\n"
+            "def base():\n    Base.held.go()\n",
+        },
+    )
+    one, two = "app/a/One#go(sig_dd69782a).", "app/a/Two#go(sig_dd69782a)."
+    for caller, wanted in (("sub", {two}), ("base", {one, two})):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == wanted, caller
+    workspace.close()

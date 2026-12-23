@@ -21,8 +21,8 @@ from sextant.domain.facts import (
 )
 from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.detect.python import PythonDetector
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.libraries import Libraries
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.resources import typeshed_dir
 

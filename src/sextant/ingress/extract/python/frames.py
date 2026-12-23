@@ -11,7 +11,7 @@ from pydantic import PrivateAttr
 from sextant.domain.facts import CallArgument, CallGuard, TypeRef
 from sextant.domain.type_solving import CALLABLE_TYPE
 from sextant.ingress.extract.python.flow import Flow
-from sextant.ingress.extract.python.imports import Binding, CallableType, Target
+from sextant.ingress.extract.python.name_sources import Binding, CallableType, Target
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import TypeScope
 

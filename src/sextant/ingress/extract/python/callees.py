@@ -18,8 +18,8 @@ from sextant.domain.symbols import member_name
 from sextant.ingress.extract.python.calls import CALL, INIT, STRING, Callee, target
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_object_held, class_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, known_type
-from sextant.ingress.extract.python.imports import CallableType, Target
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import CallableType, Target
 from sextant.ingress.extract.python.names import Names, is_builtin_class, is_dotted, split
 from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, unnarrow
 from sextant.ingress.extract.python.reading import FileState, Reading

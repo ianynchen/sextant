@@ -15,6 +15,7 @@
 import ast
 from collections.abc import Sequence
 from dataclasses import replace
+from itertools import zip_longest
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type, without_type_marker
@@ -28,7 +29,6 @@ from sextant.ingress.extract.python.class_hierarchy import (
     substitute,
 )
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.imports import CallableType, Returned, Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_overloads import (
@@ -40,6 +40,7 @@ from sextant.ingress.extract.python.library_overloads import (
     type_at,
 )
 from sextant.ingress.extract.python.library_tables import Table, class_body, statements_of
+from sextant.ingress.extract.python.name_sources import CallableType, Returned, Target
 from sextant.ingress.extract.python.type_refs import UNION
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
@@ -264,7 +265,7 @@ class LibraryCalls:
                 # `__init__` writes for `self` (`self: Link[M, M]`, the typing specification).
                 written = node.returns if method == "__new__" else bound.get(RECEIVER)
                 made = TypeRef(symbol=SELF) if written is None else written_type(written, scope)
-                solved = self._with_defaults(solved, shape, bound, scope)
+                solved = self._completed_by_default(solved, shape, bound, scope)
             finally:
                 self._core.recording = recording
                 self._core.inside = inside
@@ -278,16 +279,17 @@ class LibraryCalls:
             return filled
         return None
 
-    def _with_defaults(
+    def _completed_by_default(
         self,
         solved: dict[str, TypeRef],
         shape: ClassShape,
         bound: dict[int, ast.expr | None],
         scope: TypeScope,
     ) -> dict[str, TypeRef]:
-        """`solved` with the written default (PEP 696) of each type parameter of the class that
-        no argument given is written with: one an argument's parameter names is that argument's
-        to fill, and stays open where its type is not known."""
+        """`solved` with what a type parameter of the class that it leaves open is: its written
+        default (PEP 696) where no argument given is written with it, else any type
+        (`Many[C, Any]`; the typing specification). One an argument's parameter names is that
+        argument's to fill, so its default is not what it is."""
         asked = {
             name.id
             for position, annotation in bound.items()
@@ -296,11 +298,12 @@ class LibraryCalls:
             if isinstance(name, ast.Name)
         }
         found = dict(solved)
-        for parameter, default in zip(shape.parameters, shape.defaults, strict=False):
-            if parameter not in found and parameter not in asked and default is not None:
-                filled = substitute(default, found)
-                if filled is not None:
-                    found[parameter] = filled
+        for parameter, default in zip_longest(shape.parameters, shape.defaults):
+            if parameter not in found:
+                filled = None
+                if default is not None and parameter not in asked:
+                    filled = substitute(default, found)
+                found[parameter] = filled or TypeRef(symbol=_ANY)
         return found
 
     def _defining_class(
@@ -456,6 +459,7 @@ class LibraryCalls:
         return self._variables[symbol]
 
 
+_ANY = "typing/Any#"
 # A keyword argument unpacked from a mapping (`f(**options)`), as `call_sites.py` writes it.
 _UNPACKED = "**"
 # A metaclass `__call__` answer: an instance of the class called (`metaclass_call`).

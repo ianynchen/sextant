@@ -10,13 +10,10 @@ from sextant.domain.facts import ParentsUnread, TypeRef
 from sextant.ingress.extract.python.class_heads import class_kind, class_shapes, parents
 from sextant.ingress.extract.python.constructed_attributes import constructions
 from sextant.ingress.extract.python.declared_types import declared_types, factory_calls
-from sextant.ingress.extract.python.imports import (
-    ModuleIndex,
-    Target,
-    bind_names,
-)
+from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
 from sextant.ingress.extract.python.module_header import HeaderTypes
 from sextant.ingress.extract.python.module_names import names
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
 from sextant.ingress.extract.python.version_tests import every_statement, live_arm
 

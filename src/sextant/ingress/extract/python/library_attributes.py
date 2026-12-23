@@ -5,10 +5,10 @@ import ast
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
 from sextant.ingress.extract.python.generic_classes import is_property
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_tables import class_node, statements_of
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.typing_rules import written_type
 
 

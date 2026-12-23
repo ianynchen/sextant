@@ -15,9 +15,15 @@ from sextant.domain.symbols import (
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.constructed_attributes import constructed
-from sextant.ingress.extract.python.imports import ModuleIndex, Target
+from sextant.ingress.extract.python.constructed_attributes import (
+    Construction,
+    constructed,
+    instance_made,
+)
+from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import ModuleHeader
+from sextant.ingress.extract.python.name_sources import Target
+from sextant.ingress.extract.python.named_classes import ClassHeaders
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
 # A bound on how many aliases of other files one type is followed through, so an alias that
@@ -69,16 +75,25 @@ class ProjectTypes:
     def field(self, field: str) -> TypeRef | None:
         """The type a class body of another module file declares for an attribute, or its one
         construction states for it (`constructed_attributes`)."""
-        return self._declared(field, lambda header: header.fields) or self._constructed(field)
+        return self._declared(field, lambda header: header.fields) or self._constructed(
+            field, constructed
+        )
 
-    def _constructed(self, field: str) -> TypeRef | None:
+    def class_field(self, field: str) -> TypeRef | None:
+        """The type of the object the class body of another module file constructs for an
+        attribute, as a read on the class itself finds it."""
+        return self._constructed(field, instance_made)
+
+    def _constructed(
+        self, field: str, read: Callable[[Construction, ClassHeaders], TypeRef | None]
+    ) -> TypeRef | None:
         owner = owner_of(field)
         if owner is None:
             return None
         named = self.canonical(owner)
         header = self.header(self._module_of(named))
         made = None if header is None else header.constructed.get(named + field[len(owner) :])
-        return None if made is None else constructed(made, self)
+        return None if made is None else read(made, self)
 
     def names_an_alias(self, module: str, name: str) -> bool:
         """Whether `module` binds `name`, on its one binding, to a module-level type alias of its

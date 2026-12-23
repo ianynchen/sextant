@@ -6,7 +6,8 @@ from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import ParentsUnread, TypeParameter
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.generic_classes import class_shape
-from sextant.ingress.extract.python.imports import Binding, Target, is_typing
+from sextant.ingress.extract.python.imports import is_typing
+from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
