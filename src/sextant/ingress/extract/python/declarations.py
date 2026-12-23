@@ -53,6 +53,7 @@ from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
+    attribute_scope,
     is_class_variable,
     is_not_required,
     type_ref,
@@ -283,7 +284,7 @@ class Declarations:
         annotated = None
         optional_key = False
         if isinstance(node, ast.AnnAssign):
-            written = written_type(node.annotation, scope.types)
+            written = written_type(node.annotation, attribute_scope(node.annotation, scope.types))
             instance = not is_class_variable(node.annotation, scope.types)
             if scope.class_path is not None and scope.frame is None and instance:
                 # A class body evaluates a field's annotation after its value (PEP 526), so

@@ -52,7 +52,7 @@ class ClassReads:
         # `bound_functions`' answers, per field symbol.
         self._bound: dict[str, tuple[str, ...]] = {}
         # `declaring`'s answers, per field symbol.
-        self._declaring: dict[str, tuple[str, ...]] = {}
+        self._declaring: dict[str, tuple[tuple[str, str | None], ...]] = {}
         # `own_object`'s answers, per reading method.
         self._own: dict[str, frozenset[str] | None] = {}
         # `_class_values`' answers, per attribute name and classes.
@@ -255,38 +255,38 @@ class ClassReads:
         self._namespaces[symbol] = found
         return found
 
-    def declaring(self, symbol: str) -> tuple[str, ...]:
-        """The fields whose written type a read of `symbol` has: for its class and each subtype,
-        the first in its lookup order that writes one (`objects: Mine` on `Site` replaces
+    def declaring(self, symbol: str) -> tuple[tuple[str, str | None], ...]:
+        """The fields whose written type a read of `symbol` has, each with the class it is read
+        on: for its class and each subtype, the first in its lookup order that writes one (`objects: Mine` on `Site` replaces
         `objects: Manager` of its parent). A decorated name's type (`f = dec(f)`, U4) answers its
         call (`declared_answers`), not a read of it: a `@property` reads its getter. `symbol` alone
         where no class is read."""
         cached = self._declaring.get(symbol)
         if cached is not None:
             return cached
-        dispatch, declared = self._dispatch, self._declared.declared_fields
-        owner = owner_of(symbol)
-        found: tuple[str, ...] = (symbol,)
+        dispatch, owner = self._dispatch, owner_of(symbol)
+        name = symbol[len(owner or "") :]
+
+        def declares(type_: str) -> bool:
+            decorated = () if dispatch is None else dispatch.declared_names.get(type_, ())
+            return type_ + name in self._declared.declared_fields and (
+                name.removesuffix(".") not in decorated
+            )
+
+        found: tuple[tuple[str, str | None], ...] = ((symbol, owner),)
+        if owner is not None and not declares(owner):
+            found = ()
         if (
             dispatch is not None
             and owner is not None
             and self._rules.attributes_by_name
             and (owner in dispatch.ancestors or owner in dispatch.subtypes)
         ):
-            name = symbol[len(owner) :]
-            firsts = (
-                next(
-                    (
-                        e + name
-                        for e in dispatch.lookup_order(t)
-                        if e + name in declared
-                        and name.rstrip(".") not in dispatch.declared_names.get(e, ())
-                    ),
-                    None,
-                )
-                for t in (owner, *dispatch.subtypes.get(owner, ()))
+            readers = (owner, *dispatch.subtypes.get(owner, ()))
+            firsts = ((next(filter(declares, dispatch.lookup_order(t)), None), t) for t in readers)
+            found = tuple(
+                dict.fromkeys((first + name, t) for first, t in firsts if first is not None)
             )
-            found = tuple(dict.fromkeys(first for first in firsts if first is not None))
         self._declaring[symbol] = found
         return found
 

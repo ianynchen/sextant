@@ -30,7 +30,7 @@ from sextant.application.resolve.values.terms import (
 )
 from sextant.application.resolve.values.walking import Walking
 from sextant.application.resolve.values.writes import BindingWrites
-from sextant.domain.symbols import bare_descriptor, member_name, owner_of
+from sextant.domain.symbols import bare_descriptor, owner_of
 
 
 class Bindings:
@@ -242,17 +242,16 @@ class Bindings:
         if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
-        declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
-        for one in self._classes.declaring(symbol):
+        for one, reader in self._classes.declaring(symbol):
             written = self._index.declared.declared_fields.get(one)
-            if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
-                # A decorated name's type (`f = dec(f)`, U4) answers its call
-                # (`declared_answers`), not a read of it: a `@property` reads its getter.
+            if written is not None and reader is not None:
+                written = self._types.mapped(written, reader, owner_of(one))
+            if written is None:
                 continue
             members = tuple(
                 read
                 for member in self._types.declared_classes_of(written)
-                for read in self._read_on_object(one, *member) or (member,)
+                for read in self._read_on_object(reader, *member) or (member,)
             )
             # A class object read off an attribute is the class: its own `__get__` runs only
             # for an object of it.
@@ -286,14 +285,13 @@ class Bindings:
         )
 
     def _read_on_object(
-        self, field: str, held: str, of_class: bool, arguments: tuple[str, ...]
+        self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]
     ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
-        """What the field declared `held` gives an object of its class where `held` is a
+        """What a field declared `held` gives an object of the class `reader` where `held` is a
         descriptor whose overloads state it (`TypeReads.object_read`); empty for any other."""
-        owner = owner_of(field)
-        if of_class or owner is None:
+        if of_class or reader is None:
             return ()
-        return self._types.object_read(held, arguments, owner)
+        return self._types.object_read(held, arguments, reader)
 
     def _attribute(
         self,

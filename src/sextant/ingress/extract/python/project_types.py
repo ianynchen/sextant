@@ -24,6 +24,7 @@ from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import ModuleHeader
 from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.named_classes import ClassHeaders
+from sextant.ingress.extract.python.type_refs import union_of
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
 # A bound on how many aliases of other files one type is followed through, so an alias that
@@ -234,6 +235,17 @@ class ProjectTypes:
         as a path) is the type the alias is: the path names no class. An alias that names
         itself on the path (`Tree = list[Tree]`) stays its name, as the code writes it."""
         symbol = self.canonical(written.symbol) if names_a_type(written.symbol) else written.symbol
+        several = () if depth == 0 or symbol in reading else self._bindings(symbol)
+        if several:
+            found = union_of(
+                [
+                    self._typed(
+                        written.model_copy(update={"symbol": one}), depth - 1, reading | {symbol}
+                    )
+                    for one in several
+                ]
+            )
+            return found or written
         aliased = (
             None if written.arguments or depth == 0 or symbol in reading else self._aliased(symbol)
         )
@@ -254,9 +266,27 @@ class ProjectTypes:
     def _aliased(self, symbol: str) -> TypeRef | None:
         """The type a top-level type symbol of a module file is, where that file binds its
         name to a type alias; None for a class and anything else."""
-        path = without_type_marker(symbol)
-        module, _, member = path.rpartition("/")
-        if not is_type_descriptor(symbol) or "$" in member or module not in self._files:
+        named = self._top_level(symbol)
+        if named is None:
             return None
+        module, member = named
         header = self.header(module)
         return None if header is None else header.aliases.get(member)
+
+    def _bindings(self, symbol: str) -> tuple[str, ...]:
+        """The classes a top-level type symbol of a module file is, where that file's branches
+        bind its name to several (`if A: Column = Link` / `else: Column = Other`); empty where
+        they bind one."""
+        named = self._top_level(symbol)
+        found = None if named is None else self.member(*named)
+        if found is None or len(found) < 2 or any(one.member is None for one in found):
+            return ()
+        return tuple(type_symbol(one) for one in found)
+
+    def _top_level(self, symbol: str) -> tuple[str, str] | None:
+        """The module file and the name in it a type symbol is written by, None for a nested
+        class and for a symbol of no file of the module."""
+        module, _, member = without_type_marker(symbol).rpartition("/")
+        if not is_type_descriptor(symbol) or "$" in member or module not in self._files:
+            return None
+        return module, member

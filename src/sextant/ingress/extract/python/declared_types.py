@@ -19,6 +19,7 @@ from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
     TypeScope,
+    attribute_scope,
     own_return_type,
     type_symbol,
 )
@@ -148,7 +149,7 @@ def declared_types(
                 and isinstance(node.target, ast.Name)
             ):
                 field = f"{owner}{node.target.id}."
-                typed = own_return_type(node.annotation, scope)
+                typed = own_return_type(node.annotation, attribute_scope(node.annotation, scope))
                 fields[field] = None if field in fields and fields[field] != typed else typed
                 continue
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):

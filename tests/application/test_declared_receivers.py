@@ -2279,3 +2279,52 @@ def test_a_declaration_of_a_subclass_replaces_the_one_of_its_parent(tmp_path: Pa
         site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", "go")
         assert {row["target"] for row in _edges(workspace, site)} == wanted, caller
     workspace.close()
+
+
+def test_self_in_a_class_variable_is_the_class_it_is_read_on(tmp_path: Path):
+    """`held: ClassVar[Held[Self]]` on `Base`: `Sub.held.get()` is a `Sub` (PEP 673), also where
+    `Sub` writes the name with a value no type is read of, and for a read on an object."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import ClassVar, Generic, Self, TypeVar\n"
+            "T = TypeVar('T')\n"
+            "class Held(Generic[T]):\n    def get(self) -> T:\n        return load()\n"
+            "class Base:\n    held: ClassVar[Held[Self]]\n"
+            "    def go(self):\n        return 1\n"
+            "class Sub(Base):\n    def go(self):\n        return 2\n"
+            "    def inside(self):\n        self.held.get().go()\n"
+            "class Made(Base):\n    held = unknown()\n"
+            "    def go(self):\n        return 3\n"
+            "def sub():\n    Sub.held.get().go()\n"
+            "def made():\n    Made.held.get().go()\n",
+        },
+    )
+    for caller, wanted in (("a#sub", "Sub"), ("a#made", "Made"), ("a/Sub#inside", "Sub")):
+        site = _site(workspace, f"app/{caller}(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == {
+            f"app/a/{wanted}#go(sig_dd69782a)."
+        }, caller
+    workspace.close()
+
+
+def test_a_descriptor_two_branches_name_is_not_read_as_what_an_object_holds(tmp_path: Path):
+    """`Column` is `Link` or a class of the module (mealie's `FilterableColumn`), each with the
+    written arguments: `Order.owner` read on the class is no `C`."""
+    library = _installed(tmp_path / "site", "linklib", _LINKS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from linklib import Base\nclass C(Base):\n    def go(self):\n        return 1\n",
+            "col.py": "from typing import TYPE_CHECKING\nfrom linklib import Link\n"
+            "class _Column[S, G]:\n    pass\n"
+            "if TYPE_CHECKING:\n    Column = Link\nelse:\n    Column = _Column\n",
+            "b.py": "from linklib import Base\nfrom app.a import C\nfrom app.col import Column\n"
+            "class Order(Base):\n    owner: Column[C, C] = make()\n",
+            "c.py": "from app.b import Order\n" + "def on_class():\n    Order.owner.go()\n",
+        },
+    )
+    site = _site(workspace, "app/c#on_class(sig_dd69782a).", "go")
+    assert {row["target"] for row in _edges(workspace, site)} == {None}
+    workspace.close()

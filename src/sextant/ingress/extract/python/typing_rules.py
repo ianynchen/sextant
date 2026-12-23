@@ -169,6 +169,16 @@ def written_type(node: ast.expr, scope: TypeScope) -> TypeRef:
     return TypeRef(symbol=ast.unparse(node))
 
 
+def attribute_scope(annotation: ast.expr, scope: TypeScope) -> TypeScope:
+    """What the annotation of a class-body attribute is read with: `Self` in a `ClassVar` is kept
+    as written, as in a method's return (`signatures`), since it is the class the attribute is
+    read on. An object's attribute is also a field on the wire, whose class is the one that
+    declares it."""
+    if scope.self_type is None or not is_class_variable(annotation, scope):
+        return scope
+    return replace(scope, self_type=SELF)
+
+
 def own_return_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     """The type a function of this file declares it returns, as the scanner reads it off a
     call's result: the written type, type variables kept for the receiver's type arguments to
@@ -375,23 +385,34 @@ def _subscript(
 ) -> TypeRef | None:
     targets = scope.lookup(node.value) if isinstance(node.value, ast.Name | ast.Attribute) else ()
     written = list(node.slice.elts) if isinstance(node.slice, ast.Tuple) else [node.slice]
-    if len(targets) == 1:
-        target = targets[0]
-        if is_typing(target, "Optional"):
-            return union_of(
-                [_read(written[0], scope, depth - 1, reading), known(NONE, nullable=True)]
-            )
-        if is_typing(target, "Union"):
-            return union_of([_read(part, scope, depth - 1, reading) for part in written])
-        if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _QUALIFIERS):
-            return _read(written[0], scope, depth - 1, reading)
-        if (target.module == BUILTINS and target.member == "type") or is_typing(target, "Type"):
-            # The class object stays `type[X]` (A11), the form the scanner holds elsewhere.
-            held = _read(written[0], scope, depth - 1, reading)
-            return None if held is None else _class_object_of(held)
-        if is_typing(target, "Literal"):
-            return known(type_symbol(target))
-    base = _read(node.value, scope, depth - 1, reading)
+    if not targets:
+        return None
+    # A name two branches bind differently (`if A: X = Mapped` / `else: X = Column`): each
+    # binding takes the arguments.
+    return union_of([_subscripted(target, written, scope, depth, reading) for target in targets])
+
+
+def _subscripted(
+    target: Target,
+    written: list[ast.expr],
+    scope: TypeScope,
+    depth: int,
+    reading: frozenset[Target],
+) -> TypeRef | None:
+    """What `target[written]` is as a type."""
+    if is_typing(target, "Optional"):
+        return union_of([_read(written[0], scope, depth - 1, reading), known(NONE, nullable=True)])
+    if is_typing(target, "Union"):
+        return union_of([_read(part, scope, depth - 1, reading) for part in written])
+    if is_typing(target, "Annotated") or any(is_typing(target, w) for w in _QUALIFIERS):
+        return _read(written[0], scope, depth - 1, reading)
+    if (target.module == BUILTINS and target.member == "type") or is_typing(target, "Type"):
+        # The class object stays `type[X]` (A11), the form the scanner holds elsewhere.
+        held = _read(written[0], scope, depth - 1, reading)
+        return None if held is None else _class_object_of(held)
+    if is_typing(target, "Literal"):
+        return known(type_symbol(target))
+    base = _named(target, scope, depth, reading)
     if base is None:
         return None
     arguments = [

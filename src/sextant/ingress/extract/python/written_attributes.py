@@ -18,6 +18,7 @@ from sextant.ingress.extract.python.constructed_attributes import instance_made
 from sextant.ingress.extract.python.frames import UNKNOWN
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import NONE, UNION, known
+from sextant.ingress.extract.python.typing_rules import SELF
 from sextant.ingress.extract.python.written_returns import WrittenReturns, members
 
 # A descriptor's method: reading an attribute declared with its class runs it.
@@ -59,6 +60,10 @@ class WrittenAttributes:
             typed = None if made is None else self._got(made, [known(NONE, nullable=True)], owner)
             return None if typed is None else (found[0], typed)
         declared = None if found is None else found[1]
+        if found is not None and declared is not None and declared.symbol == UNION:
+            # One of several classes, of which a descriptor gives an object something else.
+            several = any(self._is_descriptor(one) for one in declared.arguments)
+            return (found[0], None) if several else None
         held = class_of(declared)
         if (
             found is None
@@ -123,7 +128,7 @@ class WrittenAttributes:
             return None if name in defining_shape.properties else (f"{owner}{name}.", None)
         instance = substitute(defining, parameter_mapping(receiver, shape)) or defining
         mapping = parameter_mapping(instance, defining_shape)
-        return field, a_class(substitute(written, mapping))
+        return field, a_class(substitute(written, {**mapping, SELF: receiver}))
 
     def _read_through(self, declared: TypeRef | None, receiver: TypeRef) -> TypeRef | None:
         """What reading an attribute declared `declared` on a `receiver` gives: the declared
