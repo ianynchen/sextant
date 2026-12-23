@@ -1,0 +1,6 @@
+# The type files of the `django-stubs` 6.1.3 wheel (PyPI), unchanged but for
+# their folder's name. License: LICENSE.md. Wheel sha256:
+# e23bc1b9e700817d1f369bfea62016c55c1d9ad7bc9ba73d3a21fc2008797816
+distribution = "django-stubs"
+version = "6.1.3"
+upstream-repository = "https://github.com/typeddjango/django-stubs"

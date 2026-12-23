@@ -18,8 +18,7 @@ from sextant.application.resolve.shapes.mount_places import (
 )
 from sextant.application.resolve.shapes.mount_prefixes import MountPrefixes
 from sextant.application.resolve.shapes.mount_rules import MountRule, MountRules
-from sextant.application.resolve.shapes.rooting import names_router_object
-from sextant.application.resolve.shapes.router_identity import named_module
+from sextant.application.resolve.shapes.router_identity import named_module, reads_router_object
 from sextant.application.resolve.values import (
     PRODUCER_OBJECT,
     Path,
@@ -102,9 +101,7 @@ class ListTree:
             # `open_`: the calls and modules the read is inside on this path. One met again is
             # not entered again (the walk's `cycle`): a name whose write hands it to a call
             # reads that write too, and a module may include itself.
-            if isinstance(slot, int) and names_router_object(
-                self._rules.router_object, (source.get("arguments") or [None])[slot]
-            ):
+            if reads_router_object(index, source, slot, self._rules.router_object):
                 tree.setdefault(OBJECT_KEY, []).append((parent, within or Path()))
                 return
             for producer, path in producer_paths(index, source, slot, objects):

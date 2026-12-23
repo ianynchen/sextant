@@ -22,6 +22,7 @@ from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.class_hierarchy import (
     ClassShape,
+    completed,
     fill_known,
     parameter_mapping,
     substitute,
@@ -413,7 +414,7 @@ class LibraryCalls:
                 continue
             written = type_ref(annotation, scope)
             if written is not None:
-                parameters.append(self._unimported(written))
+                parameters.append(completed(self._unimported(written), self._core.shape_of))
                 arguments.append(typed)
         return dict(solve_type_variables(parameters, arguments, as_base=self._as_base))
 

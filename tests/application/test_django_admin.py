@@ -256,9 +256,7 @@ def test_a_registration_with_no_admin_class_gives_the_routes_of_model_admin(
     )
     rows = _rows(tmp_path, libraries, {"api/models.py": _MODELS, "api/admin.py": admin})
 
-    # No class of the program extends `ModelAdmin` here, so its methods are not read and no
-    # row names a handler.
-    assert rows == sorted([_MOUNT, *((*row[:2], None, row[3]) for row in _six("/admin/api/check"))])
+    assert rows == sorted([_MOUNT, *_six("/admin/api/check")])
 
 
 def test_an_admin_class_that_is_not_read_gives_partial_rows_of_model_admin(
@@ -276,9 +274,7 @@ def test_an_admin_class_that_is_not_read_gives_partial_rows_of_model_admin(
     )
     rows = _rows(tmp_path, libraries, {"api/models.py": _MODELS, "api/admin.py": admin})
 
-    assert rows == sorted(
-        [_MOUNT, *((*row[:2], None, row[3]) for row in _six("/admin/api/check", "partial"))]
-    )
+    assert rows == sorted([_MOUNT, *_six("/admin/api/check", "partial")])
 
 
 @pytest.mark.declines("django-admin")

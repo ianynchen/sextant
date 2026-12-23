@@ -250,7 +250,7 @@ uses). Layers, inner first:
     land on the package and silently not reach the code.
   - `test_values.py:3765`: `fluent._assembled_text` -> `urls`.
   - `test_pass_through.py:33`: `from ...engines.fluent import _judged_of` -> `answering`.
-  - `test_django_rest_framework.py:310`, `test_django_admin.py:346`:
+  - `test_django_rest_framework.py:310`, `test_django_admin.py::test_a_changed_by_that_is_not_well_formed_is_refused`:
     `fluent._class_dispatch` -> `catalog_words`; `fluent.HANDLER_THROUGH` is a
     re-import from `shapes/chains.py`, so name it from there.
   - `tests/architecture/test_published_parts_are_complete.py:19` works through the

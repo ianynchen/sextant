@@ -118,3 +118,27 @@ def test_the_types_and_the_body_are_read_together(tmp_path: Path, shipped: Path)
     assert returned == {"f": "lib/m/A#", "g": "lib/m/B#"}
     shape = libraries.shape_of("lib/m/B#")
     assert shape is not None and "go" not in shape.members
+
+
+def test_a_type_package_beside_typeshed_types_its_library(tmp_path: Path, shipped: Path):
+    """A shipped type package that typeshed does not hold (`django-stubs`): it states the types
+    under its own name and version, and a new version is a new identity."""
+
+    def beside(version: str) -> LibraryFiles:
+        folder = tmp_path / f"stubs-{version}"
+        _write(
+            folder / "other/METADATA.toml",
+            f'distribution = "other-stubs"\nversion = "{version}"\n',
+        )
+        _write(folder / "other/other/__init__.pyi", "")
+        _write(folder / "other/other/m.pyi", "def f() -> int: ...\n")
+        return LibraryFiles((library,), shipped, None, stubs=folder)
+
+    library = _install(
+        tmp_path / "site",
+        "other",
+        "2.0",
+        {"other/__init__.py": "", "other/m.py": "def f():\n    return 1\n"},
+    )
+    assert _types(beside("1.0"), "other/m") == "other-stubs@1.0"
+    assert beside("1.0").identity != beside("1.1").identity

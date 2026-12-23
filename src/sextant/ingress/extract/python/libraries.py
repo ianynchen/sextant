@@ -66,8 +66,9 @@ class Libraries:
         environment: Path | None = None,
         table_cap: int | None = None,
         source_only: bool = False,
+        stubs: Path | None = None,
     ) -> None:
-        self._files = LibraryFiles(archives, typeshed, environment)
+        self._files = LibraryFiles(archives, typeshed, environment, stubs)
         # The same libraries with no type file written into a source tree: what a class
         # inherits when it runs (`_inherits`). Read on first need.
         self._source_only = source_only

@@ -2,7 +2,8 @@
 
 The scanned module's libraries are read from the project's installed environment, the
 `site-packages` folder the detector reports (`ScanRequest.dependency_archives`), and from
-the pinned typeshed copy Sextant ships (`resources/typeshed`).
+the pinned typeshed copy Sextant ships (`resources/typeshed`), with the type packages it ships
+beside it (`resources/stubs`).
 
 - **Which libraries:** each distribution the module declares and the environment holds,
   found by its `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`
@@ -12,7 +13,7 @@ the pinned typeshed copy Sextant ships (`resources/typeshed`).
 - **Which files:** the source file, and beside it the type file (`Source.types`) that states
   its types: of a stub package the environment holds (`django-stubs`), else, for a distribution
   that ships no types (no `py.typed` marker), of the stub package Sextant ships for it
-  (`requests`), else the library's own (`.pyi`). A module with a type file alone (the standard
+  (`requests`, `django`), else the library's own (`.pyi`). A module with a type file alone (the standard
   library, a compiled module) is read from that file.
 """
 
@@ -68,7 +69,11 @@ class LibraryFiles:
     once."""
 
     def __init__(
-        self, archives: Sequence[LibraryRoot], typeshed: Path, environment: Path | None
+        self,
+        archives: Sequence[LibraryRoot],
+        typeshed: Path,
+        environment: Path | None,
+        stubs: Path | None = None,
     ) -> None:
         self._typeshed = typeshed
         self._commit = (typeshed / "COMMIT").read_text(encoding="utf-8").strip()
@@ -77,10 +82,10 @@ class LibraryFiles:
         # Its whole `sys.version_info` where the environment states it (task 4e review).
         self.release = _python_release(environment, self._site)
         self.stdlib = _stdlib_versions(typeshed / "stdlib" / "VERSIONS")
+        self._beside = [] if stubs is None else _packages(stubs)
         self._stubs = {
             _normalize(folder.name): folder
-            for folder in sorted((typeshed / "stubs").iterdir())
-            if (folder / _STUB_METADATA).is_file()
+            for folder in [*_packages(typeshed / "stubs"), *self._beside]
         }
         self._installed: dict[str, LibraryRoot] = {}
         for library in archives:
@@ -100,8 +105,10 @@ class LibraryFiles:
     @property
     def identity(self) -> str:
         """What the header read reads: the declared distributions and their versions, the
-        environment's Python and the typeshed commit, one per line."""
+        environment's Python, the typeshed commit and each type package beside it, one per
+        line."""
         lines = [f"typeshed {self._commit}", f"python {self.python[0]}.{self.python[1]}"]
+        lines += [f"types {_stub_origin(folder, self._commit)}" for folder in self._beside]
         lines += sorted(
             {f"{library.coordinate} {library.version}" for library in self._installed.values()}
         )
@@ -243,7 +250,7 @@ class LibraryFiles:
                 replace(
                     provider,
                     root=stub,
-                    origin=f"typeshed@{self._commit}/{stub.name}@{_stub_version(stub)}",
+                    origin=_stub_origin(stub, self._commit),
                 )
             )
         # Type files with no `py.typed` beside them are not the library's types (PEP 561): read
@@ -431,7 +438,20 @@ def _covers(stub: Path, top: str) -> bool:
     return (stub / top).is_dir() or (stub / f"{top}.pyi").is_file()
 
 
-def _stub_version(stub: Path) -> str:
-    """The `version` a typeshed stub package's `METADATA.toml` states."""
+def _packages(folder: Path) -> list[Path]:
+    """The stub packages of `folder`, each named for the distribution it types."""
+    return [one for one in sorted(folder.iterdir()) if (one / _STUB_METADATA).is_file()]
+
+
+def _stub_origin(stub: Path, commit: str) -> str:
+    """Where a stub package Sextant ships comes from, by its `METADATA.toml`: typeshed at
+    `commit`, or the `distribution` it names."""
     with (stub / _STUB_METADATA).open("rb") as handle:
-        return str(tomllib.load(handle).get("version", NOT_APPLICABLE))
+        metadata = tomllib.load(handle)
+    version = metadata.get("version", NOT_APPLICABLE)
+    distribution = metadata.get("distribution")
+    return (
+        f"typeshed@{commit}/{stub.name}@{version}"
+        if distribution is None
+        else f"{distribution}@{version}"
+    )

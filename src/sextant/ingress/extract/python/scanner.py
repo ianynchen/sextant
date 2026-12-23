@@ -33,7 +33,7 @@ from sextant.ingress.extract.python.module_header import header_digest
 from sextant.ingress.extract.python.project import ProjectHeaders
 from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests
 from sextant.ingress.extract.python.structure import file_facts
-from sextant.resources import code_identity, typeshed_dir
+from sextant.resources import code_identity, stubs_dir, typeshed_dir
 
 _LANGUAGE = "python"
 _SCANNER_ID = "sextant-python-scanner"
@@ -89,6 +89,7 @@ class PythonScanner:
                 typeshed_dir(),
                 request.environment,
                 table_cap=self._table_cap,
+                stubs=stubs_dir(),
             )
             if request.origin is None
             else None
@@ -164,22 +165,7 @@ class PythonScanner:
                 # A broken link, or a file this process may not read.
                 uncovered.append(f"{relative}: not readable: {failure.strerror or failure}")
                 continue
-            document = Document(
-                document_id=hashlib.sha256(relative.encode()).hexdigest(),
-                relative_path=relative,
-                module_id=request.module_id,
-                language=_LANGUAGE,
-                sextant_version=SEXTANT_VERSION,
-                fact_schema_version=FACT_SCHEMA_VERSION,
-                scanner_id=_SCANNER_ID,
-                content_hash="sha256:" + hashlib.sha256(content).hexdigest(),
-                origin_entry=str(root),
-                origin_tier=OriginTier.DEPENDENCY
-                if request.origin is not None
-                else OriginTier.MODULE_OUTPUT,
-                redaction_set_hash=_NO_REDACTION_HASH,
-                origin=request.origin,
-            )
+            document = _source_document(request, root, relative, content)
             target = f"{relative}.jsonl"
             kept = (
                 _kept(previous.get(target), document, inputs, index, request.out_dir / target)
@@ -494,6 +480,26 @@ def _bases(facts: list[Fact]) -> set[str]:
         for parent in [fact.superclass, *fact.interfaces]
         if parent is not None
     }
+
+
+def _source_document(request: ScanRequest, root: Path, relative: str, content: bytes) -> Document:
+    """The document of the source file `relative` under `root`, which holds `content`."""
+    return Document(
+        document_id=hashlib.sha256(relative.encode()).hexdigest(),
+        relative_path=relative,
+        module_id=request.module_id,
+        language=_LANGUAGE,
+        sextant_version=SEXTANT_VERSION,
+        fact_schema_version=FACT_SCHEMA_VERSION,
+        scanner_id=_SCANNER_ID,
+        content_hash="sha256:" + hashlib.sha256(content).hexdigest(),
+        origin_entry=str(root),
+        origin_tier=OriginTier.DEPENDENCY
+        if request.origin is not None
+        else OriginTier.MODULE_OUTPUT,
+        redaction_set_hash=_NO_REDACTION_HASH,
+        origin=request.origin,
+    )
 
 
 def _header_document(

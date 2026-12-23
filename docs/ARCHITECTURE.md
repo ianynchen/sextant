@@ -229,7 +229,7 @@ agents/            the one adapter that calls a model (DR-2's amendment)
 catalogs/          framework YAML and the models it names                    D02
 enrich/            the instructions an enrichment agent is given
 resources.py       finds the files Sextant ships with
-resources/         typeshed, for the Python scanner
+resources/         typeshed and `stubs` (django-stubs), for the Python scanner
 extractor-jvm/     the Java source of the ASM extractor                      M03
 ```
 
