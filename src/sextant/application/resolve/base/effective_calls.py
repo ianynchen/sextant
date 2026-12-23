@@ -25,13 +25,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.class_names import class_names
 from sextant.application.resolve.base.dispatch import VIRTUAL, dispatch_of
 from sextant.application.resolve.base.run import Resolve
-from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
-    is_type_descriptor,
     member_field,
     member_type,
     method_descriptor,
@@ -63,8 +62,6 @@ _SPECIAL = "special"
 # A call of a value, and the kind of a field read on the method's own object (D00 §5).
 _CALL = "__call__"
 _INSTANCE = "instance"
-# A library module's construct kind (D00 §5 `type_header`).
-_MODULE = ConstructKind.MODULE.value
 _BOXING: dict[str, tuple[str, ...]] = {
     "(Z)Ljava/lang/Boolean;": ("boolean",),
     "(B)Ljava/lang/Byte;": ("number",),
@@ -251,36 +248,17 @@ def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tupl
     a header for. Empty where no static call names one, which is every JVM module: a JVM
     static call's owner is a class, and no type is named after a member of a class's own
     package path (`member_type`)."""
-    named: dict[tuple[str, str], str] = {}
+    fields: dict[tuple[str, str], str] = {}
     for site in sites:
         owner, name = site["owner"], site["name"]
         if site["invoke_kind"] != _STATIC or owner is None or name is None:
             continue
-        candidate = member_type(str(owner), str(name))
-        if candidate is not None:
-            named[(str(owner), str(name))] = candidate
-    if not named:
+        if member_type(str(owner), str(name)) is not None:
+            fields[(str(owner), str(name))] = member_field(str(owner), str(name))
+    if not fields:
         return {}
-    declared = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")}
-    # A library module's header is a type (ruling R4) that no call constructs: a module is
-    # not callable, so `tenacity.retry(...)` is the function, never the submodule `retry`.
-    types = {symbol for symbol in declared if is_type_descriptor(symbol)} | {
-        bare_descriptor(str(row["symbol"]))
-        for row in workspace.query("type_headers")
-        if row["construct_kind"] != _MODULE
-    }
-    # A name the module writes, or declares as a field, is a variable, whatever it held
-    # first: `Session = Client` after `class Session` makes `Session()` a call of its value.
-    variables = declared | {
-        bare_descriptor(str(row["field"]))
-        for row in workspace.query("field_writes")
-        if row["field"] is not None
-    }
-    return {
-        key: type_
-        for key, type_ in named.items()
-        if type_ in types and member_field(*key) not in variables
-    }
+    names = class_names(workspace)
+    return {key: type_ for key, field in fields.items() if (type_ := names.named(field))}
 
 
 def _as_construction(row: dict[str, Any], classes: dict[tuple[str, str], str]) -> dict[str, Any]:

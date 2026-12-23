@@ -14,6 +14,7 @@ from sextant.application.resolve.base.argument_slots import (
     UNPACKED_SEQUENCE,
     parameter_slots,
 )
+from sextant.application.resolve.base.class_names import class_names
 from sextant.application.resolve.base.declared_types import (
     GET,
     class_parameters,
@@ -238,6 +239,8 @@ class TypeReads:
         # (`class ProductRepository(RepositoryBase[Product])`), across files (`_mapping`).
         self.class_parameters = class_parameters(workspace) if headers else {}
         self.generic_bases = generic_bases(workspace) if headers else {}
+        # Which names another file imports are classes (`argument_type`).
+        self._class_names = class_names(workspace) if headers else None
         # `_mapping`'s answers, per class.
         self._mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = {}
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
@@ -248,13 +251,16 @@ class TypeReads:
         """The type of an argument of a call in `method` as it is written there, for filling the
         callee's own type variables (`solved`): an object constructed (`Session()`, also
         the static call that names another file's class, read as the construction it is); a
-        class the file binds itself, named (`class` kind), as the class object it is, `type[X]`
+        class named, of the file itself (`class` kind) or imported from another (a read of that
+        file's name, `class_names`), as the class object it is, `type[X]`
         (A11: `type[T]` given it fills `T` with `X`, and a plain `T` holds the class); a
         function, as the callable it is (`Callable[R]`,
         `R` its written return); a list or tuple display of objects of one class, as that
-        container of it. None for any other value: another file's class named is a `field` read
-        of its import, which fills nothing (a lost type, never a wrong one)."""
+        container of it. None for any other value."""
         kind, symbol = argument.get("kind"), argument.get("symbol")
+        if kind == "field" and isinstance(symbol, str) and self._class_names is not None:
+            symbol = self._class_names.named(bare_descriptor(symbol))
+            kind = "class"
         if kind == "class" and isinstance(symbol, str) and is_type_descriptor(symbol):
             return TypeRef(symbol=TYPE_OF_TYPE, arguments=[TypeRef(symbol=symbol)])
         if kind == "instance" and isinstance(symbol, str) and is_type_descriptor(symbol):

@@ -114,3 +114,20 @@ Each is a rule of Python's typing specification, tested on plain Python classes,
 - A sample of the newly resolved calls checked against the code: a wrong target is worse than none.
 - Scan time and memory on Home Assistant and weblate against `main`. Each library module may now
   read two files; only modules that a project name leads to are read, as today.
+
+## Principles check
+
+Reference: `docs/value-reading-scenarios.md` ("Find it by role").
+
+Looked up: a type a library's file states for a call → "`await` on a value: the awaited type from
+the written signature" and the rows on written returns; the mechanism (type headers, the solver of
+type variables) is reused, not doubled. JVM role: a class file states the types of a library call.
+
+| Rule | How the design follows it |
+|---|---|
+| Resolve, do not list as unknown | every shape of parts A and B gets an owner; C and D follow |
+| Tell the truth | two answers give no type; the source decides what exists |
+| Generalize before special-casing | §5.2 is one rule for every library with a type file; §5.3 are rules of the typing specification |
+| No new concept without the user | no catalog word in A and B; part C stops for approval |
+| Measured first | §1 counts each missed call by shape |
+| Optimize early | only modules a project name leads to are read; each file is read once per view; §7 measures time and memory |

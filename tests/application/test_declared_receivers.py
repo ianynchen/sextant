@@ -1198,6 +1198,39 @@ def test_a_class_argument_fills_a_type_variable_as_the_class(tmp_path: Path):
     workspace.close()
 
 
+def test_a_class_of_another_file_fills_a_type_variable(tmp_path: Path):
+    """The argument `Model`, a class `b.py` imports, is the class object as a class of the
+    calling file is: `make(cls: type[T]) -> T` given it gives a `Model`, by place and by name."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "def make[T](cls: type[T]) -> T:\n    return unknown()\n",
+            "b.py": "from app import a\nfrom app.a import Model, make\n"
+            "def g(u):\n    make(Model).get(u)\n"
+            "def h(u):\n    make(cls=Model).get(u)\n"
+            "def k(u):\n    make(a.Model).get(u)\n",
+        },
+    )
+    for caller in ("g", "h", "k"):
+        assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
+def test_a_name_of_another_file_that_is_not_only_a_class_fills_nothing(tmp_path: Path):
+    """`Model = pick()` after `class Model` makes the name a variable: what it holds is not
+    the class, so it fills no type variable."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "Model = pick()\n"
+            "def make[T](cls: type[T]) -> T:\n    return unknown()\n",
+            "b.py": "from app.a import Model, make\ndef g(u):\n    make(Model).get(u)\n",
+        },
+    )
+    assert _owners(workspace, "app/b#g(sig_dd69782a).", "get") != ["app/a/Model#"]
+    workspace.close()
+
+
 def test_async_iteration_gives_the_awaited_element(tmp_path: Path):
     """A12: `async for m in self.stream` over an `AsyncIterator[Model]` is `__aiter__`, then
     `__anext__ -> Awaitable[_T_co]`, which `async for` awaits: `m` is a `Model`, never an
