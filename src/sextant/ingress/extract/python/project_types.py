@@ -15,6 +15,7 @@ from sextant.domain.symbols import (
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.class_objects import TYPE_OF
+from sextant.ingress.extract.python.constructed_attributes import constructed
 from sextant.ingress.extract.python.imports import ModuleIndex, Target
 from sextant.ingress.extract.python.module_header import ModuleHeader
 from sextant.ingress.extract.python.typing_rules import type_symbol
@@ -66,8 +67,18 @@ class ProjectTypes:
         return self._declared(descriptor, lambda header: header.returns)
 
     def field(self, field: str) -> TypeRef | None:
-        """The type a class body of another module file declares for an attribute."""
-        return self._declared(field, lambda header: header.fields)
+        """The type a class body of another module file declares for an attribute, or its one
+        construction states for it (`constructed_attributes`)."""
+        return self._declared(field, lambda header: header.fields) or self._constructed(field)
+
+    def _constructed(self, field: str) -> TypeRef | None:
+        owner = owner_of(field)
+        if owner is None:
+            return None
+        named = self.canonical(owner)
+        header = self.header(self._module_of(named))
+        made = None if header is None else header.constructed.get(named + field[len(owner) :])
+        return None if made is None else constructed(made, self)
 
     def names_an_alias(self, module: str, name: str) -> bool:
         """Whether `module` binds `name`, on its one binding, to a module-level type alias of its

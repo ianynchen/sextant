@@ -8,6 +8,7 @@ from dataclasses import replace
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import ParentsUnread, TypeRef
 from sextant.ingress.extract.python.class_heads import class_kind, class_shapes, parents
+from sextant.ingress.extract.python.constructed_attributes import constructions
 from sextant.ingress.extract.python.declared_types import declared_types, factory_calls
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
@@ -23,8 +24,8 @@ from sextant.ingress.extract.python.version_tests import every_statement, live_a
 def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bool) -> HeaderTypes:
     """What another file's header says (`project.ProjectHeaders`): its class shapes, the
     returns its `def`s declare, the attributes its class bodies declare, the type each
-    module-level type alias is and the function each module-level name is written from
-    (`factory_calls`), read as this file's own are. An alias bound two ways, or whose
+    module-level type alias is, the function each module-level name is written from
+    (`factory_calls`) and the construction of each class attribute, read as this file's own are. An alias bound two ways, or whose
     type the file does not name, has none."""
     classes = class_shapes(tree.body, module, types.names, types)
     returns, fields = declared_types(
@@ -42,7 +43,8 @@ def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bo
         typed = type_ref(ast.Name(id=name), types) if target.alias_of is not None else None
         if typed is not None:
             aliases[name] = typed
-    return classes, returns, fields, aliases, factories
+    made = constructions(tree.body, module, types, is_package=is_package, index=types.index)
+    return classes, returns, fields, aliases, factories, made
 
 
 def single_classes(

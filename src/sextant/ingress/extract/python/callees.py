@@ -17,7 +17,7 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import member_name
 from sextant.ingress.extract.python.calls import CALL, INIT, STRING, Callee, target
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_object_held, class_of
-from sextant.ingress.extract.python.frames import UNKNOWN, Scope, hinted, known_type
+from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, known_type
 from sextant.ingress.extract.python.imports import CallableType, Target
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names, is_builtin_class, is_dotted, split
@@ -25,6 +25,7 @@ from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union,
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
 from sextant.ingress.extract.python.typing_rules import type_symbol
+from sextant.ingress.extract.python.written_attributes import WrittenAttributes
 from sextant.ingress.extract.python.written_returns import WrittenReturns, members
 
 
@@ -37,12 +38,14 @@ class Callees:
         reading: Reading,
         module_types: ModuleTypes,
         returns: WrittenReturns,
+        attributes: WrittenAttributes,
         names: Names,
     ) -> None:
         self._state = state
         self._reading = reading
         self._module_types = module_types
         self._returns = returns
+        self._attributes = attributes
         self._names = names
 
     def callee(self, func: ast.expr, scope: Scope) -> Callee:
@@ -245,7 +248,7 @@ class Callees:
             if declared is None and value.kind == "field" and on_self and value.symbol:
                 # `self.client`: what the class declares the attribute holds. Its writes, which
                 # the resolver follows (ruling R33), are what the object holds.
-                declared = self._returns.declared_field_on(
+                declared = self._attributes.declared_field_on(
                     TypeRef(symbol=scope.owner), member_name(str(value.symbol))
                 )
             by_hint = declared is not None
@@ -369,16 +372,26 @@ class Callees:
     def _class_attribute_read(
         self, node: ast.Attribute, owner: ast.Name | ast.Attribute, scope: Scope
     ) -> CallArgument | None:
-        """`Order.objects`: an attribute of a class itself, or of `cls`, that its metaclass
-        gives (`WrittenReturns.metaclass_attribute`); None for any other read."""
+        """`Order.objects`: an attribute of a class itself, or of `cls`, that a descriptor of the
+        class or its metaclass gives (`WrittenAttributes`); None for any other read."""
         names, named = self._names, None
         if isinstance(owner, ast.Name) and names.is_self(owner, scope):
             named = scope.owner if names.class_receiver(owner, scope) else None
         elif is_dotted(owner):
-            targets = names.targets(owner, scope)
-            if targets is not None and len(targets) == 1 and targets[0].member is not None:
-                named = type_symbol(targets[0])
-        found = None if named is None else self._returns.metaclass_attribute(named, node.attr)
+            named = names.class_named(owner, scope)
+        if named is None:
+            return None
+        written = self._attributes.class_attribute(named, node.attr)
+        if written is not None:
+            field, typed = written
+            if typed is None:
+                # What the descriptor gives for no object is not written: never what a read of
+                # the field gives, which is an object's.
+                return UNKNOWN
+            read = Part(kind="field", symbol=field)
+            read._typed = typed
+            return read
+        found = self._attributes.metaclass_attribute(named, node.attr)
         return None if found is None else self._getter(node, scope, *found)
 
     def _getter(

@@ -160,7 +160,10 @@ class Bindings:
         if (
             self._types.descriptors
             and owner_of(bare_descriptor(symbol)) not in self._types.module_types
-            and self._classes.class_body_only(written_ones)
+            and (
+                self._classes.class_body_only(written_ones)
+                or any(self._declares_descriptor(one) for one in written_ones)
+            )
         ):
             reached = _through_descriptors(self._index, self._types, written_ones, reached)
         if declared:
@@ -249,7 +252,11 @@ class Bindings:
                 # A decorated name's type (`f = dec(f)`, U4) answers its call
                 # (`declared_answers`), not a read of it: a `@property` reads its getter.
                 continue
-            members = self._types.declared_classes_of(written)
+            members = tuple(
+                read
+                for member in self._types.declared_classes_of(written)
+                for read in self._read_on_object(one, *member) or (member,)
+            )
             # A class object read off an attribute is the class: its own `__get__` runs only
             # for an object of it.
             if not members or not all(
@@ -271,6 +278,25 @@ class Bindings:
             )
             for member, of_class, given in found
         )
+
+    def _declares_descriptor(self, field: str) -> bool:
+        """Whether the class body states that `field` is a descriptor (`owner = Link(C)`): every
+        read on an object runs its `__get__`, whatever a method assigns."""
+        written = self._index.declared.declared_fields.get(field)
+        return written is not None and any(
+            not of_class and self._types.descriptor_of(held) is not None
+            for held, of_class, _ in self._types.declared_classes_of(written)
+        )
+
+    def _read_on_object(
+        self, field: str, held: str, of_class: bool, arguments: tuple[str, ...]
+    ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
+        """What the field declared `held` gives an object of its class where `held` is a
+        descriptor whose overloads state it (`TypeReads.object_read`); empty for any other."""
+        owner = owner_of(field)
+        if of_class or owner is None:
+            return ()
+        return self._types.object_read(held, arguments, owner)
 
     def _attribute(
         self,

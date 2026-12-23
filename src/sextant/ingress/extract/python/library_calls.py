@@ -21,6 +21,7 @@ from sextant.domain.symbols import names_a_type, without_type_marker
 from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.class_hierarchy import (
+    ClassShape,
     fill_known,
     parameter_mapping,
     substitute,
@@ -258,12 +259,11 @@ class LibraryCalls:
                     return None
                 ((node, bound),) = chosen
                 solved = self._solve(bound, argument_types, scope)
-                written = node.returns
-                made = (
-                    written_type(written, scope)
-                    if method == "__new__" and written is not None
-                    else TypeRef(symbol=SELF)
-                )
+                # What the constructor states it makes: `__new__`'s return, or the type
+                # `__init__` writes for `self` (`self: Link[M, M]`, the typing specification).
+                written = node.returns if method == "__new__" else bound.get(RECEIVER)
+                made = TypeRef(symbol=SELF) if written is None else written_type(written, scope)
+                solved = self._with_defaults(solved, shape, bound, scope)
             finally:
                 self._core.recording = recording
                 self._core.inside = inside
@@ -276,6 +276,31 @@ class LibraryCalls:
                 return None
             return filled
         return None
+
+    def _with_defaults(
+        self,
+        solved: dict[str, TypeRef],
+        shape: ClassShape,
+        bound: dict[int, ast.expr | None],
+        scope: TypeScope,
+    ) -> dict[str, TypeRef]:
+        """`solved` with the written default (PEP 696) of each type parameter of the class that
+        no argument given is written with: one an argument's parameter names is that argument's
+        to fill, and stays open where its type is not known."""
+        asked = {
+            name.id
+            for position, annotation in bound.items()
+            if position != RECEIVER and annotation is not None
+            for name in ast.walk(annotation)
+            if isinstance(name, ast.Name)
+        }
+        found = dict(solved)
+        for parameter, default in zip(shape.parameters, shape.defaults, strict=False):
+            if parameter not in found and parameter not in asked and default is not None:
+                filled = substitute(default, found)
+                if filled is not None:
+                    found[parameter] = filled
+        return found
 
     def _defining_class(
         self, owner: str, name: str, receiver: TypeRef | None, self_type: TypeRef | None

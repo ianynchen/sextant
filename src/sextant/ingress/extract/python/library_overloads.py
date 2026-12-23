@@ -69,7 +69,8 @@ class LibraryOverloads:
             return [(node, {}) for node in candidates]
         matches: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]]
         matches = []
-        # Per match, the positions whose fit this rule cannot decide.
+        # The positions whose fit this rule cannot decide for the first match: one it fits is
+        # its own, whatever a later overload writes there.
         undecided: set[int] = set()
         for node in candidates:
             bound = _bind_arguments(node, arguments, method=method)
@@ -89,7 +90,8 @@ class LibraryOverloads:
             }
             if any(fit is False for fit in fits.values()):
                 continue
-            undecided |= {position for position, fit in fits.items() if fit is None}
+            if not matches:
+                undecided = {position for position, fit in fits.items() if fit is None}
             matches.append((node, bound))
         if not matches:
             return None
@@ -105,9 +107,11 @@ class LibraryOverloads:
             for p, argument in enumerate(arguments)
             if _value(argument) is _UNKNOWN_VALUE and type_at(argument_types, p) is None
         ]
+        # A constructor's `self` states what it makes, and no argument is checked against it.
+        typed_receiver = [] if defined[0].name == "__init__" else [RECEIVER]
         deciding = any(
             len({_text(bound.get(position)) for _, bound in matches}) > 1
-            for position in [RECEIVER, *unknown, *sorted(undecided)]
+            for position in [*typed_receiver, *unknown, *sorted(undecided)]
         )
         return matches if deciding else matches[:1]
 

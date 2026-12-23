@@ -38,6 +38,7 @@ from sextant.ingress.extract.python.class_heads import (
     type_parameters,
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
+from sextant.ingress.extract.python.constructed_attributes import constructed, constructions
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
@@ -117,6 +118,16 @@ class Declarations:
             None if libraries is None else libraries.hierarchy,
             _ModuleClasses(self._state.local_classes, self._state.context.index.headers),
         )
+        for field, made in constructions(
+            tree.body,
+            here,
+            types,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
+        ).items():
+            typed = constructed(made, self._state.context.index.headers)
+            if typed is not None:
+                self._state.own_fields.setdefault(field, typed)
         self._state.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
         scope = Scope(owner, types, self._state.body(clinit))
@@ -299,6 +310,9 @@ class Declarations:
                     kept = dict(declared.modifiers or {})
                     kept.pop("never_runs", None)
                     self._state.facts[at] = declared.model_copy(update={"modifiers": kept})
+                if written is None and scope.class_path is not None:
+                    # What the attribute's one construction states it is (`owner = Link(C)`).
+                    written = self._state.own_fields.get(descriptor)
                 if descriptor not in scope.fields:
                     scope.fields.add(descriptor)
                     if dead:

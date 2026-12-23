@@ -588,6 +588,36 @@ class TypeReads:
     def descriptor_of(self, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
         """The `__get__` of `held`'s nearest ancestor declaring one (`held` first), None where
         none does."""
+        declaring = self._declares_get(held)
+        return None if declaring is None else self.descriptors[declaring]
+
+    def object_read(
+        self, held: str, arguments: tuple[str, ...], reader: str
+    ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
+        """The classes a read of an attribute declared `held` gives on an object of the class
+        `reader`: what `held`'s `__get__` overloads (its type header's) state for one, the first
+        whose `instance` a `reader` is, its type variables filled by `held`'s type `arguments`
+        (Python's lookup: `Link[C, C]` read on an `Order` is a `C`). Empty where which one runs
+        is not known, or it names no class."""
+        declaring = self._declares_get(held)
+        dispatch = self._dispatch
+        if declaring is None or dispatch is None:
+            return ()
+        order, unread = dispatch.order_through_headers(reader)
+        for parameters, returns in self.header_overloads.get((declaring, GET), ()):
+            instance = (parameters[0].get("type") or {}) if parameters else {}
+            symbol = instance.get("symbol")
+            if symbol == _NONE:
+                continue
+            if symbol not in (_ANY, dispatch.root, *order):
+                if unread is not None or not is_type_descriptor(str(symbol)):
+                    return ()
+                continue
+            given = None if returns is None else self.mapped(returns, held, declaring, arguments)
+            return () if given is None else declared_classes(given, dispatch)
+        return ()
+
+    def _declares_get(self, held: str) -> str | None:
         dispatch = self._dispatch
         seen: set[str] = set()
         pending = [held]
@@ -596,9 +626,8 @@ class TypeReads:
             if current in seen:
                 continue
             seen.add(current)
-            descriptor = self.descriptors.get(current)
-            if descriptor is not None:
-                return descriptor
+            if current in self.descriptors:
+                return current
             if dispatch is not None:
                 pending.extend(parent for parent, _, _ in dispatch.ancestors.get(current, []))
         return None

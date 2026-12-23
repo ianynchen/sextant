@@ -1,4 +1,4 @@
-"""Gives the type a written signature or declaration gives a call or a read.
+"""Gives the type a written signature or declaration gives a call.
 
 - a library call's result has the class its written signature returns (`library_calls.py`), and
   calling a result written `Callable[[P, ...], R]` gives `R`, where a type variable in `R`
@@ -28,21 +28,16 @@ from sextant.ingress.extract.python.class_hierarchy import (
     parameter_mapping,
     substitute,
 )
-from sextant.ingress.extract.python.class_objects import TYPE_OF, a_class, class_of, type_of
-from sextant.ingress.extract.python.frames import UNKNOWN, ModuleType, Scope
+from sextant.ingress.extract.python.class_objects import a_class, class_of, type_of
+from sextant.ingress.extract.python.frames import ModuleType, Scope
 from sextant.ingress.extract.python.imports import CallableType, Target, makes_a_class
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import ANY, UNION
 from sextant.ingress.extract.python.typing_rules import SELF
 
-# A descriptor's method: reading an attribute declared with its class runs it.
-_GET = "__get__"
-# What reading an attribute no class writes runs.
-_GETATTR = "__getattr__"
-
 
 class WrittenReturns:
-    """Reads the types of calls and attributes off what one file can see written."""
+    """Reads the types of calls off what one file can see written."""
 
     def __init__(self, state: FileState) -> None:
         self._state = state
@@ -164,38 +159,6 @@ class WrittenReturns:
             return libraries.construct(named, arguments, types) or TypeRef(symbol=named)
         return made if isinstance(made, TypeRef) else None
 
-    def metaclass_attribute(self, owner: str, name: str) -> tuple[str, TypeRef] | None:
-        """The attribute `name` read on the class `owner` itself, where no class of its lookup
-        order writes it: what a library metaclass's property of that name, else its
-        `__getattr__`, is written to give for that class (Python's data model), with the
-        metaclass. None where neither takes the name or its type names no class."""
-        libraries = self._state.context.index.libraries
-        hierarchy = self._state.hierarchy
-        order = hierarchy.order(owner)
-        if libraries is None or order is None:
-            return None
-        if any(name in members(hierarchy.shape_of(entry.symbol)) for entry in order):
-            return None
-        metaclass = hierarchy.metaclass(owner)
-        shapes = [
-            shape
-            for entry in (metaclass and libraries.hierarchy.order(metaclass)) or ()
-            if (shape := libraries.shape_of(entry.symbol)) is not None
-        ]
-        writes = next((shape for shape in shapes if name in shape.members), None)
-        if metaclass is None or (writes is not None and name not in writes.properties):
-            return None
-        found = libraries.call_returns(
-            metaclass,
-            _GETATTR if writes is None else name,
-            [CallArgument(kind="string", value=name)] if writes is None else [],
-            self_type=TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=owner)]),
-        )
-        if found is None or found.resolution != "resolved" or len(found.types) != 1:
-            return None
-        (typed,) = found.types
-        return (metaclass, typed) if isinstance(typed, TypeRef) and class_of(typed) else None
-
     def returns_on(
         self,
         receiver: TypeRef,
@@ -291,74 +254,6 @@ class WrittenReturns:
         # `Self` is the receiver's own class (the class the call was made through).
         return a_class(substitute(written, {**mapping, SELF: receiver}))
 
-    def declared_field_on(self, receiver: TypeRef, name: str) -> TypeRef | None:
-        """The type a class of this file (or a base of this file, by C3) declares for the
-        attribute `name` of a `receiver`, its type variables filled by the receiver's type
-        arguments; None where no class of this file declares it, or it names no class."""
-        found = self.member_field(receiver, name)
-        return None if found is None else found[1]
-
-    def member_field(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
-        """The field a class of the module has as a member (a PEP 526 declaration, a `def` or a
-        class-body write) for the attribute `name` of a `receiver`, the first class of its
-        lookup order that does, with what `declared_field_on` answers for its type (None where
-        none is declared); None where no class of the module has it (R23: such a read is a
-        read of that field)."""
-        owner = receiver.symbol
-        shape = self.project_shape(owner)
-        if shape is None:
-            return None
-        order = self._state.hierarchy.order(owner)
-        entries = [TypeRef(symbol=owner)] if order is None else order
-        defining = next(
-            (e for e in entries if name in members(self._state.hierarchy.shape_of(e.symbol))), None
-        )
-        defining_shape = None if defining is None else self.project_shape(defining.symbol)
-        if defining is None or defining_shape is None:
-            return None
-        field = f"{defining.symbol}{name}."
-        written = self._project_field(field)
-        if written is None:
-            # A `def` or a class-body write is a member with no declared type: still a read of
-            # that member (D2), its type unknown, named by the receiver's own class (the
-            # qualifying type of a JVM member read; the resolver finds it in that class's lookup
-            # order, so a sibling's override is never reached). A property is read by running
-            # its getter: the read keeps the fact it had.
-            return None if name in defining_shape.properties else (f"{owner}{name}.", None)
-        instance = substitute(defining, parameter_mapping(receiver, shape)) or defining
-        mapping = parameter_mapping(instance, defining_shape)
-        return field, self._read_through(a_class(substitute(written, mapping)), receiver)
-
-    def _read_through(self, declared: TypeRef | None, receiver: TypeRef) -> TypeRef | None:
-        """What reading an attribute declared `declared` on a `receiver` gives: the declared
-        type itself, unless its class is a descriptor (it has `__get__`, as SQLAlchemy's
-        `Mapped[T]` has), whose `__get__` runs and gives what it is written to return for an
-        instance (`T`); None where that is not known, or a union holds a descriptor."""
-        if declared is None:
-            return None
-        alternatives = list(declared.arguments) if declared.symbol == UNION else [declared]
-        if not any(self._is_descriptor(one) for one in alternatives):
-            return declared
-        if declared.symbol == UNION or self._state.context.index.libraries is None:
-            return None
-        got = self.returns_on(
-            declared, "__get__", [UNKNOWN, UNKNOWN], [receiver, None], unpacked=False
-        )
-        return got if isinstance(got, TypeRef) and a_class(got) is not None else None
-
-    def _is_descriptor(self, typed: TypeRef) -> bool:
-        """Whether `typed`'s class defines `__get__`, by its lookup order; a class whose
-        order is not read counts as one, since it may."""
-        owner = class_of(typed)
-        if owner is None:
-            return False
-        order = self._state.hierarchy.order(owner)
-        if order is None:
-            return self._state.hierarchy.shape_of(owner) is None or _GET in members(
-                self._state.hierarchy.shape_of(owner)
-            )
-        return any(_GET in members(self._state.hierarchy.shape_of(entry.symbol)) for entry in order)
-
     def project_shape(self, symbol: str) -> ClassShape | None:
         """A class of the module: this file's, else another file's by its header."""
         found = self._state.local_classes.get(symbol)
@@ -373,14 +268,6 @@ class WrittenReturns:
         headers = self._state.context.index.headers
         if found is None and headers is not None:
             found = headers.returns(descriptor)
-        return found
-
-    def _project_field(self, field: str) -> TypeRef | None:
-        """The type a class body of the module declares for an attribute."""
-        found = self._state.own_fields.get(field)
-        headers = self._state.context.index.headers
-        if found is None and headers is not None:
-            found = headers.field(field)
         return found
 
 

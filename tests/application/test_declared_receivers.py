@@ -2027,7 +2027,8 @@ _META = {
     "    def best(cls: type[S]) -> Box[S]: ...\n"
     "    def __getattr__(cls: type[S], name: Literal['objects']) -> Box[S]: ...\n"
     "class Base(metaclass=Meta):\n"
-    "    def run(self): ...\n",
+    "    def run(self): ...\n"
+    "def pick(kind: type[T], key: int) -> T: ...\n",
     "metalib/py.typed": "",
 }
 _GO_OF_C = _PREFIX + "app/a/C#go(sig_dd69782a)."
@@ -2048,8 +2049,16 @@ _MODEL = "from metalib import Base\nclass C(Base):\n    def go(self):\n        r
         "from app import a\ndef f():\n    a.C.objects.get().go()\n",
         "from app.a import C\ndef f():\n    held = C.objects\n    held.get().go()\n",
         "from app.a import C\ndef f():\n    from app.a import C as D\n    D.objects.get().go()\n",
+        "from app.a import C\nfrom metalib import pick\ndef f():\n    pick(C, 1).go()\n",
     ],
-    ids=["__getattr__", "a property", "through its module", "a local name", "an import here"],
+    ids=[
+        "__getattr__",
+        "a property",
+        "through its module",
+        "a local name",
+        "an import here",
+        "a class handed to a library function",
+    ],
 )
 def test_an_attribute_the_metaclass_gives_is_typed_for_the_class_read(tmp_path: Path, read: str):
     """`C.objects`, which no class of `C`'s lookup order writes, is the metaclass's: its
@@ -2086,4 +2095,79 @@ def test_the_metaclass_answers_for_no_other_attribute(tmp_path: Path, body: str,
         tmp_path, (library,), {"a.py": model, "b.py": source, "c.py": "def make(): ...\n"}
     )
     assert _callees(workspace, _site(workspace, _F, "go")) == []
+    workspace.close()
+
+
+_LINKS = {
+    "linklib/__init__.py": "from typing import Any, Generic, Literal, Self, TypeVar, overload\n"
+    "S = TypeVar('S', default=Any)\n"
+    "G = TypeVar('G', default=S)\n"
+    "M = TypeVar('M', bound='Base')\n"
+    "class Base: ...\n"
+    "class Info(Generic[S]):\n    def field(self) -> S: ...\n"
+    "class Link(Generic[S, G]):\n"
+    "    @overload\n"
+    "    def __init__(self: 'Link[M, M]', to: type[M], null: Literal[False] = False): ...\n"
+    "    @overload\n"
+    "    def __init__(self: 'Link[M | None, M | None]', to: type[M], null: Literal[True]): ...\n"
+    "    @overload\n"
+    "    def __init__(self, to: type[Base] | str, null: bool = False): ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: None, owner: Any) -> Info[Self]: ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: Base, owner: Any) -> G: ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: Any, owner: Any) -> Self: ...\n"
+    "    def __set__(self, instance: Any, value: S) -> None: ...\n",
+    "linklib/py.typed": "",
+}
+_LINKED = (
+    "from linklib import Base, Link\nfrom app.a import C\n"
+    "class Order(Base):\n"
+    "    owner = Link(C)\n"
+    "    maybe = Link(C, null=True)\n"
+    "    text = Link('C')\n"
+)
+_READS = (
+    "def on_object(o: Order):\n    o.owner.go()\n"
+    "def nullable(o: Order):\n    o.maybe.go()\n"
+    "def by_text(o: Order):\n    o.text.go()\n"
+    "def on_class():\n    Order.owner.go()\n"
+)
+
+
+def test_a_class_attribute_its_constructor_types_reads_as_its_descriptor_states(tmp_path: Path):
+    """`owner = Link(C)`: the constructor states `Link[C, C]` for it (`self: Link[M, M], to:
+    type[M]`), and `Link.__get__` a `C` for a read on an object of a `Base`, and an `Info` for a
+    read on the class. `Link('C')` states nothing: no owner."""
+    library = _installed(tmp_path / "site", "linklib", _LINKS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from linklib import Base\nclass C(Base):\n    def go(self):\n        return 1\n",
+            "b.py": _LINKED
+            + "    def on_self(self):\n        self.owner.go()\n"
+            + _READS
+            + "class Written(Base):\n    owner = Link(C)\n"
+            "    def give(self, other):\n        self.owner = other\n"
+            "    def on_self(self):\n        self.owner.go()\n",
+            "c.py": "from app.b import Order\n" + _READS,
+        },
+    )
+    for file in ("b", "c"):
+        for caller, wanted in (
+            ("on_object", [_GO_OF_C]),
+            ("nullable", [_GO_OF_C]),
+            ("by_text", []),
+            ("on_class", []),
+        ):
+            site = _site(workspace, f"app/{file}#{caller}(sig_dd69782a).", "go")
+            assert _callees(workspace, site) == wanted, (file, caller)
+    for owner in ("Order", "Written"):
+        # A write on an object goes through `Link.__set__`: what is read stays a `C`.
+        site = _site(workspace, f"app/b/{owner}#on_self(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == {
+            "app/a/C#go(sig_dd69782a)."
+        }, owner
     workspace.close()

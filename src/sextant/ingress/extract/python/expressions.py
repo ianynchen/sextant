@@ -28,7 +28,7 @@ from sextant.ingress.extract.python.calls import (
     target,
 )
 from sextant.ingress.extract.python.containers import Containers
-from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, part
+from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, constant, hinted, part
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.imports import Target
@@ -40,17 +40,14 @@ from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.scope_nodes import COMPREHENSIONS
 from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES
-from sextant.ingress.extract.python.written_returns import WrittenReturns
-
-# `...`: the builtin constant it is (N2), the existing `field` kind.
-_ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
+from sextant.ingress.extract.python.written_attributes import WrittenAttributes
 
 
 @dataclass(frozen=True, slots=True)
 class ExpressionJobs:
     """The jobs an expression's reading hands its parts to."""
 
-    returns: WrittenReturns
+    attributes: WrittenAttributes
     names: Names
     callees: Callees
     awaits: Awaits
@@ -86,7 +83,7 @@ class Expressions:
         return UNKNOWN
 
     def _literal(self, node: ast.Constant, scope: Scope) -> CallArgument:
-        return _constant(node.value)
+        return constant(node.value)
 
     def _call(self, node: ast.Call, scope: Scope) -> CallArgument:
         if (
@@ -141,7 +138,7 @@ class Expressions:
         # known; else a value this scanner does not follow.
         base = self.value(node.value, scope)
         held = self._jobs.names.typed(node.value, base, scope) or hinted(base, scope)
-        defining = None if held is None else self._jobs.returns.member_field(held, node.attr)
+        defining = None if held is None else self._jobs.attributes.member_field(held, node.attr)
         if defining is None:
             opened = self._jobs.callees.parameter_read(node, scope) or UNKNOWN
             # The name read on a value of no known class, for a reader that counts reads (D2).
@@ -358,21 +355,6 @@ _READS: dict[type[ast.expr], Callable[[Expressions, Any, Scope], CallArgument]] 
     ast.Subscript: Expressions._subscript,
     ast.Compare: Expressions._compare,
 }
-
-
-def _constant(value: object) -> CallArgument:
-    if isinstance(value, bool):
-        return CallArgument(kind="boolean", value=value)
-    # An infinite float (`1e999`) is no number a fact can hold.
-    if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
-        return CallArgument(kind="number", value=value)
-    if isinstance(value, str):
-        return CallArgument(kind="string", value=value)
-    if value is None:
-        return CallArgument(kind="null")
-    if value is Ellipsis:
-        return _ELLIPSIS
-    return UNKNOWN
 
 
 def _compared_texts(node: ast.Compare) -> list[str] | None:

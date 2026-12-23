@@ -36,6 +36,7 @@ from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.statements import StatementJobs, Statements
 from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.written_attributes import WrittenAttributes
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 
@@ -57,8 +58,11 @@ class BodyReader:
         # Each job is built after the jobs it takes, and takes this reader as its `Reading`.
         self.module_types = ModuleTypes(state, rebound, module_types)
         self.returns = WrittenReturns(state)
+        self.attributes = WrittenAttributes(state, self.returns)
         self.names = Names(state, self.module_types, self.returns)
-        self.callees = Callees(state, reading, self.module_types, self.returns, self.names)
+        self.callees = Callees(
+            state, reading, self.module_types, self.returns, self.attributes, self.names
+        )
         self.awaits = Awaits(state, reading, self.returns, self.names, self.callees)
         self.protocols = Protocols(reading, self.names, self.callees, self.awaits)
         self.stores = Stores(state, reading, self.names, self.protocols)
@@ -85,7 +89,7 @@ class BodyReader:
         self.expressions = Expressions(
             state,
             ExpressionJobs(
-                self.returns,
+                self.attributes,
                 self.names,
                 self.callees,
                 self.awaits,
