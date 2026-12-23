@@ -80,6 +80,15 @@ def test_a_class_gets_type_arguments_in_the_sources_order():
     )
 
 
+def test_a_parent_the_two_files_import_from_different_modules_is_one_parent():
+    # requests' `compat` hands on `collections.abc`'s: a parent written twice has no order.
+    merged = _merged(
+        "from .compat import Mapping\nclass C(Mapping):\n    pass\n",
+        "from collections.abc import Mapping\nclass C(Mapping[str, int]): ...\n",
+    )
+    assert "class C(_types_Mapping[str, int]):" in merged
+
+
 def test_a_parent_that_is_a_call_is_the_type_files():
     assert _merged(
         "class Manager(BaseManager.from_queryset(QuerySet)):\n    pass\n",

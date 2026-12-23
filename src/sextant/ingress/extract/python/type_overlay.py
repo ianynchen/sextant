@@ -210,12 +210,13 @@ def _parents(
 
 
 def _head(base: ast.expr) -> str | None:
-    """The last name a parent is written by; None for a call or any other expression."""
+    """The last name a parent is written by, before `_rename`; None for a call or any other
+    expression."""
     if isinstance(base, ast.Subscript):
         base = base.value
     if isinstance(base, ast.Attribute):
         return base.attr
-    return base.id if isinstance(base, ast.Name) else None
+    return base.id.removeprefix(_RENAMED) if isinstance(base, ast.Name) else None
 
 
 def _members(stated: Iterable[ast.stmt]) -> _Members:
@@ -372,7 +373,7 @@ def _import_of(node: ast.stmt, bound: set[str]) -> ast.stmt | None:
 
 def _typing_names(stated: Iterable[ast.stmt]) -> frozenset[str]:
     return frozenset(
-        alias.asname or alias.name
+        (alias.asname or alias.name).removeprefix(_RENAMED)
         for node in stated
         if isinstance(node, ast.ImportFrom)
         and (node.module or "").replace(".", "/") in _TYPING_MODULES

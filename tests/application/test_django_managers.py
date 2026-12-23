@@ -184,6 +184,7 @@ _READS = {
         "def tree():\n    Node.objects.roots().opened()\n"
         "def explicit():\n    Named.objects.roots()\n"
         "def not_listed():\n    Doc._default_manager.absent()\n"
+        "def not_there():\n    Doc._default_manager.missing(on=True)\n"
         "def default():\n    Doc._default_manager.live()\n"
         "def posted(request: HttpRequest):\n    request.POST.get('x')\n"
         "def item(request: HttpRequest):\n    request.POST['x'].strip()\n"
@@ -222,6 +223,8 @@ def reads(tmp_path_factory: pytest.TempPathFactory, libraries):
         ("models/Node#related_add", "add", {"ManyRelatedManager#add"}),
         # With no class below that has it, the name may be an attribute an object holds.
         ("use#not_listed", "absent", {"Manager#absent"}),
+        # A call that writes arguments reads no attribute, so it needs a method that exists.
+        ("use#not_there", "missing", set()),
         # A class only the type checker sees is no target: the class it stands for is.
         ("models/Node#related_all", "all", {"Manager#all"}),
         ("use#posted", "get", {"QueryDict#get"}),
