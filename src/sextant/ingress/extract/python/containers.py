@@ -169,8 +169,11 @@ class Containers:
         value_types = [
             self._element_type(w, v, scope) for w, v in zip(node.values, values, strict=True)
         ]
-        joined = [union_of(list(key_types)), union_of(list(value_types))]
-        if any(t is None for t in [*key_types, *value_types]) or any(j is None for j in joined):
+        known = [[t for t in types if t is not None] for types in (key_types, value_types)]
+        if len(known[0]) < len(key_types) or len(known[1]) < len(value_types):
+            return dict_type
+        joined = [union_of([*one_class(types)]) for types in known]
+        if any(j is None for j in joined):
             return dict_type
         return dict_type.model_copy(update={"arguments": [j for j in joined if j is not None]})
 

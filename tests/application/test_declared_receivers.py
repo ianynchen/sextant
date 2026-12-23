@@ -1417,7 +1417,11 @@ def test_values_of_one_class_with_other_type_arguments_are_that_class(tmp_path: 
             "def other(m: M, u):\n    if u:\n        d = {'x': m.name}\n"
             "    else:\n        d = {m.name}\n    d.pop()\n"
             "class N:\n    pass\n"
-            "def classes():\n    for one in [M, N]:\n        one()\n",
+            "def classes():\n    for one in [M, N]:\n        one()\n"
+            "def paired(m: M, u):\n    for one in ({'x': 1}, {'x': m.name}):\n"
+            "        one.get('x')\n"
+            "def keyed(m: M, u):\n    held = {'a': {'x': 1}, 'b': {'x': m.name}}\n"
+            "    held['a'].get('x')\n",
         },
     )
     for caller, name, wanted in (
@@ -1425,6 +1429,8 @@ def test_values_of_one_class_with_other_type_arguments_are_that_class(tmp_path: 
         ("after", "get", ["builtins/dict#"]),
         ("other", "pop", [None]),
         ("classes", "<init>", [None]),
+        ("paired", "get", ["builtins/dict#"]),
+        ("keyed", "get", ["builtins/dict#"]),
     ):
         site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
         found = {(row["target"] or "#").split("#")[0] + "#" for row in _edges(workspace, site)}

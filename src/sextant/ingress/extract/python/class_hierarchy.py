@@ -10,7 +10,14 @@ from dataclasses import dataclass
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
-from sextant.ingress.extract.python.type_refs import NONE, TUPLE, UNION, known, union_of
+from sextant.ingress.extract.python.type_refs import (
+    NONE,
+    TUPLE,
+    UNION,
+    known,
+    one_class,
+    union_of,
+)
 
 PYTHON_OBJECT = "builtins/object#"
 
@@ -97,7 +104,7 @@ def parameter_mapping(instance: TypeRef, shape: ClassShape) -> dict[str, TypeRef
                     given[parameter] = filled
         return given
     if instance.symbol == TUPLE and len(shape.parameters) == 1 and arguments:
-        joined = union_of(list(arguments))
+        joined = union_of([*one_class(arguments)])
         return {} if joined is None else {shape.parameters[0]: joined}
     return {}
 
