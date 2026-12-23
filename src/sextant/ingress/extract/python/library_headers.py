@@ -37,6 +37,7 @@ from sextant.domain.symbols import (
     without_type_marker,
 )
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
+from sextant.ingress.extract.python.class_hierarchy import completed
 from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
@@ -221,7 +222,9 @@ class LibraryHeaders:
         shape = self._core.shape_of(bare_descriptor(declared.symbol))
         if shape is None:
             return [], None, []
-        bases = [base for base in shape.bases or () if base.arguments]
+        bases = [
+            completed(base, self._core.shape_of) for base in shape.bases or () if base.arguments
+        ]
         generic: list[TypeRef | None] = [
             None
             if parent is None

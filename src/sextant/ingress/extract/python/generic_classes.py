@@ -79,7 +79,17 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
         ),
         None,
     )
-    return ClassShape(tuple(listed), held, class_members(body), methods, metaclass, properties)
+    defaults = tuple(_default(name, generic) for name in listed)
+    return ClassShape(
+        tuple(listed), held, class_members(body), methods, metaclass, properties, defaults
+    )
+
+
+def _default(parameter: str, scope: TypeScope) -> TypeRef | None:
+    """The written default of the type variable `parameter` (PEP 696)."""
+    targets = scope.lookup(ast.Name(id=parameter))
+    written = targets[0].alias_of if len(targets) == 1 else None
+    return None if written is None else type_ref(written, scope)
 
 
 def class_members(body: list[ast.stmt]) -> frozenset[str]:

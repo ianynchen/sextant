@@ -20,7 +20,11 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type, without_type_marker
 from sextant.domain.type_solving import argument_value as _value
 from sextant.domain.type_solving import solve_type_variables
-from sextant.ingress.extract.python.class_hierarchy import parameter_mapping, substitute
+from sextant.ingress.extract.python.class_hierarchy import (
+    fill_known,
+    parameter_mapping,
+    substitute,
+)
 from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import CallableType, Returned, Target
 from sextant.ingress.extract.python.library_core import LibraryCore
@@ -348,15 +352,19 @@ class LibraryCalls:
             if stated is None:
                 return None
             returned = _callable(stated, scope) or written_type(stated, scope)
+            given = {**self._solve(bound, argument_types, scope), **mapping}
             if isinstance(returned, TypeRef):
                 returned = self._unimported(returned)
-                given = {**self._solve(bound, argument_types, scope), **mapping}
                 filled = substitute(returned, given)
                 if filled is None or not self._gives_a_class(filled, _symbols_of(given)):
                     return None
                 returned = filled
             elif not self._gives_a_class(returned, frozenset()):
                 return None
+            else:
+                # `contextmanager(func: Callable[P, Generator[T]]) -> Callable[P, Manager[T]]`:
+                # what the call fills is known; the rest waits for the callable's own call.
+                returned = replace(returned, returns=fill_known(returned.returns, given))
             if returned not in types:
                 types.append(returned)
         return Returned(tuple(types), "narrowed" if len(types) > 1 else "resolved")

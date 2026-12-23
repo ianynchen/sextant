@@ -51,7 +51,8 @@ class Target:
     member: str | None = None
     # Set only for a name this file defines.
     kind: Kind | None = None
-    # A `type X = ...` statement or a `TypeAlias` assignment: the written type.
+    # A `type X = ...` statement or a `TypeAlias` assignment: the written type. Of a type
+    # variable, its written default (PEP 696).
     alias_of: ast.expr | None = None
 
 
@@ -584,7 +585,9 @@ class _Binder:
         if isinstance(value, ast.Call) and self._is_typing(
             value.func, names, _TYPE_VARIABLE_FACTORIES
         ):
-            return "type_variable", None
+            return "type_variable", next(
+                (keyword.value for keyword in value.keywords if keyword.arg == "default"), None
+            )
         if isinstance(value, ast.Call) and self._is_typing(value.func, names, _CLASS_FACTORIES):
             return "new_class", None
         return "variable", None

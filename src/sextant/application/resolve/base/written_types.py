@@ -36,6 +36,7 @@ from sextant.domain.symbols import (
     bare_descriptor,
     dotted_package,
     is_type_descriptor,
+    method_descriptor,
     simple_name,
 )
 from sextant.domain.type_solving import (
@@ -256,7 +257,8 @@ class TypeReads:
         (A11: `type[T]` given it fills `T` with `X`, and a plain `T` holds the class); a
         function, as the callable it is (`Callable[R]`,
         `R` its written return); a list or tuple display of objects of one class, as that
-        container of it. None for any other value."""
+        container of it; a parameter or the result of a function of the module, as the type
+        written for it. None for any other value."""
         kind, symbol = argument.get("kind"), argument.get("symbol")
         if kind == "field" and isinstance(symbol, str) and self._class_names is not None:
             symbol = self._class_names.named(bare_descriptor(symbol))
@@ -276,7 +278,10 @@ class TypeReads:
                 and row.get("owner") is not None
             ):
                 return TypeRef(symbol=str(row["owner"]))
-            return None
+            return None if row is None else self._function_return(row)
+        if kind == "parameter" and argument.get("value") is not None:
+            written = self._declared.declared_parameters.get((method, int(str(argument["value"]))))
+            return None if written is None else TypeRef.model_validate(written)
         if kind == "lambda" and isinstance(symbol, str):
             returned = self._declared.declared_returns.get(bare_descriptor(symbol))
             if returned is None:
@@ -290,6 +295,29 @@ class TypeReads:
             if len(held) == 1 and None not in held:
                 return TypeRef(symbol=symbol, arguments=[TypeRef(symbol=str(held.pop()))])
         return None
+
+    def _function_return(self, row: Mapping[str, Any]) -> TypeRef | None:
+        """The written return of the module's function the static call `row` names, where no
+        decorator replaced the name."""
+        owner, name = str(row.get("owner")), str(row["name"])
+        if row.get("invoke_kind") != "static" or f"{owner}{name}." in self._declared.static_fields:
+            return None
+        written = self._declared.declared_returns.get(
+            method_descriptor(owner, name, str(row["descriptor"]))
+        )
+        return None if written is None else TypeRef.model_validate(written)
+
+    def receiver_arguments(self, row: Mapping[str, Any]) -> tuple[str, ...]:
+        """The type arguments written on the parameter the call `row` is made on, as
+        `Answer.arguments` holds them (`def f(repo: Repo[User])`: `repo.get()` gives a `User`),
+        where its written class is the class the call names."""
+        position = row.get("receiver_parameter")
+        if position is None or row.get("receiver_field") is not None:
+            return ()
+        written = self._declared.declared_parameters.get((str(row["caller"]), int(str(position))))
+        if written is None or written.get("symbol") != row.get("owner"):
+            return ()
+        return next((given for _, _, given in self.declared_classes_of(written)), ())
 
     def declared_classes_of(
         self, written: Mapping[str, Any]

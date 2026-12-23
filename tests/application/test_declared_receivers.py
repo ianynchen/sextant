@@ -1231,6 +1231,85 @@ def test_a_name_of_another_file_that_is_not_only_a_class_fills_nothing(tmp_path:
     workspace.close()
 
 
+def test_an_argument_fills_a_type_variable_through_the_union_member_it_fits(tmp_path: Path):
+    """Django's `get_object_or_404(klass: type[T] | Manager[T] | QuerySet[T]) -> T`: the class,
+    or a box of its objects, fills `T` with the class. `type[T] | T` given the class has two
+    answers, `str | T` given a text has a member with no variable that takes it, and neither
+    gives a type."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "class Box[T]: pass\nclass Bag[T]: pass\n"
+            "def boxed() -> Box[Model]:\n    return unknown()\n"
+            "def pick[T](k: type[T] | Box[T] | Bag[T]) -> T:\n    return unknown()\n"
+            "def either[T](k: type[T] | T) -> T:\n    return unknown()\n"
+            "def text[T](k: Model | T) -> T:\n    return unknown()\n",
+            "b.py": "from app.a import Model, boxed, either, pick, text\n"
+            "def g(u):\n    pick(Model).get(u)\n"
+            "def h(u):\n    pick(boxed()).get(u)\n"
+            "def e(u):\n    either(Model).get(u)\n"
+            "def t(u):\n    text(Model()).get(u)\n",
+        },
+    )
+    for caller in ("g", "h"):
+        assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") == ["app/a/Model#"]
+    for caller in ("e", "t"):
+        assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") != ["app/a/Model#"]
+    workspace.close()
+
+
+def test_what_a_context_manager_function_yields_is_typed_in_its_own_and_another_file(
+    tmp_path: Path,
+):
+    """`with opened() as m: m.get(u)`: `opened` holds `contextmanager`'s written `Callable[P,
+    _GeneratorContextManager[T]]`, `T` what the function's written generator yields, so its
+    call is that manager and `__enter__` gives a `Model`."""
+    with_it = "    with opened() as m:\n        m.get(u)\n"
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "from contextlib import contextmanager\n"
+            "from collections.abc import Generator\n"
+            "@contextmanager\ndef opened() -> Generator[Model]:\n    yield unknown()\n"
+            "def g(u):\n" + with_it,
+            "b.py": "from app.a import opened\ndef g(u):\n" + with_it,
+        },
+    )
+    for file in ("a", "b"):
+        assert "app/a/Model#get(sig_dd69782a)." in _callees_of(
+            workspace, f"app/{file}#g(sig_dd69782a)."
+        )
+    workspace.close()
+
+
+def test_a_type_parameter_left_out_takes_its_written_default(tmp_path: Path):
+    """PEP 696: `Box[Model]` of `Box(Generic[T, Q])`, `Q`'s default `Bag[T]`, is `Box[Model,
+    Bag[Model]]`; `Box[Model, Handler]` keeps `Handler`; a bare `Box` fills nothing."""
+    calls = (
+        "def left_out(b: Box[Model], u):\n    b.all().one().get(u)\n"
+        "def given(b: Box[Model, Handler], u):\n    b.all()(u)\n"
+        "def bare(b: Box, u):\n    b.all().one().get(u)\n"
+    )
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "from typing import Generic, TypeVar\n"
+            'T = TypeVar("T")\n'
+            "class Bag(Generic[T]):\n    def one(self) -> T:\n        return unknown()\n"
+            'Q = TypeVar("Q", default=Bag[T])\n'
+            "class Box(Generic[T, Q]):\n    def all(self) -> Q:\n        return unknown()\n"
+            + calls,
+            "b.py": "from app.a import Box, Handler, Model\n" + calls,
+        },
+    )
+    for file in ("a", "b"):
+        at = f"app/{file}#%s(sig_dd69782a)."
+        assert _owners(workspace, at % "left_out", "get") == ["app/a/Model#"]
+        assert "app/a/Handler#__call__(sig_dd69782a)." in _callees_of(workspace, at % "given")
+        assert _owners(workspace, at % "bare", "get") != ["app/a/Model#"]
+    workspace.close()
+
+
 def test_async_iteration_gives_the_awaited_element(tmp_path: Path):
     """A12: `async for m in self.stream` over an `AsyncIterator[Model]` is `__aiter__`, then
     `__anext__ -> Awaitable[_T_co]`, which `async for` awaits: `m` is a `Model`, never an

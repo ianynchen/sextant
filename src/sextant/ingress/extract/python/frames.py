@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pydantic import PrivateAttr
 
 from sextant.domain.facts import CallArgument, CallGuard, TypeRef
+from sextant.domain.type_solving import CALLABLE_TYPE
 from sextant.ingress.extract.python.flow import Flow
 from sextant.ingress.extract.python.imports import Binding, CallableType, Target
 from sextant.ingress.extract.python.typing_rules import TypeScope
@@ -168,6 +169,15 @@ def known_type(value: CallArgument, scope: Scope) -> TypeRef | None:
     if value.kind == "unresolved":
         return scope.body.returned.get(value.source)
     return None
+
+
+def callable_type(value: CallArgument, scope: Scope) -> TypeRef | None:
+    """The type of a callable a call's written signature gives, as the facts write a function
+    value: `Callable[R]`, `R` what calling it gives. None for any other value."""
+    if value.kind != "unresolved" or value.source is None:
+        return None
+    held = scope.body.callables.get(value.source)
+    return None if held is None else TypeRef(symbol=CALLABLE_TYPE, arguments=[held.returns])
 
 
 def hinted(value: CallArgument, scope: Scope) -> TypeRef | None:

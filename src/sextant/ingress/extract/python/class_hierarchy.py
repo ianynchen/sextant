@@ -32,6 +32,8 @@ class ClassShape:
     # The members read by running a getter (`@property`, `cached_property`): the read of one
     # is what the getter returns, never the function.
     properties: frozenset[str] = frozenset()
+    # The written default of each of `parameters` (PEP 696), None where it writes none.
+    defaults: tuple[TypeRef | None, ...] = ()
 
 
 def is_variable(written: TypeRef) -> bool:
@@ -71,20 +73,50 @@ def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | No
     return written.model_copy(update={"arguments": arguments})
 
 
+def fill_known(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef:
+    """`written` with each type argument `mapping` gives filled, the others the open variables
+    they are written as."""
+    kept = {one.symbol: one for one in written.arguments if is_variable(one)}
+    return written if is_variable(written) else substitute(written, {**kept, **mapping}) or written
+
+
 def parameter_mapping(instance: TypeRef, shape: ClassShape) -> dict[str, TypeRef]:
     """What a type written for a class gives each of its type parameters: its arguments by
     position. A tuple is the typing specification's own case: `tuple[A, B]` is a sequence of
-    `A | B`. Fewer arguments than parameters fill the first ones: the rest take their
-    defaults (PEP 696, `_lru_cache_wrapper[_T]` of `Generic[_T_co, _CacheArgT_contra =
-    Hashable]`), which are not read, so they stay unfilled. More fill none, and so does none
+    `A | B`. Fewer arguments than parameters fill the first ones: the rest take their written
+    defaults (PEP 696, `Generator[Y]` is `Generator[Y, None, None]`), which may name the
+    parameters before them; one with none stays unfilled. More fill none, and so does none
     (a bare `list` is `list[Any]`)."""
     arguments = list(instance.arguments)
     if 0 < len(arguments) <= len(shape.parameters):
-        return dict(zip(shape.parameters, arguments, strict=False))
+        given = dict(zip(shape.parameters, arguments, strict=False))
+        for parameter, default in zip(shape.parameters, shape.defaults, strict=False):
+            if parameter not in given and default is not None:
+                filled = substitute(default, given)
+                if filled is not None:
+                    given[parameter] = filled
+        return given
     if instance.symbol == TUPLE and len(shape.parameters) == 1 and arguments:
         joined = union_of(list(arguments))
         return {} if joined is None else {shape.parameters[0]: joined}
     return {}
+
+
+def completed(written: TypeRef, shape_of: Callable[[str], ClassShape | None]) -> TypeRef:
+    """`written` with each type argument it leaves out that has a written default (PEP 696):
+    `Generator[Y]` is `Generator[Y, None, None]`. The facts hold a type this way, so what reads
+    them fills a class's parameters by position alone."""
+    if not written.arguments:
+        return written
+    arguments = [completed(argument, shape_of) for argument in written.arguments]
+    shape = shape_of(written.symbol) if names_a_type(written.symbol) else None
+    if shape is not None and any(shape.defaults[len(arguments) :]):
+        given = parameter_mapping(written.model_copy(update={"arguments": arguments}), shape)
+        for parameter in shape.parameters[len(arguments) :]:
+            if parameter not in given:
+                break
+            arguments.append(given[parameter])
+    return written.model_copy(update={"arguments": arguments})
 
 
 class Hierarchy:

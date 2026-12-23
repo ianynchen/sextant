@@ -13,7 +13,7 @@ from typing import Protocol
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import CallArgument, Fact, Signature, SymbolFact, TypeParameter, TypeRef
 from sextant.ingress.extract.python.calls import Callee, FileContext
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
 from sextant.ingress.extract.python.frames import Body, Scope
 
 
@@ -108,7 +108,21 @@ class FileState:
         modifiers: dict[str, bool] | None = None,
         type_parameters: list[TypeParameter] | None = None,
     ) -> None:
-        """Write one `symbol` fact."""
+        """Write one `symbol` fact, each type of its signature with the type arguments it leaves
+        to their defaults."""
+        if signature is not None:
+            shape_of = self.hierarchy.shape_of
+            signature = signature.model_copy(
+                update={
+                    "parameters": [
+                        p.model_copy(update={"type": completed(p.type, shape_of)})
+                        for p in signature.parameters
+                    ],
+                    "returns": None
+                    if signature.returns is None
+                    else completed(signature.returns, shape_of),
+                }
+            )
         self.facts.append(
             SymbolFact(
                 document_id=self.context.document_id,

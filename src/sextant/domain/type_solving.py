@@ -153,7 +153,9 @@ def solve_type_variables(
     argument's lookup order (`Iterable[_T]` for a `list[User]`, through `as_base`: the
     argument as that class of its order, its type parameters filled, else None), the class
     object (`type[_T]` given `type[C]`), or a callable's return (`Callable[..., _T]` given a
-    function written `-> C`). A variable two arguments fill differently is left unfilled."""
+    function written `-> C`). Of a union parameter (`type[_T] | Manager[_T]`), the members the
+    argument fits, where they agree. A variable two arguments fill differently is left
+    unfilled."""
     found: dict[str, TypeRef] = {}
     clashes: set[str] = set()
     for written, actual in zip(parameters, arguments, strict=False):
@@ -178,6 +180,13 @@ def _match(
             clashes.add(written.symbol)
         return
     if not written.arguments:
+        return
+    if written.symbol == UNION_TYPE:
+        if any(not m.arguments and m.symbol == actual.symbol for m in written.arguments):
+            # A member with no variable takes the argument: `str | _T` given a `str`.
+            return
+        for member in written.arguments:
+            _match(member, actual, found, clashes, depth - 1, as_base)
         return
     if written.symbol == actual.symbol == TYPE_OF_TYPE and len(written.arguments) == 1:
         # `type[_T]` given the class object `type[C]` is `_T = C` (the typing

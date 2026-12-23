@@ -37,7 +37,7 @@ from sextant.ingress.extract.python.class_heads import (
     parents,
     type_parameters,
 )
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
@@ -179,8 +179,12 @@ class Declarations:
             and (typed := type_ref(written_base, generic)) is not None
             and typed.arguments
         ]
+        shape_of = self._state.hierarchy.shape_of
         generic_bases: list[TypeRef | None] = [
-            next((typed for typed in subscripted if typed.symbol == parent), None)
+            next(
+                (completed(typed, shape_of) for typed in subscripted if typed.symbol == parent),
+                None,
+            )
             for parent in written
         ]
         callees = self._calls.decorators(node, scope)

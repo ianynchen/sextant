@@ -269,6 +269,7 @@ class Returns:
             return reached
         found: list[Reached] = []
         named = owner if owner is not None else row.get("owner")
+        given = arguments or self._types.receiver_arguments(row)
         once: list[tuple[Answer, ...]] = []
 
         def written() -> tuple[Answer, ...]:
@@ -280,7 +281,7 @@ class Returns:
                         None if named is None else str(named),
                         bare_descriptor(callee),
                         callee,
-                        arguments=arguments,
+                        arguments=given,
                     )
                 )
             return once[0]
@@ -364,7 +365,30 @@ class Returns:
             body = method_descriptor(declaring, name, str(row["descriptor"]))
             if written is not None:
                 written = self._types.mapped(written, owner, declaring, arguments)
-        if written is None or body is None:
+        if body is None:
+            return ()
+        decorated = f"{owner_of(body)}{name}."
+        if decorated in self._index.declared.static_fields and not self._keeps_type(decorated):
+            # A decorated name holds what its decorators made (`f = dec(f)`, design
+            # 2026-11-06-reading-decorators §3e): its call is that value's, which the
+            # function's own declaration does not describe. The type the decorators' written
+            # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
+            # call is that type's `__call__`, or what a plain callable is written to give
+            # (`contextmanager`'s `Callable[_GeneratorContextManager[T]]`).
+            holds = self._index.declared.declared_fields.get(decorated)
+            if holds is None or name == CALL:
+                return ()
+            if holds.get("symbol") in CALLABLE_TYPES:
+                return self._answers_of((holds.get("arguments") or [{}])[-1])
+            return tuple(
+                one
+                for member, of_class, given in self._types.declared_classes_of(holds)
+                if not of_class
+                for one in self.declared_answers(
+                    {**row, "name": CALL}, member, None, arguments=given
+                )
+            )
+        if written is None:
             return ()
         held = written.get("arguments") or []
         if (name == ANEXT and written.get("symbol") in AWAITABLES and held) or (
@@ -374,24 +398,10 @@ class Returns:
             # as the scanner reads the step (`Awaits.await_type`); `await` gives what
             # `__await__`'s generator returns, its last argument (U8, `awaited`).
             written = held[-1]
-        decorated = f"{owner_of(body)}{name}."
-        if decorated in self._index.declared.static_fields and not self._keeps_type(decorated):
-            # A decorated name holds what its decorators made (`f = dec(f)`, design
-            # 2026-11-06-reading-decorators §3e): its call is that value's, which the
-            # function's own declaration does not describe. The type the decorators' written
-            # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
-            # call is that type's `__call__`.
-            held = self._index.declared.declared_fields.get(decorated)
-            if held is None or name == CALL:
-                return ()
-            return tuple(
-                one
-                for member, of_class, given in self._types.declared_classes_of(held)
-                if not of_class
-                for one in self.declared_answers(
-                    {**row, "name": CALL}, member, None, arguments=given
-                )
-            )
+        return self._answers_of(written)
+
+    def _answers_of(self, written: Mapping[str, Any]) -> tuple[Answer, ...]:
+        """One declared answer per class the written type names."""
         return tuple(
             Answer(
                 kind=LITERAL,

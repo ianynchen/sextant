@@ -70,6 +70,16 @@ RULES = (
         "self.gen = func(*args, **kwds)",
     ),
     (
+        "a manager applied to `func` returns a wrapper that runs it inside the manager",
+        contextlib.ContextDecorator.__call__,
+        "with self._recreate_cm():\n                return func(*args, **kwds)\n        return inner",
+    ),
+    (
+        "an async manager applied to `func` likewise",
+        contextlib.AsyncContextDecorator.__call__,
+        "async with self._recreate_cm():\n                return await func(*args, **kwds)\n        return inner",
+    ),
+    (
         "`retry(f)`: one callable argument is the function",
         tenacity.retry,
         "if len(dargs) == 1 and callable(dargs[0]):\n        return retry()(dargs[0])",

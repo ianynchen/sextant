@@ -22,7 +22,12 @@ from sextant.domain.symbols import (
 )
 from sextant.domain.type_solving import solve_type_variables
 from sextant.ingress.extract.python.calls import CALL, INIT, UNPACKED_POSITIONAL, Callee
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, parameter_mapping, substitute
+from sextant.ingress.extract.python.class_hierarchy import (
+    ClassShape,
+    fill_known,
+    parameter_mapping,
+    substitute,
+)
 from sextant.ingress.extract.python.class_objects import a_class, class_of, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, ModuleType, Scope
 from sextant.ingress.extract.python.imports import CallableType, Target, makes_a_class
@@ -381,9 +386,8 @@ def _call_gives(
         )
         # A type argument nothing fills stays the open variable it is written as (the
         # `ParamSpec` of `_RetryDecorated[P, R]`), as a header's written return keeps it.
-        kept = {one.symbol: one for one in called.returns.arguments if not names_a_type(one.symbol)}
-        filled = substitute(called.returns, {**kept, **solved}) if solved else None
-        return filled if filled is not None and filled.arguments else result
+        filled = fill_known(called.returns, solved)
+        return filled if any(names_a_type(a.symbol) for a in filled.arguments) else result
     if unknown:
         # Where each later argument lands is not known.
         return None

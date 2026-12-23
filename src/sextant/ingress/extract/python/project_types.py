@@ -54,7 +54,11 @@ class ProjectTypes:
         shape = None if header is None else header.classes.get(named)
         if shape is None or shape.bases is None:
             return shape
-        return replace(shape, bases=tuple(self._typed(base) for base in shape.bases))
+        return replace(
+            shape,
+            bases=tuple(self._typed(base) for base in shape.bases),
+            defaults=tuple(d if d is None else self._typed(d) for d in shape.defaults),
+        )
 
     def returns(self, descriptor: str) -> TypeRef | None:
         """The return the `def` `descriptor` (a module function or a method, bare) of another

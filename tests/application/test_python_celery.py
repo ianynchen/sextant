@@ -169,6 +169,50 @@ def test_a_shared_task_bare_and_with_keywords(tmp_path, libraries):
     ]
 
 
+@pytest.mark.parametrize("task", ["@app.task", "@app.task(queue='q')", "@shared_task"])
+def test_a_task_over_a_context_manager_decorator_names_its_function(tmp_path, libraries, task):
+    """saleor `saleor/core/db/connection.py`: `with allow_writer():` and `@allow_writer()`."""
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "tasks.py": _APP + "from contextlib import contextmanager\n"
+            "@contextmanager\ndef allow_writer():\n    yield\n"
+            f"{task}\n@allow_writer()\ndef send_email(x): pass\n"
+        },
+    )
+    assert _rows(workspace) == [_task_row("app.tasks.send_email")]
+
+
+@pytest.mark.parametrize(
+    "manager",
+    [
+        "from contextlib import contextmanager\n@contextmanager\ndef allow_writer():\n    yield\n",
+        (
+            "from contextlib import ContextDecorator\nclass allow_writer(ContextDecorator):\n"
+            "    def __enter__(self): pass\n    def __exit__(self, *error): pass\n"
+        ),
+    ],
+    ids=["generator", "class"],
+)
+def test_a_function_under_a_context_manager_of_another_file_is_reached(
+    tmp_path, libraries, manager
+):
+    workspace = _program(
+        tmp_path,
+        libraries,
+        {
+            "db.py": manager,
+            "tasks.py": _APP + "from app.db import allow_writer\n"
+            "@app.task\n@allow_writer()\ndef send_email(x): pass\n"
+            "@allow_writer()\ndef store(x): pass\n"
+            "def run():\n    store(1)\n",
+        },
+    )
+    assert _rows(workspace) == [_task_row("app.tasks.send_email")]
+    assert ("app/tasks#run", "app/tasks#store") in _edges(workspace)
+
+
 def test_a_task_on_a_subscripted_app_is_a_row(tmp_path, libraries):
     workspace = _program(
         tmp_path,
