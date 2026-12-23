@@ -146,3 +146,63 @@ def test_a_metaclass_only_the_type_file_writes_is_kept():
     assert _merged("class C:\n    pass\n", "class C(metaclass=M): ...\n").startswith(
         "class C(metaclass=M):"
     )
+
+
+def test_a_definition_stands_for_a_name_the_source_makes_with_a_call():
+    """regex's `Match = type(_pat.match(''))` and dateutil's `isoparse = PARSER.isoparse`: the
+    type file says the name is a class or a function. `fatal = critical` names the source's own
+    function, a constant is what it is, and `run = classmethod(run)` wraps the source's own."""
+    merged = _merged(
+        "Match = type(pat.match(''))\nparse = PARSER.parse\nfatal = critical\nhook = None\n"
+        "def run(cls):\n    return 1\nrun = classmethod(run)\n",
+        """
+        class Match:
+            def start(self) -> int: ...
+        def parse(a: str) -> datetime: ...
+        def fatal(a: str) -> None: ...
+        def hook(a: str) -> None: ...
+        def run(cls) -> int: ...
+        """,
+    )
+    assert merged == _written(
+        """
+        class Match:
+            def start(self) -> int: ...
+        def parse(a: str) -> datetime: ...
+        fatal = critical
+        hook = None
+        def run(cls) -> int:
+            return 1
+        run = classmethod(run)
+        """
+    )
+
+
+def test_any_in_the_type_file_keeps_what_the_source_writes():
+    assert _merged(
+        "names: list[str] = ['a']\ndef f(a: int) -> str:\n    return a\n",
+        "from typing import Any\nnames: Any\ndef f(a: Any) -> Any: ...\n",
+    ) == _written(
+        "from typing import Any\nnames: list[str] = ['a']\ndef f(a: int) -> str:\n    return a\n"
+    )
+
+
+def test_a_name_one_of_several_modules_gives_is_the_type_files():
+    """rapidfuzz takes `extract` from a compiled module or from a Python one."""
+    types = "def extract(a: str) -> list[str]: ...\ndef one() -> int: ...\n"
+    merged = _merged(
+        "if fast:\n    with suppress(ImportError):\n        from .c import extract\n"
+        "else:\n    from .py import extract\nfrom .py import one\n",
+        types,
+    )
+    assert merged.startswith("def extract(a: str) -> list[str]:")
+    assert "import extract" not in merged
+    assert "from .py import one" in merged and "def one" not in merged
+
+
+def test_what_a_star_import_takes_is_what_either_file_lists():
+    """regex adds to `__all__` with a call; its type file lists every name."""
+    assert _merged("__all__ = ['a']\n__all__.append('b')\n", "__all__ = ['a', 'b']\n").endswith(
+        "__all__ += ['a', 'b']"
+    )
+    assert "__all__" not in _merged("a = 1\n", "__all__ = ['a']\n")

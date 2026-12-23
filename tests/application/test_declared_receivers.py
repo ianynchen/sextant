@@ -1403,6 +1403,35 @@ def test_a_dict_value_type_is_carried(tmp_path: Path):
     workspace.close()
 
 
+def test_values_of_one_class_with_other_type_arguments_are_that_class(tmp_path: Path):
+    """`[{"x": u.any()}, {"x": m.name}]` holds dicts, and a name that is a `dict[str, str]` on one
+    path and a `dict` of a type not known on the other is a dict. `[M, N]` holds two classes."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class M:\n    name: str\n"
+            "def listed(m: M, u):\n    for one in [{'x': u.any()}, {'x': m.name}]:\n"
+            "        one.get('x')\n"
+            "def after(m: M, u):\n    d = {'x': m.name}\n    if u:\n        d['v'] = m.name\n"
+            "    else:\n        d['v'] = u.any()\n    d.get('x')\n"
+            "def other(m: M, u):\n    if u:\n        d = {'x': m.name}\n"
+            "    else:\n        d = {m.name}\n    d.pop()\n"
+            "class N:\n    pass\n"
+            "def classes():\n    for one in [M, N]:\n        one()\n",
+        },
+    )
+    for caller, name, wanted in (
+        ("listed", "get", ["builtins/dict#"]),
+        ("after", "get", ["builtins/dict#"]),
+        ("other", "pop", [None]),
+        ("classes", "<init>", [None]),
+    ):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
+        found = {(row["target"] or "#").split("#")[0] + "#" for row in _edges(workspace, site)}
+        assert found == {one or "#" for one in wanted}, caller
+    workspace.close()
+
+
 def test_a_type_file_body_never_runs(tmp_path: Path):
     """A function of a type file (`.pyi`, typeshed's `dict`) has a body that never runs:
     where a module class extends `dict`, so `dict`'s functions are read, `__getitem__`'s `...`

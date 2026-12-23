@@ -7,10 +7,14 @@
   implementation, as a typed library writes them), an attribute's annotation, a class's type
   parameters and its parents' type arguments. A parent the source writes as a call
   (`BaseManager.from_queryset(QuerySet)`) is the type file's.
+- **What says nothing changes nothing:** `Any` in the type file keeps the type the source writes.
+  A name the source assigns what a call or another object's attribute gives (`Match =
+  type(pat.match(""))`) has no type there, so it is the class or function the type file defines.
 - **A name only the type file has** is added: what it needs to state its types, and a member the
   library makes when it runs. A member a class of the source inherits is not added: it would
   hide the one that runs. A name the source imports from a module that has no file (a compiled
-  one, `from ._bcrypt import hashpw`) is the type file's too, where that file states it.
+  one, `from ._bcrypt import hashpw`), or from one of several (a compiled one or a Python one),
+  is the type file's too, where that file states it. What `__all__` lists there is listed.
 """
 
 import ast
@@ -23,6 +27,7 @@ from sextant.ingress.extract.python.library_tables import from_base, statements_
 from sextant.ingress.extract.python.version_tests import VersionTests
 
 type _Function = ast.FunctionDef | ast.AsyncFunctionDef
+_DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 # Whether the source class at a path (`Outer.Inner`) inherits a member of a name.
 type Inherited = Callable[[str, str], bool]
 
@@ -36,6 +41,7 @@ _ACCESSORS = frozenset({"setter", "getter", "deleter"})
 # What a type file's name is called where the source binds the name to something else.
 _RENAMED = "_types_"
 _OWN = ("own",)
+_EXPORTS = "__all__"
 
 
 @dataclass
@@ -78,7 +84,14 @@ def with_types(
     members = _members(stated)
     overlay.block(source.body, members, "")
     imports = [kept for node in stated if (kept := _import_of(node, set(bound))) is not None]
-    source.body[:0] = [*imports, *_added(members, lambda name: name in bound)]
+    source.body[:0] = [
+        *imports,
+        *_added(members, lambda name: name in bound or name == _EXPORTS),
+    ]
+    listed = members.values.get(_EXPORTS)
+    if _EXPORTS in bound and isinstance(listed, ast.Assign):
+        more = ast.AugAssign(ast.Name(_EXPORTS, ast.Store()), ast.Add(), listed.value)
+        source.body.append(ast.copy_location(more, listed))
     return source
 
 
@@ -91,6 +104,7 @@ class _Overlay:
     def block(self, body: list[ast.stmt], stated: _Members, path: str) -> None:
         """The definitions of one module or class body, through its `if` and `try` blocks."""
         merged: list[ast.stmt] = []
+        defined = {n.name for n in body if isinstance(n, _DEFINITIONS)}
         for node in body:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 merged += _typed_function(node, stated)
@@ -101,7 +115,7 @@ class _Overlay:
             else:
                 for inner in _blocks(node):
                     self.block(inner, stated, path)
-                merged.append(_typed_attribute(node, stated))
+                merged += _typed_attribute(node, stated, defined)
         body[:] = merged
 
     def _class(self, node: ast.ClassDef, stated: ast.ClassDef, path: str) -> None:
@@ -126,29 +140,50 @@ def _typed_function(node: _Function, stated: _Members) -> list[ast.stmt]:
         # Overloads stand before the implementation, whose own parameters stay as written.
         return [*map(_undecorated, written), node]
     (one,) = written
-    node.returns = one.returns or node.returns
+    node.returns = _said(one.returns, node.returns)
     node.type_params = node.type_params or one.type_params
     given = {a.arg: a.annotation for a in (*one.args.posonlyargs, *one.args.args)}
     given |= {a.arg: a.annotation for a in one.args.kwonlyargs}
     for parameter in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
-        parameter.annotation = given.get(parameter.arg) or parameter.annotation
+        parameter.annotation = _said(given.get(parameter.arg), parameter.annotation)
     for mine, theirs in ((node.args.vararg, one.args.vararg), (node.args.kwarg, one.args.kwarg)):
         if mine is not None and theirs is not None:
-            mine.annotation = theirs.annotation or mine.annotation
+            mine.annotation = _said(theirs.annotation, mine.annotation)
     return [node]
 
 
-def _typed_attribute(node: ast.stmt, stated: _Members) -> ast.stmt:
+def _said(stated: ast.expr | None, written: ast.expr | None) -> ast.expr | None:
+    """The annotation of the type file, or the source's own where that says nothing."""
+    silent = stated is None or _head(stated) == "Any"
+    return written or stated if silent else stated
+
+
+def _typed_attribute(node: ast.stmt, stated: _Members, defined: set[str]) -> list[ast.stmt]:
+    """An assignment with the type the type file states for its name; the definitions the type
+    file has of it, where the source makes the name with a call or reads it off an object, and
+    does not define it itself (`run = classmethod(run)` after its `def`)."""
     if isinstance(node, ast.Assign) and len(node.targets) == 1:
         target = node.targets[0]
     elif isinstance(node, ast.AnnAssign):
         target = node.target
     else:
-        return node
-    annotation = stated.attributes.get(target.id) if isinstance(target, ast.Name) else None
-    if annotation is None or not isinstance(target, ast.Name):
-        return node
-    return _annotated(target.id, annotation, node.value, node)
+        return [node]
+    if not isinstance(target, ast.Name):
+        return [node]
+    annotation = stated.attributes.get(target.id)
+    if annotation is not None:
+        written = node.annotation if isinstance(node, ast.AnnAssign) else None
+        said = _said(annotation, written) or annotation
+        return [_annotated(target.id, said, node.value, node)]
+    if (
+        isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Call | ast.Attribute)
+        and target.id not in defined
+    ):
+        if target.id in stated.classes:
+            return [stated.classes[target.id]]
+        return [*map(_undecorated, stated.functions.get(target.id, []))] or [node]
+    return [node]
 
 
 def _parents(
@@ -253,15 +288,26 @@ def _blocks(node: ast.stmt) -> list[list[ast.stmt]]:
 def _drop_compiled(
     body: list[ast.stmt], package: str, own: set[str], has_file: Callable[[str], bool]
 ) -> None:
-    """Takes the names in `own` out of the source's imports from a module that has no file."""
+    """Takes the names in `own` out of the source's imports from a module that has no file, and
+    out of all its imports where they are from several modules."""
+    given: dict[str, set[str]] = {}
+    imports = [(node, from_base(node, package)) for node in _imports(body)]
+    for node, base in imports:
+        for alias in node.names:
+            given.setdefault(alias.asname or alias.name, set()).add(base or "")
+    several = {name for name in own if len(given.get(name, ())) > 1}
+    for node, base in imports:
+        dropped = own if base and not has_file(base) else several
+        node.names = [a for a in node.names if (a.asname or a.name) not in dropped]
+
+
+def _imports(body: list[ast.stmt]) -> Iterable[ast.ImportFrom]:
+    """The `from` imports a module runs, in a `with` block too."""
     for node in statements_of(body, None):
-        if not isinstance(node, ast.ImportFrom) or own.isdisjoint(
-            alias.asname or alias.name for alias in node.names
-        ):
-            continue
-        base = from_base(node, package)
-        if base and not has_file(base):
-            node.names = [a for a in node.names if (a.asname or a.name) not in own]
+        if isinstance(node, ast.ImportFrom):
+            yield node
+        elif isinstance(node, ast.With):
+            yield from _imports(node.body)
 
 
 def _absolute(node: ast.stmt, package: str) -> ast.stmt:

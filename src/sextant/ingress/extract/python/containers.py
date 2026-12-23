@@ -13,7 +13,7 @@ from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
-from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES, union_of
+from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES, one_class, union_of
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
 _NONE = "builtins/None#"
@@ -139,12 +139,13 @@ class Containers:
         symbol = LITERAL_CLASSES[type(node)]
         if not written or any(isinstance(element, ast.Starred) for element in written):
             return TypeRef(symbol=symbol)
-        types = [self._element_type(w, e, scope) for w, e in zip(written, elements, strict=True)]
-        if any(found is None for found in types):
+        found = [self._element_type(w, e, scope) for w, e in zip(written, elements, strict=True)]
+        types = [typed for typed in found if typed is not None]
+        if len(types) < len(found):
             return TypeRef(symbol=symbol)
         if isinstance(node, ast.Tuple):
-            return TypeRef(symbol=symbol, arguments=[t for t in types if t is not None])
-        joined = union_of(list(types))
+            return TypeRef(symbol=symbol, arguments=types)
+        joined = union_of([*one_class(types)])
         return TypeRef(symbol=symbol, arguments=[] if joined is None else [joined])
 
     def dict_type(
