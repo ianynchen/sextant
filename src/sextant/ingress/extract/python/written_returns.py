@@ -28,7 +28,7 @@ from sextant.ingress.extract.python.class_hierarchy import (
     parameter_mapping,
     substitute,
 )
-from sextant.ingress.extract.python.class_objects import a_class, class_of, type_of
+from sextant.ingress.extract.python.class_objects import TYPE_OF, a_class, class_of, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, ModuleType, Scope
 from sextant.ingress.extract.python.imports import CallableType, Target, makes_a_class
 from sextant.ingress.extract.python.reading import FileState
@@ -37,6 +37,8 @@ from sextant.ingress.extract.python.typing_rules import SELF
 
 # A descriptor's method: reading an attribute declared with its class runs it.
 _GET = "__get__"
+# What reading an attribute no class writes runs.
+_GETATTR = "__getattr__"
 
 
 class WrittenReturns:
@@ -152,15 +154,7 @@ class WrittenReturns:
         with no class symbol (`Enum("Color", "RED GREEN")`), which has no type."""
         libraries = self._state.context.index.libraries
         assert libraries is not None
-        metaclass = next(
-            (
-                shape.metaclass
-                for entry in [TypeRef(symbol=named), *(libraries.hierarchy.order(named) or [])]
-                if (shape := libraries.shape_of(entry.symbol)) is not None
-                and shape.metaclass is not None
-            ),
-            None,
-        )
+        metaclass = libraries.hierarchy.metaclass(named)
         made = (
             True
             if metaclass is None
@@ -169,6 +163,38 @@ class WrittenReturns:
         if made is True:
             return libraries.construct(named, arguments, types) or TypeRef(symbol=named)
         return made if isinstance(made, TypeRef) else None
+
+    def metaclass_attribute(self, owner: str, name: str) -> tuple[str, TypeRef] | None:
+        """The attribute `name` read on the class `owner` itself, where no class of its lookup
+        order writes it: what a library metaclass's property of that name, else its
+        `__getattr__`, is written to give for that class (Python's data model), with the
+        metaclass. None where neither takes the name or its type names no class."""
+        libraries = self._state.context.index.libraries
+        hierarchy = self._state.hierarchy
+        order = hierarchy.order(owner)
+        if libraries is None or order is None:
+            return None
+        if any(name in members(hierarchy.shape_of(entry.symbol)) for entry in order):
+            return None
+        metaclass = hierarchy.metaclass(owner)
+        shapes = [
+            shape
+            for entry in (metaclass and libraries.hierarchy.order(metaclass)) or ()
+            if (shape := libraries.shape_of(entry.symbol)) is not None
+        ]
+        writes = next((shape for shape in shapes if name in shape.members), None)
+        if metaclass is None or (writes is not None and name not in writes.properties):
+            return None
+        found = libraries.call_returns(
+            metaclass,
+            _GETATTR if writes is None else name,
+            [CallArgument(kind="string", value=name)] if writes is None else [],
+            self_type=TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=owner)]),
+        )
+        if found is None or found.resolution != "resolved" or len(found.types) != 1:
+            return None
+        (typed,) = found.types
+        return (metaclass, typed) if isinstance(typed, TypeRef) and class_of(typed) else None
 
     def returns_on(
         self,

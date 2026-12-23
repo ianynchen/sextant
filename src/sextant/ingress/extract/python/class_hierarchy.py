@@ -138,6 +138,19 @@ class Hierarchy:
         self._shared = shared
         self._own = own
 
+    def metaclass(self, symbol: str) -> str | None:
+        """The metaclass the class or the first class of its lookup order that writes one
+        writes; None where none does."""
+        return next(
+            (
+                shape.metaclass
+                for entry in [TypeRef(symbol=symbol), *(self.order(symbol) or [])]
+                if (shape := self.shape_of(entry.symbol)) is not None
+                and shape.metaclass is not None
+            ),
+            None,
+        )
+
     def order(self, symbol: str) -> list[TypeRef] | None:
         if self._shared is not None and symbol not in self._own:
             return self._shared.order(symbol)

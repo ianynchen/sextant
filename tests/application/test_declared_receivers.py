@@ -1258,19 +1258,28 @@ def test_an_argument_fills_a_type_variable_through_the_union_member_it_fits(tmp_
     workspace.close()
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "collections.abc import Generator",
+        "collections.abc import Iterator",
+        "typing import Iterator",
+    ],
+)
 def test_what_a_context_manager_function_yields_is_typed_in_its_own_and_another_file(
-    tmp_path: Path,
+    tmp_path: Path, written: str
 ):
     """`with opened() as m: m.get(u)`: `opened` holds `contextmanager`'s written `Callable[P,
     _GeneratorContextManager[T]]`, `T` what the function's written generator yields, so its
-    call is that manager and `__enter__` gives a `Model`."""
+    call is that manager and `__enter__` gives a `Model`. The overload is the one the written
+    return fits (`Generator[T, None, object]` or `Iterator[T]`)."""
     with_it = "    with opened() as m:\n        m.get(u)\n"
     workspace = _resolved(
         tmp_path,
         {
             "a.py": _HANDLED + "from contextlib import contextmanager\n"
-            "from collections.abc import Generator\n"
-            "@contextmanager\ndef opened() -> Generator[Model]:\n    yield unknown()\n"
+            f"from {written}\n"
+            f"@contextmanager\ndef opened() -> {written.split()[-1]}[Model]:\n    yield unknown()\n"
             "def g(u):\n" + with_it,
             "b.py": "from app.a import opened\ndef g(u):\n" + with_it,
         },
@@ -2002,4 +2011,79 @@ def test_an_async_for_element_whose_order_is_not_read_has_no_scanner_type(tmp_pa
     site = _site(workspace, "app/a#g(sig_dd69782a).", "go")
     (row,) = [r for r in workspace.query("call_sites") if (r["caller"], r["ordinal"]) == site]
     assert row["owner"] is None
+    workspace.close()
+
+
+# -- attributes and constructors a library's types give (plan 2026-12-23) -------------------
+
+_META = {
+    "metalib/__init__.py": "from typing import Any, Generic, Literal, TypeVar\n"
+    "T = TypeVar('T')\n"
+    "S = TypeVar('S', bound='Base')\n"
+    "class Box(Generic[T]):\n"
+    "    def get(self) -> T: ...\n"
+    "class Meta(type):\n"
+    "    @property\n"
+    "    def best(cls: type[S]) -> Box[S]: ...\n"
+    "    def __getattr__(cls: type[S], name: Literal['objects']) -> Box[S]: ...\n"
+    "class Base(metaclass=Meta):\n"
+    "    def run(self): ...\n",
+    "metalib/py.typed": "",
+}
+_GO_OF_C = _PREFIX + "app/a/C#go(sig_dd69782a)."
+
+
+def _callees(workspace, site):
+    return sorted(str(row["callee"]) for row in _edges(workspace, site) if row["callee"])
+
+
+_MODEL = "from metalib import Base\nclass C(Base):\n    def go(self):\n        return 1\n"
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        "from app.a import C\ndef f():\n    C.objects.get().go()\n",
+        "from app.a import C\ndef f():\n    C.best.get().go()\n",
+        "from app import a\ndef f():\n    a.C.objects.get().go()\n",
+        "from app.a import C\ndef f():\n    held = C.objects\n    held.get().go()\n",
+        "from app.a import C\ndef f():\n    from app.a import C as D\n    D.objects.get().go()\n",
+    ],
+    ids=["__getattr__", "a property", "through its module", "a local name", "an import here"],
+)
+def test_an_attribute_the_metaclass_gives_is_typed_for_the_class_read(tmp_path: Path, read: str):
+    """`C.objects`, which no class of `C`'s lookup order writes, is the metaclass's: its
+    `__getattr__` states `Box[S]` for the class `type[S]` it is read on, so `C.objects.get()` is
+    a `C` (the data model's order: the class's own attributes, then the metaclass's)."""
+    library = _installed(tmp_path / "site", "metalib", _META)
+    workspace = _resolved_with(tmp_path, (library,), {"a.py": _MODEL, "b.py": read})
+    assert _callees(workspace, _site(workspace, _F, "go")) == [_GO_OF_C]
+    workspace.close()
+
+
+def test_a_class_method_reads_the_metaclass_through_cls(tmp_path: Path):
+    library = _installed(tmp_path / "site", "metalib", _META)
+    source = _MODEL + "    @classmethod\n    def f(cls):\n        cls.objects.get().go()\n"
+    workspace = _resolved_with(tmp_path, (library,), {"a.py": source})
+    site = _site(workspace, "app/a/C#f(sig_dd69782a).", "go")
+    assert _callees(workspace, site) == [_GO_OF_C]
+    workspace.close()
+
+
+@pytest.mark.parametrize(
+    ("body", "read"),
+    [("", "C.other"), ("    objects = make()\n", "C.objects")],
+    ids=["a name it does not take", "a name the class writes"],
+)
+def test_the_metaclass_answers_for_no_other_attribute(tmp_path: Path, body: str, read: str):
+    """`C.other` is no `Literal['objects']`, and a class that writes its own `objects` is not
+    asked of its metaclass: neither is typed by it."""
+    library = _installed(tmp_path / "site", "metalib", _META)
+    model = "from metalib import Base\nfrom app.c import make\nclass C(Base):\n" + body
+    model += "    def go(self):\n        return 1\n"
+    source = f"from app.a import C\ndef f():\n    {read}.get().go()\n"
+    workspace = _resolved_with(
+        tmp_path, (library,), {"a.py": model, "b.py": source, "c.py": "def make(): ...\n"}
+    )
+    assert _callees(workspace, _site(workspace, _F, "go")) == []
     workspace.close()

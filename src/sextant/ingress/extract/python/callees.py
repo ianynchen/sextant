@@ -320,6 +320,9 @@ class Callees:
         libraries = self._state.context.index.libraries
         if libraries is None or not isinstance(node.value, ast.Name | ast.Attribute):
             return None
+        on_class = self._class_attribute_read(node, node.value, scope)
+        if on_class is not None:
+            return on_class
         held = self._names.declared(node.value, scope)
         if (
             held is None
@@ -361,12 +364,38 @@ class Callees:
                 found = libraries.attribute_type(defining_entry, node.attr)
         if found is None:
             return None
-        defining, typed = found
+        return self._getter(node, scope, *found, declared=held)
+
+    def _class_attribute_read(
+        self, node: ast.Attribute, owner: ast.Name | ast.Attribute, scope: Scope
+    ) -> CallArgument | None:
+        """`Order.objects`: an attribute of a class itself, or of `cls`, that its metaclass
+        gives (`WrittenReturns.metaclass_attribute`); None for any other read."""
+        names, named = self._names, None
+        if isinstance(owner, ast.Name) and names.is_self(owner, scope):
+            named = scope.owner if names.class_receiver(owner, scope) else None
+        elif is_dotted(owner):
+            targets = names.targets(owner, scope)
+            if targets is not None and len(targets) == 1 and targets[0].member is not None:
+                named = type_symbol(targets[0])
+        found = None if named is None else self._returns.metaclass_attribute(named, node.attr)
+        return None if found is None else self._getter(node, scope, *found)
+
+    def _getter(
+        self,
+        node: ast.Attribute,
+        scope: Scope,
+        defining: str,
+        typed: TypeRef | None,
+        declared: TypeRef | None = None,
+    ) -> CallArgument:
+        """The call an attribute read is: named as the attribute, on the class that defines
+        it, giving the type that class writes for it."""
         if self._state.rereading:
             # A test read again for its guard (`Guards._fields`) wrote its calls the first time.
             return UNKNOWN
         callee = self.on_value(
-            self._reading.value(node.value, scope), node.attr, scope, declared=held
+            self._reading.value(node.value, scope), node.attr, scope, declared=declared
         )
         made = self._reading.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
         if made.source is not None and typed is not None:

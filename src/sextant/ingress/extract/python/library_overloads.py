@@ -13,18 +13,23 @@ from collections.abc import Sequence
 
 from sextant.domain.facts import CallArgument, ParameterKind, TypeRef
 from sextant.domain.symbols import names_a_type
+from sextant.domain.type_solving import CALLABLE_TYPES, bind_arguments
 from sextant.domain.type_solving import CLASS_VALUE as _CLASS_VALUE
 from sextant.domain.type_solving import FUNCTION_VALUE as _FUNCTION_VALUE
 from sextant.domain.type_solving import SOME_TEXT as _SOME_TEXT
 from sextant.domain.type_solving import UNKNOWN_VALUE as _UNKNOWN_VALUE
 from sextant.domain.type_solving import argument_value as _value
-from sextant.domain.type_solving import bind_arguments
 from sextant.domain.type_solving import fits_builtin as _fits_builtin
 from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, NONE
-from sextant.ingress.extract.python.typing_rules import TypeScope, alternatives, type_ref
+from sextant.ingress.extract.python.typing_rules import (
+    TypeScope,
+    alternatives,
+    type_ref,
+    type_symbol,
+)
 
 # The classes a value of a builtin class is accepted as beyond its own lookup order (the
 # typing specification's promotions: `int` where `float` is written).
@@ -73,13 +78,13 @@ class LibraryOverloads:
             fits = {
                 position: self._fits(_value(arguments[position]), annotation, scope, _DEPTH)
                 for position, annotation in bound.items()
-                if position != _RECEIVER and _value(arguments[position]) is not _UNKNOWN_VALUE
+                if position != RECEIVER and _value(arguments[position]) is not _UNKNOWN_VALUE
             }
             fits |= {
                 position: self._fits_type(typed, annotation, scope, _DEPTH)
                 for position, annotation in bound.items()
-                if position != _RECEIVER
-                and _value(arguments[position]) is _UNKNOWN_VALUE
+                if position != RECEIVER
+                and fits.get(position) is None
                 and (typed := type_at(argument_types, position)) is not None
             }
             if any(fit is False for fit in fits.values()):
@@ -102,7 +107,7 @@ class LibraryOverloads:
         ]
         deciding = any(
             len({_text(bound.get(position)) for _, bound in matches}) > 1
-            for position in [_RECEIVER, *unknown, *sorted(undecided)]
+            for position in [RECEIVER, *unknown, *sorted(undecided)]
         )
         return matches if deciding else matches[:1]
 
@@ -156,11 +161,12 @@ class LibraryOverloads:
                     return True
                 if len(typed.arguments) == 1:
                     return self._fits_type(typed.arguments[0], parts[0], scope, depth - 1)
-            if (
-                target.module in _TYPING
-                or is_callable_form(target)
-                or target == Target(BUILTINS, "type")
-            ):
+            if is_callable_form(target) and typed.symbol in CALLABLE_TYPES and typed.arguments:
+                # A function written `-> R` against `Callable[P, W]`: whether `R` fits `W`; its
+                # parameters are not read (`CALLABLE_TYPE`), so a fit stays undecided.
+                refused = self._fits_type(typed.arguments[-1], parts[-1], scope, depth - 1) is False
+                return False if refused else None
+            if target == Target(BUILTINS, "type") or self._is_special_form(target):
                 return None
             # A generic class (`slice[int]`): the value fits its class or does not.
             return self._fits_type(typed, annotation.value, scope, depth - 1)
@@ -196,6 +202,12 @@ class LibraryOverloads:
             return None
         defined: set[str] = set().union(*(self._members(entry.symbol) for entry in order))
         return None if shape.methods <= defined else False
+
+    def _is_special_form(self, target: Target) -> bool:
+        """A name of `typing` that is no class (`Literal`, `Callable`), where `Iterator` is."""
+        return is_callable_form(target) or (
+            target.module in _TYPING and self._core.shape_of(type_symbol(target)) is None
+        )
 
     def _members(self, symbol: str) -> frozenset[str]:
         shape = self._core.shape_of(symbol)
@@ -340,7 +352,7 @@ def _bind_arguments(
     method: bool,
 ) -> dict[int, ast.expr | None] | None:
     """Each argument's parameter annotation (None where none is written), and for a
-    method the receiver's at `_RECEIVER`; or None where the arguments do not fit the
+    method the receiver's at `RECEIVER`; or None where the arguments do not fit the
     parameters: too many, a name it does not take, or a parameter with no default left
     out (`type_solving.bind_arguments`, the resolver's rule for a header method too)."""
     written = node.args
@@ -357,7 +369,7 @@ def _bind_arguments(
     ]
     bound: dict[int, ast.expr | None] = {}
     if method and not static and ordered:
-        bound[_RECEIVER] = ordered[0][0].annotation
+        bound[RECEIVER] = ordered[0][0].annotation
         ordered = ordered[1:]
     ordered += [(a, "var_positional") for a in (written.vararg,) if a is not None]
     ordered += [(a, "keyword_only") for a in written.kwonlyargs]
@@ -374,7 +386,7 @@ _CALLABLE_MODULES = frozenset({*_TYPING, "collections/abc", "_collections_abc"})
 _DEPTH = 16
 # Where `_bind_arguments` puts the receiver's written type (`self`), beside the arguments'
 # positions.
-_RECEIVER = -1
+RECEIVER = -1
 
 
 def type_at(types: Sequence[TypeRef | None], position: int) -> TypeRef | None:

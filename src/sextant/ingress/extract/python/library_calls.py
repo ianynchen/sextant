@@ -30,6 +30,7 @@ from sextant.ingress.extract.python.imports import CallableType, Returned, Targe
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_overloads import (
+    RECEIVER,
     LibraryOverloads,
     is_callable_form,
     is_name,
@@ -352,7 +353,7 @@ class LibraryCalls:
             if stated is None:
                 return None
             returned = _callable(stated, scope) or written_type(stated, scope)
-            given = {**self._solve(bound, argument_types, scope), **mapping}
+            given = {**self._solve(bound, argument_types, scope, mapping.get(SELF)), **mapping}
             if isinstance(returned, TypeRef):
                 returned = self._unimported(returned)
                 filled = substitute(returned, given)
@@ -374,14 +375,15 @@ class LibraryCalls:
         bound: dict[int, ast.expr | None],
         argument_types: Sequence[TypeRef | None],
         scope: TypeScope,
+        receiver: TypeRef | None = None,
     ) -> dict[str, TypeRef]:
         """A function's own type variables, each the type of the argument whose parameter
         writes it (`type_solving.solve_type_variables`, the one rule the resolver applies
-        too)."""
+        too); the `receiver` is the argument of a method's first parameter (`cls: type[S]`)."""
         parameters: list[TypeRef] = []
         arguments: list[TypeRef] = []
         for position, annotation in bound.items():
-            typed = type_at(argument_types, position)
+            typed = receiver if position == RECEIVER else type_at(argument_types, position)
             if typed is None or annotation is None:
                 continue
             written = type_ref(annotation, scope)
