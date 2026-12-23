@@ -401,6 +401,10 @@ SEXTANT_VERSION = version("sextant")
 # 30        — a call argument that states a number is `kind: number`, whole or decimal, in place of
 #             `int` and `long`; the Python scanner reads a decimal one (ruled 2026-12-22 by
 #             the user). Every module's facts are read again once.
-FACT_SCHEMA_VERSION = 30
+# 31        — a dict literal written to a module-level Python name is `kind: map`, one element per
+#             entry, and a new entry stored in it later is a write of the name (ruled
+#             2026-12-22 by the user), where the value was `unresolved` and the store a
+#             `__setitem__` call. Every module's facts are read again once.
+FACT_SCHEMA_VERSION = 31
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

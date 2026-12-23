@@ -602,6 +602,8 @@ class Walk:
             if self.reader.declared_types and self.reader.which_object and argument.get("elements"):
                 return self.elements.aggregate(argument, method, trail)
             return self.elements.elements(argument, method, origin, trail, frames)
+        if kind == "map" and self.reader.entries:
+            return self.elements.entries(argument, method, origin, trail, frames)
         if kind == "merge":
             return self.merges.merged(argument, method, origin, trail, frames)
         if kind == "lambda":

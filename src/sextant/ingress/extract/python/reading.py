@@ -41,6 +41,10 @@ class Reading(Protocol):
         ...
 
 
+# The keys of a dict, each with the keys of the dict it holds, None where it holds none.
+type Keys = dict[str, Keys | None]
+
+
 @dataclass(slots=True)
 class FileState:
     """What several jobs of one reading write or read: the facts written so far, the counters
@@ -55,6 +59,9 @@ class FileState:
     # elements it holds at the line being read, where the body has written it in order;
     # None where it has no one value (`Stores.in_order`).
     lists: dict[str, list[CallArgument] | None] = field(default_factory=dict)
+    # The module-level names of this file the body wrote, each with the keys it holds so far
+    # where one write in straight-line code made it a dict, else None (`Stores.entry_added`).
+    maps: dict[str, Keys | None] = field(default_factory=dict)
     # The parts of an augmented element store's target, already read, by node id: the store
     # takes the object and the index its read took (`Statements._augmented`).
     read_once: dict[int, CallArgument] = field(default_factory=dict)

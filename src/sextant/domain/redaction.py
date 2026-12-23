@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass
 
 from sextant.domain.config_keys import normalize_key
+from sextant.domain.symbols import member_name
 
 REDACTED = "«redacted»"
 
@@ -161,8 +162,8 @@ _KEY_TOKEN = re.compile(r"[A-Za-z0-9._-]{1,64}\Z")
 _USERINFO_IN_JSON_TEXT = r":\\?/\\?/[^/?#\s@]*@"
 # The characters a NORMALIZED key token is made of — `_KEY_TOKEN`'s set with
 # the two separators `normalize_key` strips taken out and lowercased. A key
-# pattern using any other character cannot be a substring of a normalized
-# token, so the paired rule can never fire on it and it contributes nothing.
+# pattern using any other character can name only a dict's key, and JSON may
+# not spell it as itself, so no prefilter covers it.
 _NORMALIZED_TOKEN_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789.")
 # Under Python's case-insensitive matching three ASCII letters also match a
 # non-ASCII letter that folds to them (Unicode simple case folding: the dotted
@@ -317,6 +318,15 @@ def _string_literal(node: object) -> str | None:
     return None
 
 
+# The kinds of an entry whose `value` is what the code writes, or a part of it.
+_HOLDS_TEXT = ("string", "concat", "number")
+
+
+def _as_given(text: str, parsed: object, masked: object) -> str:
+    """`masked` as JSON text, or `text` itself where no rule touched it."""
+    return text if masked == parsed else json.dumps(masked, ensure_ascii=False)
+
+
 @dataclass(frozen=True)
 class RedactionRules:
     """What a repository ADDS to the built-in set (`.sextant.yml`'s `redact:`).
@@ -466,8 +476,15 @@ class Redactor:
         evidence available: the grammar records an argument list, not a map,
         and `.header(name, value)` is where the pairing lives.
 
-        **The boundary is the grammar.** Only `{"kind": "string"}` entries pair
-        and only within one list, so `annotations.args` — plain JSON with no
+        An entry can also carry its name itself, in `keyword`: a keyword argument
+        (`connect(password="…")`) and the entry of a written dict (`{"PASSWORD": "…"}`,
+        a `map`'s element). That is the same pair with no position to read, so such an
+        entry is masked as a configuration key is (`masks_key`): it is a name, whatever its
+        characters (`{"db/password": "…"}`). A dict written to a field is masked whole where
+        the field's own name is the secret's (`API_TOKENS = {"stripe": "…"}`).
+
+        **The boundary is the grammar.** Only `{"kind": "string"}` entries pair by
+        position, and only within one list, so `annotations.args` — plain JSON with no
         such entries — is untouched, and two adjacent bare strings are not
         read as a pair. A credential passed as anything but a literal beside
         its literal name is not reached here.
@@ -483,10 +500,23 @@ class Redactor:
         exported byte would move for nothing.
         """
         parsed = json.loads(text)
-        masked = self._masked(parsed)
-        if masked == parsed:
-            return text
-        return json.dumps(masked, ensure_ascii=False)
+        return _as_given(text, parsed, self._masked(parsed))
+
+    def redact_field_value(self, field: str, text: str) -> str:
+        """`redact_json` of the value a `field_write` writes to `field`, where a row holds the
+        two apart: the same mask the whole fact takes."""
+        parsed = json.loads(text)
+        return _as_given(text, parsed, self._written(field, parsed))
+
+    def _written(self, field: str, value: object) -> object:
+        """A value written to `field`, whole where it is a dict under a secret's name."""
+        if (
+            isinstance(value, dict)
+            and value.get("kind") == "map"
+            and self.masks_key(member_name(field))
+        ):
+            return self._masked_whole(value)
+        return self._masked(value)
 
     def _masked(self, node: object) -> object:
         """`redact_json`'s walk: `redact_text` over every string leaf, and the
@@ -506,16 +536,25 @@ class Redactor:
                 masked.append(self._masked(item))
             return masked
         if isinstance(node, dict):
-            return {key: self._masked(value) for key, value in node.items()}
+            keyword = node.get("keyword")
+            if isinstance(keyword, str) and self.masks_key(keyword):
+                return self._masked_whole(node)
+            written = str(node["field"]) if node.get("kind") == "field_write" else None
+            return {
+                key: self._masked(value)
+                if written is None or key != "value"
+                else self._written(written, value)
+                for key, value in node.items()
+            }
         if isinstance(node, str):
             return self.redact_text(node)
         return node
 
     def _masked_whole(self, node: object) -> object:
-        """One argument with every string literal in it replaced by the
-        marker, and its structure left exactly as it was.
+        """One argument with every value written in it (a text, a text built from
+        parts, a number) replaced by the marker, and its structure left exactly as it was.
 
-        Only the `value` of a `{"kind": "string"}` entry is replaced, never the
+        Only the `value` of such an entry is replaced, never the
         `kind` beside it — a walk that masked every string leaf would rewrite
         the grammar's own discriminators and produce an argument list nothing
         could read. The nesting is real: a varargs header value arrives as
@@ -523,7 +562,7 @@ class Redactor:
         `Bearer` token sits.
         """
         if isinstance(node, dict):
-            if _string_literal(node) is not None:
+            if node.get("kind") in _HOLDS_TEXT and node.get("value") is not None:
                 return {key: REDACTED if key == "value" else value for key, value in node.items()}
             return {key: self._masked_whole(value) for key, value in node.items()}
         if isinstance(node, list):
@@ -552,7 +591,8 @@ class Redactor:
         """A regular expression, in the RE2 dialect, that matches the text of
         EVERY JSON document `redact_json` would change — and some it would
         not. Or None, when a value pattern has no literal prefix (see
-        `_literal_prefix`) and so no text can be ruled out without running it.
+        `_literal_prefix`), or a key pattern has a character no token has, and so no text
+        can be ruled out without running it.
 
         For a caller holding tens of thousands of documents in a store whose
         query engine runs RE2, this is the test to apply BEFORE handing each
@@ -566,7 +606,8 @@ class Redactor:
         characters in either case with `-` and `_` allowed between them, which
         is `normalize_key` run backwards over a `_KEY_TOKEN` literal; and for
         every value pattern its literal prefix, spelled case-insensitively
-        when the pattern is. The paired rule's other conditions (the token
+        when the pattern is. A name in `keyword` or in `field` stands in the text as
+        one written beside its value does. The paired rule's other conditions (the token
         shape, an argument following) and a value pattern's remainder are not
         restated: leaving a condition out widens the match, and this only has
         to be wide enough.
@@ -579,9 +620,12 @@ class Redactor:
         """
         alternatives = [_USERINFO_IN_JSON_TEXT]
         for pattern in self._key_patterns:
-            if set(pattern) <= _NORMALIZED_TOKEN_CHARACTERS:
-                spelled = "[-_]*".join(_re2_literal(ch) for ch in pattern)
-                alternatives.append(f"(?i:{spelled})")
+            if not set(pattern) <= _NORMALIZED_TOKEN_CHARACTERS:
+                # Only a repository's own pattern: JSON may not spell it as itself, and a
+                # name in `keyword` may hold it.
+                return None
+            spelled = "[-_]*".join(_re2_literal(ch) for ch in pattern)
+            alternatives.append(f"(?i:{spelled})")
         for pattern in self._value_patterns:
             found = _literal_prefix(pattern)
             if found is None:

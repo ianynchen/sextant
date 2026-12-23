@@ -10,12 +10,12 @@ import ast
 
 from sextant.domain.facts import CallArgument, FieldWriteFact, TypeRef
 from sextant.domain.symbols import member_name, owner_of
-from sextant.ingress.extract.python.calls import UNPACKED_POSITIONAL
+from sextant.ingress.extract.python.calls import UNPACKED_KEYWORDS, UNPACKED_POSITIONAL
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, known_type, part
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.protocols import Protocols
-from sextant.ingress.extract.python.reading import FileState, Reading
+from sextant.ingress.extract.python.reading import FileState, Keys, Reading
 from sextant.ingress.extract.python.type_refs import LITERAL_CLASSES, TUPLE
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
@@ -79,6 +79,8 @@ class Stores:
             elif evaluate:
                 self._reading.value(target.value, scope)
         elif isinstance(target, ast.Subscript):
+            if self.entry_added(target, value, scope):
+                return
             # `x[i] = v` is `x.__setitem__(i, v)`; after `x[i] += v`'s read, its object and
             # index are the ones that read took (`Statements._augmented`).
             self._protocols.subscript(target, scope, _SETITEM, value)
@@ -132,6 +134,9 @@ class Stores:
         holds, which the write's own `guards` say (ruling R1 of 2026-11-25, OI-508)."""
         if scope.frame is not None or scope.class_path is not None:
             return value
+        value = _as_map(value)
+        once = written not in self._state.maps and self._straight(scope)
+        self._state.maps[written] = _keys_of(value) if once else None
         if value.kind != "array" or value.symbol != LITERAL_CLASSES[ast.List]:
             self._state.lists.pop(written, None)
             return value
@@ -146,9 +151,47 @@ class Stores:
                 elements.extend(held)
             else:
                 elements.append(element)
-        straight = not scope.guards and not scope.flow.in_loop()
-        self._state.lists[written] = elements if straight else None
+        self._state.lists[written] = elements if self._straight(scope) else None
         return value.model_copy(update={"elements": elements})
+
+    def _straight(self, scope: Scope) -> bool:
+        return not scope.guards and not scope.flow.in_loop()
+
+    def entry_added(self, target: ast.Subscript, value: CallArgument, scope: Scope) -> bool:
+        """`S["k"] = v` and `S["a"]["k"] = v` on a module-level name of this file that holds a
+        dict without that key: the write `S = {**S, "k": v}`, as `x.append(v)` is one of a list
+        (`added`). False for any other store, which stays a call: a key already held, since the
+        facts give two writes of it no order, a key that is no written text, and one in a loop."""
+        path: list[str] = []
+        node: ast.expr = target
+        while isinstance(node, ast.Subscript):
+            if not isinstance(node.slice, ast.Constant) or not isinstance(node.slice.value, str):
+                return False
+            path.insert(0, node.slice.value)
+            node = node.value
+        if (
+            not isinstance(node, ast.Name)
+            or scope.frame is not None
+            or scope.class_path is not None
+            or scope.flow.in_loop()
+        ):
+            return False
+        symbol = f"{scope.owner}{node.id}."
+        keys = held = self._state.maps.get(symbol)
+        for key in path[:-1]:
+            held = None if held is None else held.get(key)
+        if held is None or path[-1] in held:
+            return False
+        value = _as_map(value)
+        held[path[-1]] = _keys_of(value)
+        for key in reversed(path):
+            value = _map({key: value})
+        own = CallArgument(kind="field", symbol=symbol, keyword=UNPACKED_KEYWORDS)
+        made = Part(kind="map", elements=[own, *(value.elements or [])])
+        made._typed = TypeRef(symbol=LITERAL_CLASSES[ast.Dict])
+        self.write_field(symbol, made, scope)
+        self._state.maps[symbol] = keys
+        return True
 
     def added(self, node: ast.Call, scope: Scope) -> bool:
         """`x.append(v)` and `x.extend(vs)` on a module-level name of this file that holds a
@@ -179,6 +222,26 @@ class Stores:
         made._typed = TypeRef(symbol=LITERAL_CLASSES[ast.List])
         self.write_field(symbol, made, scope)
         return True
+
+
+def _as_map(value: CallArgument) -> CallArgument:
+    """`value` as the `map` of its entries where it is a dict literal that holds them."""
+    if not isinstance(value, Part) or value._entries is None:
+        return value
+    made = _map({key: _as_map(entry) for key, entry in value._entries.items()})
+    made._typed = value._typed
+    return made
+
+
+def _map(entries: dict[str, CallArgument]) -> Part:
+    elements = [entry.model_copy(update={"keyword": key}) for key, entry in entries.items()]
+    return Part(kind="map", elements=elements)
+
+
+def _keys_of(value: CallArgument) -> Keys | None:
+    if value.kind != "map":
+        return None
+    return {str(entry.keyword): _keys_of(entry) for entry in value.elements or []}
 
 
 def _parts(value: CallArgument, targets: list[ast.expr], scope: Scope) -> list[TypeRef] | None:

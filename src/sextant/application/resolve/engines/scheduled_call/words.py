@@ -23,6 +23,19 @@ class ScheduleCall:
 
 
 @dataclass(frozen=True)
+class SettingsEntries:
+    """One setting whose every entry is a schedule (design 2026-12-21 §6 D10)."""
+
+    # The setting's name.
+    key: str
+    # The protocol of the served rows an entry names its handler by.
+    protocol: str
+    # The keys of an entry that hold the handler's name and the schedule.
+    handler_name: str
+    schedule: str
+
+
+@dataclass(frozen=True)
 class ScheduledCallWords:
     calls: tuple[ScheduleCall, ...]
     # The calls that hand back another form of the handler (the D4 word, `handler_sends`).
@@ -31,6 +44,8 @@ class ScheduledCallWords:
     kinds: Mapping[tuple[str, str], str]
     # The kind of a number written or read as the schedule.
     number_kind: str
+    # Read by `passes/settings_schedules.py`.
+    settings_entries: tuple[SettingsEntries, ...] = ()
 
 
 def words_of(catalog: Catalog) -> ScheduledCallWords:
@@ -54,7 +69,24 @@ def words_of(catalog: Catalog) -> ScheduledCallWords:
         views=frozenset(views),
         kinds={_constructor(catalog, call): kind for call, kind in kinds.items()},
         number_kind=number_kind,
+        settings_entries=tuple(
+            _settings_entries(catalog, row) for row in matches.get("settings_entries", ())
+        ),
     )
+
+
+def _settings_entries(catalog: Catalog, row: Any) -> SettingsEntries:
+    keys = {"key", "protocol", "handler_name", "schedule"}
+    if (
+        not isinstance(row, dict)
+        or set(row) != keys
+        or not all(isinstance(value, str) for value in row.values())
+    ):
+        raise CatalogError(
+            f"loading catalog {catalog.source}: a row of `settings_entries` states exactly "
+            f"{sorted(keys)}, each a name, got {row!r}"
+        )
+    return SettingsEntries(**row)
 
 
 def _constructor(catalog: Catalog, dotted: str) -> tuple[str, str]:

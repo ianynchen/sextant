@@ -21,6 +21,7 @@ from sextant.application.resolve.values.terms import (
     A_WRITE,
     CALLER_OF,
     ELEMENT_OF,
+    ENTRY,
     FILLED_BY,
     FRAMEWORK_CALL,
     GATHERED,
@@ -80,15 +81,30 @@ class Path:
         """The member of a written list this path read, as its index at each depth, outermost
         first (`K[0][1]` is `(0, 1)`), None in the place of a member that was not read; `()`
         for a value that is no member. None where the path read members of two lists (a list
-        held by name inside another)."""
+        held by name inside another). A member that is a dict was not read (`place`)."""
+        read = [step for step in self.trail if step.context[0] == ELEMENT_OF]
         steps = sorted(
-            (step for step in self.trail if step.context[0] == ELEMENT_OF),
+            (step for step in read if not step.label.startswith(ENTRY)),
             key=lambda step: len(step.context),
         )
         if any(b.context[: len(a.context)] != a.context for a, b in pairwise(steps)):
             return None
         return tuple(
             int(index) if (index := step.label.split()[-1]).isdigit() else None for step in steps
+        ) + (None,) * (len(steps) < len(read))
+
+    def place(self) -> tuple[int | str | None, ...]:
+        """Where in a written dict this path read its value: the key or the index at each
+        depth, outermost first (`K["a"][0]` is `("a", 0)`), None in the place of a list member
+        not read. A step is added once what is inside it was read, so the last is outermost."""
+        labels = [step.label for step in reversed(self.trail) if step.context[0] == ELEMENT_OF]
+        return tuple(
+            label.removeprefix(ENTRY)
+            if label.startswith(ENTRY)
+            else int(index)
+            if (index := label.split()[-1]).isdigit()
+            else None
+            for label in labels
         )
 
     def written_under(self) -> tuple[tuple[str, str], ...]:

@@ -192,7 +192,8 @@ _READ_UNRECORDED: dict[tuple[str, str], dict[str, int]] = {
 # read of the answer, once for each read of that attribute in the same function, so the fold's
 # own reads of the call index need no record.
 _ANSWER_RECORDED: dict[tuple[str, str], tuple[str, str]] = {
-    ("values.writes", "_changed_lists"): ("_changed_lists", "READ_LISTS"),
+    ("values.changes", "changed_lists"): ("_changed_lists", "READ_LISTS"),
+    ("values.changes", "changed_inside"): ("_changed_lists", "READ_LISTS"),
 }
 
 

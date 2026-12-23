@@ -1320,6 +1320,21 @@ approvals:
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
+- word: settings_entries
+  where: 'catalog key'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D10
+- word: handler_name
+  where: 'catalog key'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D10
+- word: schedule
+  where: 'catalog value: schedule'
+  approved_by: user
+  approved_on: 2026-12-21
+  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D10
 exemptions:
   data_keyed_mappings:
     client_base.default_ports: 'D02 client model: `{scheme: port}`'
@@ -1430,6 +1445,7 @@ exemptions:
     getter_prefixes: a prefix of the framework's accessor names (`get`, `is`)
     getters: an HTTP verb, media type or JVM descriptor
     group_prefix: a configuration key, key template or file pattern of the framework
+    handler_name: the framework's own key in a setting (`task`)
     handler_annotation: an annotation, type or class name of the framework or the user's code
     handler_descriptor: an HTTP verb, media type or JVM descriptor
     handler_method: a method, function, field or attribute name of the framework or the user's code

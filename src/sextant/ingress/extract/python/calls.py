@@ -18,6 +18,8 @@ FORMAT = "format"
 HOLE = "{}"
 # A positional argument unpacked from a sequence (`f(*args)`), by its `keyword`.
 UNPACKED_POSITIONAL = "*"
+# The entries unpacked from a mapping (`{**m}`), by the same.
+UNPACKED_KEYWORDS = "**"
 
 
 @dataclass(frozen=True)

@@ -4725,6 +4725,9 @@ def test_every_resolve_pass_logs_its_seconds_at_info(
         # Spec 2026-10-23-configured-schedules §3b: below `resolve_config` and the
         # scheduled-work engine (a `derive_endpoints` style), which it reads.
         "record_resolved_schedules",
+        # Spec 2026-12-21-python-celery-design §5f: the schedules a settings dict
+        # holds, read with the settings values `resolve_config` recorded.
+        "record_settings_schedules",
         "record_endpoint_attributes",
         "record_self_exchange",
         "record_routing_conflicts",

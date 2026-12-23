@@ -1764,7 +1764,7 @@ def test_a_round_builds_the_changed_lists_once(tmp_path: Path):
     """The round compares the lists a call changes, old with new, on the next round's index,
     and that round reads the same table: one build for each round's index."""
     built: list[int] = []
-    changed_lists = writes._changed_lists
+    changed_lists = writes.changed_lists
 
     def counted(index: ValueIndex) -> frozenset[str]:
         built.append(1)
@@ -1775,7 +1775,7 @@ def test_a_round_builds_the_changed_lists_once(tmp_path: Path):
     workspace.derive("bound_receivers_reset")
     record_return_flows(workspace)
     record_call_edges(workspace)
-    with patch.object(writes, "_changed_lists", counted):
+    with patch.object(writes, "changed_lists", counted):
         counts = bind_until_settled(Resolve(workspace))
     workspace.close()
 
@@ -1816,7 +1816,7 @@ def test_a_round_names_no_table():
         for alias in node.names
     }
 
-    assert {"_changed_lists", "suffixes", "suffixes_kept", "unscanned"} <= names
+    assert {"changed_lists", "suffixes", "suffixes_kept", "unscanned"} <= names
     assert sorted(named & names) == []
 
 

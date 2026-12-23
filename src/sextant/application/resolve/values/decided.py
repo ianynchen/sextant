@@ -32,6 +32,11 @@ from sextant.application.resolve.values.terms import (
 from sextant.application.resolve.values.walking import Walking
 
 
+def _is_written(entry: Mapping[str, Any] | None) -> bool:
+    kind = None if entry is None else str(entry.get("kind"))
+    return kind in ANSWER_KIND_OF or kind in ("null", "lambda", "class")
+
+
 class Decided:
     """Decides whether a test or a run order holds on a path.
 
@@ -128,24 +133,19 @@ class Decided:
     def _may_decide(self, guards: str, method: str) -> bool:
         """Whether a test of `guards` reads a value that something writes as a literal one
         step away: a parameter one caller passes a written value for (or leaves to a written
-        default), a name one write gives a written value. Read off the index, no walk: the
-        cost bound of a write's tests (`ran`). A value that reaches its literal through two
-        steps is not decided for a write (OI-563)."""
-
-        def written(entry: Mapping[str, Any] | None) -> bool:
-            kind = None if entry is None else str(entry.get("kind"))
-            return kind in ANSWER_KIND_OF or kind in ("null", "lambda", "class")
+        default), a name one write gives a written value, itself or as another such name (`from
+        .base import *` writes the module's `DEBUG` from `base`'s). Read off the index, no
+        walk: the cost bound of a write's tests (`ran`). A value that reaches its literal
+        through two calls is not decided for a write (OI-563)."""
 
         for guard in guards_of(guards):
             value = guard.get("value")
             if not isinstance(value, dict):
                 continue
-            if written(value):
+            if _is_written(value):
                 return True
-            if value.get("kind") == "field" and value.get("symbol") is not None:
-                writes = self._index.writes.constants.get(str(value["symbol"]), ())
-                if any(written(entry) for _, entry in writes):
-                    return True
+            if value.get("kind") == "field" and self._holds_written(str(value.get("symbol"))):
+                return True
             if value.get("kind") == "parameter" and value.get("value") is not None:
                 index = int(str(value["value"]))
                 self._walk.depends((READ_CALLERS, method))
@@ -162,8 +162,22 @@ class Decided:
                         if 0 <= slot < len(arguments)
                         else None
                     )
-                    if written(passed):
+                    if _is_written(passed):
                         return True
+        return False
+
+    def _holds_written(self, name: str) -> bool:
+        """Whether a write gives the field `name` a written value, itself or as another name
+        such a write gives one."""
+        seen, pending = {name}, [name]
+        while pending:
+            for _, entry in self._index.writes.constants.get(pending.pop(), ()):
+                if _is_written(entry):
+                    return True
+                other = str(entry.get("symbol"))
+                if entry.get("kind") == "field" and other not in seen:
+                    seen.add(other)
+                    pending.append(other)
         return False
 
     def ran(

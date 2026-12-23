@@ -386,12 +386,17 @@ def test_the_prefilter_gives_up_when_a_value_pattern_has_no_prefix():
     assert redactor.json_text_prefilter() is None
 
 
-def test_a_key_pattern_no_argument_literal_could_carry_adds_nothing():
-    """The paired rule reads only `_KEY_TOKEN`-shaped literals, so a key
-    pattern with a character outside that shape can never fire there; it is
-    still applied to configuration keys, which this predicate does not cover."""
-    widened = Redactor.from_rules(RedactionRules(key_patterns=("dsn", "clé", "a/b")))
-    prefilter = widened.json_text_prefilter()
+@pytest.mark.parametrize("pattern", ["clé", "a/b"])
+def test_a_key_pattern_json_may_not_spell_as_itself_leaves_no_prefilter(pattern):
+    """The key of a written dict can hold any character (`{"a/b": "…"}`), and JSON may spell
+    this one with an escape: every document is walked."""
+    widened = Redactor.from_rules(RedactionRules(key_patterns=("dsn", pattern)))
+    assert widened.json_text_prefilter() is None
+    held = json.dumps({"kind": "string", "keyword": pattern, "value": "shown"})
+    assert "shown" not in widened.redact_json(held)
+
+
+def test_a_key_pattern_is_spelled_with_its_separators():
+    prefilter = Redactor.from_rules(RedactionRules(key_patterns=("dsn",))).json_text_prefilter()
     assert prefilter is not None
     assert "(?i:d[-_]*s[-_]*n)" in prefilter
-    assert "clé" not in prefilter and "a[-_]*/" not in prefilter

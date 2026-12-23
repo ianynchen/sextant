@@ -30,6 +30,9 @@ class Part(CallArgument):
     fact; its type is the scanner's own, for the owner of a call on it."""
 
     _typed: TypeRef | None = PrivateAttr(default=None)
+    # The entries of a dict literal whose every key is a written text, for the one place that
+    # writes them (`Stores.in_order`).
+    _entries: dict[str, CallArgument] | None = PrivateAttr(default=None)
 
 
 def is_part(value: CallArgument) -> bool:

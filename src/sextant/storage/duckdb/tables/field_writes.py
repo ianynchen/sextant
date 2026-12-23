@@ -1,6 +1,6 @@
 """The `field_writes` view: its columns, the mask of each, its order and its select."""
 
-from sextant.storage.duckdb.tables.masks import GRAMMAR, PLAIN
+from sextant.storage.duckdb.tables.masks import FIELD_VALUE, GRAMMAR, PLAIN, keyed
 from sextant.storage.duckdb.tables.table import Column, FactView, Table
 
 # Multi-release selection is APPLIED here, not merely computed (W3c). Tagging
@@ -58,7 +58,7 @@ READ = (
 
 # In a bundle:
 # `value` is an entry of the ARGUMENT grammar — the constant a field was written from —
-# so it takes the same `redact_json` pass `constants.value` and `call_sites.arguments`
+# so it takes the same `redact_json` pass (`redact_field_value`, which also has the name) `constants.value` and `call_sites.arguments`
 # take, by the same join. Exporting it clear while `raw_facts` ships the same literal
 # masked would put both spellings in one bundle, which is what review caught here:
 # `private String endpoint = "https://alice:s3cr3t@internal.example.com/orders"` reached
@@ -69,7 +69,7 @@ TABLE = Table(
         Column("document_id", "VARCHAR", PLAIN),
         Column("field", "VARCHAR", PLAIN),
         Column("from_parameter", "INTEGER", PLAIN),
-        Column("value", "JSON", GRAMMAR),
+        Column("value", "JSON", keyed(FIELD_VALUE, "field")),
         Column("written_by", "VARCHAR", PLAIN),
         Column("guards", "VARCHAR", GRAMMAR),
         Column("replaceable", "BOOLEAN", PLAIN),

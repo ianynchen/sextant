@@ -454,7 +454,7 @@ it again at its first ask; with `carried`, the next index gets this table as `ca
 it for what the round changed (the shared upward paths, `values.core.suffixes_kept`); with
 `compared`, the round builds it on the next index at once and adds what `compared` finds
 different to what the round changed, so a walk that read it is walked again (the lists a call
-changes, `values.writes`, read as `READ_LISTS`). A fold is carried or compared, never both. A
+changes, `values.changes`, read as `READ_LISTS`). A fold is carried or compared, never both. A
 fold holds the records it reads, never its `Code` or its index, and a walk gives its parts a
 weak reference to itself (`Walking`, `values/walking.py`), so an index that a round drops is free at once, not when the garbage
 collector runs. A run has three indexes (`values.index_build`): the shared one, which every

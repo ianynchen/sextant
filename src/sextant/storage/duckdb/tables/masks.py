@@ -109,6 +109,10 @@ def _config_value(redactor: Redactor, key: str, value: str) -> str:
     return redactor.redact_value(key, value)
 
 
+def _field_value(redactor: Redactor, field: str, value: str) -> str:
+    return redactor.redact_field_value(field, value)
+
+
 def _schedule_value(redactor: Redactor, keys: str, value: str) -> str:
     return redact_schedule_value(redactor, json.loads(keys), value)
 
@@ -127,6 +131,9 @@ ADDRESS = Mask("redacted_addresses", _text)
 # review, with the bundle dumped, before the change was committed. A column now states its
 # mask where it is declared, so no list can be left behind.
 GRAMMAR = Mask("redacted_json", _grammar)
+# The value a field is written with: the same grammar, masked beside the field's own name, which
+# can name the secrets a written dict holds.
+FIELD_VALUE = KeyedMask("redacted_field_values", _field_value)
 # Free text that QUOTES the grammar — a condition's `evidence`, which repeats its expression
 # (`bean_presence`'s "the configured value is unknown here: …"), a placeholder's raw spelling or
 # a configured value — masked by `redact_condition_evidence`, the one owner of the evidence's
@@ -160,6 +167,7 @@ SCHEDULE_VALUE = KeyedMask("redacted_schedule_values", _schedule_value)
 MASKS: tuple[Mask | KeyedMask, ...] = (
     ADDRESS,
     GRAMMAR,
+    FIELD_VALUE,
     EVIDENCE,
     CANDIDATES,
     CONFIG_VALUE,

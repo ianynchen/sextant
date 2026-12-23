@@ -173,6 +173,7 @@ def resolve_positions_on_paths(
     identities: "Identities" = (),
     within: "Path | None" = None,
     branches: bool = True,
+    entries: bool = False,
 ) -> list[tuple["Path", dict[str, Answer]]]:
     """`resolve_positions`, each dict with the path it was read on, for a reader that reads
     another value later on that same path (`resolve_positions(..., within=)`): a router's
@@ -209,7 +210,9 @@ def resolve_positions_on_paths(
         return combined
 
     combined = _read_together(
-        index, read, replace(VALUE_READER, identities=identities, branches=branches)
+        index,
+        read,
+        replace(VALUE_READER, identities=identities, branches=branches, entries=entries),
     )
     entered = within.entered if within is not None else frozenset()
     return [(Path(trail, entered), answers) for trail, answers in combined]

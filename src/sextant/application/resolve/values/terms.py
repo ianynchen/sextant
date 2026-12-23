@@ -126,9 +126,9 @@ READ_CALLEES = "callees"
 READ_REACHED = "reached"
 READ_CALLED_AT = "called_at"
 # Whether a field's list is changed by a call the facts do not state as a write
-# (`writes._changed_lists`), which a round changes where a new edge enters a body that changes
+# (`changes.changed_lists`), which a round changes where a new edge enters a body that changes
 # the list it is handed: the walk records reading it per field, and the round puts each field
-# whose answer it changed into what it changed (`writes._lists_compared`).
+# whose answer it changed into what it changed (`changes.lists_compared`).
 READ_LISTS = "lists"
 # A field read through a getter on one object (ruling 1, `Objects.object_writes`): WHICH
 # construction the read's receiver is, and WHICH write of the field the read takes. Both are
@@ -138,6 +138,8 @@ READ_LISTS = "lists"
 OBJECT_OF = "object-of"
 WRITE_OF = "write-of"
 ELEMENT_OF = "element-of"
+# What the label of such a step starts with where the member is an entry of a dict: its key follows.
+ENTRY = "entry "
 # A write of a binding the path read its value from, where that write runs under tests of its
 # own body (D00 §5 `field_write.guards`, ruling R1 of 2026-11-25): one context per writing
 # method and test set, so two paths through one such write agree and two writes never

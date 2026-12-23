@@ -8,7 +8,8 @@ gives it (the scanner writes that binding as a field write, as an import of one 
 Each name the module holds is a key: one `resolved_config` row per name per settings module
 (where the source says `key_names: upper_case`, per upper-case name, the framework's own rule),
 and, as for a profile, an `external` row where another settings module holds a name this
-one does not. Nothing here names a framework: the word and the setting are catalog data.
+one does not. A dict is one key per entry, `K.a.b`, as a map in a YAML file is (design
+2026-12-21 §6 D7). Nothing here names a framework: the word and the setting are catalog data.
 
 **The value is the value walk's**, read at the module's own name: a written literal is its
 text, a read of the process environment its expression (`${KEY:-default}`), which is the
@@ -23,11 +24,9 @@ name a setting some module holds: one pass over `field_writes`, and one walk per
 computes, 0.02 s), on the index the engines share."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from itertools import takewhile
 
-from sextant.application.ports.catalogs import Catalog
-from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import (
     ABSENT,
@@ -41,10 +40,8 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.rules.config import (
     FROM_MODULE,
     KEY_NAMES,
-    TEST_TOOL_LANGUAGE,
     config_model_of,
     not_set,
-    settings_named,
 )
 from sextant.application.resolve.rules.registration_conditions import (
     NOT_EVALUATED,
@@ -54,6 +51,7 @@ from sextant.application.resolve.rules.registration_conditions import (
     Conjunction,
     conditions_of,
 )
+from sextant.application.resolve.rules.settings_sources import settings_sources
 from sextant.application.resolve.values import (
     EXTERNAL,
     NOT_READABLE,
@@ -63,7 +61,6 @@ from sextant.application.resolve.values import (
     shared_index,
 )
 from sextant.application.resolve.values.statements import StatedReturns
-from sextant.domain.symbols import bare_descriptor, dotted_type, member_name, owner_of
 
 
 def record_module_config(resolve: Resolve) -> None:
@@ -71,66 +68,39 @@ def record_module_config(resolve: Resolve) -> None:
     Runs after `resolve_config`, which empties the table, and after the call edges are
     drawn, which the walk reads."""
     workspace = resolve.workspace
-    catalogs = resolve.catalogs
-    settings = settings_named(catalogs)
-    if not settings:
-        return
-    declared = {
-        bare_descriptor(str(row["symbol"])): str(row["document_id"])
-        for row in workspace.query("fields")
-        if row["static"]
-    }
-    # module descriptor -> name -> (field symbol, writer, document) of one write of it.
-    held: dict[str, dict[str, tuple[str, str, str]]] = {}
-    for row in workspace.query("field_writes"):
-        bare = bare_descriptor(str(row["field"]))
-        module = owner_of(bare)
-        if (
-            module is None
-            or bare != f"{module}{member_name(bare)}."
-            or bare not in declared
-            or row["written_by"] is None
-        ):
-            continue  # a field of a class, or a write no method is named for
-        held.setdefault(module, {}).setdefault(
-            member_name(bare), (str(row["field"]), str(row["written_by"]), declared[bare])
-        )
-    modules = sorted(module for module, names in held.items() if settings & names.keys())
-    if not modules:
+    sources = settings_sources(resolve)
+    if not sources:
         return
     index = shared_index(resolve)
-    modules = _environments(workspace, catalogs, index, modules, held)
     paths = {
         str(row["document_id"]): str(row["relative_path"]) for row in workspace.query("documents")
     }
     # `key_names: upper_case`: a name the framework does not take as a setting is no key.
     upper = any(
         FROM_MODULE in source and KEY_NAMES in source
-        for source in config_model_of(catalogs).get("sources", [])
+        for source in config_model_of(resolve.catalogs).get("sources", [])
     )
     keys = sorted(
-        {name for module in modules for name in held[module] if name.isupper() or not upper}
+        {name for source in sources for name in source.held if name.isupper() or not upper}
     )
     # The tests the module's writes run under, read once (`conditions_of`): a value read
     # through a write under a test not decided exists where that test goes its way.
     conditions = conditions_of(workspace, Tests(index))
     rows: list[dict[str, object]] = []
     existence: list[dict[str, object]] = []
-    for module in modules:
-        environment = dotted_type(module)
+    for source in sources:
+        environment = source.environment
         for key in keys:
-            if key not in held[module]:
+            if key not in source.held:
                 rows.append(_row(key, environment, None, None, EXTERNAL, not_set(key)))
                 continue
-            symbol, writer, document = held[module][key]
-            site = {
-                "caller": writer,
-                "ordinal": -1,
-                "arguments": [{"kind": "field", "symbol": symbol}],
-            }
+            symbol, _, document = source.held[key]
+            site = source.read_of(key)
             reached = [
                 (path, answers[key])
-                for path, answers in resolve_positions_on_paths(index, {key: (site, 0)})
+                for path, answers in resolve_positions_on_paths(
+                    index, {key: (site, 0)}, entries=True
+                )
             ]
             # Every write of the list unpacks the name itself (`K = K + [...]` on a list a
             # star import gives): the walk reads the added members alone, at no known place.
@@ -143,80 +113,28 @@ def record_module_config(resolve: Resolve) -> None:
                 any(e.get("keyword") and e.get("symbol") == symbol for e in elements)
                 for elements in lists
             )
-            stated = _keys(key, reached, spread)
-            if list(stated) == [key] and stated[key][1] is None:
-                stated[key] = _with_default(key, stated[key], reached, index)
+            entries = _entries(key, reached)
+            if entries:
+                # Each entry has its own writes, and so its own tests.
+                stated = {}
+                for name, read in entries.items():
+                    stated[name] = _stated(name, [answer for _, answer in read])
+                    if stated[name][1] is None:
+                        stated[name] = _with_default(name, stated[name], read, index)
+                    under = _existence(environment, [path for path, _ in read], conditions)
+                    existence += [{"key": name, **entry} for entry in under]
+            else:
+                stated = _keys(key, reached, spread)
+                if list(stated) == [key] and stated[key][1] is None:
+                    stated[key] = _with_default(key, stated[key], reached, index)
+                # Every key of the name, read or not: its writes run under the same tests.
+                under = _existence(environment, [path for path, _ in reached], conditions)
+                existence += [{"key": name, **entry} for name in stated for entry in under]
             for name, (value, reason, detail) in stated.items():
                 rows.append(_row(name, environment, value, paths.get(document), reason, detail))
-            # Every key of the name, read or not: its writes run under the same tests.
-            under = _existence(environment, [path for path, _ in reached], conditions)
-            existence += [{"key": name, **entry} for name in stated for entry in under]
     workspace.derive("resolved_config_insert", rows=rows)
     if existence:
         workspace.derive("config_existence_insert", rows=existence)
-
-
-def _environments(
-    workspace: Workspace,
-    catalogs: Sequence[Catalog],
-    index: ValueIndex,
-    modules: list[str],
-    held: Mapping[str, Mapping[str, tuple[str, str, str]]],
-) -> list[str]:
-    """`modules`, the settings modules, without the building blocks and the test settings
-    (ruled 2026-11-26, D3).
-
-    A building block is a module another settings module takes a name of (`from m import
-    *`), unless code starts a process with it. A start is a stated environment read of a key
-    the model's `profiles.active_keys` names whose default is the module's name as a written
-    text (`os.environ.setdefault("DJANGO_SETTINGS_MODULE", "app.settings")`).
-
-    Test settings are the module the test tool's settings file names with such a key
-    (`DJANGO_SETTINGS_MODULE = app.settings_test` under `[pytest]`), where it builds on
-    another settings module: only the tests select it, so it is test code, and a start with
-    it (a benchmark script) is test code too. It is no environment and no builder. A module
-    the file names that builds on no other is the one the deployment runs as well
-    (bookwyrm). A model with no such key keeps every module."""
-    selectors = set(config_model_of(catalogs).get("profiles", {}).get("active_keys") or ())
-    if not selectors:
-        return modules
-    # settings module -> the settings modules it takes a name of.
-    builds_on: dict[str, set[str]] = {}
-    for module in modules:
-        for name, (symbol, _, _) in held[module].items():
-            for _, entry in index.writes.constants.get(symbol, ()):
-                source = bare_descriptor(str(entry.get("symbol") or ""))
-                giver = owner_of(source) if entry.get("kind") == "field" else None
-                if giver in modules and giver != module and member_name(source) == name:
-                    builds_on.setdefault(module, set()).add(giver)
-    tool = {
-        str(row["document_id"])
-        for row in workspace.query("documents")
-        if row["language"] == TEST_TOOL_LANGUAGE
-    }
-    named = {
-        str(row["value"])
-        for row in workspace.query("config_entries")
-        if str(row["document_id"]) in tool and row["key_path"] in selectors
-    }
-    tests = {m for m in modules if dotted_type(m) in named and builds_on.get(m)}
-    blocks = {
-        giver for module, givers in builds_on.items() if module not in tests for giver in givers
-    }
-    started: set[str] = set()
-    reads = index.code.fold(StatedReturns).environment_reads
-    for row in index.calls.sites.values() if blocks else ():
-        stated = reads.get((str(row.get("owner")), str(row["name"])))
-        if stated is None or stated[1] is None:
-            continue
-        arguments = row["arguments"] or []
-        written = [
-            None if slot is None or slot == UNPACKED_SLOT else arguments[slot].get("value")
-            for slot in (argument_slot(arguments, stated[0]), argument_slot(arguments, stated[1]))
-        ]
-        if written[0] in selectors and written[1] is not None:
-            started.add(str(written[1]))
-    return [m for m in modules if m not in tests and (m not in blocks or dotted_type(m) in started)]
 
 
 def _existence(
@@ -229,7 +147,10 @@ def _existence(
     it under no test. A test of the code: not evaluated."""
     found: set[Conjunction] = set()
     for path in paths:
-        found |= conditions.of_sites(path.writes_under(), path.calls_into(), on=path)
+        read = path.writes_under(), path.calls_into()
+        # The value was read on this path, so a test decided against it here (one the walk
+        # leaves open, OI-563) is shown as the open test: never as no test at all.
+        found |= conditions.of_sites(*read, on=path) or conditions.undecided().of_sites(*read)
     if not found or () in found or frozenset(found) == UNCONDITIONAL:
         return []
     # Written in both arms of one test (`if T: K = a` / `else: K = b`): always written.
@@ -260,6 +181,32 @@ def _existence(
 _HOLE = "{}"
 _NOT_READ = "<not read>"
 _Stated = tuple[str | None, str | None, str | None]
+
+
+def _entries(
+    key: str, reached: Sequence[tuple[Path, Answer]]
+) -> dict[str, list[tuple[Path, Answer]]]:
+    """What was read of each key of a dict: `K.a.b`, `K.a[0]` for a list in it, the form a YAML
+    map has. A list member not read is its list's. Empty where `key` holds no dict, or one
+    write of it gives something else."""
+    found: dict[str, list[tuple[Path, Answer]]] = {}
+    for path, answer in reached:
+        place = path.place()
+        if not place and answer.kind == ABSENT:
+            continue  # `K = {}`, its entries stored later
+        if not place or not isinstance(place[0], str):
+            return {}
+        name = key
+        for part in takewhile(lambda part: part is not None, place):
+            name += f".{part}" if isinstance(part, str) else f"[{part}]"
+        found.setdefault(name, []).append((path, answer))
+    # `K = {"a": {}}`, then `K["a"]["b"] = v`: the entries of `K.a` say what it holds.
+    return {
+        name: read
+        for name, read in found.items()
+        if any(answer.kind != ABSENT for _, answer in read)
+        or not any(other.startswith(f"{name}.") for other in found)
+    }
 
 
 def _keys(key: str, reached: Sequence[tuple[Path, Answer]], spread: bool) -> dict[str, _Stated]:

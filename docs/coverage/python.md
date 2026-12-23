@@ -1,6 +1,6 @@
 # Coverage — Python
 
-**The Python reader's foundation ships, FastAPI and Flask inbound are read, Django inbound is read on the branch `cov/python-django` (not merged yet), and so are `requests` and `httpx` outbound with the configuration that fills their addresses.** The foundation was built
+**The Python reader's foundation ships, FastAPI and Flask inbound are read, Django inbound is read, and so are `requests` and `httpx` outbound with the configuration that fills their addresses.** The foundation was built
 by OI-208 plan 1 (`docs/superpowers/plans/2026-11-06-python-reader-foundation.md`, spec
 `docs/superpowers/specs/2026-11-06-python-reader-design.md`) and proved on Sextant's own code
 (`tests/e2e/test_sextant_reads_itself.py`). FastAPI inbound was built by plan 2
@@ -595,7 +595,7 @@ deployment decides every key here, so a value found is the repository's value as
 | Pub/Sub | `google-cloud-pubsub` | `publisher.publish(topic_path, data)`; `subscriber.subscribe(sub_path, callback)`; paths built by `publisher.topic_path(project, topic)` | `fluent_chain` — the topic is assembled from a helper call |
 | gRPC | `grpcio` | generated `_pb2_grpc.py`: `class FooServicer`, `add_FooServicer_to_server(impl, server)`, `FooStub(channel)` | `registration_call` |
 | Protobuf | `protobuf` | generated `_pb2.py` embeds the serialized `FileDescriptorProto`; `DESCRIPTOR` is importable | `generated_descriptor` |
-| Celery | `celery` | `@app.task` and `task.delay(...)` / `.apply_async(queue=…)` | `fluent` + `single_call` — protocol `celery`, part 1 shipped (tasks, sends, `send_task`); periodic tasks in code are read (`scheduled_call`, `celery-beat.yml`), those in settings are not yet |
+| Celery | `celery` | `@app.task` and `task.delay(...)` / `.apply_async(queue=…)` | `fluent` + `single_call` — protocol `celery`, shipped (tasks, sends, `send_task`); periodic tasks in code and in `CELERY_BEAT_SCHEDULE` are read (`scheduled_call`, `celery-beat.yml`) |
 | AMQP | `pika`, `kombu` | `channel.basic_publish(exchange, routing_key, …)` | `registration_call` |
 
 ### boto3 is a special problem, and it is worth stating plainly
