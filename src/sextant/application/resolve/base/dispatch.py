@@ -73,6 +73,7 @@ from sextant.domain.symbols import (
     member_name,
     method_descriptor,
     method_name,
+    names_a_package,
     owner_of,
 )
 
@@ -149,6 +150,9 @@ class Dispatch:
     # its parents, as a module class's order is (fix round 2). A header with no body read is
     # absent: what it defines is not known.
     header_names: dict[str, frozenset[str]] = field(default_factory=dict)
+    # The headers of the platform's own types (`Iterator`, `dict`): their methods are read as
+    # signatures, never as code, so a call through one ends there (`candidates`).
+    platform: frozenset[str] = frozenset()
     # A bare type to the names of the methods it declares, every overload one name: `heirs`'
     # question, built once from `declared` with the `Dispatch` rather than by scanning every
     # declared symbol per type per call (GUIDELINES §8.7). Derived, so a `Dispatch` built by
@@ -526,6 +530,11 @@ class Dispatch:
             found = list(self.default_bodies.get(declared_method, ()))
         if site["invoke_kind"] not in VIRTUAL_DISPATCH:
             return found
+        if owner in self.platform:
+            # Any code can hand out an object of a platform type (`tuple.__iter__` gives an
+            # `Iterator`), so the module's own overrides are no list of what may run. A JVM
+            # platform type has no declaration here, and its call ended above (OI-17).
+            return found
         for subtype in self.subtypes.get(owner, ()):
             for override in self.bodies.get(method_descriptor(subtype, name, descriptor), ()):
                 if override not in found:
@@ -539,6 +548,7 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
     capability or reads a catalog. The lookup rule is the module fact's own."""
     ancestors, scanned = ancestry_of(workspace)
     bodies = _bodies_by_descriptor(workspace)
+    headers = [str(row["symbol"]) for row in workspace.query("type_headers")]
     return Dispatch(
         bodies=bodies,
         declared=_declared(workspace),
@@ -550,9 +560,8 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
         parents_unread=frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("parents_unread")
         ),
-        headers=frozenset(
-            bare_descriptor(str(row["symbol"])) for row in workspace.query("type_headers")
-        ),
+        headers=frozenset(bare_descriptor(symbol) for symbol in headers),
+        platform=frozenset(bare_descriptor(s) for s in headers if not names_a_package(s)),
         header_names=_header_names(workspace),
     )
 

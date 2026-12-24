@@ -63,6 +63,13 @@ def bare_descriptor(symbol: str) -> str:
     return symbol.rsplit(" ", 1)[-1]
 
 
+def names_a_package(symbol: str) -> bool:
+    """Whether `symbol`'s module coordinates name a package (D00 §1): the platform's own types
+    are of none. A project with no name has none either, so ask it of a library's symbol."""
+    coordinates = symbol.split(" ")
+    return len(coordinates) > 2 and coordinates[2] != NOT_APPLICABLE
+
+
 def with_descriptor(symbol: str, descriptor: str) -> str:
     """`symbol`'s module coordinates carrying `descriptor` instead of its own —
     `bare_descriptor`'s inverse, for a member of the SAME module.

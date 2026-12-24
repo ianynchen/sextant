@@ -38,6 +38,7 @@ from sextant.application.resolve.values.core import suffixes, suffixes_kept
 from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
+from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.resources import catalogs_dir
@@ -2135,3 +2136,53 @@ def test_a_class_an_exact_type_test_ruled_out_comes_back_where_a_subclass_exists
     ]
     assert _owners_at(workspace, "app/a#g(sig_dd69782a).", "get") == ["app/a/Other#"]
     workspace.close()
+
+
+_PLATFORM = """
+from collections.abc import Iterator
+class One:
+    def go(self): ...
+class Two:
+    def go(self): ...
+class Feed(Iterator[Two]):
+    def __next__(self) -> Two:
+        return Two()
+class Sized(dict[str, One]):
+    def __setitem__(self, key: str, value: One) -> None: ...
+ONES: tuple[One, ...] = (One(), One())
+def loop():
+    for one in ONES:
+        one.go()
+def fill(held: dict[str, One]):
+    held["a"] = One()
+def own(feed: Feed):
+    next_one = feed.__next__()
+    next_one.go()
+"""
+
+
+@pytest.mark.parametrize(
+    ("caller", "name", "callees"),
+    [
+        # `tuple.__iter__` makes the iterator, so the module's one iterator is not what runs.
+        ("loop", "__next__", [None]),
+        ("loop", "go", ["app/a/One#go"]),
+        ("fill", "__setitem__", ["builtins/dict#__setitem__"]),
+        # A call through the module's own class still runs its method.
+        ("own", "__next__", ["app/a/Feed#__next__"]),
+        ("own", "go", ["app/a/Two#go"]),
+    ],
+)
+def test_a_call_through_a_platform_type_does_not_list_the_modules_overrides(
+    tmp_path: Path, caller: str, name: str, callees: list[str | None]
+):
+    """The platform's types are read as signatures, never as code, so which class made the
+    object is not known: the call ends at the type it names, as it does on the JVM (OI-17)."""
+    workspace = _resolved(tmp_path, {"a.py": _PLATFORM})
+    edges = _edges(workspace, _site(workspace, f"app/a#{caller}(sig_dd69782a).", name))
+    workspace.close()
+    assert [
+        None if row["callee"] is None else bare_descriptor(str(row["callee"])).split("(")[0]
+        for row in edges
+    ] == callees
+    assert {str(row["resolution"]) for row in edges} == {"resolved"}
