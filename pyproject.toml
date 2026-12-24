@@ -32,7 +32,7 @@ dependencies = [
   # Pinned to a release tag; `uv.lock` holds the commit the tag names. Direct
   # references cannot be published to PyPI; that constraint arrives with the
   # first release, not before the version-bump gate.
-  "tradewind @ git+https://github.com/ianynchen/Tradewind.git@v0.21.0",
+  "tradewind @ git+https://github.com/ianynchen/Tradewind.git@v0.22.0",
 ]
 
 [project.optional-dependencies]
