@@ -1804,7 +1804,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", specifier = ">=13.7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
-    { name = "tradewind", git = "https://github.com/ianynchen/Tradewind.git?rev=v0.20.0" },
+    { name = "tradewind", git = "https://github.com/ianynchen/Tradewind.git?rev=v0.21.0" },
 ]
 provides-extras = ["dev"]
 
@@ -1872,8 +1872,8 @@ wheels = [
 
 [[package]]
 name = "tradewind"
-version = "0.20.0"
-source = { git = "https://github.com/ianynchen/Tradewind.git?rev=v0.20.0#aaf3627bcaa8599ae5a950016aa7d3407b32f96c" }
+version = "0.21.0"
+source = { git = "https://github.com/ianynchen/Tradewind.git?rev=v0.21.0#85f1fa6d6184de61af4fe2d513f40b5d46f224d4" }
 dependencies = [
     { name = "anyio" },
     { name = "certifi" },
