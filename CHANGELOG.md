@@ -28,6 +28,10 @@ here would restate those documents rather than add anything.
   value from a `with` block, a `next(...)` or a type parameter's default, an attribute read on a class
   (`Order.objects`, `Config.client`), also of a class in another file, and a task below a second decorator,
   which has its name and handler.
+- **A Python call on an attribute names its method** (`order.customer.name()`, `self.coordinator.data.get(...)`):
+  the attribute's type is its written type, else what the code writes to it, for the class of the object it is
+  read on. The read of an attribute is itself a call site, marked `read` (fact schema 32): every module is read
+  again once.
 - **Python Celery periodic tasks in settings are read.** Each entry of `CELERY_BEAT_SCHEDULE` is one
   `scheduled_work` row with its task and kind, and the schedule each settings module gives it, read as the
   schedule of `add_periodic_task(...)` is. `app.conf.beat_schedule` is not read.
@@ -190,6 +194,9 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A Python call lists only the methods it can run.** `for x in xs` no longer goes to the module's one own
+  iterator class, `Base.__init__(self)` no longer to every subclass's constructor, and a base class's method no
+  longer takes what another subclass gives. Home Assistant is analysed in 10 minutes, before in 23.
 - **Python: a list or a dict that `from .base import *` gives a module, and that module changes, is no longer
   shown with its old value.** After the import, `MIDDLEWARE.remove("…")` left the list of `base.py` in
   `resolved_config`; the setting is now not read.
