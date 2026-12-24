@@ -29,10 +29,10 @@ dependencies = [
   # everything runs through `uv run`, and fatal in CI, which installs with pip.
   # The direct reference is the standard both honour, and it is what makes the
   # `sextant.api` library facade (2N §5b) installable by whoever embeds it.
-  # Pinned to a commit: the turn-end fixes after v0.19.2 have no release tag yet. Direct
+  # Pinned to a release tag; `uv.lock` holds the commit the tag names. Direct
   # references cannot be published to PyPI; that constraint arrives with the
   # first release, not before the version-bump gate.
-  "tradewind @ git+https://github.com/ianynchen/Tradewind.git@e1bad1f3d9119a54b916da7217f17b8f16510511",
+  "tradewind @ git+https://github.com/ianynchen/Tradewind.git@v0.20.0",
 ]
 
 [project.optional-dependencies]

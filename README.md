@@ -56,7 +56,7 @@ repository — either installer works, because the one git-pinned dependency
 pip install "sextant @ git+https://github.com/ianynchen/sextant.git"   # or: uv add …
 ```
 
-Installing reaches GitHub for Sextant and for Tradewind's own repository, so an
+Installing reaches GitHub for Sextant and for Tradewind's own release tag, so an
 air-gapped installer needs both mirrored. The JVM extractor jar is built by Gradle into
 the package (`extractor-jvm`) and is deliberately not force-included in the wheel, so a
 package built before the jar exists installs fine and then refuses at the first analyze,
