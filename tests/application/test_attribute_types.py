@@ -242,3 +242,79 @@ def test_an_attribute_is_read_for_the_class_of_its_object_alone(tmp_path: Path, 
 def test_the_arguments_of_a_written_generic_type_fill_its_attribute(tmp_path: Path):
     use = "from app.b import Hub\nfrom app.a import Two\ndef f(hub: Hub[Two]):\n    hub.held.go()\n"
     assert _owners(tmp_path, _GENERIC, use, "go")[0] == [_TWO]
+
+
+_FETCHED = """
+class Hub:
+    def fill(self):
+        self.held = self.fetch()
+    async def refresh(self):
+        self.later = await self.load()
+    def fetch(self):
+        raise NotImplementedError
+    async def load(self):
+        raise NotImplementedError
+    def push(self, value):
+        self.pushed = value
+    @property
+    def ready(self):
+        return self.held
+    def current(self):
+        return self.ready
+class First(Hub):
+    def fetch(self):
+        return One()
+    async def load(self):
+        return One()
+    def use(self):
+        self.held.go()
+    def use_later(self):
+        self.later.go()
+    def give(self):
+        self.push(One())
+    def use_pushed(self):
+        self.pushed.go()
+    def use_ready(self):
+        self.ready.go()
+    def use_current(self):
+        self.current().go()
+class Below(First):
+    pass
+class Second(Hub):
+    def __init__(self):
+        def on_event():
+            self.push(Two())
+        on_event()
+    def fetch(self):
+        return Two()
+    async def load(self):
+        return Two()
+    def give(self):
+        self.push(Two())
+"""
+
+
+@pytest.mark.parametrize("use", ["use", "use_later", "use_pushed", "use_ready", "use_current"])
+def test_a_base_class_write_is_read_for_the_readers_object(tmp_path: Path, use: str):
+    """`Hub.fill` writes what `self.fetch()` gives, and on a `First` that is `First.fetch`: what
+    `Second.fetch` gives, or `Second` passes to `self.push(...)`, is on no object `First` reads,
+    itself or through a method of `Hub` (`self.ready`, `self.current()`)."""
+    caller = f"app/b/First#{use}(sig_dd69782a)."
+    assert _owners(tmp_path, _FETCHED, "", "go", caller) == ([_ONE], {"resolved"})
+
+
+def test_a_write_on_an_object_of_another_class_is_not_read(tmp_path: Path):
+    """`second.push(Two())` says its object is a `Second`: no `First` holds what it gives."""
+    use = "from app.a import Two\nfrom app.b import Second\ndef f(second: Second):\n    second.push(Two())\n"
+    caller = "app/b/First#use_pushed(sig_dd69782a)."
+    assert _owners(tmp_path, _FETCHED, use, "go", caller) == ([_ONE], {"resolved"})
+
+
+def test_a_base_class_method_is_read_for_the_object_it_is_called_on(tmp_path: Path):
+    use = "from app.b import First\ndef f(first: First):\n    first.current().go()\n"
+    assert _owners(tmp_path, _FETCHED, use, "go")[0] == [_ONE]
+
+
+def test_a_read_through_the_base_class_takes_what_each_class_gives(tmp_path: Path):
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.held.go()\n"
+    assert _owners(tmp_path, _FETCHED, use, "go")[0] == [_ONE, _TWO]

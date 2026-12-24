@@ -1,9 +1,17 @@
 """Reads the class model the value index holds."""
 
+from collections.abc import Mapping
+from typing import Any
+
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code, Trail, object_of
 from sextant.application.resolve.values.paths import Path
-from sextant.application.resolve.values.rows import defining_body, named_type, owner_and_name
+from sextant.application.resolve.values.rows import (
+    defining_body,
+    made_on_self,
+    named_type,
+    owner_and_name,
+)
 from sextant.application.resolve.values.terms import CLASS_BODY
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
@@ -184,10 +192,9 @@ class ClassReads:
         receiver in the facts (`super().__init__(...)`, a JVM `super(...)` or private call on
         `this`) is made on the caller's own object, which is then also of the caller's class or
         below; a construction is an object of the class it names (a class object called,
-        `cls()`, of that class or below). Anything else is not told apart: True. A `virtual`
-        call with no receiver is not proven to be on `this`: the JVM writes none for a receiver
-        with two producers (`r = c != null ? c : new Row(); r.set(...)`), and a call on another
-        object, or no crossing, is the same."""
+        `cls()`, of that class or below). So is a call Python makes on the method's own object
+        (`calls_self`), and a call it makes on another object is of the class the call names or
+        below. Anything else is not told apart: True, as is no crossing."""
         chosen = Path(path).calls_into()
         method = writer
         while True:
@@ -205,19 +212,41 @@ class ClassReads:
                     else self.type_and_below(str(owner))
                 )
                 return bool(classes & built)
-            if (
-                row.get("invoke_kind") == "special"
-                and row.get("receiver") is None
-                and row.get("receiver_parameter") is None
-                and row.get("receiver_field") is None
-                and call[0] in self._declared.instance_methods
-            ):
+            if self.calls_super(row):
                 classes = classes & self._class_and_below(call[0])
                 if not classes:
                     return False
                 method = call[0]
                 continue
+            on = self.own_classes(call[0]) if self.calls_self(row) else None
+            if on is not None:
+                classes = classes & on
+                if not classes:
+                    return False
+                method = call[0]
+                continue
+            owner = row.get("owner")
+            if self._rules.attributes_by_name and owner in self._class_and_below(method):
+                # Another object, of a class the call names: `second.push(...)`.
+                return bool(classes & self.type_and_below(str(owner)))
             return True
+
+    def calls_self(self, row: Mapping[str, Any]) -> bool:
+        """Whether the call `row` is made on its method's own object (`self.m()`), which a
+        `virtual` call with no receiver is in Python. The JVM writes none for a receiver with two
+        producers either (`r = c != null ? c : new Row(); r.set(...)`): there it is not known."""
+        return self._rules.attributes_by_name and made_on_self(row)
+
+    def calls_super(self, row: Mapping[str, Any]) -> bool:
+        """Whether `row` is a `special` call on its method's own object: `super().m()`, a JVM
+        `super(...)` or private call on `this`."""
+        return (
+            row.get("invoke_kind") == "special"
+            and row.get("receiver") is None
+            and row.get("receiver_parameter") is None
+            and row.get("receiver_field") is None
+            and str(row["caller"]) in self._declared.instance_methods
+        )
 
     def namespace_of(self, symbol: str) -> tuple[tuple[str, ...], bool]:
         """The bindings a read of `symbol` takes the writes of, and whether code nothing
@@ -339,11 +368,7 @@ class ClassReads:
         `super().m()` calls a method of `reader`'s name. None where the read is not on an
         object of that class: a static field, a method with no `self`, a field of another
         class."""
-        if reader in self._own:
-            found = self._own[reader]
-        else:
-            found = self._own_classes(reader)
-            self._own[reader] = found
+        found = self.own_classes(reader)
         if (
             found is None
             or (symbol in self._declared.static_fields and not self._rules.attributes_by_name)
@@ -352,21 +377,32 @@ class ClassReads:
             return None
         return found
 
+    def own_classes(self, reader: str) -> frozenset[str] | None:
+        """`own_object`'s classes for any field of `reader`'s own class."""
+        if reader not in self._own:
+            self._own[reader] = self._own_classes(self.body_with_self(reader))
+        return self._own[reader]
+
+    def body_with_self(self, reader: str) -> str:
+        """The method whose `self` a read in `reader` is of. A Python function nested in a
+        method (or a lambda in it) closes over that method's: its own object is that
+        method's."""
+        while (
+            self._rules.attributes_by_name
+            and "$" in method_name(bare_descriptor(reader))
+            and reader not in self._declared.instance_methods
+        ):
+            outer = defining_body(reader, self._declared.call_parameters.keys())
+            if outer is None:
+                break
+            reader = outer
+        return reader
+
     def _own_classes(self, reader: str) -> frozenset[str] | None:
-        """`own_object`'s classes for any field of `reader`'s own class. A Python function
-        nested in a method (or a lambda in it) closes over that method's `self`: its own
-        object is that method's."""
+        """`own_classes` of a method that holds its own `self`."""
         dispatch = self._dispatch
         bare = bare_descriptor(reader)
         owner, name = owner_of(bare), method_name(bare)
-        if (
-            dispatch is not None
-            and self._rules.attributes_by_name
-            and "$" in name
-            and reader not in self._declared.instance_methods
-        ):
-            outer = defining_body(reader, self._declared.parameters.keys())
-            return None if outer is None else self._own_classes(outer)
         if (
             dispatch is None
             or owner is None
@@ -381,6 +417,18 @@ class ClassReads:
             return below
         member = bare[len(owner) :]
         return frozenset(type_ for type_ in below if self._runs(type_, owner, member))
+
+    def run_by(self, row: Mapping[str, Any], method: str, classes: frozenset[str]) -> bool:
+        """Whether the call `row`, made in a method run on an object of one of `classes`, can run
+        `method`: a call on that object (`calls_self`) runs no override of another class."""
+        bare = bare_descriptor(method)
+        owner = owner_of(bare)
+        if owner is None or not self.calls_self(row):
+            return True
+        return any(
+            self._runs(type_, owner, bare[len(owner) :])
+            for type_ in classes & self.type_and_below(owner)
+        )
 
     def _runs(self, type_: str, owner: str, member: str) -> bool:
         """Whether an object of `type_` runs `owner`'s `member`: no type before `owner` in

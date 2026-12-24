@@ -21,6 +21,7 @@ from sextant.application.resolve.values.asker_frames import AskerFrames, frame_o
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.outside import OutsideReads
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import (
     combine,
     ends_with_paths,
@@ -88,13 +89,14 @@ class Objects:
     """Reads a field through the object it is read on.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads and
-    starts the object walks inside it (`inside`), the walk's `AskerFrames`, and `OutsideReads`,
-    `BindingWrites` and `CallIdentity`."""
+    starts the object walks inside it (`inside`), the walk's `AskerFrames`, and `OwnObject`,
+    `OutsideReads`, `BindingWrites` and `CallIdentity`."""
 
     def __init__(
         self,
         walk: Walking,
         asker_frames: AskerFrames,
+        own_object: OwnObject,
         outside: OutsideReads,
         writes: BindingWrites,
         identity: CallIdentity,
@@ -105,6 +107,7 @@ class Objects:
         self._writes = writes
         self._identity = identity
         self._asker_frames = asker_frames
+        self._own_object = own_object
         self._outside = outside
         self._index = walk.index
         self._deps = walk.deps
@@ -173,6 +176,9 @@ class Objects:
         position = _plain_read(self._classes, symbol, reader)
         if len(position) == 2:
             return self._walk.resolve(position, trail, frames)
+        on_path = self._own_object.narrowed(reader, trail, frames)
+        if on_path is not None:
+            position = (BINDING, symbol, on_path)
         key = (reader, frame_of(frames, reader))
         self._own_reads.setdefault(key, set()).add(symbol)
         together = self._together.get(key)

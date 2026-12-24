@@ -155,6 +155,8 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
     depends_on: set[Any] = set()
     handed_on = context.handed_on
     functions: list[str] = []
+    named: set[str] = set()
+    objects: set[str] = set()
     for producer, path in producer_paths(
         index, site, RECEIVER, TYPE, shared=_RECEIVER_READER, reads=depends_on
     ):
@@ -192,6 +194,9 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
                 )
             )
         elif owner is not None:
+            # A written `type[X]` may hold a subclass, as an object of `X` may be of one.
+            exact = ended is not None and ended.class_object and not ended.declared
+            (named if exact else objects).add(owner)
             if ended is not None and ended.declared:
                 found.append((path_id, owner, None, None, Evidence.DECLARED))
             else:
@@ -225,7 +230,12 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
         for method in through:
             if function_of(method) in handed_on:
                 found.append(_escapes(name, method))
-    return Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
+    return Walked(
+        tuple(dict.fromkeys(found)),
+        frozenset(depends_on),
+        tuple(functions),
+        frozenset(named - objects),
+    )
 
 
 def _absent_detail(name: str, ended: Answer, path: Path) -> str:

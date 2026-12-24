@@ -19,6 +19,7 @@ from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import only, unresolved
 from sextant.application.resolve.values.rows import owner_and_name
 from sextant.application.resolve.values.terms import (
@@ -38,7 +39,8 @@ class Bindings:
     """Reads a name or attribute binding.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads, and
-    `OutsideReads`, `BindingWrites`, `Objects`, `CallIdentity` and `AttributeTypes`."""
+    `OutsideReads`, `BindingWrites`, `Objects`, `CallIdentity`, `AttributeTypes`
+    and `OwnObject`."""
 
     def __init__(
         self,
@@ -48,9 +50,11 @@ class Bindings:
         objects: Objects,
         identity: CallIdentity,
         attributes: AttributeTypes,
+        own_object: OwnObject,
     ) -> None:
         self._walk = walk
         self._attributes = attributes
+        self._own_object = own_object
         self._writes = writes
         self._objects = objects
         self._identity = identity
@@ -265,6 +269,9 @@ class Bindings:
             scoped = self._objects.object_writes(symbol, read_on, trail, frames)
             if scoped is not None:
                 return scoped
+            # Placed on no one object: the classes it can be of are what is left to say
+            # (`read_on` is the call of the innermost frame, `Objects.object_site`).
+            own = self._own_object.narrowed(frames[-1][0], trail, frames)
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
         return self._writes.binding_writes(

@@ -22,6 +22,7 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
+from sextant.application.resolve.values.asker_frames import frame_of
 from sextant.application.resolve.values.changes import (
     changed_inside,
     changed_lists,
@@ -55,8 +56,10 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     PARAMETER,
     READ_LISTS,
+    RUNS_ON,
     WRITTEN_UNDER,
     Frames,
+    Position,
 )
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
@@ -107,6 +110,25 @@ class BindingWrites:
             # did not read (a class held in a value and called), so the value is from outside
             # (OI-222's answer), never nothing.
             return own_paths if own_paths or not found else [(trail, unresolved(EXTERNAL))]
+
+        def held_by(entry: Mapping[str, Any], writer: str, here: Trail) -> "list[Reached]":
+            """What the write `entry` gives, `writer` run on an object of `own_classes`."""
+            origin = (BINDING, symbol, writer)
+            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
+            if classes is None:
+                return on_own(self._walk.entry(entry, writer, origin, here, frames), writer)
+            step = Step((RUNS_ON, writer, frame_of(frames, writer), classes), RUNS_ON)
+            found = self._walk.entry(entry, writer, origin, (*here, step), frames)
+            return on_own(
+                [(tuple(one for one in path if one != step), answer) for path, answer in found],
+                writer,
+            )
+
+        def handed(writer: str, index: int) -> Position:
+            """Parameter `index` of `writer`, run on an object of `own_classes`."""
+            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
+            position = (PARAMETER, writer, index)
+            return position if classes is None else (*position, classes)
 
         # Built when a write under a test not decided first needs them (cost, GUIDELINES §8.7:
         # most reads meet no such write): the arms the writes of this name are under,
@@ -260,10 +282,7 @@ class BindingWrites:
                     reached.append((here, unresolved(ESCAPES)))
                     continue
                 held = taken(
-                    on_own(
-                        self._walk.entry(entry, writer, (BINDING, symbol, writer), here, frames),
-                        writer,
-                    ),
+                    held_by(entry, writer, here),
                     entry.get(GUARDS),
                     entry,
                     here,
@@ -275,12 +294,7 @@ class BindingWrites:
             elif entry.get("kind") == "merge" and writer is not None and reader.declared_types:
                 # The type reader reads a merge written to the binding as it reads one passed
                 # on (`_typed_candidates`, ruled 2026-12-02).
-                reached.extend(
-                    on_own(
-                        self._walk.entry(entry, writer, (BINDING, symbol, writer), here, frames),
-                        writer,
-                    )
-                )
+                reached.extend(held_by(entry, writer, here))
             elif writer is not None and (
                 entry.get("kind") == "array" or (entry.get("kind") == "map" and reader.entries)
             ):
@@ -289,9 +303,7 @@ class BindingWrites:
                     reached.append((here, unresolved(ESCAPES)))
                     continue
                 own = _added(entry, symbol)
-                held = on_own(
-                    self._walk.entry(own, writer, (BINDING, symbol, writer), here, frames), writer
-                )
+                held = held_by(own, writer, here)
                 # The members of one written list or dict are one value, not alternatives: they do
                 # not count against the path cap (ruled 2026-11-23).
                 members += len(held)
@@ -344,9 +356,7 @@ class BindingWrites:
                     here = replaced
                 found_here = one_of_two(
                     taken(
-                        on_own(
-                            self._walk.resolve((PARAMETER, method, index), here, frames), method
-                        ),
+                        on_own(self._walk.resolve(handed(method, index), here, frames), method),
                         under,
                         parameter,
                         here,
@@ -372,10 +382,7 @@ class BindingWrites:
                 )
                 if kept is None:
                     continue  # replaced in both arms of one test: read on no path
-                found = on_own(
-                    self._walk.entry(entry, method, (BINDING, symbol, method), kept, frames),
-                    method,
-                )
+                found = held_by(entry, method, kept)
                 reached.extend(
                     narrowed(found)
                     if flipped

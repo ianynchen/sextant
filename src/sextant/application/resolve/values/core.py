@@ -26,6 +26,7 @@ from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.merges import Merges
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.parameters import Parameters
 from sextant.application.resolve.values.paths import (
     combine,
@@ -221,6 +222,7 @@ class Walk:
         # What an object walk read of its asker's frames (`AskerFrames`): this walk's own,
         # never its asker's or a sibling's.
         self.asker_frames = AskerFrames()
+        own_object = OwnObject(walk.index, self.asker_frames)
         self.decided = Decided(walk, self.asker_frames)
         self.windows = Windows(walk, self.identity)
         self.elements = Elements(walk, self.windows)
@@ -228,16 +230,23 @@ class Walk:
         self.returns = Returns(walk, self.decided, attributes)
         self.stated = StatedValues(walk, self.elements)
         self.producers = Producers(
-            walk, self.windows, self.returns, self.identity, self.stated, self.decided
+            walk, self.windows, self.returns, self.identity, self.stated, self.decided, own_object
         )
         self.merges = Merges(walk, self.producers, self.decided)
         self.writes = BindingWrites(walk, self.decided, self.identity)
         outside = OutsideReads(walk, self.writes)
         self.objects = Objects(
-            walk, self.asker_frames, outside, self.writes, self.identity, asking, together
+            walk,
+            self.asker_frames,
+            own_object,
+            outside,
+            self.writes,
+            self.identity,
+            asking,
+            together,
         )
         self.bindings = Bindings(
-            walk, outside, self.writes, self.objects, self.identity, attributes
+            walk, outside, self.writes, self.objects, self.identity, attributes, own_object
         )
         self.parameters = Parameters(walk, self.asker_frames, self.bindings)
 
@@ -412,7 +421,8 @@ class Walk:
         if kind == VALUE:
             return self.producers.value(position[1], position[2], trail, frames)
         if kind == PARAMETER:
-            return self.parameters.parameter(position[1], position[2], trail, frames)
+            on = position[3] if len(position) > 3 else None
+            return self.parameters.parameter(position[1], position[2], trail, frames, on)
         if kind == RECIPE_RUN:
             return self.parameters.recipe_returns(position[1], trail, frames)
         if kind == RECIPE_PATHS:

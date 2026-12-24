@@ -17,9 +17,11 @@ from sextant.application.resolve.base.value_index import (
     Trail,
 )
 from sextant.application.resolve.base.written_types import AWAIT
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.elements import enumerated
 from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.returns import Returns, constructed_through
 from sextant.application.resolve.values.rows import overload_of
@@ -47,7 +49,8 @@ class Producers:
     """Reads the call that produced a value id.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads, and
-    `Windows`, `Returns`, `CallIdentity`, `StatedValues` and `Decided`."""
+    `Windows`, `Returns`, `CallIdentity`, `StatedValues`, `Decided` and
+    `OwnObject`."""
 
     def __init__(
         self,
@@ -57,6 +60,7 @@ class Producers:
         identity: CallIdentity,
         stated: StatedValues,
         decided: Decided,
+        own_object: OwnObject,
     ) -> None:
         self._walk = walk
         self._windows = windows
@@ -64,7 +68,9 @@ class Producers:
         self._identity = identity
         self._stated = stated
         self._decided = decided
+        self._own_object = own_object
         self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
         self._statements = walk.index.code.fold(StatedReturns)
 
     def value(self, method: str, value: int, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
@@ -127,6 +133,20 @@ class Producers:
             trail, Answer(kind=LITERAL, value=owner, literal_kind=SYMBOL, class_object=True)
         )
 
+    def _run_here(
+        self, method: str, value: int, trail: Trail, frames: "Frames"
+    ) -> list[tuple[int, str, Mapping[str, Any] | None]]:
+        """Each call `method` makes for `value`, `(ordinal, callee, its row)`. Where the path
+        says which classes the object `method` runs on can be (`OwnObject`), a call on that
+        object runs no other class's override."""
+        on = self._own_object.narrowed(method, trail, frames)
+        found: list[tuple[int, str, Mapping[str, Any] | None]] = []
+        for ordinal, callee in self._index.edges.returns.get((method, value), ()):
+            row = self._index.calls.sites.get((method, ordinal))
+            if on is None or row is None or self._classes.run_by(row, callee, on):
+                found.append((ordinal, callee, row))
+        return found
+
     def _produced(
         self, method: str, value: int, trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...]:
@@ -158,8 +178,7 @@ class Producers:
             first = self._read_before_body((method, min(producers)), value, trail, frames)
             if first is not None:
                 return first
-        for ordinal, callee in self._index.edges.returns.get((method, value), ()):
-            row = self._index.calls.sites.get((method, ordinal))
+        for ordinal, callee, row in self._run_here(method, value, trail, frames):
             selfish = (
                 () if row is None else self._returns.self_answers(row, callee, row.get("owner"))
             )

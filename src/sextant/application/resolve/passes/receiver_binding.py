@@ -55,8 +55,13 @@ from typing import Any
 from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.run import After, Pass, Resolve
 from sextant.application.resolve.base.value_index import ValueIndex
-from sextant.application.resolve.passes.call_edges import FunctionCalls, record_call_edges
+from sextant.application.resolve.passes.call_edges import (
+    FunctionCalls,
+    as_made_on,
+    record_call_edges,
+)
 from sextant.application.resolve.passes.receiver_ends import (
+    CLASS_MARK,
     FUNCTION_MARK,
     Walked,
     site_rows_of,
@@ -97,10 +102,10 @@ def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[i
         return _every_round_whole(resolve)
     # The index and the walks end with the rounds: with them, the edges below are the largest
     # thing a resolve holds, and they need only the function bodies.
-    counts, functions = _bound_in_rounds(resolve)
+    counts, functions, of_class = _bound_in_rounds(resolve)
     if any(counts):
         started = time.perf_counter()
-        record_call_edges(resolve.workspace, resolve.catalogs, functions)
+        record_call_edges(resolve.workspace, resolve.catalogs, functions, of_class)
         _log.info("record_call_edges after binding  %.1fs", time.perf_counter() - started)
     # Every index a later pass asks for is built from the edges as they now stand.
     resolve.bindings_changed()
@@ -109,8 +114,9 @@ def bind_until_settled(resolve: Resolve, *, incremental: bool = True) -> tuple[i
 
 def _bound_in_rounds(
     resolve: Resolve,
-) -> tuple[list[int], dict[tuple[str, int], FunctionCalls]]:
-    """Writes `bound_receivers`; each round's count, and the sites that run a function value."""
+) -> tuple[list[int], dict[tuple[str, int], FunctionCalls], dict[tuple[str, int], frozenset[str]]]:
+    """Writes `bound_receivers`; each round's count, the sites that run a function value, and
+    those made on a class itself (`_of_class`)."""
     started = time.perf_counter()
     index = value_index(resolve)
     context = context_of(resolve, index)
@@ -137,7 +143,7 @@ def _bound_in_rounds(
             break
         index, changed = _with_new_callers(index, newly, before, walked)
     _write(resolve, index, walked, capped)
-    return counts, _functions(walked)
+    return counts, _functions(walked), _of_class(walked)
 
 
 def _every_round_whole(resolve: Resolve) -> tuple[int, ...]:
@@ -159,7 +165,9 @@ def _every_round_whole(resolve: Resolve) -> tuple[int, ...]:
         )
         if newly == 0:
             break
-        record_call_edges(resolve.workspace, resolve.catalogs, _functions(walked))
+        record_call_edges(
+            resolve.workspace, resolve.catalogs, _functions(walked), _of_class(walked)
+        )
     resolve.bindings_changed()
     return tuple(counts)
 
@@ -169,6 +177,11 @@ def _functions(walked: Mapping[tuple[str, int], Walked]) -> dict[tuple[str, int]
     return {
         key: FunctionCalls(one.functions, tier(one)) for key, one in walked.items() if one.functions
     }
+
+
+def _of_class(walked: Mapping[tuple[str, int], Walked]) -> dict[tuple[str, int], frozenset[str]]:
+    """Each site made on a class itself, with those classes (`Walked.of_class`)."""
+    return {key: one.of_class for key, one in walked.items() if one.of_class}
 
 
 def _walk(
@@ -218,8 +231,11 @@ def _with_new_callers(
         ]
         candidates = [
             callee
-            for owner in sorted(walked[key].owners - before.get(key, frozenset()))
-            for callee in dispatch.candidates({**site, "owner": owner})
+            for mark in sorted(gained_here)
+            if not mark.startswith(FUNCTION_MARK)
+            for callee in dispatch.candidates(
+                as_made_on(site, mark.removeprefix(CLASS_MARK), mark.startswith(CLASS_MARK))
+            )
         ]
         drawn = list(known.callees.get(key, ()))
         for callee in (*bodies, *candidates):

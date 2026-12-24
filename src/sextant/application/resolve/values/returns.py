@@ -26,7 +26,11 @@ from sextant.application.resolve.base.written_types import (
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
-from sextant.application.resolve.values.rows import called_function, owner_and_name
+from sextant.application.resolve.values.rows import (
+    called_function,
+    made_on_self,
+    owner_and_name,
+)
 from sextant.application.resolve.values.statements import StatedReturns
 from sextant.application.resolve.values.terms import (
     ANEXT,
@@ -242,12 +246,7 @@ class Returns:
         ):
             return ()
         named = _made_on(row) or str(owner)
-        if (
-            row.get("invoke_kind") == "virtual"
-            and row.get("receiver") is None
-            and row.get("receiver_parameter") is None
-            and row.get("receiver_field") is None
-        ):
+        if made_on_self(row):
             return tuple(
                 replace(answer, declared=True) if answer.kind == LITERAL else answer
                 for _, answer in constructed_through(self._index, named, ())

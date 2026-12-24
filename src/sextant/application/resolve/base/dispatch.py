@@ -86,6 +86,8 @@ VIRTUAL_DISPATCH = frozenset({"virtual", "interface"})
 # the target at face value — see the module docstring.
 # The one invoke kind whose owner the facts may leave to the resolver (D00 §5).
 VIRTUAL = "virtual"
+# A call that names the class whose method runs: no override.
+STATIC = "static"
 DYNAMIC = "dynamic"
 # `G-52`: a throw site is call-site-shaped but dispatches to NO method — its target is
 # the thrown exception TYPE and it carries no `name` and no `descriptor` (D00 §5). Every

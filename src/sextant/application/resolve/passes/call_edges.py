@@ -82,7 +82,14 @@ from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, VIRTUAL, Dispatch, dispatch_of
+from sextant.application.resolve.base.dispatch import (
+    DYNAMIC,
+    STATIC,
+    THROW,
+    VIRTUAL,
+    Dispatch,
+    dispatch_of,
+)
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.named_targets import (
     NamedTargets,
@@ -110,6 +117,7 @@ def record_call_edges(
     workspace: Workspace,
     catalogs: Sequence[Catalog] = (),
     functions: Mapping[tuple[str, int], FunctionCalls] | None = None,
+    of_class: Mapping[tuple[str, int], frozenset[str]] | None = None,
 ) -> None:
     """Derives `call_edges` — one row per (call site, candidate callee) — and
     replaces the table whole.
@@ -129,6 +137,8 @@ def record_call_edges(
     function bodies receiver binding found its receiver to be. Each is an edge to that body,
     looked up exactly, by the rule a JVM lambda body is (`_edge`): calling a function runs
     it. None where binding found none, which is every JVM module.
+
+    `of_class`: the owners a call is made on as the class itself (`as_made_on`).
     """
     workspace.derive("call_edges_reset")
     dispatch = dispatch_of(workspace)
@@ -153,7 +163,7 @@ def record_call_edges(
     # A call the facts leave without an owner (D00 §5) is read with the owner each path of
     # its receiver was bound to (`resolve/passes/receiver_binding.py`), one edge per owner: the
     # sites as each of their owners makes them. Empty on every JVM module.
-    bound = _bound_owners(workspace)
+    bound = _bound_owners(workspace, of_class or {})
     names = named_targets(workspace)
     called = functions or {}
     # Built as they are written: Home Assistant has 595,429 of these rows (1.5GB in one list).
@@ -168,20 +178,32 @@ def record_call_edges(
     _record_resolution(workspace, dispatch, (one for site in sites for one in _owned(site, bound)))
 
 
-# A bound site's owners, in the order `bound_receivers` lists them, and the site's tier.
-_Bound = dict[tuple[str, int], tuple[tuple[str, ...], str]]
+def as_made_on(site: Mapping[str, object], owner: str, of_class: bool) -> dict[str, object]:
+    """The call `site` as its bound `owner` makes it. On the class itself (`Base.go(self)`,
+    `Base` imported) it is the `static` call the scanner writes where it sees the class: that
+    class's method, no override."""
+    made = {**site, "owner": owner}
+    return {**made, "invoke_kind": STATIC} if of_class else made
 
 
-def _bound_owners(workspace: Workspace) -> _Bound:
+# A bound site's owners, in the order `bound_receivers` lists them, each with whether the call
+# is made on the class itself, and the site's tier.
+_Bound = dict[tuple[str, int], tuple[tuple[tuple[str, bool], ...], str]]
+
+
+def _bound_owners(
+    workspace: Workspace, of_class: Mapping[tuple[str, int], frozenset[str]]
+) -> _Bound:
     """Each bound call site's distinct owners, first-seen order (NFR-1), with the
     resolution its binding rows carry."""
-    owners: dict[tuple[str, int], dict[str, None]] = {}
+    owners: dict[tuple[str, int], dict[tuple[str, bool], None]] = {}
     tiers: dict[tuple[str, int], str] = {}
     for row in workspace.query("bound_receivers"):
         if row["owner"] is None:
             continue
         key = (str(row["caller"]), int(str(row["ordinal"])))
-        owners.setdefault(key, {})[str(row["owner"])] = None
+        owner = str(row["owner"])
+        owners.setdefault(key, {})[(owner, owner in of_class.get(key, ()))] = None
         tiers[key] = str(row["resolution"])
     return {key: (tuple(found), tiers[key]) for key, found in owners.items()}
 
@@ -197,7 +219,7 @@ def _owned(site: dict[str, object], bound: _Bound) -> list[dict[str, object]]:
     if not _unowned(site):
         return [site]
     owners, _ = bound.get((str(site["caller"]), int(str(site["ordinal"]))), ((), ""))
-    return [{**site, "owner": owner} for owner in owners]
+    return [as_made_on(site, owner, named) for owner, named in owners]
 
 
 def _site_rows(
@@ -228,19 +250,22 @@ def _site_rows(
         return [_not_known(site, rules)]
     rows = [row for one in owned for row in _rows_for(one, names, rules)]
     for body in function.bodies if function is not None else ():
-        # Exactly the body the value names, as a lambda body is looked up (`_edge`); the row
-        # keeps the site's own invoke kind, since the body runs at this call.
+        # Exactly the body the value names, as a lambda body is looked up (`_edge`).
         lambda_site = {**site, "invoke_kind": DYNAMIC, "implementation": body}
-        rows.extend(
-            {**row, "invoke_kind": str(site["invoke_kind"])}
-            for row in _rows_for(lambda_site, names, rules)
-        )
+        rows.extend(_rows_for(lambda_site, names, rules))
     if tier == str(Resolution.PARTIAL):
         resolution = Resolution.PARTIAL
     else:
         resolution = Resolution.NARROWED if len(rows) > 1 else Resolution.RESOLVED
+    # The row keeps the kind the facts give the call, whatever object it is made on.
     return [
-        {**row, "resolution": str(resolution), "evidence": str(Evidence.SYNTAX)} for row in rows
+        {
+            **row,
+            "invoke_kind": str(site["invoke_kind"]),
+            "resolution": str(resolution),
+            "evidence": str(Evidence.SYNTAX),
+        }
+        for row in rows
     ]
 
 

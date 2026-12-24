@@ -1,0 +1,76 @@
+"""Which classes the object a method runs on can be, on one path."""
+
+from collections.abc import Mapping
+from typing import Any
+
+from sextant.application.resolve.base.value_index import INIT, Trail, ValueIndex, object_of
+from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
+from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.terms import RUNS_ON, Frames
+
+
+class OwnObject:
+    """One per walk. A method of `Base` runs on objects of each class below it (`ClassReads.
+    own_classes`); on one path it runs on the object it was called on:
+
+        class Base:
+            def current(self): return self.held
+        class First(Base):
+            def use(self): self.current().go()      # `current` runs on a `First`
+
+    Only for a module that reads attributes by name (`calls_self`): the JVM's facts do not tell a
+    call on `this` from one on a receiver with two producers."""
+
+    def __init__(self, index: ValueIndex, asker_frames: AskerFrames) -> None:
+        self._sites = index.calls.sites
+        self._by_name = index.code.rules.attributes_by_name
+        self._classes = index.code.fold(ClassReads)
+        self._asker_frames = asker_frames
+
+    def narrowed(self, method: str, trail: Trail, frames: Frames) -> frozenset[str] | None:
+        """The classes of the object `method` runs on where the path says more than its class
+        does, else None."""
+        every = self._classes.own_classes(method) if self._by_name else None
+        if every is None or len(every) == 1:
+            return None
+        found = self._on_path(method, every, trail, frames, frozenset())
+        return None if found == every else found
+
+    def _on_path(
+        self, method: str, every: frozenset[str], trail: Trail, frames: Frames, seen: frozenset[str]
+    ) -> frozenset[str]:
+        """`every`, less what a write read for a known object says (`RUNS_ON`,
+        `BindingWrites.binding_writes`), or the call the path entered `method` through. A step
+        that leaves no class says nothing here: a class whose parents were not all read can be
+        below a type the facts do not name."""
+        body = self._classes.body_with_self(method)
+        here = (RUNS_ON, body, frame_of(frames, body))
+        held = next((step.context[3] for step in trail if step.context[:3] == here), None)
+        if held is not None:
+            return every & held or every
+        call = None if body in seen else self._asker_frames.frame_in(frames, body)
+        row = None if call is None else self._sites.get(call)
+        if call is None or row is None:
+            return every
+        return every & self._called_on(row, call[0], every, trail, frames, seen | {body}) or every
+
+    def _called_on(
+        self,
+        row: Mapping[str, Any],
+        caller: str,
+        every: frozenset[str],
+        trail: Trail,
+        frames: Frames,
+        seen: frozenset[str],
+    ) -> frozenset[str]:
+        """The classes of the object the call `row` in `caller` is made on; `every` where the
+        facts do not say."""
+        owner = row.get("owner")
+        if self._classes.calls_self(row) or self._classes.calls_super(row):
+            own = self._classes.own_classes(caller)
+            return every if own is None else self._on_path(caller, own, trail, frames, seen)
+        if owner is None:
+            return every
+        if row["name"] == INIT and object_of(row) is not None and row["invoke_kind"] == "special":
+            return frozenset((str(owner),))
+        return self._classes.type_and_below(str(owner))

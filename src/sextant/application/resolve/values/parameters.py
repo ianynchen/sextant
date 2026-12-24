@@ -21,6 +21,7 @@ from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.bindings import Bindings
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.parameter_markers import (
     MarkersRead,
     markers_of,
@@ -97,6 +98,7 @@ class Parameters:
         self._walk = walk
         self._bindings = bindings
         self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
         self._asker_frames = asker_frames
         self._markers: MarkersRead = walk.index.fold(markers_read)
         self._parameter_values = parameter_values(walk.index.code)
@@ -106,7 +108,12 @@ class Parameters:
         self._recipe_calls = recipe_calls_of(walk.index.code)
 
     def parameter(
-        self, method: str, index: int, trail: Trail, frames: "Frames"
+        self,
+        method: str,
+        index: int,
+        trail: Trail,
+        frames: "Frames",
+        on: frozenset[str] | None = None,
     ) -> tuple[Reached, ...]:
         """A parameter of `method` — the crossing the whole design turns on (§1c).
 
@@ -126,6 +133,10 @@ class Parameters:
         frame answers first**: inside a callee the walk entered through its return, the
         parameter IS the argument at that call — `log(ctx).next()` — and stopping there would
         name a handler that never received this value.
+
+        `on`: the classes the object `method` runs on can be, for a write read on one of them
+        (`BindingWrites.binding_writes`): a caller that calls it on an object of none of them is
+        not followed (`ClassReads.built_as`).
         """
         frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
@@ -168,6 +179,7 @@ class Parameters:
                 or only(trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, parameter=(method, index))),
             )
         reached: list[Reached] = []
+        others = False
         for caller, ordinal, argument in callers:
             if len(reached) > terms.PATH_CAP:
                 # The cap bounds the work, not only the answer (R39): past it no more paths
@@ -186,6 +198,9 @@ class Parameters:
                 # This path already crossed out of `method` through a different call, so
                 # this caller is not on it. Another slot's path holds that caller.
                 continue
+            if on is not None and not self._classes.built_as(merged, method, on):
+                others = True
+                continue
             if argument == UNFILLED:
                 rest = self._rest(method, index, (caller, ordinal), merged, frames)
                 reached.extend(
@@ -196,6 +211,10 @@ class Parameters:
                 continue
             reached.extend(self._walk.resolve((SLOT, caller, ordinal, argument), merged, frames))
         reached.extend(recipe)
+        if others and not reached:
+            # Every call the walk read is made on another object: this one was handed its value
+            # by a call it did not read, so the value is from outside, never nothing (OI-222).
+            return only(trail, unresolved(EXTERNAL))
         if len(reached) > terms.PATH_CAP:
             return self._bindings.open_filled(
                 method, index, trail, only(trail, unresolved(NON_ENUMERABLE))

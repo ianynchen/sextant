@@ -2186,3 +2186,64 @@ def test_a_call_through_a_platform_type_does_not_list_the_modules_overrides(
         for row in edges
     ] == callees
     assert {str(row["resolution"]) for row in edges} == {"resolved"}
+
+
+_NAMED_CLASS = {
+    "a.py": """
+class Base:
+    def __init__(self): ...
+    def go(self): ...
+    @classmethod
+    def make(cls): ...
+class Sub(Base):
+    def __init__(self): ...
+    def go(self): ...
+    @classmethod
+    def make(cls): ...
+""",
+    "b.py": """
+from app.a import Base, Sub
+class Mine(Base):
+    def __init__(self):
+        Base.__init__(self)
+    def go(self):
+        Base.go(self)
+def named():
+    Base.make()
+def held():
+    kept = Base
+    kept.make()
+def given(kind: type[Base]):
+    kind.make()
+def either(held):
+    held.go()
+def calls():
+    either(Base)
+    either(Base())
+""",
+}
+
+
+@pytest.mark.parametrize(
+    ("caller", "name", "callees"),
+    [
+        ("Mine#<init>", "<init>", ["Base#<init>"]),
+        ("Mine#go", "go", ["Base#go"]),
+        ("#named", "make", ["Base#make"]),
+        ("#held", "make", ["Base#make"]),
+        # A `type[Base]` can be any class below it, and an object of `Base` too.
+        ("#given", "make", ["Base#make", "Sub#make"]),
+        ("#either", "go", ["Base#go", "Sub#go", "Mine#go"]),
+    ],
+)
+def test_a_method_called_on_a_named_class_runs_that_classs_own(
+    tmp_path: Path, caller: str, name: str, callees: list[str]
+):
+    """`Base.go(self)` names the class whose `go` runs, as a static call does: no override."""
+    workspace = _resolved(tmp_path, _NAMED_CLASS)
+    prefix = "app/b" if caller.startswith("#") else "app/b/"
+    edges = _edges(workspace, _site(workspace, f"{prefix}{caller}(sig_dd69782a).", name))
+    workspace.close()
+    found = [bare_descriptor(str(row["callee"])).split("(")[0].split("/")[-1] for row in edges]
+    assert sorted(found) == sorted(callees)
+    assert {row["invoke_kind"] for row in edges} == {"virtual"}
