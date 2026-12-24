@@ -221,9 +221,8 @@ def reads(tmp_path_factory: pytest.TempPathFactory, libraries):
         ("models/Node#related", "live", set()),
         ("use#default", "live", set()),
         ("models/Node#related_add", "add", {"ManyRelatedManager#add"}),
-        # With no class below that has it, the name may be an attribute an object holds.
-        ("use#not_listed", "absent", {"Manager#absent"}),
-        # A call that writes arguments reads no attribute, so it needs a method that exists.
+        # A call reads no attribute, so it needs a method that exists.
+        ("use#not_listed", "absent", set()),
         ("use#not_there", "missing", set()),
         # A class only the type checker sees is no target: the class it stands for is.
         ("models/Node#related_all", "all", {"Manager#all"}),

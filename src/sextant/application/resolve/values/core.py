@@ -18,6 +18,7 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values.asker_frames import AskerFrames
+from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.elements import Elements
@@ -223,7 +224,8 @@ class Walk:
         self.decided = Decided(walk, self.asker_frames)
         self.windows = Windows(walk, self.identity)
         self.elements = Elements(walk, self.windows)
-        self.returns = Returns(walk, self.decided)
+        attributes = AttributeTypes(walk)
+        self.returns = Returns(walk, self.decided, attributes)
         self.stated = StatedValues(walk, self.elements)
         self.producers = Producers(
             walk, self.windows, self.returns, self.identity, self.stated, self.decided
@@ -234,7 +236,9 @@ class Walk:
         self.objects = Objects(
             walk, self.asker_frames, outside, self.writes, self.identity, asking, together
         )
-        self.bindings = Bindings(walk, outside, self.writes, self.objects, self.identity)
+        self.bindings = Bindings(
+            walk, outside, self.writes, self.objects, self.identity, attributes
+        )
         self.parameters = Parameters(walk, self.asker_frames, self.bindings)
 
     @property

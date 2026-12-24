@@ -59,7 +59,10 @@ SELECT document_id,
        payload ->> 'narrowed_exact'            AS narrowed_exact,
        -- Fact schema 29 (U8): TRUE where the code reads the call's result through `await`;
        -- NULL elsewhere and on the JVM.
-       (payload ->> 'awaited')::BOOLEAN        AS awaited
+       (payload ->> 'awaited')::BOOLEAN        AS awaited,
+       -- Fact schema 32: TRUE where the site is an attribute read, with no parentheses; NULL
+       -- on every call and on the JVM.
+       (payload ->> 'read')::BOOLEAN           AS read
 FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
@@ -100,6 +103,7 @@ TABLE = Table(
         Column("narrowed", "VARCHAR", PLAIN),
         Column("narrowed_exact", "VARCHAR", PLAIN),
         Column("awaited", "BOOLEAN", PLAIN),
+        Column("read", "BOOLEAN", PLAIN),
     ),
     # `ordinal` alone would tie across callers; `caller` first is what makes
     # the ordering total, the same reason `shape_fields` orders by

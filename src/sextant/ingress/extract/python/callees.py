@@ -419,29 +419,48 @@ class Callees:
         callee = self.on_value(
             self._reading.value(node.value, scope), node.attr, scope, declared=declared
         )
-        made = self._reading.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
+        read = replace(callee, target=target(defining, node.attr), read=True)
+        made = self._reading.invoke(read, [], scope)
         if made.source is not None and typed is not None:
             scope.body.returned[made.source] = typed
         return made
 
-    def parameter_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
-        """`request.method` where `request` is a parameter whose class is not known (approved
-        2026-11-23, spec 2026-11-23-python-django-redesign §2 item 13): the read
-        `attribute_read` writes for a known class, a call named as the attribute on the value,
-        with no owner and no arguments; the resolver names the owner where it can, as it does
-        for a method call on such a value. A parameter whose written class neither declares the
-        attribute (R23's field) nor has its type written (`attribute_read`) gets the same
-        call, which the resolver binds to that class. The value read is the call's result,
-        of no known type, so a call made on it has that read as its receiver
-        (`request.GET.get('q')`). None where no call is written."""
-        if self._state.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
+    def value_read(
+        self, node: ast.Attribute, base: CallArgument, scope: Scope
+    ) -> CallArgument | None:
+        """`request.method`, `hub.reg.name`: an attribute read on the value `base`, whose class or
+        whose attribute's type this file does not know (approved 2026-11-23, spec
+        2026-11-23-python-django-redesign §2 item 13, for a parameter; 2026-12-23 for every value):
+        the read `attribute_read` writes for a known class, a site named as the attribute, marked
+        `read`, with no arguments; the resolver names the owner where the facts leave it out. The
+        value read is the site's result, so a call made on it has that read as its receiver. None
+        where the facts do not name `base`, or it is a class, whose attribute is a name."""
+        if self._state.rereading or (
+            base.source is None and base.kind not in ("parameter", "field", "instance")
+        ):
             return None
         if self._names.targets(node.value, scope) is not None:
             return None
-        held = self._names.local(node.value.id, scope.frame)
-        if held is not None and held.kind == "parameter":
-            return self._reading.invoke(self.on_value(held, node.attr, scope), [], scope)
-        return None
+        on_self = isinstance(node.value, ast.Attribute) and self._names.is_self(
+            node.value.value, scope
+        )
+        callee = self.on_value(base, node.attr, scope, on_self=on_self)
+        return self._reading.invoke(replace(callee, read=True), [], scope)
+
+    def own_property(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
+        """`self.prop`, `prop` a property of the class or of a parent: the read runs its getter,
+        a site of the class's own method, as a call `self.prop()` would be. None for any other
+        attribute, and for a read on `cls`, which runs no getter."""
+        if (
+            self._state.rereading
+            or scope.owner is None
+            or not isinstance(node.value, ast.Name)
+            or self._names.class_receiver(node.value, scope)
+            or not self._attributes.is_property(scope.owner, node.attr)
+        ):
+            return None
+        getter = Callee(target(scope.owner, node.attr), "virtual", read=True)
+        return self._reading.invoke(getter, [], scope)
 
 
 def _field_of(target: Target) -> str | None:

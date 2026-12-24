@@ -23,6 +23,7 @@ from sextant.application.resolve.base.written_types import (
     same_type,
     substituted,
 )
+from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.rows import called_function, owner_and_name
@@ -55,11 +56,12 @@ from sextant.domain.type_solving import (
 class Returns:
     """Reads what a called body returns.
 
-    One per walk: it holds its walk (`Walking`), which works out every position it reads, and
-    `Decided`."""
+    One per walk: it holds its walk (`Walking`), which works out every position it reads,
+    `Decided` and `AttributeTypes`."""
 
-    def __init__(self, walk: Walking, decided: Decided) -> None:
+    def __init__(self, walk: Walking, decided: Decided, attributes: AttributeTypes) -> None:
         self._walk = walk
+        self._attributes = attributes
         self._decided = decided
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
@@ -171,6 +173,10 @@ class Returns:
                     (path, answer if answer.kind == UNRESOLVED else unresolved(NOT_READABLE))
                 )
                 continue
+            held = self._attributes.answers(row, owner, path, frames, answer.arguments)
+            if held is not None:
+                reached.extend(held)
+                continue
             bound = {**row, "owner": owner}
             found = False
             for callee in dispatch.candidates(bound):
@@ -206,6 +212,13 @@ class Returns:
                 unread = dispatch.boundary(owner, str(row["name"]), str(row["descriptor"]))
                 reached.append((path, unresolved(NOT_READABLE if unread is None else EXTERNAL)))
         return tuple(reached)
+
+    def attribute(
+        self, row: Mapping[str, Any], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...] | None:
+        """What the attribute read `row` gives on the class its facts name (`AttributeTypes`)."""
+        given = self._types.receiver_arguments(row)
+        return self._attributes.answers(row, str(row["owner"]), trail, frames, given)
 
     def self_answers(
         self, row: Mapping[str, Any], callee: str, owner: object

@@ -405,6 +405,11 @@ SEXTANT_VERSION = version("sextant")
 #             entry, and a new entry stored in it later is a write of the name (ruled
 #             2026-12-22 by the user), where the value was `unresolved` and the store a
 #             `__setitem__` call. Every module's facts are read again once.
-FACT_SCHEMA_VERSION = 31
+#     32      a Python call site gains `read` (approved by the user 2026-12-23): true where the
+#             site is an attribute read (`hub.reg`), absent on a call (`hub.reg()`), which had
+#             the same fact. A read is written on every value the facts name, where it was
+#             written on a parameter alone, and a read of a property on the method's own object
+#             is a site of its getter.
+FACT_SCHEMA_VERSION = 32
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

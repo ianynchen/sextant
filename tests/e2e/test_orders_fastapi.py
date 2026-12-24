@@ -880,6 +880,15 @@ PINNED: dict[str, list[tuple[object, ...]]] = {
         ("app/clients#reserve", 2, "static", "requests/api#put", None, "resolved"),
         ("app/clients#ship", 0, "virtual", "httpx/_client/Client#post", None, "resolved"),
         ("app/clients#status", 0, "virtual", "httpx/_client/Client#get", None, "resolved"),
+        # A read: `status_code` is an attribute the library sets on each object.
+        (
+            "app/clients#status",
+            1,
+            "virtual",
+            "httpx/_models/Response#status_code",
+            None,
+            "resolved",
+        ),
         ("app/clients#stock", 1, "static", "requests/api#get", None, "resolved"),
         ("app/clients#stock", 2, "virtual", "requests/models/Response#json", None, "resolved"),
         ("app/clients#stock", 3, "virtual", None, None, "unresolved"),

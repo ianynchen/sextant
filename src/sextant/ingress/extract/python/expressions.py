@@ -126,7 +126,8 @@ class Expressions:
 
     def _attribute(self, node: ast.Attribute, scope: Scope) -> CallArgument:
         if self._jobs.names.is_self(node.value, scope):
-            return CallArgument(kind="field", symbol=f"{scope.owner}{node.attr}.")
+            field = CallArgument(kind="field", symbol=f"{scope.owner}{node.attr}.")
+            return self._jobs.callees.own_property(node, scope) or field
         attribute = self._jobs.callees.attribute_read(node, scope)
         if attribute is not None:
             return attribute
@@ -140,7 +141,7 @@ class Expressions:
         held = self._jobs.names.typed(node.value, base, scope) or hinted(base, scope)
         defining = None if held is None else self._jobs.attributes.member_field(held, node.attr)
         if defining is None:
-            opened = self._jobs.callees.parameter_read(node, scope) or UNKNOWN
+            opened = self._jobs.callees.value_read(node, base, scope) or UNKNOWN
             # The name read on a value of no known class, for a reader that counts reads (D2).
             return (
                 opened.model_copy(update={"attribute": node.attr})

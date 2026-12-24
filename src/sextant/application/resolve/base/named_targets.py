@@ -7,7 +7,7 @@
   target on the library type names a method that does not exist. It is none. With no class below
   that has it, the name may be an attribute the library sets on its objects
   (`response.status_code`), which a type header does not list: the target stays, except on a
-  call that writes arguments, which reads no attribute.
+  call, which reads no attribute (D00 §5 `read`).
 """
 
 from dataclasses import dataclass
@@ -26,9 +26,9 @@ class NamedTargets:
     dispatch: Dispatch
     checker_only: frozenset[str]
 
-    def owner_of(self, owner: str, name: str, passes: bool = False) -> str | None:
+    def owner_of(self, owner: str, name: str, called: bool = False) -> str | None:
         """The class a target of a call of `name` on `owner` names; None where no class of
-        its lookup order has the method and the call `passes` arguments or a class below it has
+        its lookup order has it and `name` is `called`, not read, or a class below it has
         it, or a class of the module that shares a parent with it does (Django makes a
         relation's manager from the project's). `owner`
         itself for a type of the module, one whose order was not all read, and a method the
@@ -55,7 +55,7 @@ class NamedTargets:
         any_name = any(_ANSWERS_ANY_NAME & dispatch.header_names.get(one, set()) for one in order)
         if not read or any_name:
             return owner
-        if passes:
+        if called:
             return None
         below = {*dispatch.subtypes.get(owner, ())}
         for parent in order[1:]:
@@ -79,7 +79,7 @@ def runs_nothing(names: NamedTargets, site: dict[str, object]) -> bool:
         site["invoke_kind"] == VIRTUAL
         and site["owner"] is not None
         and names.owner_of(
-            bare_descriptor(str(site["owner"])), str(site["name"]), bool(site["arguments"])
+            bare_descriptor(str(site["owner"])), str(site["name"]), not site.get("read")
         )
         is None
     )

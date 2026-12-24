@@ -1638,6 +1638,13 @@ above:
   value: a call of a function `modifiers.async` marks (U9), or of a library `async def`, is
   not read through `__await__` again, and a class with no `__await__` is the awaited value as
   it is.
+- **`read`** (fact schema 32, approved by the user 2026-12-23): `true` on a Python site that is an
+  attribute read (`hub.reg`), absent on a call (`hub.reg()`) and on the JVM. The value is what
+  the attribute holds, never what calling it gives, as `getfield` is not `invokevirtual`. The
+  site names the attribute, takes no arguments, and is written on every value the facts name (a
+  parameter, a call's result, an attribute, an object made here), each read of a chain on the
+  result of the one before; a property read on the method's own object (`self.prop`) is a site of
+  its getter. A read of a field a class of the same file declares stays a `field` entry (R23).
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

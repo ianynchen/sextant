@@ -20,6 +20,7 @@ from sextant.application.resolve.passes.call_edges import record_call_edges
 from sextant.application.resolve.passes.return_flow import record_return_flows
 from sextant.application.resolve.values import core
 from sextant.application.resolve.values.asker_frames import AskerFrames
+from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.parameter_markers import (
@@ -311,7 +312,7 @@ def test_a_new_part_is_one_class():
     wanted = {name for name in (*vars(Walking), *Walking.__annotations__) if name[0] != "_"}
     # `read` is the stub's own record, not a member of `Walking`.
     assert {name for name in dir(stub) if name[0] != "_"} - {"read"} == wanted
-    part = _AsyncSource(walk, Returns(walk, Decided(walk, AskerFrames())))
+    part = _AsyncSource(walk, Returns(walk, Decided(walk, AskerFrames()), AttributeTypes(walk)))
 
     assert part.of((PARAMETER, "m", 0), ("m", 1)) == ("fixed", True)
     assert part.of((PARAMETER, "m", 0), ("m", 2)) == ("fixed", False)

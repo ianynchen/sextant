@@ -680,6 +680,11 @@ class CallSiteFact(BaseModel):
     # gives, never the awaitable itself. Absent where the result is not awaited there (it may
     # be awaited later, through a name), and on the JVM.
     awaited: bool | None = None
+    # Fact schema 32 (approved by the user 2026-12-23): on a Python site that is an attribute
+    # read (`hub.reg`, with no parentheses), True: the value is what the attribute holds, never
+    # what calling it gives, as a class file's `getfield` is not an `invokevirtual`. Absent on
+    # every call, and on the JVM.
+    read: bool | None = None
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

@@ -159,6 +159,11 @@ def outer_type_of(descriptor: str) -> str:
     return descriptor if index == -1 else body[:index] + "#"
 
 
+def root_package(descriptor: str) -> str:
+    """The first segment of a type's path: `app` of `app/a/One#`, `One` of `One#`."""
+    return descriptor.split("/", 1)[0].removesuffix("#")
+
+
 def member_name(descriptor: str) -> str:
     """The segment after the last `#`, trailing `.` stripped — a descriptor
     with no `#` returns itself minus any trailing `.` (D00 §5a)."""

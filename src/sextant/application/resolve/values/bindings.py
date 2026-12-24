@@ -14,6 +14,7 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.base.written_types import SELF, TypeReads
+from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.objects import Objects
@@ -37,7 +38,7 @@ class Bindings:
     """Reads a name or attribute binding.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads, and
-    `OutsideReads`, `BindingWrites`, `Objects` and `CallIdentity`."""
+    `OutsideReads`, `BindingWrites`, `Objects`, `CallIdentity` and `AttributeTypes`."""
 
     def __init__(
         self,
@@ -46,8 +47,10 @@ class Bindings:
         writes: BindingWrites,
         objects: Objects,
         identity: CallIdentity,
+        attributes: AttributeTypes,
     ) -> None:
         self._walk = walk
+        self._attributes = attributes
         self._writes = writes
         self._objects = objects
         self._identity = identity
@@ -125,6 +128,8 @@ class Bindings:
         declared = self._declared_field(
             symbol, bool(written_ones) and not self._classes.class_body_only(written_ones)
         )
+        if not declared and self._walk.reader.declared_types:
+            declared = self._attributes.assigned(symbol, written_ones)
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
         if not written_ones:

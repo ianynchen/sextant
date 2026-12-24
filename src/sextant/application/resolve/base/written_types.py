@@ -37,6 +37,7 @@ from sextant.domain.symbols import (
     dotted_package,
     is_type_descriptor,
     method_descriptor,
+    root_package,
     simple_name,
 )
 from sextant.domain.type_solving import (
@@ -144,7 +145,9 @@ def same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
 
 
 def declared_classes(
-    written: Mapping[str, Any], dispatch: Dispatch | None
+    written: Mapping[str, Any],
+    dispatch: Dispatch | None,
+    packages: frozenset[str] = frozenset(),
 ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
     """The classes a declared type reference (`TypeRef`, as a fact writes it) names: itself,
     or each member of a union, `None` aside, each with whether the value IS the class: a
@@ -153,7 +156,9 @@ def declared_classes(
     it, as JSON text (A12, `Answer.arguments`). Empty where one names no class the
     workspace knows: `Any`, the root type every value is, a type variable, a type the file
     did not name, or a name no class of the module or type header carries (an alias another
-    file assigns, `Logger = structlog.stdlib.BoundLogger`, is a field, not a class)."""
+    file assigns, `Logger = structlog.stdlib.BoundLogger`, is a field, not a class). A type of a
+    package none of which was read (`packages` names those that were, where the reader has them:
+    a library that is not installed) is the class it is written as: no code says otherwise."""
     if dispatch is None:
         return ()
 
@@ -180,7 +185,11 @@ def declared_classes(
     if not named or not all(
         is_type_descriptor(m)
         and m not in (_ANY, dispatch.root)
-        and (m in dispatch.scanned or m in dispatch.headers)
+        and (
+            m in dispatch.scanned
+            or m in dispatch.headers
+            or (bool(packages) and root_package(m) not in packages)
+        )
         for m, _, _ in named
     ):
         return ()
@@ -242,6 +251,12 @@ class TypeReads:
         self.generic_bases = generic_bases(workspace) if headers else {}
         # Which names another file imports are classes (`argument_type`).
         self._class_names = class_names(workspace) if headers else None
+        # The packages of which any class was read (`declared_classes`).
+        self._packages = (
+            frozenset(map(root_package, {*self._dispatch.scanned, *self._dispatch.headers}))
+            if headers and self._dispatch is not None
+            else frozenset()
+        )
         # `_mapping`'s answers, per class.
         self._mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = {}
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
@@ -327,7 +342,7 @@ class TypeReads:
         held = self._classes_of.get(id(written))
         if held is not None and held[0] is written:
             return held[1]
-        found = declared_classes(written, self._dispatch)
+        found = declared_classes(written, self._dispatch, self._packages)
         self._classes_of[id(written)] = (written, found)
         return found
 
@@ -617,7 +632,7 @@ class TypeReads:
                     return ()
                 continue
             given = None if returns is None else self.mapped(returns, held, declaring, arguments)
-            return () if given is None else declared_classes(given, dispatch)
+            return () if given is None else declared_classes(given, dispatch, self._packages)
         return ()
 
     def _declares_get(self, held: str) -> str | None:

@@ -14,7 +14,6 @@ from test_generics import _owner_of, _sites, _write
 
 from sextant.application.ports.scanner import ScanRequest
 from sextant.domain.factfile import read_fact_tree
-from sextant.domain.facts import CallArgument
 from sextant.ingress.extract.python.scanner import PythonScanner
 
 
@@ -417,8 +416,8 @@ def test_an_attribute_read_on_a_parameter_of_unknown_class_is_an_ownerless_call(
     """`request.method` with `request` a parameter whose class is not known (approved
     2026-11-23, spec 2026-11-23-python-django-redesign §2 item 13): the call fact a known
     class's attribute read writes, named as the attribute, on that parameter, with no owner
-    and no arguments. The value read stays `unresolved`; a read on a local or on `self` writes
-    no such call."""
+    and no arguments, marked `read`. The value read stays `unresolved`. A read on what a call
+    gave is the same call on that value; an unknown attribute of `self` writes none."""
     tree = _scan(
         tmp_path,
         {
@@ -435,11 +434,11 @@ def test_an_attribute_read_on_a_parameter_of_unknown_class_is_an_ownerless_call(
     )
 
     reads = [
-        (site.target.owner, site.receiver_parameter, site.arguments)
+        (site.target.owner, site.receiver_parameter, site.arguments, site.read)
         for site in _sites(tree, "app/run#f(")
         if site.target.name == "method"
     ]
-    assert reads == [(None, 0, [])]
+    assert reads == [(None, None, [], True), (None, 0, [], True)]
     assert [
         (site.target.owner, site.receiver_parameter)
         for site in _sites(tree, "app/run/C#m(")
@@ -547,7 +546,9 @@ def test_a_property_read_keeps_its_fact(tmp_path: Path):
     )
     for caller in ("app/main#f", "app/main#h"):
         argument = _argument(tree, caller, "g")
-        assert argument == CallArgument(kind="unresolved")
+        # The value is what the getter's site gave, and names no field.
+        assert (argument.kind, argument.symbol) == ("unresolved", None)
+        assert argument.source is not None
 
 
 def test_a_class_body_write_member_is_a_field(tmp_path: Path):
@@ -592,3 +593,44 @@ def test_a_decorated_def_that_is_no_property_is_a_field(tmp_path: Path):
     )
     assert _argument(tree, "app/main#f", "g").symbol == "app/main/B#s."
     assert _argument(tree, "app/main#h", "g").symbol == "app/main/B#c."
+
+
+# -- the mark `read` (fact schema 32, approved 2026-12-23) -----------------------------------
+
+
+def _body(tmp_path: Path, body: str, caller: str = "app/a#f(sig_dd69782a)."):
+    tree = _scan(tmp_path, {"app/a.py": body})
+    return [(c.target.name, c.read, c.receiver, c.result) for c in _sites(tree, caller)]
+
+
+def test_a_read_is_marked_and_a_call_is_not(tmp_path: Path):
+    calls = _body(tmp_path, "def f(h):\n    h.x\n    h.x()\n")
+    assert [(name, read) for name, read, _, _ in calls] == [("x", True), ("x", None)]
+
+
+def test_each_read_of_a_chain_is_a_read_on_the_one_before(tmp_path: Path):
+    calls = _body(tmp_path, "def f(h):\n    h.a.b.go()\n")
+    assert [(name, read) for name, read, _, _ in calls] == [("a", True), ("b", True), ("go", None)]
+    assert calls[1][2] == calls[0][3]
+    assert calls[2][2] == calls[1][3]
+
+
+def test_a_read_on_what_a_call_gives_and_on_an_attribute_of_self(tmp_path: Path):
+    calls = _body(tmp_path, "def make(): ...\ndef f():\n    x = make()\n    x.a.go()\n")
+    assert [(name, read) for name, read, _, _ in calls] == [
+        ("make", None),
+        ("a", True),
+        ("go", None),
+    ]
+    source = "class C:\n    def f(self):\n        self.h.a.go()\n"
+    calls = _body(tmp_path / "2", source, "app/a/C#f(sig_dd69782a).")
+    assert [(name, read) for name, read, _, _ in calls] == [("a", True), ("go", None)]
+
+
+def test_a_property_of_self_is_a_read_of_its_getter(tmp_path: Path):
+    source = (
+        "class P:\n    @property\n    def x(self):\n        return 1\n"
+        "class C(P):\n    def f(self):\n        return self.x\n"
+    )
+    calls = _body(tmp_path, source, "app/a/C#f(sig_dd69782a).")
+    assert [(name, read) for name, read, _, _ in calls] == [("x", True)]

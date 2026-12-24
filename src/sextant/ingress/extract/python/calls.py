@@ -61,6 +61,8 @@ class Callee:
     # `typed` is what a function of this file declares it returns (`Body.declared`), not
     # the receiver's own written type: it gives the call no owner.
     hinted: bool = False
+    # An attribute read, with no parentheses (D00 §5 `read`).
+    read: bool = False
     # The body a `dynamic` site makes (D00 §5 `implementation`): a function with captures.
     implementation: str | None = None
     # The classes an `isinstance` test narrows the receiver to, where they are several (D00

@@ -14,6 +14,7 @@ from sextant.domain.symbols import (
     owner_of,
     parameter_types,
     returned_type,
+    root_package,
     short_class_name,
     simple_name,
     type_descriptor,
@@ -258,3 +259,11 @@ def test_with_method_name_keeps_the_owner_the_arguments_and_the_coordinates():
         == "sextant-python pypi shop 1 app/run/C#m(sig_1)."
     )
     assert with_method_name("app/run#f(sig_1).", "<clinit>") == "app/run#<clinit>(sig_1)."
+
+
+@pytest.mark.parametrize(
+    ("descriptor", "package"),
+    [("app/a/One#", "app"), ("app/One#", "app"), ("One#", "One")],
+)
+def test_the_root_package_is_the_first_segment(descriptor: str, package: str):
+    assert root_package(descriptor) == package
