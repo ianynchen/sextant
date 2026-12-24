@@ -10,6 +10,7 @@ value one object holds.
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sextant.application.resolve.base.dispatch import SPECIAL
 from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
@@ -68,15 +69,21 @@ class AttributeTypes:
         # The written type first: it is the type for the owner of a call (ruled 2026-12-02), and
         # the values are those of every object of the class (`coordinator.data`, which each of
         # Home Assistant's integrations fills with its own).
+        # `super().objects` is what the parent's own class says, whatever a class below writes.
+        on = (
+            frozenset((owner,))
+            if row["invoke_kind"] == SPECIAL
+            else self._classes.type_and_below(owner)
+        )
         declared = self.declared(
             symbol,
             bool(assigning) and not self._classes.class_body_only(assigning),
             (owner, arguments),
+            on,
         )
         if declared:
             return tuple((path, one) for one in declared)
-        below = self._classes.type_and_below(owner)
-        reached = self._walk.resolve((BINDING, symbol, below), path, frames)
+        reached = self._walk.resolve((BINDING, symbol, on), path, frames)
         if any(answer.kind != UNRESOLVED for _, answer in reached):
             return reached
         assigned = self.assigned(symbol, [one for one in namespace if written.get(one)], arguments)
@@ -87,6 +94,7 @@ class AttributeTypes:
         symbol: str,
         on_instance: bool = False,
         read_on: tuple[str, tuple[str, ...]] | None = None,
+        own: frozenset[str] | None = None,
     ) -> tuple[Answer, ...]:
         """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
         type reader: each declaration's class, or each class of its union. None where the reader is
@@ -97,7 +105,8 @@ class AttributeTypes:
         (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
         else every class is held to `plain_attribute`. `read_on`: the class of the object read
         and its type arguments, which fill the type its class declares; a subclass is then one
-        more class only where it declares the attribute again."""
+        more class only where it declares the attribute again. `own`: the classes the method's
+        own object can be, where they are known; each other class's declaration is left out."""
         if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
@@ -105,6 +114,8 @@ class AttributeTypes:
         owner, arguments = read_on or (None, ())
         for one, reader in declaring:
             if owner is not None and reader != owner and (one, owner) in declaring:
+                continue
+            if own is not None and reader is not None and reader not in own:
                 continue
             written = self._index.declared.declared_fields.get(one)
             if written is not None and reader is not None:

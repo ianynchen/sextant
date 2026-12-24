@@ -129,8 +129,11 @@ class Bindings:
         # on every type of the read's namespace (ruling R33), one answer per class. A write
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
+        on = own if read_on is None else self._own_classes(symbol, trail, frames)
         declared = self._attributes.declared(
-            symbol, bool(written_ones) and not self._classes.class_body_only(written_ones)
+            symbol,
+            bool(written_ones) and not self._classes.class_body_only(written_ones),
+            own=on,
         )
         if not declared and self._walk.reader.declared_types:
             declared = self._attributes.assigned(symbol, written_ones)
@@ -179,8 +182,10 @@ class Bindings:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
             # fills the type arguments a written value leaves open (`narrower_classes`: `XS: list[A]
-            # = [A(), B()]` is a `list[A]`). Not a narrower class: a subclass's declaration
-            # (`processor: GoveeProcessor`) is among them, and no type of the base's objects.
+            # = [A(), B()]` is a `list[A]`). Where the classes of the object are known, the type
+            # each writes for the attribute is narrower than one its parent's code is written
+            # with (`description: SwitchDescription`, passed to a base class's constructor).
+            # Not else: a subclass's declaration is among them, and no type of the base's objects.
             reached = [
                 typed
                 for path, answer in reached
@@ -189,7 +194,9 @@ class Bindings:
                     if answer.kind == UNRESOLVED
                     else [
                         (path, one)
-                        for one in self._types.narrower_classes(answer, declared, subclasses=False)
+                        for one in self._types.narrower_classes(
+                            answer, declared, subclasses=on is not None and answer.declared
+                        )
                     ]
                     or [(path, answer)]
                 )
@@ -282,6 +289,12 @@ class Bindings:
             trail,
             frames,
         )
+
+    def _own_classes(self, symbol: str, trail: Trail, frames: "Frames") -> frozenset[str] | None:
+        """The classes of the object the method of the innermost frame reads `symbol` on."""
+        method = frames[-1][0]
+        found = self._own_object.narrowed(method, trail, frames)
+        return self._classes.own_object(symbol, method) if found is None else found
 
     def _own_writes(
         self, symbol: str, own: frozenset[str], trail: Trail, frames: "Frames"

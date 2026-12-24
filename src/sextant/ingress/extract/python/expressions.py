@@ -128,7 +128,8 @@ class Expressions:
         if self._jobs.names.is_self(node.value, scope):
             field = CallArgument(kind="field", symbol=f"{scope.owner}{node.attr}.")
             return self._jobs.callees.own_property(node, scope) or field
-        attribute = self._jobs.callees.attribute_read(node, scope)
+        callees = self._jobs.callees
+        attribute = callees.super_read(node, scope) or callees.attribute_read(node, scope)
         if attribute is not None:
             return attribute
         dotted = self._dotted(node, scope)

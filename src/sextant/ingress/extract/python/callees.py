@@ -198,11 +198,42 @@ class Callees:
         """`super().m()` from a method: `special` on the class's first written parent, as
         the JVM's `super.m()` names the direct superclass. The `super()` call itself is
         the receiver, as `aload_0` is, and is not written."""
-        method = INIT if name == "__init__" else name
         if scope.super_owner is not None:
-            itself = None if scope.owner is None else TypeRef(symbol=scope.owner)
-            return Callee(target(scope.super_owner, method), "special", typed=itself)
+            return self._parents(scope.super_owner, name, scope)
+        method = INIT if name == "__init__" else name
         return Callee(target(None, method), "virtual", scope.body.value_id())
+
+    def of_named_parent(self, node: ast.Call, scope: Scope) -> Callee | None:
+        """`Base.m(self, …)` in a method of a class below `Base`: the call `super().m(…)` is,
+        naming its class, with the method's own object as the receiver and no argument."""
+        func, given = node.func, node.args[0] if node.args else None
+        if (
+            not isinstance(func, ast.Attribute)
+            or not isinstance(given, ast.Name)
+            or not is_dotted(func.value)
+            or not self._names.is_self(given, scope)
+            or self._names.class_receiver(given, scope)
+        ):
+            return None
+        parent = self._names.class_named(func.value, scope)
+        if parent is None or parent not in self._parents_of(scope.owner):
+            return None
+        unnarrow(scope)
+        return self._parents(parent, func.attr, scope)
+
+    def _parents_of(self, owner: str) -> frozenset[str]:
+        """The classes above `owner`; its written parents where one of them is not read."""
+        order = self._state.hierarchy.order(owner)
+        if order is None:
+            shape = self._state.hierarchy.shape_of(owner)
+            order = [] if shape is None else [*(shape.bases or ())]
+        return frozenset(entry.symbol for entry in order) - {owner}
+
+    def _parents(self, parent: str, name: str, scope: Scope) -> Callee:
+        """A call of `parent`'s method on the method's own object."""
+        method = INIT if name == "__init__" else name
+        itself = None if scope.owner is None else TypeRef(symbol=scope.owner)
+        return Callee(target(parent, method), "special", typed=itself)
 
     def on_value(
         self,
@@ -446,6 +477,13 @@ class Callees:
         )
         callee = self.on_value(base, node.attr, scope, on_self=on_self)
         return self._reading.invoke(replace(callee, read=True), [], scope)
+
+    def super_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
+        """`super().prop`: the read `own_property` writes, on the class `super().m()` names.
+        None for a read of any other value, and where that class is not known."""
+        if self._state.rereading or scope.super_owner is None or not _is_super(node.value, scope):
+            return None
+        return self._reading.invoke(replace(self._super(node.attr, scope), read=True), [], scope)
 
     def own_property(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
         """`self.prop`, `prop` a property of the class or of a parent: the read runs its getter,

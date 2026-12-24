@@ -104,11 +104,13 @@ class CallSites:
             # Calling a `NewType` hands its argument back (the typing specification): no call
             # runs that the facts could name, and the value is the argument.
             return self._reading.value(node.args[0], scope)
-        callee = self._callees.callee(node.func, scope)
+        on_self = self._callees.of_named_parent(node, scope)
+        callee = on_self or self._callees.callee(node.func, scope)
+        written = node.args if on_self is None else node.args[1:]
         positional = []
         types: list[TypeRef | None] = []
         type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
-        for position, argument in enumerate(node.args):
+        for position, argument in enumerate(written):
             if position == type_at:
                 positional.append(self._protocols.type_form(argument, scope))
                 types.append(class_object_form(argument, scope))

@@ -88,6 +88,7 @@ VIRTUAL_DISPATCH = frozenset({"virtual", "interface"})
 VIRTUAL = "virtual"
 # A call that names the class whose method runs: no override.
 STATIC = "static"
+SPECIAL = "special"
 DYNAMIC = "dynamic"
 # `G-52`: a throw site is call-site-shaped but dispatches to NO method — its target is
 # the thrown exception TYPE and it carries no `name` and no `descriptor` (D00 §5). Every

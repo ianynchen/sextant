@@ -1,4 +1,4 @@
-"""Names the class a call on a library type runs a method of, where no body of it was read.
+"""Names the class a call runs a method of, where no body of it was read.
 
 - A type file states classes only a type checker sees (`@type_check_only`, `request.POST` as an
   `_ImmutableQueryDict`): the target is the real class it stands for.
@@ -8,14 +8,18 @@
   that has it, the name may be an attribute the library sets on its objects
   (`response.status_code`), which a type header does not list: the target stays, except on a
   call, which reads no attribute (D00 §5 `read`).
+- A Python class every member of which was read, and that has no such member
+  (`description.value_fn`, `value_fn` a field of a class below `Description`): the line never
+  runs on an object of it. No target rather than a wrong one.
 """
 
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, field
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.class_names import checker_only
 from sextant.application.resolve.base.dispatch import VIRTUAL, Dispatch, dispatch_of
-from sextant.domain.symbols import bare_descriptor
+from sextant.domain.symbols import bare_descriptor, member_name, owner_of
 
 # What answers a read of a name no class of the order has.
 _ANSWERS_ANY_NAME = frozenset({"__getattr__", "__getattribute__"})
@@ -25,6 +29,39 @@ _ANSWERS_ANY_NAME = frozenset({"__getattr__", "__getattribute__"})
 class NamedTargets:
     dispatch: Dispatch
     checker_only: frozenset[str]
+    # Each Python class of the module to the names of its attributes, written or declared.
+    attributes: dict[str, frozenset[str]] = field(default_factory=dict)
+    # `lacks`' answers.
+    _lacking: dict[tuple[str, str], bool] = field(default_factory=dict, compare=False, repr=False)
+
+    def lacks(self, owner: str, name: str) -> bool:
+        """Whether `owner` is a class whose every member was read and `name` is none of them. A
+        library's own class is not one: it may set an attribute on its objects that its header
+        does not list, where the platform's type files state every one."""
+        if not self.attributes or name.startswith(("<", "__")):
+            return False
+        key = (owner, name)
+        if key not in self._lacking:
+            self._lacking[key] = self._lacks(owner, name)
+        return self._lacking[key]
+
+    def _lacks(self, owner: str, name: str) -> bool:
+        dispatch = self.dispatch
+        order, unread = dispatch.order_through_headers(owner)
+        if unread is not None:
+            return False
+        for one in order:
+            if one in dispatch.scanned:
+                names = self.attributes.get(one, frozenset()) | dispatch.declared_names.get(
+                    one, set()
+                )
+            elif one in dispatch.platform and one in dispatch.header_names:
+                names = dispatch.header_names[one]
+            else:
+                return False
+            if name in names or _ANSWERS_ANY_NAME & names:
+                return False
+        return True
 
     def owner_of(self, owner: str, name: str, called: bool = False) -> str | None:
         """The class a target of a call of `name` on `owner` names; None where no class of
@@ -69,17 +106,30 @@ def named_targets(workspace: Workspace) -> NamedTargets:
 
 
 def _named_targets(workspace: Workspace) -> NamedTargets:
-    return NamedTargets(dispatch_of(workspace), checker_only(workspace))
+    dispatch = dispatch_of(workspace)
+    return NamedTargets(
+        dispatch,
+        checker_only(workspace),
+        _attributes(workspace) if dispatch.rules.attributes_by_name else {},
+    )
+
+
+def _attributes(workspace: Workspace) -> dict[str, frozenset[str]]:
+    """The names each class holds a value under: the fields it declares, and those code writes."""
+    found: dict[str, set[str]] = defaultdict(set)
+    for query, column in (("declared_symbols", "symbol"), ("field_writes", "field")):
+        for row in workspace.query(query):
+            bare = "" if row[column] is None else bare_descriptor(str(row[column]))
+            owner = owner_of(bare) if bare.endswith(".") and not bare.endswith(").") else None
+            if owner is not None:
+                found[owner].add(member_name(bare))
+    return {owner: frozenset(names) for owner, names in found.items()}
 
 
 def runs_nothing(names: NamedTargets, site: dict[str, object]) -> bool:
     """Whether `site`, a call on a value of a type its facts or its binding name, names a
     method that type does not have."""
-    return (
-        site["invoke_kind"] == VIRTUAL
-        and site["owner"] is not None
-        and names.owner_of(
-            bare_descriptor(str(site["owner"])), str(site["name"]), not site.get("read")
-        )
-        is None
-    )
+    if site["invoke_kind"] != VIRTUAL or site["owner"] is None:
+        return False
+    owner, name = bare_descriptor(str(site["owner"])), str(site["name"])
+    return names.owner_of(owner, name, not site.get("read")) is None or names.lacks(owner, name)

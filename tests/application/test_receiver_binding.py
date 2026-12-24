@@ -2246,4 +2246,6 @@ def test_a_method_called_on_a_named_class_runs_that_classs_own(
     workspace.close()
     found = [bare_descriptor(str(row["callee"])).split("(")[0].split("/")[-1] for row in edges]
     assert sorted(found) == sorted(callees)
-    assert {row["invoke_kind"] for row in edges} == {"virtual"}
+    # A method that hands `self` to its parent's calls it as `super()` does.
+    kind = "special" if caller.startswith("Mine") else "virtual"
+    assert {row["invoke_kind"] for row in edges} == {kind}

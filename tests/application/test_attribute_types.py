@@ -318,3 +318,140 @@ def test_a_base_class_method_is_read_for_the_object_it_is_called_on(tmp_path: Pa
 def test_a_read_through_the_base_class_takes_what_each_class_gives(tmp_path: Path):
     use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.held.go()\n"
     assert _owners(tmp_path, _FETCHED, use, "go")[0] == [_ONE, _TWO]
+
+
+_NAMED_PARENT = """
+from app.a import One, Two
+class Hub:
+    def __init__(self, held):
+        self.held = held
+    def fill(self, late):
+        self.late = late
+class First(Hub):
+    def __init__(self):
+        super().__init__(One())
+        super().fill(One())
+    def use(self):
+        self.held.go()
+    def use_late(self):
+        self.late.go()
+class Second(Hub):
+    def __init__(self):
+        Hub.__init__(self, Two())
+        Hub.fill(self, Two())
+"""
+
+
+@pytest.mark.parametrize("use", ["use", "use_late"])
+def test_a_call_that_hands_self_to_a_parents_method_is_on_the_methods_own_object(
+    tmp_path: Path, use: str
+):
+    """`Hub.__init__(self, Two())` in `Second` runs on a `Second`, as `super().__init__(...)`
+    does: no `First` holds the `Two`."""
+    caller = f"app/b/First#{use}(sig_dd69782a)."
+    assert _owners(tmp_path, _NAMED_PARENT, "", "go", caller) == ([_ONE], {"resolved"})
+
+
+_NARROWED = """
+from app.a import One
+class Told:
+    name: str
+class Kind(Told):
+    held: One
+class Hub:
+    told: Told
+    def __init__(self, told: Told):
+        self.told = told
+class First(Hub):
+    told: Kind
+    def use(self):
+        self.told.held.go()
+class Below(First):
+    def use_below(self):
+        self.told.held.go()
+def make(told: Told):
+    First(told)
+    Below(told)
+"""
+
+
+@pytest.mark.parametrize("caller", ["First#use", "Below#use_below"])
+def test_the_type_a_class_writes_for_an_attribute_replaces_its_parents(tmp_path: Path, caller: str):
+    """`told: Kind` in the body of `First` says what a `First` holds; the constructor of `Hub`,
+    which writes it, is written for every `Hub`."""
+    symbol = f"app/b/{caller}(sig_dd69782a)."
+    assert _owners(tmp_path, _NARROWED, "", "go", symbol) == ([_ONE], {"resolved"})
+    assert _owners(tmp_path / "read", _NARROWED, "", "held", symbol) == (
+        ["app/b/Kind#"],
+        {"resolved"},
+    )
+
+
+_PARENT_READ = """
+from app.a import One, Two
+class Hub:
+    shared = One()
+    @property
+    def held(self):
+        return One()
+class First(Hub):
+    shared = Two()
+    @property
+    def held(self):
+        return Two()
+    def use(self):
+        super().held.go()
+    def use_shared(self):
+        super().shared.go()
+"""
+
+
+@pytest.mark.parametrize("use", ["use", "use_shared"])
+def test_an_attribute_read_on_super_is_the_parents(tmp_path: Path, use: str):
+    caller = f"app/b/First#{use}(sig_dd69782a)."
+    assert _owners(tmp_path, _PARENT_READ, "", "go", caller) == ([_ONE], {"resolved"})
+
+
+def test_a_property_read_on_super_runs_the_parents_getter(tmp_path: Path):
+    caller = "app/b/First#use(sig_dd69782a)."
+    owners = _owners(tmp_path, _PARENT_READ, "", "held", caller)
+    assert owners == (["app/b/Hub#"], {"resolved"})
+
+
+_LACKING = """
+from app.a import One, Two
+class Told:
+    name: str
+class Kind(Told):
+    turn: One
+class Left:
+    def left(self): ...
+class Right:
+    def __init__(self):
+        self.at = One()
+    def right(self): ...
+class Any:
+    def __getattr__(self, name): ...
+def pick(which) -> Told: ...
+"""
+
+
+@pytest.mark.parametrize(
+    ("use", "name", "found"),
+    [
+        ("def f(told: Told):\n    told.turn\n", "turn", ([], {"unresolved"})),
+        ("def f(told: Told):\n    told.turn()\n", "turn", ([], {"unresolved"})),
+        ("def f(one: Right):\n    one.at\n", "at", (["app/b/Right#"], {"resolved"})),
+        ("def f(one: Left | Right):\n    one.right()\n", "right", (["app/b/Right#"], {"resolved"})),
+        ("def f(one: Left | Right):\n    one.at\n", "at", (["app/b/Right#"], {"resolved"})),
+        ("def f(one: str | Right):\n    one.at\n", "at", (["app/b/Right#"], {"resolved"})),
+        ("def f(one: Any):\n    one.at\n", "at", (["app/b/Any#"], {"resolved"})),
+    ],
+)
+def test_a_class_that_has_no_such_member_is_no_target(
+    tmp_path: Path, use: str, name: str, found: tuple[list[str], set[str]]
+):
+    """Every class of its lookup order was read and none has the member: the code never runs
+    that line on an object of it."""
+    uses = f"from app.b import Any, Left, Right, Told\n{use}"
+    assert _owners(tmp_path, _LACKING, uses, name) == found
