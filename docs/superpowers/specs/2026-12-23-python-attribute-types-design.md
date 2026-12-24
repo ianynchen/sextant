@@ -1,6 +1,8 @@
 # The type of an attribute in Python projects
 
-Status: draft, for approval.
+Status: approved by the user 2026-12-23, with the mark `read`, and with this condition: "make sure we
+are solving generic issues rather than specific implementation such that what we build can be easily
+expanded into other libraries and frameworks as well, with little to no modification".
 
 ## 1. Why
 
@@ -50,6 +52,14 @@ Looked up: a mark on a call site for how Python writes it → "`await` on a valu
 `external`; never another object's value" (kept, for values). JVM role: `getfield` against
 `invokevirtual`, which a class file tells apart.
 
+## 3a. Generic, not one library
+
+- No name of a library or a framework in the scanner or the resolver for this rule. What differs
+  between libraries comes from their source and their type files.
+- A property is a function given to a class that has `__get__` (Python's descriptor protocol). So
+  `functools.cached_property`, `propcache` and a project's own descriptor follow the same rule.
+- Each rule is tested on plain classes, and then on a second library that no test was written for.
+
 ## 4. Approaches
 
 1. **The resolver answers the type, with the mark `read` (recommended).** It has every class of the
@@ -78,6 +88,6 @@ inheritance").
 | Tell the truth | types only; `read` keeps a call apart from a read |
 | Trust the written type | a type from a library that is not installed is still the type |
 | Generalize before special-casing | one rule for each attribute, on `self` or on another object |
-| No new concept without the user | `read` stops here for approval |
+| No new concept without the user | `read` approved 2026-12-23 |
 | Measured first | §1 |
 | Optimize early | one lookup per class and name, kept for the run; measured on Home Assistant |
