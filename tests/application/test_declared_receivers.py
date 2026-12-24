@@ -1198,6 +1198,131 @@ def test_a_class_argument_fills_a_type_variable_as_the_class(tmp_path: Path):
     workspace.close()
 
 
+def test_a_class_of_another_file_fills_a_type_variable(tmp_path: Path):
+    """The argument `Model`, a class `b.py` imports, is the class object as a class of the
+    calling file is: `make(cls: type[T]) -> T` given it gives a `Model`, by place and by name."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "def make[T](cls: type[T]) -> T:\n    return unknown()\n",
+            "b.py": "from app import a\nfrom app.a import Model, make\n"
+            "def g(u):\n    make(Model).get(u)\n"
+            "def h(u):\n    make(cls=Model).get(u)\n"
+            "def k(u):\n    make(a.Model).get(u)\n",
+        },
+    )
+    for caller in ("g", "h", "k"):
+        assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
+def test_a_name_of_another_file_that_is_not_only_a_class_fills_nothing(tmp_path: Path):
+    """`Model = pick()` after `class Model` makes the name a variable: what it holds is not
+    the class, so it fills no type variable."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "Model = pick()\n"
+            "def make[T](cls: type[T]) -> T:\n    return unknown()\n",
+            "b.py": "from app.a import Model, make\ndef g(u):\n    make(Model).get(u)\n",
+        },
+    )
+    assert _owners(workspace, "app/b#g(sig_dd69782a).", "get") != ["app/a/Model#"]
+    workspace.close()
+
+
+def test_an_argument_fills_a_type_variable_through_the_union_member_it_fits(tmp_path: Path):
+    """Django's `get_object_or_404(klass: type[T] | Manager[T] | QuerySet[T]) -> T`: the class,
+    or a box of its objects (what a function or a parameter is written to be), fills `T` with
+    the class; what a decorator not read makes of a function fills nothing. `type[T] | T` given the class has two
+    answers, `str | T` given a text has a member with no variable that takes it, and neither
+    gives a type."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "class Box[T]: pass\nclass Bag[T]: pass\n"
+            "def boxed() -> Box[Model]:\n    return unknown()\n"
+            "@unknown\ndef replaced() -> Box[Model]:\n    return unknown()\n"
+            "def pick[T](k: type[T] | Box[T] | Bag[T]) -> T:\n    return unknown()\n"
+            "def either[T](k: type[T] | T) -> T:\n    return unknown()\n"
+            "def text[T](k: Model | T) -> T:\n    return unknown()\n",
+            "b.py": "from app.a import Box, Model, boxed, either, pick, replaced, text\n"
+            "def g(u):\n    pick(Model).get(u)\n"
+            "def h(u):\n    pick(boxed()).get(u)\n"
+            "def p(b: Box[Model], u):\n    pick(b).get(u)\n"
+            "def r(u):\n    pick(replaced()).get(u)\n"
+            "def e(u):\n    either(Model).get(u)\n"
+            "def t(u):\n    text(Model()).get(u)\n",
+        },
+    )
+    for caller in ("g", "h", "p"):
+        assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") == ["app/a/Model#"]
+    for caller in ("e", "t", "r"):
+        assert _owners(workspace, f"app/b#{caller}(sig_dd69782a).", "get") != ["app/a/Model#"]
+    workspace.close()
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "collections.abc import Generator",
+        "collections.abc import Iterator",
+        "typing import Iterator",
+    ],
+)
+def test_what_a_context_manager_function_yields_is_typed_in_its_own_and_another_file(
+    tmp_path: Path, written: str
+):
+    """`with opened() as m: m.get(u)`: `opened` holds `contextmanager`'s written `Callable[P,
+    _GeneratorContextManager[T]]`, `T` what the function's written generator yields, so its
+    call is that manager and `__enter__` gives a `Model`. The overload is the one the written
+    return fits (`Generator[T, None, object]` or `Iterator[T]`)."""
+    with_it = "    with opened() as m:\n        m.get(u)\n"
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "from contextlib import contextmanager\n"
+            f"from {written}\n"
+            f"@contextmanager\ndef opened() -> {written.split()[-1]}[Model]:\n    yield unknown()\n"
+            "def g(u):\n" + with_it,
+            "b.py": "from app.a import opened\ndef g(u):\n" + with_it,
+        },
+    )
+    for file in ("a", "b"):
+        assert "app/a/Model#get(sig_dd69782a)." in _callees_of(
+            workspace, f"app/{file}#g(sig_dd69782a)."
+        )
+    workspace.close()
+
+
+def test_a_type_parameter_left_out_takes_its_written_default(tmp_path: Path):
+    """PEP 696: `Box[Model]` of `Box(Generic[T, Q])`, `Q`'s default `Bag[T]`, is `Box[Model,
+    Bag[Model]]`; `Box[Model, Handler]` keeps `Handler`; a bare `Box` fills nothing."""
+    calls = (
+        "def left_out(b: Box[Model], u):\n    b.all().one().get(u)\n"
+        "def given(b: Box[Model, Handler], u):\n    b.all()(u)\n"
+        "def bare(b: Box, u):\n    b.all().one().get(u)\n"
+    )
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _HANDLED + "from typing import Generic, TypeVar\n"
+            'T = TypeVar("T")\n'
+            "class Bag(Generic[T]):\n    def one(self) -> T:\n        return unknown()\n"
+            'Q = TypeVar("Q", default=Bag[T])\n'
+            "class Box(Generic[T, Q]):\n    def all(self) -> Q:\n        return unknown()\n"
+            + calls,
+            "b.py": "from app.a import Box, Handler, Model\n" + calls,
+        },
+    )
+    for file in ("a", "b"):
+        at = f"app/{file}#%s(sig_dd69782a)."
+        assert _owners(workspace, at % "left_out", "get") == ["app/a/Model#"]
+        assert "app/a/Handler#__call__(sig_dd69782a)." in _callees_of(workspace, at % "given")
+        assert _owners(workspace, at % "bare", "get") != ["app/a/Model#"]
+    workspace.close()
+
+
 def test_async_iteration_gives_the_awaited_element(tmp_path: Path):
     """A12: `async for m in self.stream` over an `AsyncIterator[Model]` is `__aiter__`, then
     `__anext__ -> Awaitable[_T_co]`, which `async for` awaits: `m` is a `Model`, never an
@@ -1275,6 +1400,41 @@ def test_a_dict_value_type_is_carried(tmp_path: Path):
     workspace = _resolved(tmp_path, {"a.py": _HANDLED, "b.py": _HOLDING})
     assert _owners(workspace, _HOLDER + "keyed(sig_dd69782a).", "get") == ["app/a/Model#"]
     assert _owners(workspace, _HOLDER + "kind(sig_dd69782a).", "get") == ["app/a/Model#"]
+    workspace.close()
+
+
+def test_values_of_one_class_with_other_type_arguments_are_that_class(tmp_path: Path):
+    """`[{"x": u.any()}, {"x": m.name}]` holds dicts, and a name that is a `dict[str, str]` on one
+    path and a `dict` of a type not known on the other is a dict. `[M, N]` holds two classes."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class M:\n    name: str\n"
+            "def listed(m: M, u):\n    for one in [{'x': u.any()}, {'x': m.name}]:\n"
+            "        one.get('x')\n"
+            "def after(m: M, u):\n    d = {'x': m.name}\n    if u:\n        d['v'] = m.name\n"
+            "    else:\n        d['v'] = u.any()\n    d.get('x')\n"
+            "def other(m: M, u):\n    if u:\n        d = {'x': m.name}\n"
+            "    else:\n        d = {m.name}\n    d.pop()\n"
+            "class N:\n    pass\n"
+            "def classes():\n    for one in [M, N]:\n        one()\n"
+            "def paired(m: M, u):\n    for one in ({'x': 1}, {'x': m.name}):\n"
+            "        one.get('x')\n"
+            "def keyed(m: M, u):\n    held = {'a': {'x': 1}, 'b': {'x': m.name}}\n"
+            "    held['a'].get('x')\n",
+        },
+    )
+    for caller, name, wanted in (
+        ("listed", "get", ["builtins/dict#"]),
+        ("after", "get", ["builtins/dict#"]),
+        ("other", "pop", [None]),
+        ("classes", "<init>", [None]),
+        ("paired", "get", ["builtins/dict#"]),
+        ("keyed", "get", ["builtins/dict#"]),
+    ):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
+        found = {(row["target"] or "#").split("#")[0] + "#" for row in _edges(workspace, site)}
+        assert found == {one or "#" for one in wanted}, caller
     workspace.close()
 
 
@@ -1890,4 +2050,376 @@ def test_an_async_for_element_whose_order_is_not_read_has_no_scanner_type(tmp_pa
     site = _site(workspace, "app/a#g(sig_dd69782a).", "go")
     (row,) = [r for r in workspace.query("call_sites") if (r["caller"], r["ordinal"]) == site]
     assert row["owner"] is None
+    workspace.close()
+
+
+# -- attributes and constructors a library's types give (plan 2026-12-23) -------------------
+
+_META = {
+    "metalib/__init__.py": "from typing import Any, Generic, Literal, TypeVar\n"
+    "T = TypeVar('T')\n"
+    "S = TypeVar('S', bound='Base')\n"
+    "class Box(Generic[T]):\n"
+    "    def get(self) -> T: ...\n"
+    "class Meta(type):\n"
+    "    @property\n"
+    "    def best(cls: type[S]) -> Box[S]: ...\n"
+    "    def __getattr__(cls: type[S], name: Literal['objects']) -> Box[S]: ...\n"
+    "class Base(metaclass=Meta):\n"
+    "    def run(self): ...\n"
+    "def pick(kind: type[T], key: int) -> T: ...\n",
+    "metalib/py.typed": "",
+}
+_GO_OF_C = _PREFIX + "app/a/C#go(sig_dd69782a)."
+
+
+def _callees(workspace, site):
+    return sorted(str(row["callee"]) for row in _edges(workspace, site) if row["callee"])
+
+
+_MODEL = "from metalib import Base\nclass C(Base):\n    def go(self):\n        return 1\n"
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        "from app.a import C\ndef f():\n    C.objects.get().go()\n",
+        "from app.a import C\ndef f():\n    C.best.get().go()\n",
+        "from app import a\ndef f():\n    a.C.objects.get().go()\n",
+        "from app.a import C\ndef f():\n    held = C.objects\n    held.get().go()\n",
+        "from app.a import C\ndef f():\n    from app.a import C as D\n    D.objects.get().go()\n",
+        "from app.a import C\nfrom metalib import pick\ndef f():\n    pick(C, 1).go()\n",
+    ],
+    ids=[
+        "__getattr__",
+        "a property",
+        "through its module",
+        "a local name",
+        "an import here",
+        "a class handed to a library function",
+    ],
+)
+def test_an_attribute_the_metaclass_gives_is_typed_for_the_class_read(tmp_path: Path, read: str):
+    """`C.objects`, which no class of `C`'s lookup order writes, is the metaclass's: its
+    `__getattr__` states `Box[S]` for the class `type[S]` it is read on, so `C.objects.get()` is
+    a `C` (the data model's order: the class's own attributes, then the metaclass's)."""
+    library = _installed(tmp_path / "site", "metalib", _META)
+    workspace = _resolved_with(tmp_path, (library,), {"a.py": _MODEL, "b.py": read})
+    assert _callees(workspace, _site(workspace, _F, "go")) == [_GO_OF_C]
+    workspace.close()
+
+
+def test_a_class_method_reads_the_metaclass_through_cls(tmp_path: Path):
+    library = _installed(tmp_path / "site", "metalib", _META)
+    source = _MODEL + "    @classmethod\n    def f(cls):\n        cls.objects.get().go()\n"
+    workspace = _resolved_with(tmp_path, (library,), {"a.py": source})
+    site = _site(workspace, "app/a/C#f(sig_dd69782a).", "go")
+    assert _callees(workspace, site) == [_GO_OF_C]
+    workspace.close()
+
+
+@pytest.mark.parametrize(
+    ("body", "read"),
+    [("", "C.other"), ("    objects = make()\n", "C.objects")],
+    ids=["a name it does not take", "a name the class writes"],
+)
+def test_the_metaclass_answers_for_no_other_attribute(tmp_path: Path, body: str, read: str):
+    """`C.other` is no `Literal['objects']`, and a class that writes its own `objects` is not
+    asked of its metaclass: neither is typed by it."""
+    library = _installed(tmp_path / "site", "metalib", _META)
+    model = "from metalib import Base\nfrom app.c import make\nclass C(Base):\n" + body
+    model += "    def go(self):\n        return 1\n"
+    source = f"from app.a import C\ndef f():\n    {read}.get().go()\n"
+    workspace = _resolved_with(
+        tmp_path, (library,), {"a.py": model, "b.py": source, "c.py": "def make(): ...\n"}
+    )
+    assert _callees(workspace, _site(workspace, _F, "go")) == []
+    workspace.close()
+
+
+_LINKS = {
+    "linklib/__init__.py": "from typing import Any, Generic, Literal, Self, TypeVar, overload\n"
+    "S = TypeVar('S', default=Any)\n"
+    "G = TypeVar('G', default=S)\n"
+    "M = TypeVar('M', bound='Base')\n"
+    "class Base: ...\n"
+    "class Mark: ...\n"
+    "class Info(Generic[S]):\n    def field(self) -> S: ...\n"
+    "class Link(Generic[S, G]):\n"
+    "    @overload\n"
+    "    def __init__(self: 'Link[M, M]', to: type[M], null: Literal[False] = False): ...\n"
+    "    @overload\n"
+    "    def __init__(self: 'Link[M | None, M | None]', to: type[M], null: Literal[True]): ...\n"
+    "    @overload\n"
+    "    def __init__(self, to: type[Base] | str, null: bool = False): ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: None, owner: Any) -> Info[Self]: ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: Base, owner: Any) -> G: ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: Mark, owner: Any) -> Info[S]: ...\n"
+    "    @overload\n"
+    "    def __get__(self, instance: Any, owner: Any) -> Self: ...\n"
+    "    def __set__(self, instance: Any, value: S) -> None: ...\n"
+    "class Once(Generic[S]):\n"
+    "    def __init__(self: 'Once[M]', to: type[M]) -> None: ...\n"
+    "    def __get__(self, instance: Any, owner: Any) -> S: ...\n",
+    "linklib/py.typed": "",
+}
+_LINKED = (
+    "from linklib import Base, Link, Once\nfrom app.a import C\n"
+    "class Order(Base):\n"
+    "    once = Once(C)\n"
+    "    def __init__(self, given):\n        self.once = given\n"
+    "    owner = Link(C)\n"
+    "    maybe = Link(C, null=True)\n"
+    "    text = Link('C')\n"
+)
+_READS = (
+    "def on_object(o: Order):\n    o.owner.go()\n"
+    "def nullable(o: Order):\n    o.maybe.go()\n"
+    "def by_text(o: Order):\n    o.text.go()\n"
+    "def on_class():\n    Order.owner.go()\n"
+    "def replaced(o: Order):\n    o.once.go()\n"
+)
+
+
+def test_a_class_attribute_its_constructor_types_reads_as_its_descriptor_states(tmp_path: Path):
+    """`owner = Link(C)`: the constructor states `Link[C, C]` for it (`self: Link[M, M], to:
+    type[M]`), and `Link.__get__` a `C` for a read on an object of a `Base`, and an `Info` for a
+    read on the class. `Link('C')` states nothing: no owner."""
+    library = _installed(tmp_path / "site", "linklib", _LINKS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from linklib import Base\nclass C(Base):\n    def go(self):\n        return 1\n",
+            "b.py": _LINKED
+            + "    def on_self(self):\n        self.owner.go()\n"
+            + _READS
+            + "class Both(Mark, Base):\n    owner = Link(C)\n"
+            "    def on_self(self):\n        self.owner.go()\n"
+            "class Written(Base):\n    owner = Link(C)\n"
+            "    def give(self, other):\n        self.owner = other\n"
+            "    def on_self(self):\n        self.owner.go()\n",
+            "c.py": "from app.b import Order\n" + _READS,
+        },
+    )
+    for file in ("b", "c"):
+        for caller, wanted in (
+            ("on_object", [_GO_OF_C]),
+            ("nullable", [_GO_OF_C]),
+            ("by_text", []),
+            ("on_class", []),
+            # `Once` has no `__set__`: what `__init__` writes on the object is read, not `C`.
+            ("replaced", []),
+        ):
+            site = _site(workspace, f"app/{file}#{caller}(sig_dd69782a).", "go")
+            assert _callees(workspace, site) == wanted, (file, caller)
+    # A write on an object goes through `Link.__set__`: what is read stays a `C`. An object of
+    # two classes that two overloads name fits both: not known.
+    of_c = "app/a/C#go(sig_dd69782a)."
+    for owner, target in (("Order", of_c), ("Written", of_c), ("Both", None)):
+        site = _site(workspace, f"app/b/{owner}#on_self(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == {target}, owner
+    workspace.close()
+
+
+_MANY = (
+    "from typing import Any, Generic, TypeVar\n"
+    "T = TypeVar('T', bound='Base', default='Common')\n"
+    "H = TypeVar('H', bound='Base')\n"
+    "class Base: ...\n"
+    "class Common(Base):\n    def go(self) -> int: ...\n"
+    "class Held(Generic[T, H]):\n    def add(self, one: T) -> None: ...\n"
+    "    def first(self) -> T: ...\n    def by(self) -> H: ...\n"
+    "class Many(Generic[T, H]):\n"
+    "    def __init__(self, to: type[T] | str, by: type[H] | str | None = None) -> None: ...\n"
+    "    def __get__(self, instance: Any, owner: Any) -> Held[T, H]: ...\n"
+    "    def __set__(self, instance: Any, value: Any) -> None: ...\n"
+)
+
+
+def test_a_type_parameter_no_argument_states_leaves_the_others_known(tmp_path: Path):
+    """`items = Many(C)`: nothing states `H`, so it is any type (the typing specification) and
+    what is read is a `Held[C, Any]`: a method of `Held` and of `C` is found, one on the `H` is
+    not. `Many('C')` is a `Held` of any type: the argument states a `T` that is not read, so the
+    default of `T`, a `Common`, is not it."""
+    library = _installed(
+        tmp_path / "site", "manylib", {"manylib/__init__.py": _MANY, "manylib/py.typed": ""}
+    )
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from manylib import Base, Many\n"
+            "class C(Base):\n    def go(self):\n        return 1\n"
+            "class Order(Base):\n    items = Many(C)\n    text = Many('C')\n"
+            "def add(o: Order, c):\n    o.items.add(c)\n"
+            "def add_text(o: Order, c):\n    o.text.add(c)\n"
+            "def item(o: Order):\n    o.items.first().go()\n"
+            "def held_by(o: Order):\n    o.items.by().go()\n"
+            "def item_of_text(o: Order):\n    o.text.first().go()\n",
+        },
+    )
+    for caller, name, wanted in (
+        ("add", "add", {"manylib/Held#add(sig_dd69782a)."}),
+        ("add_text", "add", {"manylib/Held#add(sig_dd69782a)."}),
+        ("item", "go", {"app/a/C#go(sig_dd69782a)."}),
+        ("held_by", "go", {None}),
+        ("item_of_text", "go", {None}),
+    ):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
+        assert {row["target"] for row in _edges(workspace, site)} == wanted, caller
+    workspace.close()
+
+
+def test_a_member_of_a_class_of_another_file_is_read_as_in_its_own(tmp_path: Path):
+    """`Config.URL` and `Config.client.go()`, `Config` imported (directly, through a package that
+    re-exports it, or by its module's name): the read of the field its own file gives."""
+    config = (
+        "class Client:\n    def go(self):\n        return 1\n"
+        "class Config:\n    URL = 'http://a/b'\n    client = Client()\n"
+        "class Local(Config):\n    pass\n"
+    )
+    reads = "def go():\n    {0}.client.go()\ndef url():\n    print({0}.URL)\n"
+    workspace = _resolved_with(
+        tmp_path,
+        (),
+        {
+            "conf/a.py": config + reads.format("Config"),
+            "conf/__init__.py": "from app.conf.a import Config\n",
+            "direct.py": "from app.conf.a import Config\n" + reads.format("Config"),
+            "exported.py": "from app.conf import Config\n" + reads.format("Config"),
+            "dotted.py": "from app.conf import a\n" + reads.format("a.Config"),
+            "local.py": "from app.conf.a import Local\n" + reads.format("Local"),
+        },
+    )
+    sites = {
+        str(row["caller"]): row for row in workspace.query("call_sites") if row["name"] == "print"
+    }
+    for file, owner in (
+        ("conf/a", "Config"),
+        ("direct", "Config"),
+        ("exported", "Config"),
+        ("dotted", "Config"),
+        ("local", "Local"),
+    ):
+        site = _site(workspace, f"app/{file}#go(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == {
+            "app/conf/a/Client#go(sig_dd69782a)."
+        }, file
+        (read,) = sites[f"{_PREFIX}app/{file}#url(sig_dd69782a)."]["arguments"]
+        assert (read["kind"], read["symbol"]) == ("field", f"app/conf/a/{owner}#URL."), file
+    workspace.close()
+
+
+def test_a_declaration_of_a_subclass_replaces_the_one_of_its_parent(tmp_path: Path):
+    """`held: Two` on `Sub` replaces `held: One` of its `Base` (Python's lookup order):
+    `Sub.held` is a `Two` alone, `Base.held` either."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class One:\n    def go(self):\n        return 1\n"
+            "class Two:\n    def go(self):\n        return 2\n"
+            "class Base:\n    held: One\n"
+            "class Sub(Base):\n    held: Two\n"
+            "def sub():\n    Sub.held.go()\n"
+            "def base():\n    Base.held.go()\n",
+        },
+    )
+    one, two = "app/a/One#go(sig_dd69782a).", "app/a/Two#go(sig_dd69782a)."
+    for caller, wanted in (("sub", {two}), ("base", {one, two})):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == wanted, caller
+    workspace.close()
+
+
+def test_self_in_a_class_variable_is_the_class_it_is_read_on(tmp_path: Path):
+    """`held: ClassVar[Held[Self]]` on `Base`: `Sub.held.get()` is a `Sub` (PEP 673), also where
+    `Sub` writes the name with a value no type is read of, and for a read on an object."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import ClassVar, Generic, Self, TypeVar\n"
+            "T = TypeVar('T')\n"
+            "class Held(Generic[T]):\n    def get(self) -> T:\n        return load()\n"
+            "class Base:\n    held: ClassVar[Held[Self]]\n"
+            "    def go(self):\n        return 1\n"
+            "class Sub(Base):\n    def go(self):\n        return 2\n"
+            "    def inside(self):\n        self.held.get().go()\n"
+            "class Made(Base):\n    held = unknown()\n"
+            "    def go(self):\n        return 3\n"
+            "def sub():\n    Sub.held.get().go()\n"
+            "def made():\n    Made.held.get().go()\n",
+        },
+    )
+    for caller, wanted in (("a#sub", "Sub"), ("a#made", "Made"), ("a/Sub#inside", "Sub")):
+        site = _site(workspace, f"app/{caller}(sig_dd69782a).", "go")
+        assert {row["target"] for row in _edges(workspace, site)} == {
+            f"app/a/{wanted}#go(sig_dd69782a)."
+        }, caller
+    workspace.close()
+
+
+def test_a_descriptor_two_branches_name_is_not_read_as_what_an_object_holds(tmp_path: Path):
+    """`Column` is `Link` or a class of the module (mealie's `FilterableColumn`), each with the
+    written arguments: `Order.owner` read on the class is no `C`."""
+    library = _installed(tmp_path / "site", "linklib", _LINKS)
+    workspace = _resolved_with(
+        tmp_path,
+        (library,),
+        {
+            "a.py": "from linklib import Base\nclass C(Base):\n    def go(self):\n        return 1\n",
+            "col.py": "from typing import TYPE_CHECKING\nfrom linklib import Link\n"
+            "class _Column[S, G]:\n    pass\n"
+            "if TYPE_CHECKING:\n    Column = Link\nelse:\n    Column = _Column\n",
+            "b.py": "from linklib import Base\nfrom app.a import C\nfrom app.col import Column\n"
+            "class Order(Base):\n    owner: Column[C, C] = make()\n",
+            "c.py": "from app.b import Order\n" + "def on_class():\n    Order.owner.go()\n",
+        },
+    )
+    site = _site(workspace, "app/c#on_class(sig_dd69782a).", "go")
+    assert {row["target"] for row in _edges(workspace, site)} == {None}
+    workspace.close()
+
+
+def test_a_parameter_that_gathers_arguments_is_a_tuple_or_a_dict(tmp_path: Path):
+    """`*many: M` holds a tuple of `M`, `**named: M` a dict of them, written type or none;
+    `**options: Unpack[Options]` holds an `Options`."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import Callable, ParamSpec, TypedDict, Unpack\n"
+            "P = ParamSpec('P')\n"
+            "class M:\n    def go(self):\n        pass\n"
+            "class Options(TypedDict):\n    size: M\n"
+            "def values(**named: M):\n    named.values()\n"
+            "def value(**named: M):\n    named['a'].go()\n"
+            "def part(*many: M):\n    many[0].go()\n"
+            "def each(*many: M):\n    for one in many:\n        one.go()\n"
+            "def many_of(*many: M):\n    many.count(1)\n"
+            "def bare(**named):\n    named.get('a')\n"
+            "def bare_many(*many):\n    many.count(1)\n"
+            "def lists(**named: list[M]):\n    for one in named.values():\n        one.append(1)\n"
+            "def options(**named: Unpack[Options]):\n    named.copy()\n"
+            "def passed(f: Callable[P, M], *many: P.args, **named: P.kwargs):\n"
+            "    named.pop('a')\n",
+        },
+    )
+    for caller, name, wanted in (
+        ("values", "values", "builtins/dict#"),
+        ("value", "go", "app/a/M#"),
+        ("part", "go", "app/a/M#"),
+        ("each", "go", "app/a/M#"),
+        ("many_of", "count", "builtins/tuple#"),
+        ("bare", "get", "builtins/dict#"),
+        ("bare_many", "count", "builtins/tuple#"),
+        ("lists", "append", "builtins/list#"),
+        ("options", "copy", "app/a/Options#"),
+        ("passed", "pop", "builtins/dict#"),
+    ):
+        site = _site(workspace, f"app/a#{caller}(sig_dd69782a).", name)
+        found = {(row["target"] or "#").split("#")[0] + "#" for row in _edges(workspace, site)}
+        assert {one.split(" ")[-1] for one in found} == {wanted}, caller
     workspace.close()

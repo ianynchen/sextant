@@ -3,8 +3,9 @@
 (`function_bodies.py`) is, and the names where branches join (`branches.py`, `statements.py`)."""
 
 from sextant.domain.facts import CallArgument, CallGuard
-from sextant.ingress.extract.python.frames import UNKNOWN, is_part
+from sextant.ingress.extract.python.frames import UNKNOWN, Part, is_part, part
 from sextant.ingress.extract.python.narrowing import common_base, unnarrowed
+from sextant.ingress.extract.python.type_refs import one_class
 
 
 def _unguarded(value: CallArgument) -> CallArgument:
@@ -88,6 +89,16 @@ def join(
     return joined
 
 
+def _one_typed(values: list[CallArgument]) -> CallArgument:
+    """The part of a known type that every one of `values` is, where they are of one class;
+    `unresolved` for any others."""
+    types = [value._typed for value in values if isinstance(value, Part) and is_part(value)]
+    known = one_class([typed for typed in types if typed is not None])
+    if len(types) < len(values) or None in types or len(known) != 1:
+        return UNKNOWN
+    return part(known[0])
+
+
 def one_of(
     values: list[CallArgument], guards: list[CallGuard | None] | None = None
 ) -> CallArgument:
@@ -104,7 +115,7 @@ def one_of(
     if all(value == values[0] for value in values):
         return values[0]
     if any(value == UNKNOWN or is_part(value) for value in values):
-        return UNKNOWN
+        return _one_typed(values)
     return merge(
         [
             under(c, guard)

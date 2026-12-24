@@ -16,26 +16,28 @@ from pathlib import Path
 
 from sextant.domain.facts import TypeRef
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
+from sextant.ingress.extract.python.constructed_attributes import Construction
 from sextant.ingress.extract.python.imports import (
-    Binding,
     ModuleIndex,
-    Target,
     bind_names,
     star_bases,
     star_exports,
     tested_star_bases,
 )
+from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import every_statement
 
 # What a header says (`headers.header_types`): class shapes, declared returns, declared
-# attributes, type aliases, and the function each module-level name is written from.
+# attributes, type aliases, the function each module-level name is written from, and the
+# construction each class attribute is.
 HeaderTypes = tuple[
     dict[str, ClassShape],
     dict[str, TypeRef],
     dict[str, TypeRef],
     dict[str, TypeRef],
     dict[str, tuple[Target, ...]],
+    dict[str, Construction],
 ]
 
 
@@ -54,6 +56,9 @@ class ModuleHeader:
     # The function each module-level name is written from, where every write to it in the
     # file is a call of a named function (ruling R17), by name, as the file binds it.
     factories: dict[str, tuple[Target, ...]]
+    # The call each class attribute is written from (`constructed_attributes.constructions`),
+    # by field symbol.
+    constructed: dict[str, Construction]
     # The modules its top-level `from m import *` statements read, in written order, and the
     # names its `__all__` lists (None where it writes none): what a star import takes from it.
     stars: tuple[str, ...] = ()
@@ -166,7 +171,9 @@ def read_header(
         return None
     names = bind_names(tree.body, module, is_package=is_package, index=plain)
     types = TypeScope(names=names, here=module, index=plain)
-    classes, returns, fields, aliases, factories = read(tree, module, types, is_package)
+    classes, returns, fields, aliases, factories, constructed = read(
+        tree, module, types, is_package
+    )
     # Read before the digest: it strips the tree.
     bases = star_bases(tree.body, module, is_package=is_package)
     settled = _settled(tree.body)
@@ -186,6 +193,7 @@ def read_header(
         header_digest(tree),
         aliases,
         factories,
+        constructed,
         bases,
         exports,
         written != len(bases) or any(map(_runs_a_text, _module_statements(tree.body))),

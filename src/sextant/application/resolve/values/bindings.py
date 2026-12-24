@@ -30,7 +30,7 @@ from sextant.application.resolve.values.terms import (
 )
 from sextant.application.resolve.values.walking import Walking
 from sextant.application.resolve.values.writes import BindingWrites
-from sextant.domain.symbols import bare_descriptor, member_name, owner_of
+from sextant.domain.symbols import bare_descriptor, owner_of
 
 
 class Bindings:
@@ -123,7 +123,7 @@ class Bindings:
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
         declared = self._declared_field(
-            namespace, bool(written_ones) and not self._classes.class_body_only(written_ones)
+            symbol, bool(written_ones) and not self._classes.class_body_only(written_ones)
         )
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
@@ -160,16 +160,18 @@ class Bindings:
         if (
             self._types.descriptors
             and owner_of(bare_descriptor(symbol)) not in self._types.module_types
-            and self._classes.class_body_only(written_ones)
+            and (
+                self._classes.class_body_only(written_ones)
+                or any(self._declares_descriptor(one) for one in written_ones)
+            )
         ):
             reached = _through_descriptors(self._index, self._types, written_ones, reached)
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
             # fills the type arguments a written value leaves open (`narrower_classes`: `XS: list[A]
-            # = [A(), B()]` is a `list[A]`). Not a narrower class: the declarations are those
-            # of the whole namespace, and a subclass's (`processor: GoveeProcessor`) is no
-            # type of the base class's objects.
+            # = [A(), B()]` is a `list[A]`). Not a narrower class: a subclass's declaration
+            # (`processor: GoveeProcessor`) is among them, and no type of the base's objects.
             reached = [
                 typed
                 for path, answer in reached
@@ -228,11 +230,9 @@ class Bindings:
         )
         return (*kept, *((trail, one) for one in declared))
 
-    def _declared_field(
-        self, namespace: tuple[str, ...], on_instance: bool = False
-    ) -> tuple[Answer, ...]:
-        """The classes the fields of `namespace` are declared to hold, for the type reader:
-        each declaration's class, or each class of its union. None where the reader is
+    def _declared_field(self, symbol: str, on_instance: bool = False) -> tuple[Answer, ...]:
+        """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
+        type reader: each declaration's class, or each class of its union. None where the reader is
         another, no field of it is declared, or one declaration names no class (`Any`, a
         type variable, a type the file did not name): the list would not be closed.
         `on_instance`: a method writes the attribute, so the object an instance holds is read
@@ -242,24 +242,26 @@ class Bindings:
         if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
-        declared_names = {} if self._index.dispatch is None else self._index.dispatch.declared_names
-        for one in namespace:
+        for one, reader in self._classes.declaring(symbol):
             written = self._index.declared.declared_fields.get(one)
-            if written is None or member_name(one) in declared_names.get(owner_of(one) or "", ()):
-                # A decorated name's type (`f = dec(f)`, U4) answers its call
-                # (`declared_answers`), not a read of it: a `@property` reads its getter.
+            if written is not None and reader is not None:
+                written = self._types.mapped(written, reader, owner_of(one))
+            if written is None:
                 continue
-            members = self._types.declared_classes_of(written)
+            held = self._types.declared_classes_of(written)
+            given = [self._read_on_object(reader, *member) for member in held]
             # A class object read off an attribute is the class: its own `__get__` runs only
-            # for an object of it.
-            if not members or not all(
-                of_class
+            # for an object of it; and what a `__get__` gives is the value, read no further.
+            if not held or not all(
+                read
+                or of_class
                 or self._types.plain_attribute(member)
                 or (on_instance and self._types.descriptor_of(member) is None)
-                for member, of_class, _ in members
+                for (member, of_class, _), read in zip(held, given, strict=True)
             ):
                 return ()
-            found.update(dict.fromkeys(members))
+            for member, read in zip(held, given, strict=True):
+                found.update(dict.fromkeys(read or (member,)))
         return tuple(
             Answer(
                 kind=LITERAL,
@@ -271,6 +273,24 @@ class Bindings:
             )
             for member, of_class, given in found
         )
+
+    def _declares_descriptor(self, field: str) -> bool:
+        """Whether the class body states that `field` is a descriptor (`owner = Link(C)`): every
+        read on an object runs its `__get__`, whatever a method assigns."""
+        written = self._index.declared.declared_fields.get(field)
+        return written is not None and any(
+            not of_class and self._types.descriptor_of(held) is not None
+            for held, of_class, _ in self._types.declared_classes_of(written)
+        )
+
+    def _read_on_object(
+        self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]
+    ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
+        """What a field declared `held` gives an object of the class `reader` where `held` is a
+        descriptor whose overloads state it (`TypeReads.object_read`); empty for any other."""
+        if of_class or reader is None:
+            return ()
+        return self._types.object_read(held, arguments, reader)
 
     def _attribute(
         self,

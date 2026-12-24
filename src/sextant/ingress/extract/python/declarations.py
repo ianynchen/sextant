@@ -37,20 +37,23 @@ from sextant.ingress.extract.python.class_heads import (
     parents,
     type_parameters,
 )
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
+from sextant.ingress.extract.python.constructed_attributes import constructed, constructions
 from sextant.ingress.extract.python.declared_types import declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
-from sextant.ingress.extract.python.imports import ProjectNames, Target, bind_names
+from sextant.ingress.extract.python.imports import bind_names
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.module_names import names
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import ProjectNames, Target
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
+    attribute_scope,
     is_class_variable,
     is_not_required,
     type_ref,
@@ -117,6 +120,17 @@ class Declarations:
             None if libraries is None else libraries.hierarchy,
             _ModuleClasses(self._state.local_classes, self._state.context.index.headers),
         )
+        self._state.own_constructions = constructions(
+            tree.body,
+            here,
+            types,
+            is_package=self._state.context.is_package,
+            index=self._state.context.index,
+        )
+        for field, made in self._state.own_constructions.items():
+            typed = constructed(made, self._state.context.index.headers)
+            if typed is not None:
+                self._state.own_fields.setdefault(field, typed)
         self._state.symbol(owner, ConstructKind.MODULE, None, 1, last_line)
         clinit = self._clinit(owner, 1, last_line)
         scope = Scope(owner, types, self._state.body(clinit))
@@ -179,8 +193,12 @@ class Declarations:
             and (typed := type_ref(written_base, generic)) is not None
             and typed.arguments
         ]
+        shape_of = self._state.hierarchy.shape_of
         generic_bases: list[TypeRef | None] = [
-            next((typed for typed in subscripted if typed.symbol == parent), None)
+            next(
+                (completed(typed, shape_of) for typed in subscripted if typed.symbol == parent),
+                None,
+            )
             for parent in written
         ]
         callees = self._calls.decorators(node, scope)
@@ -266,7 +284,7 @@ class Declarations:
         annotated = None
         optional_key = False
         if isinstance(node, ast.AnnAssign):
-            written = written_type(node.annotation, scope.types)
+            written = written_type(node.annotation, attribute_scope(node.annotation, scope.types))
             instance = not is_class_variable(node.annotation, scope.types)
             if scope.class_path is not None and scope.frame is None and instance:
                 # A class body evaluates a field's annotation after its value (PEP 526), so
@@ -295,6 +313,9 @@ class Declarations:
                     kept = dict(declared.modifiers or {})
                     kept.pop("never_runs", None)
                     self._state.facts[at] = declared.model_copy(update={"modifiers": kept})
+                if written is None and scope.class_path is not None:
+                    # What the attribute's one construction states it is (`owner = Link(C)`).
+                    written = self._state.own_fields.get(descriptor)
                 if descriptor not in scope.fields:
                     scope.fields.add(descriptor)
                     if dead:

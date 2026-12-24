@@ -5,7 +5,7 @@ import builtins
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
-from sextant.ingress.extract.python.class_objects import class_of, function_type
+from sextant.ingress.extract.python.class_objects import TYPE_OF, class_of, function_type
 from sextant.ingress.extract.python.frames import (
     RECEIVER,
     UNKNOWN,
@@ -15,8 +15,10 @@ from sextant.ingress.extract.python.frames import (
     known_type,
     part,
 )
-from sextant.ingress.extract.python.imports import Binding, Target, resolve
+from sextant.ingress.extract.python.imports import resolve
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import Binding, Target
+from sextant.ingress.extract.python.named_classes import class_named, class_target
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import type_symbol
@@ -117,6 +119,10 @@ class Names:
             return None
         if isinstance(node, ast.Attribute):
             prefix = self.targets(node.value, scope)
+            imported = self._imported_class(prefix)
+            if imported is not None:
+                # `Config.URL`, `Config` imported: the member of the class where it is defined.
+                return (Target(imported.module, f"{imported.member}.{node.attr}"),)
             if prefix is None or not prefix or not all(map(self._names_a_namespace, prefix)):
                 # An attribute of a value: no symbol names it.
                 return None
@@ -131,6 +137,12 @@ class Names:
                 return None
             current = current.enclosing
         return scope.types.lookup(node)
+
+    def _imported_class(self, prefix: tuple[Target, ...] | None) -> Target | None:
+        """The class of another file of the module that `prefix` names."""
+        index = self._state.context.index
+        found = class_target(prefix, index, index.headers)
+        return found if found and found.kind is None and index.owns(found.module) else None
 
     def _names_a_namespace(self, target: Target) -> bool:
         """Whether an attribute of `target` is a member a symbol names: `target` is a
@@ -184,7 +196,17 @@ class Names:
         if found is None and value.kind == "lambda" and value.symbol is not None:
             # A function of the module, as the callable it is (`type_solving`).
             return function_type(self._returns.project_return(str(value.symbol)))
+        if found is None and value.kind in ("class", "field"):
+            # A class handed on (`get(Order, 1)`), of this file or imported: the class object.
+            named = self.class_named(node, scope)
+            if named is not None:
+                return TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=named)])
         return found
+
+    def class_named(self, node: ast.expr, scope: Scope) -> str | None:
+        """The class `node` names (`named_classes.class_named`)."""
+        index = self._state.context.index
+        return class_named(self.targets(node, scope), index, index.headers)
 
     def library_class(self, target: Target) -> bool:
         """Whether `target` is a class a library defines."""

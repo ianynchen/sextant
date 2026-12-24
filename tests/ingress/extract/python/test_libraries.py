@@ -21,8 +21,8 @@ from sextant.domain.facts import (
 )
 from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.detect.python import PythonDetector
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.libraries import Libraries
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.resources import typeshed_dir
 
@@ -942,9 +942,9 @@ _KINDS = {
 }
 _SINGLE = (
     "Box, Box.Lid, Box.Lid.Hinge, Colour, Typed, Tried, FromCall, Paired, Branchy, UsesLate, "
-    "ViaStar, ViaHidden, Future, ByModuleAlias, ByValue"
+    "ViaStar, ViaHidden, Future, ByModuleAlias, ByValue, Local"
 )
-_AMBIGUOUS = "Twice, Local"
+_AMBIGUOUS = "Twice"
 
 
 def _kinds_app(names: str) -> dict[str, str]:

@@ -25,8 +25,8 @@ from sextant.ingress.extract.python.calls import (
     target,
 )
 from sextant.ingress.extract.python.class_objects import class_object_form
-from sextant.ingress.extract.python.frames import UNKNOWN, Scope, known_type
-from sextant.ingress.extract.python.imports import CallableType
+from sextant.ingress.extract.python.frames import UNKNOWN, Scope, callable_type, known_type
+from sextant.ingress.extract.python.name_sources import CallableType
 from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
@@ -85,7 +85,7 @@ class CallSites:
         current = decorated
         for callee in reversed(callees):
             current = self.invoke(callee, [current], scope, types=[typed])
-            typed = known_type(current, scope)
+            typed = known_type(current, scope) or callable_type(current, scope)
         return current
 
     def _decorator(self, decorator: ast.expr, scope: Scope) -> Callee:

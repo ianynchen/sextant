@@ -20,4 +20,8 @@ returns_argument:
   - { owner: functools, method: lru_cache, result_calls: arg0, by: scripts/probes/python_wrappers.md }
   - { owner: contextlib, method: contextmanager, result_calls: arg0, by: scripts/probes/python_wrappers.md }
   - { owner: contextlib, method: asynccontextmanager, result_calls: arg0, by: scripts/probes/python_wrappers.md }
+  # `@allow_writer()`, a manager applied as a decorator: the wrapper runs the function inside the
+  # manager. Inherited by what `contextmanager` makes and by a class written on the base.
+  - { owner: contextlib.ContextDecorator, method: __call__, result_calls: arg0, by: scripts/probes/python_wrappers.md }
+  - { owner: contextlib.AsyncContextDecorator, method: __call__, result_calls: arg0, by: scripts/probes/python_wrappers.md }
   - { owner: tenacity, method: retry, result_calls: arg0, by: scripts/probes/python_wrappers.md }

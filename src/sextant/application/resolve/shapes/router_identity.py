@@ -25,6 +25,7 @@ from sextant.application.resolve.values import (
     producer_paths,
 )
 from sextant.application.resolve.values.statements import StatedReturns
+from sextant.application.resolve.values.terms import RETURNS_RECEIVER
 from sextant.domain.symbols import returned_type, type_descriptor
 
 
@@ -42,7 +43,7 @@ def mounts_a_router(
     slot = argument_slot(site["arguments"] or [], rule.router_arg)
     if slot is None or slot == UNPACKED_SLOT:
         return False
-    if names_router_object(router_object, (site["arguments"] or [])[slot]):
+    if reads_router_object(index, site, slot, router_object):
         return True
     variables = frozenset({rule.router_named} if rule.router_named is not None else ())
     for producer, _ in producer_paths(index, site, slot, replace(PRODUCER_OBJECT, declared=stops)):
@@ -51,6 +52,31 @@ def mounts_a_router(
         if named_module(index, producer.ended_at, variables) is not None:
             return True
     return False
+
+
+def reads_router_object(
+    index: ValueIndex, site: Mapping[str, Any], slot: int, held: RouterObject | None
+) -> bool:
+    """Whether the argument at `slot` reads the object `held` names: the name or a member of
+    it, or the result of a call on the name that a value model states returns its receiver
+    (`admin.site.urls`, a property, where the facts know the type of the name)."""
+    argument = (site.get("arguments") or [None])[slot]
+    if held is None or names_router_object(held, argument):
+        return held is not None
+    source = argument.get("source") if isinstance(argument, Mapping) else None
+    if source is None:
+        return False
+    caller = str(site["caller"])
+    stated = index.code.fold(StatedReturns)
+    return any(
+        made.get("receiver_field") == held.field and _returns_receiver(stated.of(made))
+        for ordinal in index.edges.producers.get((caller, int(str(source))), ())
+        if (made := index.calls.sites.get((caller, ordinal))) is not None
+    )
+
+
+def _returns_receiver(stated: tuple[str, int] | None) -> bool:
+    return stated is not None and stated[0] == RETURNS_RECEIVER
 
 
 def named_module(index: ValueIndex, ended: Answer | None, variables: frozenset[str]) -> str | None:

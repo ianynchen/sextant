@@ -7,11 +7,13 @@
   library's bodies are read only when the module opts in (`extract_libraries`, D04 §2a).
 """
 
+import ast
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
+    AnnotationUse,
     CallArgument,
     CallSiteFact,
     Fact,
@@ -37,11 +39,12 @@ from sextant.domain.symbols import (
     without_type_marker,
 )
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
+from sextant.ingress.extract.python.class_hierarchy import completed
 from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles, Provider
 from sextant.ingress.extract.python.library_tables import Table
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.structure import file_facts
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
@@ -49,6 +52,7 @@ _PACKAGE_MANAGER = "pypi"
 # Python's root type: every class has it and no base list writes it, so it gets no header,
 # as the JVM's root type gets none (D00 §5 `type_header`).
 _C3_ROOT = "builtins/object#"
+_CHECKER_ONLY = "typing/type_check_only#"
 # The kinds of library declaration a header is written for: a type (a Python module is a
 # type, ruling R4), never a member.
 _TYPE_KINDS = frozenset(
@@ -69,6 +73,13 @@ class _Declared:
     # The class's path in its module where one class statement holds it, so its body can be
     # read (fact schema 12); None where only a whole-module read answers.
     body: tuple[str, str] | None = None
+    annotations: tuple[AnnotationUse, ...] = ()
+
+
+def _checker_only(statement: ast.ClassDef) -> tuple[AnnotationUse, ...]:
+    """The mark of a class only a type checker sees, which no program can name."""
+    marked = any(ast.unparse(d).endswith("type_check_only") for d in statement.decorator_list)
+    return (AnnotationUse(annotation=_CHECKER_ONLY),) if marked else ()
 
 
 @dataclass(frozen=True)
@@ -197,6 +208,7 @@ class LibraryHeaders:
                     construct_kind=declared.construct_kind,
                     superclass=declared.superclass,
                     interfaces=declared.interfaces,
+                    annotations=list(declared.annotations),
                     origin=provider.origin,
                     version=provider.version,
                     methods=None if body is None or owner is None else body.methods.get(owner, []),
@@ -221,7 +233,9 @@ class LibraryHeaders:
         shape = self._core.shape_of(bare_descriptor(declared.symbol))
         if shape is None:
             return [], None, []
-        bases = [base for base in shape.bases or () if base.arguments]
+        bases = [
+            completed(base, self._core.shape_of) for base in shape.bases or () if base.arguments
+        ]
         generic: list[TypeRef | None] = [
             None
             if parent is None
@@ -261,7 +275,7 @@ class LibraryHeaders:
             )
         if declared is None or declared.construct_kind not in _TYPE_KINDS:
             return None
-        return declared, table.source.provider
+        return declared, (table.source.types or table.source).provider
 
     def _class_declaration(
         self, table: Table, target: Target, symbol: str
@@ -299,6 +313,7 @@ class LibraryHeaders:
             [prefix + parent for parent in written[1:]],
             parents_unread,
             (source.module, target.member),
+            _checker_only(chain[-1]),
         )
 
     @staticmethod
@@ -352,7 +367,7 @@ class LibraryHeaders:
             self._core.index,
             _prefix(source.provider),
             document_id,
-            stub=source.path.suffix == ".pyi",
+            stub=source.types is not None or source.path.suffix == ".pyi",
         )
         recording, self._core.recording = self._core.recording, False
         inside, self._core.inside = self._core.inside, True

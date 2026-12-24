@@ -62,6 +62,15 @@ after the facts is the existing one, extended where Python needs it.
   `xs.__getitem__(i)`, and a slice keeps the list's, `str`'s or tuple's own type. Library classes are
   `type_header` facts, hierarchy only. A call into a library stays `external`; library bodies
   are read only under the existing `extract_libraries` opt-in.
+- **Types a library does not write.** Django and others write no annotations. Their types come
+  from type files (PEP 561): the project's own installed stub package first, then the types in
+  the library, then the copy in Sextant (`django-stubs`, 3 MB; typeshed's `stubs`). The library's
+  source still says what exists; a type file only adds types. So `Check.objects.get(pk=1).flip()`
+  reaches `Check#flip`, through managers, querysets, foreign keys and many-to-many fields. Not
+  read yet, because no type file states it: a relation named by a text (`ForeignKey("User")`), a
+  reverse relation (`project.check_set`, `related_name`), `as_manager()` and
+  `Manager.from_queryset(...)` (a queryset's own method called on such a manager is not known), and
+  `request.user`.
 - **Receiver binding** (M04). A call whose owner one file cannot know is bound by the value
   walk, from what produced the receiver: a constructor, a callee's returns, a parameter's
   callers, a field's writes. One row per path, never combined (ruling M-1). Lookup through

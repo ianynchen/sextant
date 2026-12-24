@@ -1,6 +1,7 @@
 """Reads the types a module's functions declare."""
 
 import ast
+from collections.abc import Iterator
 from dataclasses import replace
 
 from sextant.domain.facts import TypeRef
@@ -8,16 +9,17 @@ from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
 from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
-    Target,
     bind_names,
     calls_through,
     holds_decorated_value,
 )
 from sextant.ingress.extract.python.module_names import module_level, names, rebound_names
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
     TypeScope,
+    attribute_scope,
     own_return_type,
     type_symbol,
 )
@@ -99,6 +101,33 @@ def _called_function(value: ast.expr, types: TypeScope, through: set[str]) -> Ta
     return target
 
 
+def class_bodies(
+    body: list[ast.stmt], here: str, types: TypeScope, *, is_package: bool, index: ModuleIndex
+) -> Iterator[tuple[str | None, str, list[ast.stmt], TypeScope]]:
+    """The module body, then each class body of the file, nested ones too: its class path (None
+    for the module), its type symbol, its live statements with no class among them, and the names
+    it reads. In a library file, a statement of the live arm of a version test is read as one of
+    the body it is in, and the other arm is not read (`version_tests.live_statements`)."""
+    pending: list[tuple[str | None, list[ast.stmt], TypeScope]] = [(None, body, types)]
+    while pending:
+        path, statements, scope = pending.pop(0)
+        kept: list[ast.stmt] = []
+        for node in live_statements(statements, index, here):
+            if not isinstance(node, ast.ClassDef):
+                kept.append(node)
+                continue
+            inner = f"{path}.{node.name}" if path else node.name
+            generic = scope.with_type_parameters(node.type_params)
+            class_names = bind_names(
+                node.body, here, is_package=is_package, index=index, owner=inner
+            )
+            nested = replace(
+                generic, class_names=class_names, self_type=type_symbol(Target(here, inner))
+            )
+            pending.append((inner, node.body, nested))
+        yield path, type_symbol(Target(here, path)), kept, scope
+
+
 def declared_types(
     body: list[ast.stmt], here: str, types: TypeScope, *, is_package: bool, index: ModuleIndex
 ) -> tuple[dict[str, TypeRef], dict[str, TypeRef]]:
@@ -107,40 +136,20 @@ def declared_types(
     bare descriptor: what a call of it declares it gives (`own_return_type`). A name defined
     twice keeps one only where every definition declares the same; a decorated one has none.
     Beside them, the type each class body declares for an attribute (`client:
-    HttpClient`, PEP 526), by field symbol, read the same way. In a library file, a
-    statement of the live arm of a version test is read as one of the body it is in, and
-    the other arm is not read (`version_tests.live_statements`)."""
+    HttpClient`, PEP 526), by field symbol, read the same way."""
     found: dict[str, TypeRef | None] = {}
     fields: dict[str, TypeRef | None] = {}
-    pending: list[tuple[str | None, list[ast.stmt], TypeScope]] = [(None, body, types)]
-    while pending:
-        path, statements, scope = pending.pop(0)
-        owner = type_symbol(Target(here, path))
-        for node in live_statements(statements, index, here):
-            if isinstance(node, ast.ClassDef):
-                inner = f"{path}.{node.name}" if path else node.name
-                generic = scope.with_type_parameters(node.type_params)
-                class_names = bind_names(
-                    node.body,
-                    here,
-                    is_package=is_package,
-                    index=index,
-                    owner=inner,
-                )
-                nested = replace(
-                    generic,
-                    class_names=class_names,
-                    self_type=type_symbol(Target(here, inner)),
-                )
-                pending.append((inner, node.body, nested))
-                continue
+    for path, owner, statements, scope in class_bodies(
+        body, here, types, is_package=is_package, index=index
+    ):
+        for node in statements:
             if (
                 path is not None
                 and isinstance(node, ast.AnnAssign)
                 and isinstance(node.target, ast.Name)
             ):
                 field = f"{owner}{node.target.id}."
-                typed = own_return_type(node.annotation, scope)
+                typed = own_return_type(node.annotation, attribute_scope(node.annotation, scope))
                 fields[field] = None if field in fields and fields[field] != typed else typed
                 continue
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):

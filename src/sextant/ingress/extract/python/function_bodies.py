@@ -16,8 +16,9 @@ from sextant.domain.facts import CallArgument, MethodReturnFact, TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor, names_a_type
 from sextant.ingress.extract.python.calls import CLINIT, INIT, Callee, ParameterValues, target
 from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, Frame, Scope
-from sextant.ingress.extract.python.imports import Binding, bind_names, is_typing
+from sextant.ingress.extract.python.imports import bind_names, is_typing
 from sextant.ingress.extract.python.merging import arms
+from sextant.ingress.extract.python.name_sources import Binding
 from sextant.ingress.extract.python.names import Names, reference
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reachability import falls_through, is_stub_body
@@ -31,7 +32,7 @@ from sextant.ingress.extract.python.scope_nodes import (
 )
 from sextant.ingress.extract.python.signatures import signature
 from sextant.ingress.extract.python.stores import Stores
-from sextant.ingress.extract.python.type_refs import ANY
+from sextant.ingress.extract.python.type_refs import ANY, BUILTINS, LITERAL_CLASSES, known
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref
 
 _FUNCTION = "types/FunctionType#"
@@ -114,12 +115,15 @@ class FunctionBodies:
         ordered += [a for a in (written.kwarg,) if a is not None]
         values = {a.arg: CallArgument(kind="parameter", value=i) for i, a in enumerate(ordered)}
         declared = {
-            a.arg: written
+            a.arg: stated
             for a in ordered
             if a.annotation is not None
-            for written in (_declared_type(a.annotation, types),)
-            if written is not None
+            for stated in (_declared_type(a.annotation, types),)
+            if stated is not None
         }
+        for gathering, container in ((written.vararg, ast.Tuple), (written.kwarg, ast.Dict)):
+            if gathering is not None:
+                declared[gathering.arg] = _gathered_type(gathering, container, types)
         own = list(own_nodes(body))
         for node in own:
             if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
@@ -360,3 +364,27 @@ def _declared_type(annotation: ast.expr, types: TypeScope) -> TypeRef | None:
     if found is None or not names_a_type(found.symbol) or found.symbol == ANY:
         return None
     return found
+
+
+def _gathered_type(
+    parameter: ast.arg, container: type[ast.Tuple | ast.Dict], types: TypeScope
+) -> TypeRef:
+    """What `*many` or `**named` holds: a tuple or a dict of what its annotation says of each
+    argument; the class `Unpack[...]` names for `**named`. The container alone where that says
+    none (no annotation, `P.kwargs`, `*Ts`)."""
+    gathered = TypeRef(symbol=LITERAL_CLASSES[container])
+    written = parameter.annotation
+    if written is None or isinstance(written, ast.Starred):
+        return gathered
+    if isinstance(written, ast.Attribute) and written.attr in ("args", "kwargs"):
+        return gathered
+    if isinstance(written, ast.Subscript) and any(
+        is_typing(one, "Unpack") for one in types.lookup(written.value)
+    ):
+        unpacked = _declared_type(written.slice, types) if container is ast.Dict else None
+        return unpacked or gathered
+    each = _declared_type(written, types)
+    if each is None:
+        return gathered
+    keys = [known(f"{BUILTINS}/str#")] if container is ast.Dict else []
+    return gathered.model_copy(update={"arguments": [*keys, each]})

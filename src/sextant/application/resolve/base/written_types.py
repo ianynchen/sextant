@@ -14,6 +14,7 @@ from sextant.application.resolve.base.argument_slots import (
     UNPACKED_SEQUENCE,
     parameter_slots,
 )
+from sextant.application.resolve.base.class_names import class_names
 from sextant.application.resolve.base.declared_types import (
     GET,
     class_parameters,
@@ -35,6 +36,7 @@ from sextant.domain.symbols import (
     bare_descriptor,
     dotted_package,
     is_type_descriptor,
+    method_descriptor,
     simple_name,
 )
 from sextant.domain.type_solving import (
@@ -238,6 +240,8 @@ class TypeReads:
         # (`class ProductRepository(RepositoryBase[Product])`), across files (`_mapping`).
         self.class_parameters = class_parameters(workspace) if headers else {}
         self.generic_bases = generic_bases(workspace) if headers else {}
+        # Which names another file imports are classes (`argument_type`).
+        self._class_names = class_names(workspace) if headers else None
         # `_mapping`'s answers, per class.
         self._mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = {}
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
@@ -248,13 +252,17 @@ class TypeReads:
         """The type of an argument of a call in `method` as it is written there, for filling the
         callee's own type variables (`solved`): an object constructed (`Session()`, also
         the static call that names another file's class, read as the construction it is); a
-        class the file binds itself, named (`class` kind), as the class object it is, `type[X]`
+        class named, of the file itself (`class` kind) or imported from another (a read of that
+        file's name, `class_names`), as the class object it is, `type[X]`
         (A11: `type[T]` given it fills `T` with `X`, and a plain `T` holds the class); a
         function, as the callable it is (`Callable[R]`,
         `R` its written return); a list or tuple display of objects of one class, as that
-        container of it. None for any other value: another file's class named is a `field` read
-        of its import, which fills nothing (a lost type, never a wrong one)."""
+        container of it; a parameter or the result of a function of the module, as the type
+        written for it. None for any other value."""
         kind, symbol = argument.get("kind"), argument.get("symbol")
+        if kind == "field" and isinstance(symbol, str) and self._class_names is not None:
+            symbol = self._class_names.named(bare_descriptor(symbol))
+            kind = "class"
         if kind == "class" and isinstance(symbol, str) and is_type_descriptor(symbol):
             return TypeRef(symbol=TYPE_OF_TYPE, arguments=[TypeRef(symbol=symbol)])
         if kind == "instance" and isinstance(symbol, str) and is_type_descriptor(symbol):
@@ -270,7 +278,10 @@ class TypeReads:
                 and row.get("owner") is not None
             ):
                 return TypeRef(symbol=str(row["owner"]))
-            return None
+            return None if row is None else self._function_return(row)
+        if kind == "parameter" and argument.get("value") is not None:
+            written = self._declared.declared_parameters.get((method, int(str(argument["value"]))))
+            return None if written is None else TypeRef.model_validate(written)
         if kind == "lambda" and isinstance(symbol, str):
             returned = self._declared.declared_returns.get(bare_descriptor(symbol))
             if returned is None:
@@ -284,6 +295,29 @@ class TypeReads:
             if len(held) == 1 and None not in held:
                 return TypeRef(symbol=symbol, arguments=[TypeRef(symbol=str(held.pop()))])
         return None
+
+    def _function_return(self, row: Mapping[str, Any]) -> TypeRef | None:
+        """The written return of the module's function the static call `row` names, where no
+        decorator replaced the name."""
+        owner, name = str(row.get("owner")), str(row["name"])
+        if row.get("invoke_kind") != "static" or f"{owner}{name}." in self._declared.static_fields:
+            return None
+        written = self._declared.declared_returns.get(
+            method_descriptor(owner, name, str(row["descriptor"]))
+        )
+        return None if written is None else TypeRef.model_validate(written)
+
+    def receiver_arguments(self, row: Mapping[str, Any]) -> tuple[str, ...]:
+        """The type arguments written on the parameter the call `row` is made on, as
+        `Answer.arguments` holds them (`def f(repo: Repo[User])`: `repo.get()` gives a `User`),
+        where its written class is the class the call names."""
+        position = row.get("receiver_parameter")
+        if position is None or row.get("receiver_field") is not None:
+            return ()
+        written = self._declared.declared_parameters.get((str(row["caller"]), int(str(position))))
+        if written is None or written.get("symbol") != row.get("owner"):
+            return ()
+        return next((given for _, _, given in self.declared_classes_of(written)), ())
 
     def declared_classes_of(
         self, written: Mapping[str, Any]
@@ -401,14 +435,17 @@ class TypeReads:
         owner: str,
         declaring: str | None,
         arguments: tuple[str, ...] = (),
+        *,
+        self_type: str | None = None,
     ) -> Mapping[str, Any] | None:
-        """`written`, declared on `declaring`, as it reads on an `owner`: each type variable
+        """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as
+        `self_type`, where the object is of another class): each type variable
         of `declaring` replaced by what `owner`'s written parents give it (`_mapping`), and
         `owner`'s own type variables by the receiver's type `arguments` (A12: `dict[str,
         Client]` gives `dict`'s `_VT` `Client`, by position as `_mapping` gives a parent's, the
         first ones where fewer are written). None where two parents give one variable two
         types: no one answer."""
-        own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": owner}}
+        own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": self_type or owner}}
         given = {
             name: _parsed(text)
             for name, text in zip(self.class_parameters.get(owner, ()), arguments, strict=False)
@@ -554,6 +591,36 @@ class TypeReads:
     def descriptor_of(self, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
         """The `__get__` of `held`'s nearest ancestor declaring one (`held` first), None where
         none does."""
+        declaring = self._declares_get(held)
+        return None if declaring is None else self.descriptors[declaring]
+
+    def object_read(
+        self, held: str, arguments: tuple[str, ...], reader: str
+    ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
+        """The classes a read of an attribute declared `held` gives on an object of the class
+        `reader`: what `held`'s `__get__` overloads (its type header's) state for one, the first
+        whose `instance` a `reader` is, its type variables filled by `held`'s type `arguments`
+        (Python's lookup: `Link[C, C]` read on an `Order` is a `C`). Empty where which one runs
+        is not known, or it names no class."""
+        declaring = self._declares_get(held)
+        dispatch = self._dispatch
+        if declaring is None or dispatch is None:
+            return ()
+        order, unread = dispatch.order_through_headers(reader)
+        for parameters, returns in self.header_overloads.get((declaring, GET), ()):
+            instance = (parameters[0].get("type") or {}) if parameters else {}
+            symbol = instance.get("symbol")
+            if symbol == _NONE:
+                continue
+            if symbol not in (_ANY, dispatch.root, *order):
+                if unread is not None or not is_type_descriptor(str(symbol)):
+                    return ()
+                continue
+            given = None if returns is None else self.mapped(returns, held, declaring, arguments)
+            return () if given is None else declared_classes(given, dispatch)
+        return ()
+
+    def _declares_get(self, held: str) -> str | None:
         dispatch = self._dispatch
         seen: set[str] = set()
         pending = [held]
@@ -562,9 +629,8 @@ class TypeReads:
             if current in seen:
                 continue
             seen.add(current)
-            descriptor = self.descriptors.get(current)
-            if descriptor is not None:
-                return descriptor
+            if current in self.descriptors:
+                return current
             if dispatch is not None:
                 pending.extend(parent for parent, _, _ in dispatch.ancestors.get(current, []))
         return None

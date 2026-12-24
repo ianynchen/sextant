@@ -97,6 +97,16 @@ def typeshed_dir(root: Path | None = None) -> Path:
     return directory
 
 
+def stubs_dir(root: Path | None = None) -> Path:
+    """The pinned type packages of libraries whose types typeshed does not hold, each folder
+    laid out as typeshed's `stubs` are, by distribution name (`django`, the files of
+    `django-stubs`). `root` — see `catalogs_dir`."""
+    directory = (root if root is not None else _package_root()) / "resources" / "stubs"
+    if not directory.is_dir():
+        raise MissingResourceError(f"the type packages are not at {directory}")
+    return directory
+
+
 def code_identity(root: Path | None = None) -> str:
     """A digest of Sextant's own code: every file of the installed package, by path and
     bytes. A re-run reuses facts and derived tables only where this is the same (OI-325,
@@ -106,9 +116,10 @@ def code_identity(root: Path | None = None) -> str:
 
     Every file, not only the `.py` ones (OI-325 fix round 1): the derivations' `.sql`, the
     catalogs, the extractor jar and every other file the code runs or reads are code as
-    much as the Python is, and a list of suffixes misses the next one. Two folders are left
-    out: typeshed, whose 28 MB a scan keys by its own `COMMIT` (`Libraries.identity`), and
-    `__pycache__`, the interpreter's copy of the `.py` files, which it rewrites on its own.
+    much as the Python is, and a list of suffixes misses the next one. Three folders are left
+    out: typeshed and the type packages beside it, whose 31 MB a scan keys by their own `COMMIT`
+    and versions (`Libraries.identity`), and `__pycache__`, the interpreter's copy of the
+    `.py` files, which it rewrites on its own.
     Worked out once per process and package root; the code does not change while it runs.
     `root` — see `catalogs_dir`."""
     return _code_identity(root if root is not None else _package_root())
@@ -116,13 +127,13 @@ def code_identity(root: Path | None = None) -> str:
 
 @cache
 def _code_identity(root: Path) -> str:
-    typeshed = root / "resources" / "typeshed"
+    types = {root / "resources" / "typeshed", root / "resources" / "stubs"}
     files: list[Path] = []
     for current, folders, names in os.walk(root):
         here = Path(current)
-        # Not entered at all: the walk of typeshed's files cost more than hashing the rest.
+        # Not entered at all: the walk of the type files cost more than hashing the rest.
         folders[:] = [
-            folder for folder in folders if folder != "__pycache__" and here / folder != typeshed
+            folder for folder in folders if folder != "__pycache__" and here / folder not in types
         ]
         files.extend(here / name for name in names)
     digest = hashlib.sha256()

@@ -15,17 +15,24 @@
 import ast
 from collections.abc import Sequence
 from dataclasses import replace
+from itertools import zip_longest
 
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type, without_type_marker
+from sextant.domain.type_solving import CALLABLE_TYPES, solve_type_variables
 from sextant.domain.type_solving import argument_value as _value
-from sextant.domain.type_solving import solve_type_variables
-from sextant.ingress.extract.python.class_hierarchy import parameter_mapping, substitute
+from sextant.ingress.extract.python.class_hierarchy import (
+    ClassShape,
+    completed,
+    fill_known,
+    parameter_mapping,
+    substitute,
+)
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.imports import CallableType, Returned, Target
 from sextant.ingress.extract.python.library_core import LibraryCore
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_overloads import (
+    RECEIVER,
     LibraryOverloads,
     is_callable_form,
     is_name,
@@ -33,6 +40,7 @@ from sextant.ingress.extract.python.library_overloads import (
     type_at,
 )
 from sextant.ingress.extract.python.library_tables import Table, class_body, statements_of
+from sextant.ingress.extract.python.name_sources import CallableType, Returned, Target
 from sextant.ingress.extract.python.type_refs import UNION
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
@@ -253,12 +261,11 @@ class LibraryCalls:
                     return None
                 ((node, bound),) = chosen
                 solved = self._solve(bound, argument_types, scope)
-                written = node.returns
-                made = (
-                    written_type(written, scope)
-                    if method == "__new__" and written is not None
-                    else TypeRef(symbol=SELF)
-                )
+                # What the constructor states it makes: `__new__`'s return, or the type
+                # `__init__` writes for `self` (`self: Link[M, M]`, the typing specification).
+                written = node.returns if method == "__new__" else bound.get(RECEIVER)
+                made = TypeRef(symbol=SELF) if written is None else written_type(written, scope)
+                solved = self._completed_by_default(solved, shape, bound, scope)
             finally:
                 self._core.recording = recording
                 self._core.inside = inside
@@ -271,6 +278,33 @@ class LibraryCalls:
                 return None
             return filled
         return None
+
+    def _completed_by_default(
+        self,
+        solved: dict[str, TypeRef],
+        shape: ClassShape,
+        bound: dict[int, ast.expr | None],
+        scope: TypeScope,
+    ) -> dict[str, TypeRef]:
+        """`solved` with what a type parameter of the class that it leaves open is: its written
+        default (PEP 696) where no argument given is written with it, else any type
+        (`Many[C, Any]`; the typing specification). One an argument's parameter names is that
+        argument's to fill, so its default is not what it is."""
+        asked = {
+            name.id
+            for position, annotation in bound.items()
+            if position != RECEIVER and annotation is not None
+            for name in ast.walk(annotation)
+            if isinstance(name, ast.Name)
+        }
+        found = dict(solved)
+        for parameter, default in zip_longest(shape.parameters, shape.defaults):
+            if parameter not in found:
+                filled = None
+                if default is not None and parameter not in asked:
+                    filled = substitute(default, found)
+                found[parameter] = filled or TypeRef(symbol=_ANY)
+        return found
 
     def _defining_class(
         self, owner: str, name: str, receiver: TypeRef | None, self_type: TypeRef | None
@@ -348,15 +382,22 @@ class LibraryCalls:
             if stated is None:
                 return None
             returned = _callable(stated, scope) or written_type(stated, scope)
+            given = {**self._solve(bound, argument_types, scope, mapping.get(SELF)), **mapping}
             if isinstance(returned, TypeRef):
                 returned = self._unimported(returned)
-                given = {**self._solve(bound, argument_types, scope), **mapping}
                 filled = substitute(returned, given)
                 if filled is None or not self._gives_a_class(filled, _symbols_of(given)):
                     return None
                 returned = filled
+                if filled.symbol in CALLABLE_TYPES and filled.arguments:
+                    # `atomic(using: _C) -> _C` given a function: what it hands back is called.
+                    returned = CallableType(None, filled.arguments[-1])
             elif not self._gives_a_class(returned, frozenset()):
                 return None
+            else:
+                # `contextmanager(func: Callable[P, Generator[T]]) -> Callable[P, Manager[T]]`:
+                # what the call fills is known; the rest waits for the callable's own call.
+                returned = replace(returned, returns=fill_known(returned.returns, given))
             if returned not in types:
                 types.append(returned)
         return Returned(tuple(types), "narrowed" if len(types) > 1 else "resolved")
@@ -366,19 +407,20 @@ class LibraryCalls:
         bound: dict[int, ast.expr | None],
         argument_types: Sequence[TypeRef | None],
         scope: TypeScope,
+        receiver: TypeRef | None = None,
     ) -> dict[str, TypeRef]:
         """A function's own type variables, each the type of the argument whose parameter
         writes it (`type_solving.solve_type_variables`, the one rule the resolver applies
-        too)."""
+        too); the `receiver` is the argument of a method's first parameter (`cls: type[S]`)."""
         parameters: list[TypeRef] = []
         arguments: list[TypeRef] = []
         for position, annotation in bound.items():
-            typed = type_at(argument_types, position)
+            typed = receiver if position == RECEIVER else type_at(argument_types, position)
             if typed is None or annotation is None:
                 continue
             written = type_ref(annotation, scope)
             if written is not None:
-                parameters.append(self._unimported(written))
+                parameters.append(completed(self._unimported(written), self._core.shape_of))
                 arguments.append(typed)
         return dict(solve_type_variables(parameters, arguments, as_base=self._as_base))
 
@@ -420,6 +462,7 @@ class LibraryCalls:
         return self._variables[symbol]
 
 
+_ANY = "typing/Any#"
 # A keyword argument unpacked from a mapping (`f(**options)`), as `call_sites.py` writes it.
 _UNPACKED = "**"
 # A metaclass `__call__` answer: an instance of the class called (`metaclass_call`).

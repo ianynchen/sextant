@@ -3,8 +3,9 @@
 from typing import Protocol
 
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
-from sextant.ingress.extract.python.imports import ModuleIndex, Target
+from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.library_tables import Table
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.typing_rules import TypeScope
 
 

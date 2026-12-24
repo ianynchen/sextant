@@ -3,7 +3,7 @@
 import ast
 
 from sextant.domain.facts import TypeRef
-from sextant.domain.symbols import ANY_TYPE, UNION_TYPE
+from sextant.domain.symbols import ANY_TYPE, TYPE_OF_TYPE, UNION_TYPE
 
 BUILTINS = "builtins"
 UNION = UNION_TYPE
@@ -27,6 +27,27 @@ NULLABILITY_RESOLVED = "resolved"
 
 def known(symbol: str, *, nullable: bool = False) -> TypeRef:
     return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=NULLABILITY_RESOLVED)
+
+
+def one_class(types: list[TypeRef]) -> list[TypeRef]:
+    """`types` with those of one class that differ in their type arguments as that class alone
+    (`dict[str, str]` and `dict` are a `dict`): what a call on any of them names. A union and a
+    class object (`type[X]`) are what their arguments say, so each stays."""
+    held: dict[str, list[TypeRef]] = {}
+    for typed in types:
+        held.setdefault(typed.symbol, []).append(typed)
+    found: list[TypeRef] = []
+    for symbol, same in held.items():
+        if symbol in (UNION, TYPE_OF_TYPE) or all(one == same[0] for one in same):
+            found += [one for at, one in enumerate(same) if one not in same[:at]]
+            continue
+        nullable = next((one for one in same if one.nullable), None)
+        found.append(
+            TypeRef(symbol=symbol)
+            if nullable is None
+            else nullable.model_copy(update={"arguments": []})
+        )
+    return found
 
 
 def union_of(members: list[TypeRef | None]) -> TypeRef | None:

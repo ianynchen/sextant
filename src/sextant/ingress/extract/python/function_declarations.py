@@ -20,15 +20,11 @@ from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.class_heads import type_parameters
 from sextant.ingress.extract.python.class_objects import function_type
 from sextant.ingress.extract.python.declared_types import SETTER_SUFFIX, is_setter
-from sextant.ingress.extract.python.frames import Scope, known_type
+from sextant.ingress.extract.python.frames import Scope, callable_type, known_type
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
-from sextant.ingress.extract.python.imports import (
-    Target,
-    binds_as,
-    holds_decorated_value,
-    is_typing,
-)
+from sextant.ingress.extract.python.imports import binds_as, holds_decorated_value, is_typing
 from sextant.ingress.extract.python.module_types import ModuleTypes
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.reachability import is_stub_body
 from sextant.ingress.extract.python.reading import FileState
 from sextant.ingress.extract.python.signatures import signature
@@ -142,8 +138,9 @@ class FunctionDeclarations:
             scope.fields.add(descriptor)
             # The type the decorators' written signatures give what the name holds
             # (`functools/_lru_cache_wrapper[Session]`, U4): another file's call of the name
-            # reads its `__call__`.
-            held = known_type(applied, scope)
+            # reads its `__call__`, or what calling it gives where it is a plain callable
+            # (`contextmanager`'s `Callable[P, _GeneratorContextManager[T]]`).
+            held = known_type(applied, scope) or callable_type(applied, scope)
             self._state.symbol(
                 descriptor,
                 ConstructKind.FIELD,

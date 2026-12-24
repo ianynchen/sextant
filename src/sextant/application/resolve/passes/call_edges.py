@@ -84,6 +84,11 @@ from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, VIRTUAL, Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import effective_call_sites
+from sextant.application.resolve.base.named_targets import (
+    NamedTargets,
+    named_targets,
+    runs_nothing,
+)
 from sextant.application.resolve.base.run import Pass
 from sextant.application.resolve.passes.terminals import TerminalRules, classify
 from sextant.application.resolve.values import EXTERNAL, NOT_READABLE
@@ -149,11 +154,12 @@ def record_call_edges(
     # its receiver was bound to (`resolve/passes/receiver_binding.py`), one edge per owner: the
     # sites as each of their owners makes them. Empty on every JVM module.
     bound = _bound_owners(workspace)
+    names = named_targets(workspace)
     called = functions or {}
     # Built as they are written: Home Assistant has 595,429 of these rows (1.5GB in one list).
     workspace.derive(
         "call_edges_insert",
-        rows=(row for site in sites for row in _site_rows(site, dispatch, rules, bound, called)),
+        rows=(row for site in sites for row in _site_rows(site, names, rules, bound, called)),
     )
     # F3 §4.2's two tables, written from the SAME pass and the same `Dispatch` — "which
     # method can this site run" is answered once (this module's own docstring), and a
@@ -196,7 +202,7 @@ def _owned(site: dict[str, object], bound: _Bound) -> list[dict[str, object]]:
 
 def _site_rows(
     site: dict[str, object],
-    dispatch: Dispatch,
+    names: NamedTargets,
     rules: TerminalRules,
     bound: _Bound,
     called: Mapping[tuple[str, int], FunctionCalls] | None = None,
@@ -205,37 +211,29 @@ def _site_rows(
     it was bound to, as one site: its tier is over every owner's edges, `partial` where the
     binding was, and its evidence is the binding's (`syntax`, a type worked out by a rule).
     A site nothing bound is one row naming no target and reaching no body, `unresolved`:
-    the call is in the code, and what it calls is not known."""
+    the call is in the code, and what it calls is not known. So is a call of a method its
+    owner does not have (`named_targets.py`); such an owner among several is left out."""
     key = (str(site["caller"]), int(str(site["ordinal"])))
     if not _unowned(site):
-        return _with_wrapped(site, key, _rows_for(site, dispatch, rules), dispatch, rules, called)
-    owners, tier = bound.get(key, ((), str(Resolution.UNRESOLVED)))
+        if runs_nothing(names, site):
+            return [_not_known(site, rules)]
+        return _with_wrapped(site, key, _rows_for(site, names, rules), names, rules, called)
+    _, tier = bound.get(key, ((), str(Resolution.UNRESOLVED)))
     function = (called or {}).get(key)
     if function is not None:
         # The site's tier counts the function bodies too (`receiver_ends.tier`).
         tier = function.tier
-    if not owners and function is None:
-        return [
-            {
-                "caller": key[0],
-                "ordinal": key[1],
-                "invoke_kind": str(site["invoke_kind"]),
-                "target": None,
-                "callee": None,
-                "result": None if site["result"] is None else int(str(site["result"])),
-                "resolution": str(Resolution.UNRESOLVED),
-                "evidence": str(Evidence.COMPILER),
-                **classify(rules, None, None, str(site["invoke_kind"])),
-            }
-        ]
-    rows = [row for owned in _owned(site, bound) for row in _rows_for(owned, dispatch, rules)]
+    owned = [one for one in _owned(site, bound) if not runs_nothing(names, one)]
+    if not owned and function is None:
+        return [_not_known(site, rules)]
+    rows = [row for one in owned for row in _rows_for(one, names, rules)]
     for body in function.bodies if function is not None else ():
         # Exactly the body the value names, as a lambda body is looked up (`_edge`); the row
         # keeps the site's own invoke kind, since the body runs at this call.
         lambda_site = {**site, "invoke_kind": DYNAMIC, "implementation": body}
         rows.extend(
             {**row, "invoke_kind": str(site["invoke_kind"])}
-            for row in _rows_for(lambda_site, dispatch, rules)
+            for row in _rows_for(lambda_site, names, rules)
         )
     if tier == str(Resolution.PARTIAL):
         resolution = Resolution.PARTIAL
@@ -246,11 +244,26 @@ def _site_rows(
     ]
 
 
+def _not_known(site: dict[str, object], rules: TerminalRules) -> dict[str, object]:
+    """The one row of a call whose target is not known."""
+    return {
+        "caller": str(site["caller"]),
+        "ordinal": int(str(site["ordinal"])),
+        "invoke_kind": str(site["invoke_kind"]),
+        "target": None,
+        "callee": None,
+        "result": None if site["result"] is None else int(str(site["result"])),
+        "resolution": str(Resolution.UNRESOLVED),
+        "evidence": str(Evidence.COMPILER),
+        **classify(rules, None, None, str(site["invoke_kind"])),
+    }
+
+
 def _with_wrapped(
     site: dict[str, object],
     key: tuple[str, int],
     rows: list[dict[str, object]],
-    dispatch: Dispatch,
+    names: NamedTargets,
     rules: TerminalRules,
     called: Mapping[tuple[str, int], FunctionCalls] | None,
 ) -> list[dict[str, object]]:
@@ -274,7 +287,7 @@ def _with_wrapped(
                     "resolution": str(function.tier),
                     "evidence": str(Evidence.SYNTAX),
                 }
-                for row in _rows_for(lambda_site, dispatch, rules)
+                for row in _rows_for(lambda_site, names, rules)
             ),
         ]
     return rows
@@ -386,7 +399,7 @@ def _reason_and_detail(
 
 
 def _rows_for(
-    site: dict[str, object], dispatch: Dispatch, rules: TerminalRules | None = None
+    site: dict[str, object], names: NamedTargets, rules: TerminalRules | None = None
 ) -> list[dict[str, object]]:
     """One call site's rows, in candidate order (NFR-1).
 
@@ -395,7 +408,7 @@ def _rows_for(
     never read produces exactly one, with a NULL `callee`: that is the boundary,
     and it is what a walk stops at.
     """
-    target, callees = _edge(site, dispatch)
+    target, callees = _edge(site, names)
     # A THROW whose type could not be read still gets its row. The alternative is the
     # silent absence `test_every_other_call_site_contributes_at_least_one_edge` exists
     # against — the site was extracted, and dropping it here would lose an exit that the
@@ -432,7 +445,7 @@ def _rows_for(
     ]
 
 
-def _edge(site: dict[str, object], dispatch: Dispatch) -> tuple[str | None, list[str]]:
+def _edge(site: dict[str, object], names: NamedTargets) -> tuple[str | None, list[str]]:
     """The bare descriptor this edge names, and the bodies it reaches.
 
     `(None, [])` means the site names nothing an edge could be drawn to, which
@@ -446,7 +459,7 @@ def _edge(site: dict[str, object], dispatch: Dispatch) -> tuple[str | None, list
         # synthetic private method of the class that declares it, so nothing
         # can override it and a subtype's same-named body is a candidate the
         # JVM cannot reach here.
-        return str(implementation), list(dispatch.bodies.get(str(implementation), ()))
+        return str(implementation), list(names.dispatch.bodies.get(str(implementation), ()))
     if str(site["invoke_kind"]) == THROW:
         # The TYPE is the target, whole. No candidates: a throw reaches no body, and an
         # empty candidate list is the honest answer rather than a lookup that cannot run.
@@ -454,8 +467,9 @@ def _edge(site: dict[str, object], dispatch: Dispatch) -> tuple[str | None, list
         # that stays NULL rather than becoming the string "None".
         owner = site["owner"]
         return (None if owner is None else str(owner)), []
-    target = method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
-    return target, dispatch.candidates(site)
+    owner, name = str(site["owner"]), str(site["name"])
+    target = method_descriptor(names.owner_of(owner, name) or owner, name, str(site["descriptor"]))
+    return target, names.dispatch.candidates(site)
 
 
 PASS = Pass(

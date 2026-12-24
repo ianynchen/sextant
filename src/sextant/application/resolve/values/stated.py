@@ -60,15 +60,17 @@ class StatedValues:
         self, method: str, row: Mapping[str, Any], trail: Trail, frames: "Frames"
     ) -> Mapping[str, Any]:
         """`row` with the owner a value model states its method on, where the facts do not
-        give that owner: a call on another file's object names none (the one type every path
-        of its receiver ends at is read), and a call on a subclass names the subclass (its
-        lookup order is searched). Read by the walk, so it is known during the binding too."""
+        give that owner: a call on another file's object names none (the owner the binding
+        gives it, else the one type every path of its receiver ends at, so it is known during
+        the binding too), and a call on a subclass names the subclass (its lookup order is
+        searched)."""
         name = str(row["name"])
         if row.get("receiver") is None or name not in self._statements.methods:
             return row
-        owner = row.get("owner")
+        site = (method, int(str(row["ordinal"])))
+        owner = row.get("owner") or self._index.calls.bound_owners.get(site)
         if owner is None:
-            receiver = (SLOT, method, int(str(row["ordinal"])), RECEIVER)
+            receiver = (SLOT, *site, RECEIVER)
             owners = {bound_owner(a) for _, a in self._walk.resolve(receiver, trail, frames)}
             owner = owners.pop() if len(owners) == 1 else None
         if owner is None:

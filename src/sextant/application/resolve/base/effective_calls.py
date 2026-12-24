@@ -1,11 +1,12 @@
 """Effective call sites (spec 2026-09-19 §3): the `call_sites` facts as every ENGINE reads
-them, with five projections applied once per load — a compiler-emitted `$default` bridge call
+them, with six projections applied once per load — a compiler-emitted `$default` bridge call
 re-targeted to the function it stands for (§3a, T4), a class-compiled lambda argument
 read as the `lambda` it is (§3b, T5), a boxed constant read as the constant the source
 wrote, a static call naming a type read as that type's construction (spec 2026-11-06
 §3b), and a call naming a member of the caller's own class that no class in its lookup
 order defines as a method, where the module writes or declares that attribute, read as a
-call of the attribute's value (U2). The first two join on shared fields the extractor
+call of the attribute's value (U2), and a call on an attribute of `cls` that a class below
+writes again, its owner left to the binder (`reads_below.py`). The first two join on shared fields the extractor
 publishes on the declaration it scanned (`bridge_of`, `lambda_body`); the third on the boxing
 call's own site, whose vocabulary is the compiler's (JLS 5.1.7), not a library's; the fourth on
 the types the workspace holds; the fifth on the owner's lookup order (the load's `Dispatch`:
@@ -25,13 +26,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.class_names import class_names
 from sextant.application.resolve.base.dispatch import VIRTUAL, dispatch_of
+from sextant.application.resolve.base.reads_below import as_read_below, reads_below
 from sextant.application.resolve.base.run import Resolve
-from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.symbols import (
     bare_descriptor,
     descriptor_slots,
-    is_type_descriptor,
     member_field,
     member_type,
     method_descriptor,
@@ -63,8 +64,6 @@ _SPECIAL = "special"
 # A call of a value, and the kind of a field read on the method's own object (D00 §5).
 _CALL = "__call__"
 _INSTANCE = "instance"
-# A library module's construct kind (D00 §5 `type_header`).
-_MODULE = ConstructKind.MODULE.value
 _BOXING: dict[str, tuple[str, ...]] = {
     "(Z)Ljava/lang/Boolean;": ("boolean",),
     "(B)Ljava/lang/Byte;": ("number",),
@@ -131,7 +130,8 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
     boxed = _boxed_constants(sites)
     classes = _class_calls(workspace, sites)
     attributes = _attribute_calls(workspace, sites)
-    if not bridges and not bodies and not boxed and not classes and not attributes:
+    below = reads_below(workspace, sites)
+    if not (bridges or bodies or boxed or classes or attributes or below):
         return list(sites)
     declared = (
         {
@@ -172,6 +172,8 @@ def _effective(workspace: Workspace) -> list[dict[str, Any]]:
             row = _as_construction(row, classes)
         if attributes:
             row = _as_attribute_call(row, attributes)
+        if below:
+            row = as_read_below(row, below)
         rows.append(row)
     return rows
 
@@ -251,36 +253,17 @@ def _class_calls(workspace: Workspace, sites: list[dict[str, Any]]) -> dict[tupl
     a header for. Empty where no static call names one, which is every JVM module: a JVM
     static call's owner is a class, and no type is named after a member of a class's own
     package path (`member_type`)."""
-    named: dict[tuple[str, str], str] = {}
+    fields: dict[tuple[str, str], str] = {}
     for site in sites:
         owner, name = site["owner"], site["name"]
         if site["invoke_kind"] != _STATIC or owner is None or name is None:
             continue
-        candidate = member_type(str(owner), str(name))
-        if candidate is not None:
-            named[(str(owner), str(name))] = candidate
-    if not named:
+        if member_type(str(owner), str(name)) is not None:
+            fields[(str(owner), str(name))] = member_field(str(owner), str(name))
+    if not fields:
         return {}
-    declared = {bare_descriptor(str(row["symbol"])) for row in workspace.query("declared_symbols")}
-    # A library module's header is a type (ruling R4) that no call constructs: a module is
-    # not callable, so `tenacity.retry(...)` is the function, never the submodule `retry`.
-    types = {symbol for symbol in declared if is_type_descriptor(symbol)} | {
-        bare_descriptor(str(row["symbol"]))
-        for row in workspace.query("type_headers")
-        if row["construct_kind"] != _MODULE
-    }
-    # A name the module writes, or declares as a field, is a variable, whatever it held
-    # first: `Session = Client` after `class Session` makes `Session()` a call of its value.
-    variables = declared | {
-        bare_descriptor(str(row["field"]))
-        for row in workspace.query("field_writes")
-        if row["field"] is not None
-    }
-    return {
-        key: type_
-        for key, type_ in named.items()
-        if type_ in types and member_field(*key) not in variables
-    }
+    names = class_names(workspace)
+    return {key: type_ for key, field in fields.items() if (type_ := names.named(field))}
 
 
 def _as_construction(row: dict[str, Any], classes: dict[tuple[str, str], str]) -> dict[str, Any]:

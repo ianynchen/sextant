@@ -15,8 +15,16 @@ from sextant.domain.symbols import (
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.imports import ModuleIndex, Target
+from sextant.ingress.extract.python.constructed_attributes import (
+    Construction,
+    constructed,
+    instance_made,
+)
+from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import ModuleHeader
+from sextant.ingress.extract.python.name_sources import Target
+from sextant.ingress.extract.python.named_classes import ClassHeaders
+from sextant.ingress.extract.python.type_refs import union_of
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
 # A bound on how many aliases of other files one type is followed through, so an alias that
@@ -54,7 +62,11 @@ class ProjectTypes:
         shape = None if header is None else header.classes.get(named)
         if shape is None or shape.bases is None:
             return shape
-        return replace(shape, bases=tuple(self._typed(base) for base in shape.bases))
+        return replace(
+            shape,
+            bases=tuple(self._typed(base) for base in shape.bases),
+            defaults=tuple(d if d is None else self._typed(d) for d in shape.defaults),
+        )
 
     def returns(self, descriptor: str) -> TypeRef | None:
         """The return the `def` `descriptor` (a module function or a method, bare) of another
@@ -62,8 +74,27 @@ class ProjectTypes:
         return self._declared(descriptor, lambda header: header.returns)
 
     def field(self, field: str) -> TypeRef | None:
-        """The type a class body of another module file declares for an attribute."""
-        return self._declared(field, lambda header: header.fields)
+        """The type a class body of another module file declares for an attribute, or its one
+        construction states for it (`constructed_attributes`)."""
+        return self._declared(field, lambda header: header.fields) or self._constructed(
+            field, constructed
+        )
+
+    def class_field(self, field: str) -> TypeRef | None:
+        """The type of the object the class body of another module file constructs for an
+        attribute, as a read on the class itself finds it."""
+        return self._constructed(field, instance_made)
+
+    def _constructed(
+        self, field: str, read: Callable[[Construction, ClassHeaders], TypeRef | None]
+    ) -> TypeRef | None:
+        owner = owner_of(field)
+        if owner is None:
+            return None
+        named = self.canonical(owner)
+        header = self.header(self._module_of(named))
+        made = None if header is None else header.constructed.get(named + field[len(owner) :])
+        return None if made is None else read(made, self)
 
     def names_an_alias(self, module: str, name: str) -> bool:
         """Whether `module` binds `name`, on its one binding, to a module-level type alias of its
@@ -204,6 +235,17 @@ class ProjectTypes:
         as a path) is the type the alias is: the path names no class. An alias that names
         itself on the path (`Tree = list[Tree]`) stays its name, as the code writes it."""
         symbol = self.canonical(written.symbol) if names_a_type(written.symbol) else written.symbol
+        several = () if depth == 0 or symbol in reading else self._bindings(symbol)
+        if several:
+            found = union_of(
+                [
+                    self._typed(
+                        written.model_copy(update={"symbol": one}), depth - 1, reading | {symbol}
+                    )
+                    for one in several
+                ]
+            )
+            return found or written
         aliased = (
             None if written.arguments or depth == 0 or symbol in reading else self._aliased(symbol)
         )
@@ -224,9 +266,27 @@ class ProjectTypes:
     def _aliased(self, symbol: str) -> TypeRef | None:
         """The type a top-level type symbol of a module file is, where that file binds its
         name to a type alias; None for a class and anything else."""
-        path = without_type_marker(symbol)
-        module, _, member = path.rpartition("/")
-        if not is_type_descriptor(symbol) or "$" in member or module not in self._files:
+        named = self._top_level(symbol)
+        if named is None:
             return None
+        module, member = named
         header = self.header(module)
         return None if header is None else header.aliases.get(member)
+
+    def _bindings(self, symbol: str) -> tuple[str, ...]:
+        """The classes a top-level type symbol of a module file is, where that file's branches
+        bind its name to several (`if A: Column = Link` / `else: Column = Other`); empty where
+        they bind one."""
+        named = self._top_level(symbol)
+        found = None if named is None else self.member(*named)
+        if found is None or len(found) < 2 or any(one.member is None for one in found):
+            return ()
+        return tuple(type_symbol(one) for one in found)
+
+    def _top_level(self, symbol: str) -> tuple[str, str] | None:
+        """The module file and the name in it a type symbol is written by, None for a nested
+        class and for a symbol of no file of the module."""
+        module, _, member = without_type_marker(symbol).rpartition("/")
+        if not is_type_descriptor(symbol) or "$" in member or module not in self._files:
+            return None
+        return module, member

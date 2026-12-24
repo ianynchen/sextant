@@ -3,13 +3,16 @@
 (`LoopJumps`, made by `branches.py`), the scope being read (`Scope`, made by `function_bodies.py`
 and `declarations.py`), and the values only the scanner knows the type of (`Part`)."""
 
+import math
 from dataclasses import dataclass, field
 
 from pydantic import PrivateAttr
 
 from sextant.domain.facts import CallArgument, CallGuard, TypeRef
+from sextant.domain.type_solving import CALLABLE_TYPE
 from sextant.ingress.extract.python.flow import Flow
-from sextant.ingress.extract.python.imports import Binding, CallableType, Target
+from sextant.ingress.extract.python.name_sources import Binding, CallableType, Target
+from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import TypeScope
 
 # What a module-level name of this file holds, by every write to it (design §3b): the class
@@ -17,6 +20,8 @@ from sextant.ingress.extract.python.typing_rules import TypeScope
 ModuleType = str | CallableType | TypeRef
 
 UNKNOWN = CallArgument(kind="unresolved")
+# `...`: the builtin constant it is (N2), the existing `field` kind.
+_ELLIPSIS = CallArgument(kind="field", symbol=f"{BUILTINS}#Ellipsis.")
 
 
 # The receiver of a method (`self`, `cls`). It is never a parameter (D00 §5 numbering) and
@@ -170,8 +175,33 @@ def known_type(value: CallArgument, scope: Scope) -> TypeRef | None:
     return None
 
 
+def callable_type(value: CallArgument, scope: Scope) -> TypeRef | None:
+    """The type of a callable a call's written signature gives, as the facts write a function
+    value: `Callable[R]`, `R` what calling it gives. None for any other value."""
+    if value.kind != "unresolved" or value.source is None:
+        return None
+    held = scope.body.callables.get(value.source)
+    return None if held is None else TypeRef(symbol=CALLABLE_TYPE, arguments=[held.returns])
+
+
 def hinted(value: CallArgument, scope: Scope) -> TypeRef | None:
     """What a function of this file declares a call result is (`Body.declared`)."""
     if value.kind == "unresolved" and value.source is not None:
         return scope.body.declared.get(value.source)
     return None
+
+
+def constant(value: object) -> CallArgument:
+    """The value a written literal is."""
+    if isinstance(value, bool):
+        return CallArgument(kind="boolean", value=value)
+    # An infinite float (`1e999`) is no number a fact can hold.
+    if isinstance(value, int) or (isinstance(value, float) and math.isfinite(value)):
+        return CallArgument(kind="number", value=value)
+    if isinstance(value, str):
+        return CallArgument(kind="string", value=value)
+    if value is None:
+        return CallArgument(kind="null")
+    if value is Ellipsis:
+        return _ELLIPSIS
+    return UNKNOWN

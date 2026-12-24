@@ -4,8 +4,8 @@ import ast
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from sextant.ingress.extract.python.imports import Target
 from sextant.ingress.extract.python.library_files import Source
+from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import VersionTests, version_test
 
@@ -107,7 +107,7 @@ def _bindings(node: ast.stmt, table: Table, package: str) -> list[tuple[str, Tab
         ]
         return imported
     if isinstance(node, ast.ImportFrom):
-        base = _from_base(node, package)
+        base = from_base(node, package)
         if base is None:
             return []
         named: list[tuple[str, TableEntry]] = []
@@ -160,7 +160,7 @@ def _alias_name(node: ast.AnnAssign | ast.TypeAlias | ast.AugAssign) -> ast.expr
     return node.name if isinstance(node, ast.TypeAlias) else node.target
 
 
-def _from_base(node: ast.ImportFrom, package: str) -> str | None:
+def from_base(node: ast.ImportFrom, package: str) -> str | None:
     written = (node.module or "").replace(".", "/")
     if node.level == 0:
         return written
