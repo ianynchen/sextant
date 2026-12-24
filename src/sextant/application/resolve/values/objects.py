@@ -61,6 +61,14 @@ def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
     return Kept()
 
 
+def _unseen_kept(index: ValueIndex) -> Kept[tuple[str, int], bool]:
+    """Whether the object a getter is called on arrives from no code the module has
+    (`Objects.unseen_object`), per call of the getter: the walk that says so starts from that
+    call and nothing else, and every path to the read asks it again (weblate's `get_unit`:
+    2,868 walks for one receiver)."""
+    return Kept()
+
+
 def _constructed_below(code: Code) -> dict[str, frozenset[str]]:
     """Every type -> the types in `constructed` that extend it, at any depth: a receiver of
     the type can be a construction of one of them (`Objects._objects`)."""
@@ -102,6 +110,7 @@ class Objects:
         self._deps = walk.deps
         self._classes = walk.index.code.fold(ClassReads)
         self._built = walk.index.fold(_built_kept)
+        self._unseen = walk.index.fold(_unseen_kept)
         self._constructed = constructed(walk.index.code)
         self._unscanned = unscanned(walk.index)
         self._constructed_below = walk.index.code.fold(_constructed_below)
@@ -221,12 +230,17 @@ class Objects:
         read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
+        return self._unseen.get(read_on, self._deps, self._unseen_walked, read_on)
+
+    def _unseen_walked(self, read_on: tuple[str, int]) -> tuple[bool, bool]:
+        """`unseen_object`'s walk from the getter call `read_on`; its answer is always kept."""
         site = self._index.calls.sites[read_on]
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
         walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))
         ends = [end for end, _ in ends_with_paths(walk.at(site, RECEIVER), self._index)]
-        return bool(ends) and all(end.caller is None and end.reason == EXTERNAL for end in ends)
+        unseen = all(end.caller is None and end.reason == EXTERNAL for end in ends)
+        return bool(ends) and unseen, True
 
     def object_writes(
         self, symbol: str, site: tuple[str, int], trail: Trail, frames: "Frames"

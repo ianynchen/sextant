@@ -211,7 +211,12 @@ class Bindings:
         written = self._index.declared.declared_parameters.get((method, index))
         if written is None:
             return reached
-        if not any(answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached):
+        # A parameter that holds `None` on every path its callers show holds an object of its
+        # written type where a call on it runs: `None` has no method.
+        only_none = bool(reached) and all(answer.null for _, answer in reached)
+        if not only_none and not any(
+            answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached
+        ):
             return reached
         declared = tuple(
             Answer(

@@ -5,7 +5,7 @@ own object (`self.reg`) and on any other (`hub.reg`)."""
 from pathlib import Path
 
 import pytest
-from test_receiver_binding import _edges, _resolved, _site
+from test_receiver_binding import _bound, _edges, _resolved, _site
 
 from sextant.domain.symbols import bare_descriptor
 
@@ -176,3 +176,30 @@ def test_a_call_of_an_attribute_that_holds_a_class_constructs_it(tmp_path: Path)
     hub = "class Hub:\n    def __init__(self):\n        self.kind = Reg()\n"
     use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.kind().go()\n"
     assert _owners(tmp_path, hub, use, "go") == ([], {"unresolved"})
+
+
+def test_a_caller_that_passes_none_leaves_the_written_type(tmp_path: Path):
+    """`owner: Owner | None = None` and the only caller read leaves the default: a call on it
+    runs for an `Owner` alone, so the written type names its method, kept on `self` too."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class Owner:\n"
+            "    def told(self):\n"
+            "        return 1\n"
+            "class Repo:\n"
+            "    def __init__(self, owner: Owner | None = None):\n"
+            "        self.owner = owner\n"
+            "    def run(self):\n"
+            "        if self.owner is not None:\n"
+            "            self.owner.told()\n"
+            "def make():\n"
+            "    return Repo()\n",
+        },
+    )
+    site = _site(workspace, "app/a/Repo#run(sig_dd69782a).", "told")
+    assert {(row["owner"], row["evidence"]) for row in _bound(workspace, site)} == {
+        (None, "syntax"),
+        ("app/a/Owner#", "declared"),
+    }
+    workspace.close()
