@@ -93,7 +93,7 @@ class Declarations:
     declared_returns: Mapping[str, Mapping[str, Any]]
     # The type each field of a `c3` module declares (a class-level annotation, `client:
     # HttpClient`, or a module-level one), by bare field symbol, as the fact writes it
-    # (`signature.returns`). Read only by the type reader (`Bindings._declared_field`).
+    # (`signature.returns`). Read only by the type reader (`AttributeTypes.declared`).
     declared_fields: Mapping[str, Mapping[str, Any]]
     # The fields the facts mark `static`, as bare descriptors: one value for every reader,
     # so `binding`'s unseen-object rule (OI-222) never applies to them.

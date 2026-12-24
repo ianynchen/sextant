@@ -125,7 +125,7 @@ class Bindings:
         # on every type of the read's namespace (ruling R33), one answer per class. A write
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
-        declared = self._declared_field(
+        declared = self._attributes.declared(
             symbol, bool(written_ones) and not self._classes.class_body_only(written_ones)
         )
         if not declared and self._walk.reader.declared_types:
@@ -240,50 +240,6 @@ class Bindings:
         )
         return (*kept, *((trail, one) for one in declared))
 
-    def _declared_field(self, symbol: str, on_instance: bool = False) -> tuple[Answer, ...]:
-        """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
-        type reader: each declaration's class, or each class of its union. None where the reader is
-        another, no field of it is declared, or one declaration names no class (`Any`, a
-        type variable, a type the file did not name): the list would not be closed.
-        `on_instance`: a method writes the attribute, so the object an instance holds is read
-        as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
-        (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
-        else every class is held to `plain_attribute`."""
-        if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
-            return ()
-        found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
-        for one, reader in self._classes.declaring(symbol):
-            written = self._index.declared.declared_fields.get(one)
-            if written is not None and reader is not None:
-                written = self._types.mapped(written, reader, owner_of(one))
-            if written is None:
-                continue
-            held = self._types.declared_classes_of(written)
-            given = [self._read_on_object(reader, *member) for member in held]
-            # A class object read off an attribute is the class: its own `__get__` runs only
-            # for an object of it; and what a `__get__` gives is the value, read no further.
-            if not held or not all(
-                read
-                or of_class
-                or self._types.plain_attribute(member)
-                or (on_instance and self._types.descriptor_of(member) is None)
-                for (member, of_class, _), read in zip(held, given, strict=True)
-            ):
-                return ()
-            for member, read in zip(held, given, strict=True):
-                found.update(dict.fromkeys(read or (member,)))
-        return tuple(
-            Answer(
-                kind=LITERAL,
-                value=member,
-                literal_kind=SYMBOL,
-                declared=True,
-                class_object=of_class,
-                arguments=given,
-            )
-            for member, of_class, given in found
-        )
-
     def _declares_descriptor(self, field: str) -> bool:
         """Whether the class body states that `field` is a descriptor (`owner = Link(C)`): every
         read on an object runs its `__get__`, whatever a method assigns."""
@@ -292,15 +248,6 @@ class Bindings:
             not of_class and self._types.descriptor_of(held) is not None
             for held, of_class, _ in self._types.declared_classes_of(written)
         )
-
-    def _read_on_object(
-        self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]
-    ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
-        """What a field declared `held` gives an object of the class `reader` where `held` is a
-        descriptor whose overloads state it (`TypeReads.object_read`); empty for any other."""
-        if of_class or reader is None:
-            return ()
-        return self._types.object_read(held, arguments, reader)
 
     def _attribute(
         self,

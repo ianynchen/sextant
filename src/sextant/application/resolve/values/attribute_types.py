@@ -58,16 +58,94 @@ class AttributeTypes:
         ):
             return None
         symbol = member_field(owner, str(row["name"]))
-        reached = self._walk.resolve((BINDING, symbol), path, frames)
+        namespace = self._classes.namespace_of(symbol)[0]
+        writes, written = self._index.writes, self._index.edges.writers
+        assigning = [
+            one
+            for one in namespace
+            if written.get(one) or writes.constants.get(one) or writes.produced.get(one)
+        ]
+        # The written type first: it is the type for the owner of a call (ruled 2026-12-02), and
+        # the values are those of every object of the class (`coordinator.data`, which each of
+        # Home Assistant's integrations fills with its own).
+        declared = self.declared(
+            symbol,
+            bool(assigning) and not self._classes.class_body_only(assigning),
+            (owner, arguments),
+        )
+        if declared:
+            return tuple((path, one) for one in declared)
+        below = self._classes.type_and_below(owner)
+        reached = self._walk.resolve((BINDING, symbol, below), path, frames)
         if any(answer.kind != UNRESOLVED for _, answer in reached):
             return reached
-        written = [
-            one
-            for one in self._classes.namespace_of(symbol)[0]
-            if self._index.edges.writers.get(one)
-        ]
-        assigned = self.assigned(symbol, written, arguments)
+        assigned = self.assigned(symbol, [one for one in namespace if written.get(one)], arguments)
         return tuple((path, one) for one in assigned) or None
+
+    def declared(
+        self,
+        symbol: str,
+        on_instance: bool = False,
+        read_on: tuple[str, tuple[str, ...]] | None = None,
+    ) -> tuple[Answer, ...]:
+        """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
+        type reader: each declaration's class, or each class of its union. None where the reader is
+        another, no field of it is declared, or one declaration names no class (`Any`, a
+        type variable, a type the file did not name): the list would not be closed.
+        `on_instance`: a method writes the attribute, so the object an instance holds is read
+        as itself (`class_body_only`, review R2-2) and only a class known to define `__get__`
+        (`descriptor_of`, a data descriptor the class may hold, as `Mapped` is) is refused;
+        else every class is held to `plain_attribute`. `read_on`: the class of the object read
+        and its type arguments, which fill the type its class declares; a subclass is then one
+        more class only where it declares the attribute again."""
+        if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
+            return ()
+        found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
+        declaring = self._classes.declaring(symbol)
+        owner, arguments = read_on or (None, ())
+        for one, reader in declaring:
+            if owner is not None and reader != owner and (one, owner) in declaring:
+                continue
+            written = self._index.declared.declared_fields.get(one)
+            if written is not None and reader is not None:
+                given_here = arguments if reader == owner else ()
+                written = self._types.mapped(written, reader, owner_of(one), given_here)
+            if written is None:
+                continue
+            held = self._types.declared_classes_of(written)
+            given = [self._read_on_object(reader, *member) for member in held]
+            # A class object read off an attribute is the class: its own `__get__` runs only
+            # for an object of it; and what a `__get__` gives is the value, read no further.
+            if not held or not all(
+                read
+                or of_class
+                or self._types.plain_attribute(member)
+                or (on_instance and self._types.descriptor_of(member) is None)
+                for (member, of_class, _), read in zip(held, given, strict=True)
+            ):
+                return ()
+            for member, read in zip(held, given, strict=True):
+                found.update(dict.fromkeys(read or (member,)))
+        return tuple(
+            Answer(
+                kind=LITERAL,
+                value=member,
+                literal_kind=SYMBOL,
+                declared=True,
+                class_object=of_class,
+                arguments=given,
+            )
+            for member, of_class, given in found
+        )
+
+    def _read_on_object(
+        self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]
+    ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
+        """What a field declared `held` gives an object of the class `reader` where `held` is a
+        descriptor whose overloads state it (`TypeReads.object_read`); empty for any other."""
+        if of_class or reader is None:
+            return ()
+        return self._types.object_read(held, arguments, reader)
 
     def assigned(
         self, symbol: str, written: Sequence[str], arguments: tuple[str, ...] = ()

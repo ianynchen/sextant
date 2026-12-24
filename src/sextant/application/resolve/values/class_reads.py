@@ -57,7 +57,7 @@ class ClassReads:
         self._own: dict[str, frozenset[str] | None] = {}
         # `_class_values`' answers, per attribute name and classes.
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
-        # `_type_and_below`'s answers, per type.
+        # `type_and_below`'s answers, per type.
         self._below: dict[str, frozenset[str]] = {}
 
     def class_body_only(self, written_ones: list[str]) -> bool:
@@ -167,9 +167,10 @@ class ClassReads:
         """The class declaring `method` and each of its subtypes: the classes an object a
         method runs on can be, whatever overrides it (`super().m()` runs it below them too)."""
         owner = owner_of(bare_descriptor(method))
-        return frozenset() if owner is None else self._type_and_below(owner)
+        return frozenset() if owner is None else self.type_and_below(owner)
 
-    def _type_and_below(self, type_: str) -> frozenset[str]:
+    def type_and_below(self, type_: str) -> frozenset[str]:
+        """The classes an object read as a `type_` can be of: it and each of its subtypes."""
         found = self._below.get(type_)
         if found is None:
             dispatch = self._dispatch
@@ -201,7 +202,7 @@ class ClassReads:
                 built = (
                     frozenset((str(owner),))
                     if row.get("invoke_kind") == "special"
-                    else self._type_and_below(str(owner))
+                    else self.type_and_below(str(owner))
                 )
                 return bool(classes & built)
             if (
@@ -373,7 +374,7 @@ class ClassReads:
             or name not in dispatch.declared_names.get(owner, ())
         ):
             return None
-        below = self._type_and_below(owner)
+        below = self.type_and_below(owner)
         # A constructor runs below its class through every `super().__init__(...)`, and an
         # override that calls its parent's method runs that method too.
         if name == INIT or name in self._super_called:

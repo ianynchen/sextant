@@ -203,3 +203,42 @@ def test_a_caller_that_passes_none_leaves_the_written_type(tmp_path: Path):
         ("app/a/Owner#", "declared"),
     }
     workspace.close()
+
+
+_GENERIC = """
+from typing import Generic, TypeVar
+T = TypeVar("T")
+class Hub(Generic[T]):
+    def __init__(self):
+        self.held: T = None
+    def fill(self):
+        self.held = self.fetch()
+    def fetch(self):
+        raise NotImplementedError
+class First(Hub[One]):
+    def keep(self):
+        self.kept = One()
+    def fetch(self):
+        return One()
+class Second(Hub[Two]):
+    def keep(self):
+        self.kept = Two()
+    def fetch(self):
+        return Two()
+class Third(Second):
+    def fetch(self):
+        return Two()
+"""
+
+
+@pytest.mark.parametrize("read", ["held", "kept"])
+def test_an_attribute_is_read_for_the_class_of_its_object_alone(tmp_path: Path, read: str):
+    """`hub: First`: what `Second`, another class below `Hub`, puts in the attribute is on no
+    object `hub` can be, whether `Hub` writes the attribute's type (`held: T`) or not."""
+    use = f"from app.b import First\ndef f(hub: First):\n    hub.{read}.go()\n"
+    assert _owners(tmp_path, _GENERIC, use, "go")[0] == [_ONE]
+
+
+def test_the_arguments_of_a_written_generic_type_fill_its_attribute(tmp_path: Path):
+    use = "from app.b import Hub\nfrom app.a import Two\ndef f(hub: Hub[Two]):\n    hub.held.go()\n"
+    assert _owners(tmp_path, _GENERIC, use, "go")[0] == [_TWO]
