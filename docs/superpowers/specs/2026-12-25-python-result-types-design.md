@@ -5,7 +5,7 @@ approved on 2026-12-25. Builds on `2026-12-23-python-attribute-types-design.md`.
 
 ## 1. Why
 
-In the own code of six projects, 71,600 of the 155,800 missed calls and attribute reads start at the
+In the own code of six projects, about 57,500 of the 133,800 missed calls and attribute reads start at the
 result of another call or read. The result has a target, but no known type. Example:
 
 ```python
@@ -13,14 +13,24 @@ xs: list[One | Two]
 xs[0].go()          # `xs[0]` is found; its type is not, so `go` has no target
 ```
 
-Not all of them can be answered:
+**These numbers replace the first ones (71,600 of 155,800).** Our Home Assistant copy had 104 of its
+libraries installed. With 1,497 installed (138 have no ready-made package for this computer), Home Assistant
+goes from 79.60 % to 83.44 % with no change to Sextant, and the six projects from 80.3 % to 83.1 %:
 
-| Part of the 71,600 | Misses | Why |
+| Home Assistant, misses by first cause | 104 libraries | 1,497 libraries |
 |---|---|---|
-| A library that is not installed in our Home Assistant copy | about 22,300 | its files are not there; counted apart |
-| Written `Any`, or a plain `dict` or `list` with no item type | about 7,000 | the code names no class |
-| `hass.data["text"]`, whose type file says `Any` | about 1,600 | the same (share of the source lines with a plain text key: 29 %) |
-| Left | about 40,700 | includes Django's run-time names, which are not in this step |
+| Result of a call or read | 50,633 | 36,540 |
+| A name or field | 25,462 | 18,207 |
+| Another value | 20,862 | 20,707 |
+| A parameter | 20,404 | 19,920 |
+| All | 117,361 | 95,374 |
+| Of these, the library is not on the disk | 23,495 | 1,852 |
+
+Before the install, about 19,000 answers used the name on the import line (`aiounifi/Controller`), and
+now use the place where the class is defined (`aiounifi/controller/Controller`).
+
+Not all misses can be answered: about 8,600 have the written type `Any`, or a plain `dict` or `list` with no
+item type (measured before the install). The code names no class there.
 
 ## 2. What fails, each shown by a small program
 
@@ -40,8 +50,21 @@ fail:
 | 7 | A function with no written return type, where the simple case does not apply | `def make(): return [One()]`, then `make()[0].go()` | about 3,000 |
 
 Each number counts the misses in the matching group. It is an upper limit and not a forecast: a call can
-have a second cause behind the first. The sum is about 22,700, or 3 points: at most 82.6 % to 85.6 %, with
-the libraries that are not installed left out of the count.
+have a second cause behind the first. The sum is about 22,700, or 3 points: at most 83.1 % to 86 %. The
+numbers of the rows were counted before the install; the most frequent sources of rows 1, 2, 4 and 6 have the
+same or slightly higher counts after it. They are counted again at the start of each task.
+
+Two more rows, found on 2026-12-25 while testing library versions:
+
+| # | Python feature | Example that fails | Misses it can explain |
+|---|---|---|---|
+| 8 | A `__get__` that gives one class for `Model.x` and another for `model.x` | small program `get-other-class-for-instance` | not counted |
+| 9 | A result type that a library's type file writes (`-> type[Self]`), where the function body makes the class at run time | `OrderManager = Manager.from_queryset(Rows)`, then `Order.objects.filter().exclude()` | about 1,900 in saleor with `django-stubs` 6.1.3, none with its present 5.2.2; the exact rule is not found yet |
+
+**Wrong answers, to fix first (row 0).** In Home Assistant, up to 828 calls of about 480,500 with an answer
+name at least one member that its class does not have; for up to 266 of them it is the only answer. Example:
+`pizone/controller/Controller#__getitem__` for a value of another integration. The count includes some
+functions that the check cannot see (a lambda), so the real number is lower. The cause is not found yet.
 
 ## 3. The rules
 
@@ -78,6 +101,10 @@ user decides.
   names. The list has no written type, so each place that adds to it must be read.
 - Django's names made at run time (`order.lines`, `apps.get_model`): the Django step, as data.
 - A value that an `isinstance` test narrows before it is stored: a separate question to the user.
+- **Older `django-stubs`.** Up to 6.1.2 the value type of a model field is in a private marker
+  (`_pyi_private_get_type`) that only a mypy plugin understands. With the version the project asks for,
+  healthchecks goes from 86.93 % to 85.19 %, bookwyrm from 69.87 % to 69.21 % and weblate from 75.25 % to
+  75.09 %. How to read such types is a decision for the user, in the Django step.
 
 ## 5. Approaches
 
@@ -90,8 +117,8 @@ user decides.
 
 ## 6. Order and checks
 
-One task for each row of §2, in the order 1, 2, 4, 3, 5, 6, 7. Rows 1, 2 and 4 come first because they are
-large or simple. Row 7 is last because it has the most risk. Row 6 starts with a check: which body the
+One task for each row of §2, in the order 0, 1, 2, 4, 3, 9, 8, 5, 6, 7. Row 0 is first because a wrong
+answer is worse than no answer. Rows 1, 2 and 4 come next because they are large or simple. Row 7 is last because it has the most risk. Row 6 starts with a check: which body the
 library really calls, and whether naming it helps a reader. If it does not, the task stops and the user
 is asked.
 
@@ -100,7 +127,10 @@ After each task:
 - the failing programs pass, and the programs that must stay without an answer stay so;
 - the six projects are counted again: gained, lost, and possibly wrong beside each other;
 - 40 new targets are compared with the source. One wrong target stops the task until its cause is fixed;
-- no endpoint is lost; time and memory on Home Assistant stay within 10 % of the attribute step.
+- the calls that name a member their class does not have are counted; the number must not go up;
+- no endpoint is lost; time and memory on Home Assistant stay within 10 % of the attribute step, measured
+  with all libraries installed (1,128 s and a peak of 12.8 GB, while other scans ran beside it; to be
+  measured again alone).
 
 At the end: the same rules on a library that no test was written for, the 20 pinned projects, Python 3.12
 and an independent review.
