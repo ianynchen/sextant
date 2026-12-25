@@ -23,6 +23,12 @@ from sextant.application.resolve.base.declared_types import (
     holds_no_none,
 )
 from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.type_arguments import (
+    TypeArguments,
+    left_open,
+    names_one_of,
+    substituted,
+)
 from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
@@ -61,25 +67,6 @@ SELF = "Self"
 # A type argument left open where the overloads Option A reads differ on it (`_agreed`): it
 # names no class, as a type variable nothing fills does.
 _OPEN = "?"
-
-
-def substituted(
-    written: Mapping[str, Any], mapping: Mapping[str, Mapping[str, Any]]
-) -> Mapping[str, Any]:
-    """`written` with each type variable in it, at its top or in its type arguments (a
-    member of its union, the class of its `type[...]`, the element of an `Iterator[_T]`, A12),
-    replaced by what `mapping` gives it; one `mapping` does not fill is left as it is."""
-    symbol = str(written.get("symbol"))
-    if not is_type_descriptor(symbol) and symbol in mapping:
-        return mapping[symbol]
-    held = written.get("arguments")
-    if not held:
-        return written
-    filled = [substituted(m, mapping) if isinstance(m, Mapping) else m for m in held]
-    # The same reference where nothing changed: `declared_classes_of` keeps its answer by it.
-    if all(new is old for new, old in zip(filled, held, strict=True)):
-        return written
-    return {**written, "arguments": filled}
 
 
 # What `await` runs on its operand (`is_awaitable`).
@@ -247,9 +234,11 @@ class TypeReads:
         # Each class's type parameters by name, in order (D00 §5a `type_parameters`), and its
         # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
         # class symbol: what a generic class's parameters are on a subclass
-        # (`class ProductRepository(RepositoryBase[Product])`), across files (`_mapping`).
+        # (`class ProductRepository(RepositoryBase[Product])`), across files (`TypeArguments`).
         self.class_parameters = class_parameters(workspace) if headers else {}
-        self.generic_bases = generic_bases(workspace) if headers else {}
+        self._arguments = TypeArguments(
+            self.class_parameters, generic_bases(workspace) if headers else {}, self._dispatch
+        )
         # Which names another file imports are classes (`argument_type`).
         self._class_names = class_names(workspace) if headers else None
         # The packages of which any class was read (`declared_classes`).
@@ -258,8 +247,6 @@ class TypeReads:
             if headers and self._dispatch is not None
             else frozenset()
         )
-        # `_mapping`'s answers, per class.
-        self._mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = {}
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
         # beside its answer, so an identity is never read for another).
         self._classes_of: dict[int, tuple[Any, tuple[tuple[str, bool, tuple[str, ...]], ...]]] = {}
@@ -430,11 +417,11 @@ class TypeReads:
 
     def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
         """`actual` as the class `base` of its lookup order, `base`'s type parameters filled
-        through `actual`'s written parents (`_mapping`) and its own type arguments; None where
+        through `actual`'s written parents (`TypeArguments`) and its own type arguments; None where
         `base` is not one of them or a parameter is left unfilled."""
         if actual.symbol == base:
             return actual
-        mappings = self._mapping(actual.symbol)
+        mappings = self._arguments.mapping(actual.symbol)
         through = None if mappings is None else mappings.get(base)
         parameters = self.class_parameters.get(base, ())
         own_parameters = self.class_parameters.get(actual.symbol, ())
@@ -460,9 +447,9 @@ class TypeReads:
     ) -> Mapping[str, Any] | None:
         """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as
         `self_type`, where the object is of another class): each type variable
-        of `declaring` replaced by what `owner`'s written parents give it (`_mapping`), and
+        of `declaring` replaced by what `owner`'s written parents give it (`TypeArguments`), and
         `owner`'s own type variables by the receiver's type `arguments` (A12: `dict[str,
-        Client]` gives `dict`'s `_VT` `Client`, by position as `_mapping` gives a parent's, the
+        Client]` gives `dict`'s `_VT` `Client`, by position as `TypeArguments.mapping` gives a parent's, the
         first ones where fewer are written). None where two parents give one variable two
         types: no one answer."""
         own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": self_type or owner}}
@@ -472,7 +459,7 @@ class TypeReads:
         }
         if declaring is None or declaring == owner:
             return substituted(written, {**given, **own})
-        mappings = self._mapping(owner)
+        mappings = self._arguments.mapping(owner)
         if mappings is None:
             return None
         through = {
@@ -574,39 +561,16 @@ class TypeReads:
             for type_ in order
         )
 
-    def _mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:
-        """What each generic ancestor of `owner`'s type parameters are on an `owner`, by
-        the typing specification: a written parent `RepositoryBase[Product]` gives
-        `RepositoryBase`'s parameters its arguments by position, read through the mapping of
-        the class that writes it, up every parent with type arguments. None where two paths
-        give one class different arguments."""
-        memo = self._mappings
-        if owner in memo:
-            return memo[owner]
-        found: dict[str, dict[str, Mapping[str, Any]]] = {owner: {}}
-        pending = [owner]
-        conflict = False
-        while pending and not conflict:
-            current = pending.pop(0)
-            for base in self.generic_bases.get(current, ()):
-                parent = bare_descriptor(str(base.get("symbol")))
-                parameters = self.class_parameters.get(parent, ())
-                arguments = [
-                    substituted(a, found[current])
-                    for a in base.get("arguments") or []
-                    if isinstance(a, Mapping)
-                ]
-                if not parameters or len(parameters) != len(arguments):
-                    continue
-                given = dict(zip(parameters, arguments, strict=True))
-                if parent in found and found[parent] != given:
-                    conflict = True
-                    break
-                if parent not in found:
-                    found[parent] = given
-                    pending.append(parent)
-        memo[owner] = None if conflict else found
-        return memo[owner]
+    def filled(self, written: Mapping[str, Any], owner: str, declaring: str) -> bool:
+        """Whether `written`, declared on `declaring`, names a type variable of it that an `owner`
+        fills (`data: T` on a `Live(Base[Reading])`, not on a `Live(Base)`)."""
+        parameters = self.class_parameters.get(declaring, ())
+        if owner == declaring or not names_one_of(written, parameters):
+            return False
+        mapped = self.mapped(written, owner, declaring)
+        if mapped is None or mapped == left_open(written, parameters):
+            return False
+        return not names_one_of(mapped, (*parameters, *self.class_parameters.get(owner, ())))
 
     def descriptor_of(self, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
         """The `__get__` of `held`'s nearest ancestor declaring one (`held` first), None where

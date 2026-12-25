@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.type_arguments import substituted
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     LITERAL,
@@ -21,7 +22,6 @@ from sextant.application.resolve.base.written_types import (
     TypeReads,
     bound_owner,
     same_type,
-    substituted,
 )
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided

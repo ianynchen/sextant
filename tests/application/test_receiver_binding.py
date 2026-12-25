@@ -18,6 +18,7 @@ import pytest
 from resolving import value_index
 
 from sextant.application.ports.catalogs import Catalog, CatalogSource
+from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve import base
 from sextant.application.resolve.base.run import Resolve
@@ -65,16 +66,38 @@ class _NoCatalogs(CatalogSource):
         return []
 
 
+def _installed(tmp_path: Path, files: dict[str, str]) -> tuple[LibraryRoot, ...]:
+    """The library `shelf`, whose files are the ones of `files` named `site/...`; none
+    without one."""
+    site = tmp_path / "site"
+    listed = [name.removeprefix("site/") for name in files if name.startswith("site/")]
+    if not listed:
+        return ()
+    info = site / "shelf-1.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: shelf\nVersion: 1\n\n", encoding="utf-8"
+    )
+    (info / "RECORD").write_text("".join(f"{name},,\n" for name in listed), encoding="utf-8")
+    return (LibraryRoot(coordinate="shelf", version="1", archive=site),)
+
+
 def _facts(tmp_path: Path, files: dict[str, str]) -> Path:
     source = tmp_path / "src"
     for name, text in files.items():
-        path = source / "app" / name
+        path = tmp_path / name if name.startswith("site/") else source / "app" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    libraries = _installed(tmp_path, files)
     facts = tmp_path / "facts"
     PythonScanner().scan(
         ScanRequest(
-            module_id="shop", coordinates="shop", version="1", classes_dir=source, out_dir=facts
+            module_id="shop",
+            coordinates="shop",
+            version="1",
+            classes_dir=source,
+            out_dir=facts,
+            dependency_archives=libraries,
         )
     )
     module = Document(
@@ -102,6 +125,8 @@ def _facts(tmp_path: Path, files: dict[str, str]) -> Path:
                 source_roots=["src"],
                 output_dirs=["src"],
                 lookup="c3",
+                dependency_coordinates=[one.coordinate for one in libraries],
+                dependency_versions={one.coordinate: one.version for one in libraries},
             )
         ],
     )

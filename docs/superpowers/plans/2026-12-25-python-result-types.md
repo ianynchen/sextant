@@ -64,6 +64,8 @@ Stop rule: Tasks 3 and 4 together gain less than 3,000: stop and tell the user.
 **Files:** `ingress/extract/python/imports.py`, `declarations.py`, `library_files.py` (its reading of a type file, used for own files too); tests beside them.
 
 - [ ] Failing tests: `Store = dict` then `s: Store[str, One]`; `Ones = dict[str, One]`; `class Store(dict[str, One])` stays as it is; `store.pyi` beside `store.py` states `def get(self) -> One`, the source writes nothing.
+- [ ] Failing test: a type variable another file defines (`from app.b import T`, `class Top(Base[T])`,
+  found in Task 1).
 - [ ] A name assigned twice, or under a test, to two classes is no second name.
 - [ ] The count.
 

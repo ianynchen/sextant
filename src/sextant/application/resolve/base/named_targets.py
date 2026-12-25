@@ -10,7 +10,9 @@
   call, which reads no attribute (D00 §5 `read`).
 - A Python class every member of which was read, and that has no such member
   (`description.value_fn`, `value_fn` a field of a class below `Description`): the line never
-  runs on an object of it. No target rather than a wrong one.
+  runs on an object of it. No target rather than a wrong one. A library's class is one only for
+  `x[key]`: Python looks for the method of an item on the class, never on the object, so what
+  the library sets on its objects does not count.
 """
 
 from collections import defaultdict
@@ -23,6 +25,9 @@ from sextant.domain.symbols import bare_descriptor, member_name, nested_type, ow
 
 # What answers a read of a name no class of the order has.
 _ANSWERS_ANY_NAME = frozenset({"__getattr__", "__getattribute__"})
+# What `x[key]` runs: a method of the class, which nothing else stands for (`for` without an
+# `__iter__` runs `__getitem__`).
+_ITEM_METHODS = frozenset({"__getitem__", "__setitem__", "__delitem__"})
 
 
 @dataclass(frozen=True)
@@ -36,9 +41,12 @@ class NamedTargets:
 
     def lacks(self, owner: str, name: str) -> bool:
         """Whether `owner` is a class whose every member was read and `name` is none of them. A
-        library's own class is not one: it may set an attribute on its objects that its header
-        does not list, where the platform's type files state every one."""
-        if not self.dispatch.rules.attributes_by_name or name.startswith(("<", "__")):
+        library's own class is one only for an item's method: it may set an attribute on its
+        objects that its header does not list, where the platform's type files state every
+        one."""
+        if not self.dispatch.rules.attributes_by_name:
+            return False
+        if name.startswith(("<", "__")) and name not in _ITEM_METHODS:
             return False
         key = (owner, name)
         if key not in self._lacking:
@@ -52,16 +60,17 @@ class NamedTargets:
         order, unread = dispatch.order_through_headers(owner)
         if unread is not None:
             return False
+        item = name in _ITEM_METHODS
         for one in order:
             if one in dispatch.scanned:
                 names = self.attributes.get(one, frozenset()) | dispatch.declared_names.get(
                     one, set()
                 )
-            elif one in dispatch.platform and one in dispatch.header_names:
+            elif (item or one in dispatch.platform) and one in dispatch.header_names:
                 names = dispatch.header_names[one]
             else:
                 return False
-            if name in names or _ANSWERS_ANY_NAME & names:
+            if name in names or (not item and _ANSWERS_ANY_NAME & names):
                 return False
         return True
 

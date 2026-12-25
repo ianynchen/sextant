@@ -169,7 +169,9 @@ class Bindings:
                 )
             return only(trail, unresolved(NO_WRITER))
         got, own = self._got_below(symbol, on, own, trail)
-        if stated and self._attributes.says_all(declared):
+        if stated:
+            written_ones = list(self._attributes.says_of(symbol, written_ones, on))
+        if stated and (not written_ones or self._attributes.says_all(declared)):
             # No write says more than the written type, so none is followed (`coordinator.data`,
             # which each of Home Assistant's integrations writes its own of).
             return self._identity.distinct([*got, *((trail, one) for one in declared)])

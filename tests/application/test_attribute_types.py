@@ -22,9 +22,14 @@ _REG, _ONE, _TWO = "app/a/Reg#", "app/a/One#", "app/a/Two#"
 _F = "app/c#f(sig_dd69782a)."
 
 
-def _owners(tmp_path: Path, hub: str, use: str, name: str, caller: str = _F):
-    """The class each edge of the call `name` in `caller` names, and the call's resolution."""
+def _owners(
+    tmp_path: Path, hub: str, use: str, name: str, caller: str = _F, library: str | None = None
+):
+    """The class each edge of the call `name` in `caller` names, and the call's resolution.
+    `library` is the text of the installed module `shelf`."""
     files = {"a.py": _A, "b.py": f"from app.a import One, Two, Reg\n{hub}", "c.py": use}
+    if library is not None:
+        files["site/shelf.py"] = library
     workspace = _resolved(tmp_path, files)
     edges = _edges(workspace, _site(workspace, caller, name))
     workspace.close()
@@ -157,6 +162,82 @@ def test_a_type_variable_of_a_parent_is_what_the_subclass_writes(tmp_path: Path)
     )
     assert _owners(tmp_path, hub, use, "go", "app/c/Fan#f(sig_dd69782a).") == ([_TWO], {"resolved"})
     assert _owners(tmp_path / "2", hub, use, "go") == ([_TWO], {"resolved"})
+
+
+_BASE = (
+    "from typing import Generic, TypeVar\nT = TypeVar('T')\n"
+    "class Base(Generic[T]):\n    data: T\n"
+    "    def put(self, data: T):\n        self.data = data\n"
+    "    def get(self) -> T:\n        return self.data\n"
+)
+
+
+@pytest.mark.parametrize("read", ["self.data.go()", "self.get().go()"])
+@pytest.mark.parametrize(
+    "parents",
+    [
+        "class First(Middle): ...\n",
+        "class Lower(Middle): ...\nclass First(Lower): ...\n",
+        "class Other: ...\nclass First(Other, Middle): ...\n",
+    ],
+)
+def test_a_type_variable_is_filled_through_a_parent_with_no_type_arguments(
+    tmp_path: Path, parents: str, read: str
+):
+    use = (
+        "from app.a import One, Two\nfrom app.b import Base\n"
+        "class Middle(Base[One]): ...\n"
+        f"{parents}"
+        f"class Reader(First):\n    def f(self):\n        {read}\n"
+        "class Second(Base[Two]): ...\n"
+        "def fill(second: Second):\n    second.put(Two())\n"
+    )
+    found = _owners(tmp_path, _BASE, use, "go", "app/c/Reader#f(sig_dd69782a).")
+    assert found == ([_ONE], {"resolved"})
+
+
+def test_a_generic_parent_written_bare_still_states_what_its_own_parent_is(tmp_path: Path):
+    use = (
+        "from typing import Generic, TypeVar\nfrom app.a import One, Two\n"
+        "from app.b import Base\nU = TypeVar('U')\n"
+        "class Middle(Base[One], Generic[U]): ...\nclass First(Middle): ...\n"
+        "def f(first: First):\n    first.get().go()\n"
+    )
+    assert _owners(tmp_path, _BASE, use, "go") == ([_ONE], {"resolved"})
+
+
+def test_a_generic_parent_written_bare_is_not_filled_by_the_subclass_own_variable(tmp_path: Path):
+    use = (
+        "from typing import Generic, TypeVar\nfrom app.a import Two\nfrom app.b import Base\n"
+        "T = TypeVar('T')\n"
+        "class Middle(Base[T], Generic[T]): ...\n"
+        "class First(Middle, Generic[T]): ...\n"
+        "def f(first: First[Two]):\n    first.get().go()\n"
+    )
+    assert _owners(tmp_path, _BASE, use, "go") == ([], {"unresolved"})
+
+
+@pytest.mark.parametrize("parents", ["Stated[One], Bare", "Bare, Stated[One]"])
+def test_a_parent_that_states_no_class_gives_way_to_one_that_does(tmp_path: Path, parents: str):
+    use = (
+        "from typing import TypeVar\nfrom app.a import One\nfrom app.b import Base\n"
+        "T = TypeVar('T')\n"
+        "class Top(Base[T]): ...\n"
+        "class Stated(Top[T]): ...\nclass Bare(Top[T]): ...\n"
+        f"class First({parents}):\n    def f(self):\n        self.get().go()\n"
+    )
+    found = _owners(tmp_path, _BASE, use, "go", "app/c/First#f(sig_dd69782a).")
+    assert found == ([_ONE], {"resolved"})
+
+
+def test_two_parents_that_fill_one_type_variable_differently_give_no_one_class(tmp_path: Path):
+    use = (
+        "from app.a import One, Two\nfrom app.b import Base\n"
+        "class Left(Base[One]): ...\nclass Right(Base[Two]): ...\n"
+        "class First(Left, Right):\n    def f(self):\n        self.get().go()\n"
+    )
+    _, resolutions = _owners(tmp_path, _BASE, use, "go", "app/c/First#f(sig_dd69782a).")
+    assert "resolved" not in resolutions
 
 
 def test_the_written_type_of_a_library_not_installed_is_the_type(tmp_path: Path):
@@ -830,6 +911,147 @@ def test_a_library_method_a_class_below_overrides_is_both(tmp_path: Path):
         ("app/b/Worker#", "app/b/Low#"),
         ("app/b/Worker#", None),
     ]
+
+
+_HELD = """
+from typing import Generic, TypeVar
+T = TypeVar('T')
+class Holder(Generic[T]):
+    def __init__(self, data: T):
+        self.data = data
+class OneHolder(Holder[One]): ...
+class TwoHolder(Holder[Two]): ...
+def fill():
+    return Holder(One()), Holder(Two()), OneHolder(One()), TwoHolder(Two())
+"""
+
+
+@pytest.mark.parametrize("written", ["Holder[One]", "OneHolder"])
+def test_the_type_an_object_states_for_a_parameter_is_its_attributes_whoever_else_fills_one(
+    tmp_path: Path, written: str
+):
+    use = (
+        f"from app.a import One\nfrom app.b import Holder, OneHolder\n"
+        f"def f(h: {written}):\n    h.data.go()\n"
+        f"class Reader:\n    def __init__(self, h: {written}):\n        self.data = h.data\n"
+        "    def use(self):\n        self.data.go()\n"
+    )
+    assert _owners(tmp_path, _HELD, use, "go") == ([_ONE], {"resolved"})
+    reader = "app/c/Reader#use(sig_dd69782a)."
+    assert _owners(tmp_path / "2", _HELD, use, "go", reader) == ([_ONE], {"resolved"})
+
+
+def test_a_type_variable_the_subclass_fills_is_not_what_another_object_is_given(tmp_path: Path):
+    library = "class Reading:\n    def go(self): ...\nclass Part(Reading): ...\n"
+    use = (
+        "from shelf import Reading\nfrom app.a import Two\nfrom app.b import Base\n"
+        "class First(Base[Reading]):\n    def f(self):\n        self.data.go()\n"
+        "class Second(Base[Two]): ...\n"
+        "def fill(second: Second):\n    second.put(Two())\n"
+        "def fill_any(base: Base):\n    base.put(Two())\n"
+    )
+    reader = "app/c/First#f(sig_dd69782a)."
+    found = _owners(tmp_path, _BASE, use, "go", reader, library=library)
+    assert found == (["shelf/Reading#"], {"resolved"})
+
+
+@pytest.mark.parametrize("parent", ["Middle", "Middle[Any]"])
+def test_a_type_variable_the_subclass_leaves_open_keeps_what_objects_are_given(
+    tmp_path: Path, parent: str
+):
+    use = (
+        "from typing import Any\n"
+        "class Format:\n    def go(self): ...\n"
+        "class LowFormat(Format):\n    def go(self): ...\n"
+        "class Unit[F: Format]:\n    parent: F\n"
+        "    def __init__(self, parent: Format):\n        self.parent = parent\n"
+        "class Middle[F: LowFormat](Unit[F]): ...\n"
+        f"class First({parent}):\n    def f(self):\n        self.parent.go()\n"
+        "def fill():\n    First(LowFormat())\n"
+    )
+    reader = "app/c/First#f(sig_dd69782a)."
+    assert "app/c/LowFormat#" in _owners(tmp_path, "", use, "go", reader)[0]
+
+
+def test_what_the_subclass_itself_assigns_says_more_than_the_type_it_fills(tmp_path: Path):
+    library = "class Reading:\n    def go(self): ...\nclass Part(Reading): ...\n"
+    use = (
+        "from shelf import Part, Reading\nfrom app.a import Two\nfrom app.b import Base\n"
+        "class First(Base[Reading]):\n    def f(self):\n        self.data = Part()\n"
+        "    def g(self):\n        self.data.go()\n"
+        "def fill_any(base: Base):\n    base.put(Two())\n"
+    )
+    reader = "app/c/First#g(sig_dd69782a)."
+    assert _owners(tmp_path, _BASE, use, "go", reader, library=library)[0] == ["shelf/Part#"]
+
+
+def test_an_attribute_of_the_class_written_with_self_holds_what_the_class_assigns(tmp_path: Path):
+    library = (
+        "from typing import ClassVar, Generic, Self, TypeVar\nT = TypeVar('T')\n"
+        "class Store(Generic[T]):\n    def go(self): ...\n"
+        "class Row:\n    rows: ClassVar[Store[Self]]\n"
+    )
+    use = (
+        "from shelf import Row, Store\n"
+        "class Mine(Store['Item']):\n    def mine(self): ...\n"
+        "class Item(Row):\n    rows = Mine()\n"
+        "def f():\n    Item.rows.mine()\n"
+    )
+    assert _owners(tmp_path, "", use, "mine", library=library)[0] == ["app/c/Mine#"]
+
+
+_ITEMS = """
+from typing import NamedTuple, TypedDict
+class Row:
+    def __getitem__(self, key): ...
+class LowRow(Row): ...
+class NoRow:
+    def go(self): ...
+class Any_(NoRow):
+    def __getattr__(self, name): ...
+class Typed(TypedDict):
+    a: int
+class Named(NamedTuple):
+    a: int
+class Mine(dict): ...
+"""
+
+
+@pytest.mark.parametrize(
+    ("held", "classes"),
+    [
+        ("Row | Thread", ["app/b/Row#"]),
+        ("Row | Shelf", ["app/b/Row#"]),
+        ("Row | LowShelf", ["app/b/Row#"]),
+        ("Row | Rack", ["app/b/Row#", "shelf/Rack#"]),
+        ("Bare", ["shelf/Bare#"]),
+        ("Row | NoRow", ["app/b/Row#"]),
+        ("Row | Any_", ["app/b/Row#"]),
+        ("LowRow", ["app/b/LowRow#"]),
+        ("Typed", ["app/b/Typed#"]),
+        ("Named", ["app/b/Named#"]),
+        ("Mine", ["app/b/Mine#"]),
+        ("dict[str, One]", ["builtins/dict#"]),
+        ("Shelf", []),
+    ],
+)
+def test_an_item_read_runs_on_a_class_that_has_items_alone(
+    tmp_path: Path, held: str, classes: list[str]
+):
+    library = (
+        "from unknown import Hidden\n"
+        "class Shelf:\n    def __getattr__(self, name): ...\n    def go(self): ...\n"
+        "class LowShelf(Shelf): ...\n"
+        "class Rack:\n    def __getitem__(self, key): ...\n"
+        "class Bare(Hidden): ...\n"
+    )
+    use = (
+        "from threading import Thread\nfrom shelf import Bare, LowShelf, Rack, Shelf\n"
+        "from app.a import One\n"
+        f"from app.b import Any_, LowRow, Mine, Named, NoRow, Row, Typed\nclass Holder:\n    rows: {held}\n"
+        "def f(h: Holder):\n    h.rows['a']\n"
+    )
+    assert _owners(tmp_path, _ITEMS, use, "__getitem__", library=library)[0] == classes
 
 
 _CLASS_VALUE = """

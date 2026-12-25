@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import SPECIAL
+from sextant.application.resolve.base.type_arguments import names_one_of
 from sextant.application.resolve.base.value_index import (
     UNRESOLVED,
     Answer,
@@ -78,13 +79,19 @@ class AttributeTypes:
                 *((path, one) for one in declared),
                 *(self._walk.resolve((BINDING, symbol, untyped), path, frames) if untyped else ()),
             )
+        # A type variable the object's own type states is that class, whoever fills another
+        # object of the class (`coordinator: Coordinator[Weather]`).
+        fields = [one for one in namespace if written.get(one)]
+        filled = self.assigned(symbol, fields, arguments, filled_only=True)
+        if filled:
+            return tuple((path, one) for one in filled)
         reached = self._walk.resolve((BINDING, symbol, on), path, frames)
         if any(
             answer.kind != UNRESOLVED or (getters and answer.reason != NO_WRITER)
             for _, answer in reached
         ):
             return reached
-        assigned = self.assigned(symbol, [one for one in namespace if written.get(one)], arguments)
+        assigned = self.assigned(symbol, fields, arguments)
         return tuple((path, one) for one in assigned) or None
 
     def got(
@@ -189,6 +196,31 @@ class AttributeTypes:
         owner, typed = owner_of(symbol), {reader for _, reader in self._classes.declaring(symbol)}
         return owner in typed if on is None else bool(on) and on <= typed
 
+    def says_of(
+        self, symbol: str, written: Sequence[str], on: frozenset[str] | None
+    ) -> Sequence[str]:
+        """The fields of `written`, which a read of `symbol` on an object of the classes `on` may
+        be, that say something of that object. Where the attribute is written as a type variable
+        and each class of `on` fills it (`class Live(Base[Reading])`, `data: T`), a value the code
+        of a parent with the variable open assigns is any object's: only the fields of a class
+        that fills it are left."""
+        if not self._filled(symbol, on):
+            return written
+        return [one for one in written if self._filled(one, frozenset((owner_of(one) or "",)))]
+
+    def _filled(self, symbol: str, on: frozenset[str] | None) -> bool:
+        fields = self._index.declared.declared_fields
+        read_on = [
+            (one, reader)
+            for one, reader in self._classes.declaring(symbol)
+            if reader is not None and (on is None or reader in on)
+        ]
+        return bool(read_on) and all(
+            (written := fields.get(one)) is not None
+            and self._types.filled(written, reader, owner_of(one) or "")
+            for one, reader in read_on
+        )
+
     def says_all(self, written: tuple[Answer, ...]) -> bool:
         """Whether no value can say more than the `written` types (`ClassReads.whole`, and no
         type argument left open)."""
@@ -226,17 +258,23 @@ class AttributeTypes:
         return self._types.object_read(held, arguments, reader)
 
     def assigned(
-        self, symbol: str, written: Sequence[str], arguments: tuple[str, ...] = ()
+        self,
+        symbol: str,
+        written: Sequence[str],
+        arguments: tuple[str, ...] = (),
+        filled_only: bool = False,
     ) -> tuple[Answer, ...]:
         """The classes the fields `written`, which a read of `symbol` may be, take from
         parameters written as a type variable of the class (`def __init__(self, c: T)`), each
         what the class read on (`symbol`'s) writes for that variable. Empty where a write takes
-        anything else, or a type names no class."""
+        anything else, or a type names no class; with `filled_only`, also where no parameter is
+        written with a type variable the class read on fills."""
         owner = owner_of(bare_descriptor(symbol))
         writes = self._index.writes
         if owner is None or any(writes.constants.get(o) or writes.produced.get(o) for o in written):
             return ()
         found: dict[Answer, None] = {}
+        filled = False
         for one in written:
             for writer in self._index.edges.writers.get(one, ()):
                 stated = self._index.declared.declared_parameters.get(writer)
@@ -248,8 +286,12 @@ class AttributeTypes:
                     )
                 )
                 classes = () if mapped is None else self._types.declared_classes_of(mapped)
-                if not classes:
+                if stated is None or not classes:
                     return ()
+                filled = filled or names_one_of(
+                    stated,
+                    self._types.class_parameters.get(owner_of(bare_descriptor(one)) or "", ()),
+                )
                 found.update(
                     (
                         declared_as(member, of_class, given),
@@ -257,4 +299,4 @@ class AttributeTypes:
                     )
                     for member, of_class, given in classes
                 )
-        return tuple(found)
+        return tuple(found) if filled or not filled_only else ()
