@@ -7,7 +7,9 @@
   target on the library type names a method that does not exist. It is none. With no class below
   that has it, the name may be an attribute the library sets on its objects
   (`response.status_code`), which a type header does not list: the target stays, except on a
-  call, which reads no attribute (D00 §5 `read`).
+  call, which reads no attribute (D00 §5 `read`), and beside another class the value may be of
+  whose name a class below has (`AbstractBaseUser | AnonymousUser`, `nick` a field of the
+  project's `User`): the name is the project's.
 - A Python class every member of which was read, and that has no such member
   (`description.value_fn`, `value_fn` a field of a class below `Description`): the line never
   runs on an object of it. No target rather than a wrong one. A library's class is one only for
@@ -108,7 +110,24 @@ class NamedTargets:
         below = {*dispatch.subtypes.get(owner, ())}
         for parent in order[1:]:
             below.update(dispatch.scanned.intersection(dispatch.subtypes.get(parent, ())))
-        return None if any(name in dispatch.declared_names.get(one, ()) for one in below) else owner
+        return None if any(self._writes(one, name) for one in below) else owner
+
+    def _writes(self, owner: str, name: str) -> bool:
+        return name in self.dispatch.declared_names.get(owner, ()) or name in self.attributes.get(
+            owner, ()
+        )
+
+    def stated(self, owner: str, name: str) -> bool:
+        """Whether `name` on `owner` is more than an attribute the library may set: a class of
+        `owner`'s order has it, or not every class of the order was read."""
+        dispatch = self.dispatch
+        if owner not in dispatch.header_names or name.startswith(("<", "__")):
+            return True
+        order, unread = dispatch.order_through_headers(owner)
+        return unread is not None or any(
+            name in dispatch.header_names.get(one, (name,)) or self._writes(one, name)
+            for one in order
+        )
 
 
 def named_targets(workspace: Workspace) -> NamedTargets:

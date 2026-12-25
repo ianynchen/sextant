@@ -246,7 +246,10 @@ def _site_rows(
     if function is not None:
         # The site's tier counts the function bodies too (`receiver_ends.tier`).
         tier = function.tier
-    rows = [row for one in _owned(site, bound) for row in _rows_for(one, names, rules)]
+    made = [(one, _rows_for(one, names, rules)) for one in _owned(site, bound)]
+    if any(not found for _, found in made):
+        made = [(one, found) for one, found in made if _states(one, names)]
+    rows = [row for _, found in made for row in found]
     if not rows and function is None:
         return [_not_known(site, rules)]
     for body in function.bodies if function is not None else ():
@@ -267,6 +270,10 @@ def _site_rows(
         }
         for row in rows
     ]
+
+
+def _states(site: dict[str, object], names: NamedTargets) -> bool:
+    return names.stated(bare_descriptor(str(site["owner"])), str(site["name"]))
 
 
 def _not_known(site: dict[str, object], rules: TerminalRules) -> dict[str, object]:

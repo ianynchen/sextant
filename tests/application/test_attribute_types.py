@@ -1146,3 +1146,25 @@ def test_a_class_an_attribute_holds_is_the_owner_of_a_call_on_it(tmp_path: Path,
     caller = f"app/b/{owner}#use(sig_dd69782a)."
     both = (["app/b/Base#", "app/b/Low#"], {"narrowed"})
     assert _owners(tmp_path, _CLASS_VALUE, use, "make", caller) == both
+
+
+@pytest.mark.parametrize(
+    ("read", "owners"),
+    [
+        ("x.nick", []),
+        ("x.name", ["shelf/Base#", "shelf/Guest#"]),
+        ("x.set_by_the_library", ["shelf/Base#", "shelf/Guest#"]),
+    ],
+)
+def test_a_field_of_a_class_below_is_no_member_of_the_library_class(
+    tmp_path: Path, read: str, owners: list[str]
+):
+    library = (
+        "class Base:\n    name: str\nclass Guest:\n    name: str\n    def out(self): ...\n"
+        "Either = Base | Guest\n"
+    )
+    use = (
+        "from shelf import Base, Either\nclass User(Base):\n    nick = str()\n"
+        f"def f(x: Either):\n    {read}\n"
+    )
+    assert _owners(tmp_path, "", use, read[2:], library=library)[0] == owners
