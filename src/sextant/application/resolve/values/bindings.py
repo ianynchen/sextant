@@ -169,7 +169,9 @@ class Bindings:
                 )
             return only(trail, unresolved(NO_WRITER))
         got, own = self._got_below(symbol, on, own, trail)
-        if stated:
+        if self._walk.reader.declared_types:
+            # Also where the filled type names no class: another object's value is still not this
+            # one's, and a wrong class is worse than none.
             written_ones = list(self._attributes.says_of(symbol, written_ones, on))
         if stated and (not written_ones or self._attributes.says_all(declared)):
             # No write says more than the written type, so none is followed (`coordinator.data`,
@@ -178,7 +180,7 @@ class Bindings:
         reached = list(got)
         for one in written_ones:
             reached.extend(self._attribute(one, trail, frames, unseen, read_on, own))
-        if own is not None and not reached:
+        if not reached and (own is not None or not beyond):
             # Every write is made on another class's objects: none on this one.
             reached.append((trail, unresolved(NO_WRITER)))
         if beyond:

@@ -22,6 +22,7 @@ from sextant.application.resolve.base.written_types import TypeReads, bound_owne
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.paths import declared_as
+from sextant.application.resolve.values.possible_classes import PossibleClasses
 from sextant.application.resolve.values.terms import BINDING, NO_WRITER, Frames
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, member_field, owner_of
@@ -36,6 +37,7 @@ class AttributeTypes:
         self._types = walk.index.code.fold(TypeReads)
         self._classes = walk.index.code.fold(ClassReads)
         self._getters = walk.index.code.fold(Getters)
+        self._possible = walk.index.code.fold(PossibleClasses)
 
     def answers(
         self,
@@ -51,7 +53,7 @@ class AttributeTypes:
         attribute holds."""
         if not self._walk.reader.declared_types or not row.get("read"):
             return None
-        getters, on = self._getters.split(str(row["name"]), self._read_as(row, owner))
+        getters, on = self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))
         if not on:
             return None
         symbol = member_field(owner, str(row["name"]))
@@ -101,7 +103,7 @@ class AttributeTypes:
         written to return (`written_to_return`), and those whose bodies are left to read. One
         with no written return below a written type of the attribute gives that type, as a value
         assigned there does (`answers`)."""
-        getters = self._getters.split(str(row["name"]), self._read_as(row, owner))[0]
+        getters = self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))[0]
         found, unwritten = self.written_to_return(getters, owner, arguments)
         symbol = member_field(owner, str(row["name"]))
         stated = {reader for _, reader in self._classes.declaring(symbol)} if unwritten else set()
@@ -133,12 +135,14 @@ class AttributeTypes:
                 unwritten.add(getter)
         return tuple(found), frozenset(unwritten)
 
-    def _read_as(self, row: Mapping[str, Any], owner: str) -> frozenset[str]:
-        """The classes the object can be of. `super().objects` is what the parent's own class
-        says, whatever a class below writes."""
+    def _read_as(
+        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...]
+    ) -> frozenset[str]:
+        """The classes the object, an `owner` with the type `arguments`, can be of.
+        `super().objects` is what the parent's own class says, whatever a class below writes."""
         if row["invoke_kind"] == SPECIAL:
             return frozenset((owner,))
-        return self._classes.type_and_below(owner)
+        return self._possible.of(owner, arguments)
 
     def declared(
         self,

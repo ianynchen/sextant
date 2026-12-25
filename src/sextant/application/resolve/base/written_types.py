@@ -311,16 +311,20 @@ class TypeReads:
         return None if written is None else TypeRef.model_validate(written)
 
     def receiver_arguments(self, row: Mapping[str, Any]) -> tuple[str, ...]:
-        """The type arguments written on the parameter the call `row` is made on, as
-        `Answer.arguments` holds them (`def f(repo: Repo[User])`: `repo.get()` gives a `User`),
-        where its written class is the class the call names."""
-        position = row.get("receiver_parameter")
-        if position is None or row.get("receiver_field") is not None:
+        """The type arguments written on the parameter or the attribute the call `row` is made
+        on, as `Answer.arguments` holds them (`def f(repo: Repo[User])`: `repo.get()` gives a
+        `User`), where a class written there is the class the call names."""
+        position, field = row.get("receiver_parameter"), row.get("receiver_field")
+        if field is not None:
+            written = self._declared.declared_fields.get(str(field))
+        elif position is not None:
+            at = (str(row["caller"]), int(str(position)))
+            written = self._declared.declared_parameters.get(at)
+        else:
             return ()
-        written = self._declared.declared_parameters.get((str(row["caller"]), int(str(position))))
-        if written is None or written.get("symbol") != row.get("owner"):
-            return ()
-        return next((given for _, _, given in self.declared_classes_of(written)), ())
+        held = () if written is None else self.declared_classes_of(written)
+        named = [given for one, of_class, given in held if one == row.get("owner") and not of_class]
+        return named[0] if len(named) == 1 else ()
 
     def declared_classes_of(
         self, written: Mapping[str, Any]

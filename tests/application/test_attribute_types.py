@@ -973,6 +973,64 @@ def test_a_type_variable_the_subclass_leaves_open_keeps_what_objects_are_given(
     assert "app/c/LowFormat#" in _owners(tmp_path, "", use, "go", reader)[0]
 
 
+_SHARED = (
+    "class Info:\n    def go(self): ...\n"
+    "class Other:\n    def go(self): ...\n"
+    "class Hub[D]:\n"
+    "    def __init__(self):\n        self.data: D = None  # type: ignore[assignment]\n"
+    "    def put(self, data: D):\n        self.data = data\n"
+    "class OtherHub(Hub[Other]): ...\n"
+    "def fill(hub: OtherHub):\n    hub.put(Other())\n"
+    "def fill_any(hub):\n    Hub().put(Other())\n"
+)
+
+
+@pytest.mark.parametrize("name", ["D", "E"])
+def test_a_generic_class_between_gives_the_type_its_object_states(tmp_path: Path, name: str):
+    use = (
+        "from app.b import Hub, Info\n"
+        "class Held:\n    one: Mine[Info]\n    two: Mine[Info] | None\n"
+        f"class Mine[{name}](Hub[{name}]): ...\n"
+        "def f(held: Held):\n    info = held.one.data\n    info.go()\n"
+    )
+    assert _owners(tmp_path, _SHARED, use, "go") == (["app/b/Info#"], {"resolved"})
+
+
+@pytest.mark.parametrize("parent", ["Hub[Info]", "Middle[Info]"])
+def test_a_class_below_that_fills_a_variable_with_another_type_is_not_the_object(
+    tmp_path: Path, parent: str
+):
+    use = (
+        "from app.b import Hub, Info, Other\n"
+        "class Middle[M](Hub[M]): ...\n"
+        "class Low(Middle[Other]):\n"
+        "    def __init__(self):\n        self.data: Other = Other()\n"
+        "class Plain(Middle):\n"
+        "    def __init__(self):\n        self.data: Info = Info()\n"
+        f"def f(hub: {parent}):\n    hub.data.go()\n"
+    )
+    assert _owners(tmp_path, _SHARED, use, "go") == (["app/b/Info#"], {"resolved"})
+
+
+@pytest.mark.parametrize(
+    ("own", "expected"), [("", []), ("    def g(self):\n        self.data = One()\n", [_ONE])]
+)
+def test_a_filled_type_no_class_is_read_of_takes_no_value_of_another_object(
+    tmp_path: Path, own: str, expected: list[str]
+):
+    library = "def make(): ...\nclass Read: ...\nclass Unread(make()):\n    def go(self): ...\n"
+    use = (
+        "from shelf import Read, Unread\nfrom app.a import One, Two\nfrom app.b import Base\n"
+        "read = Read()\n"
+        f"class First(Base[Unread]):\n    def f(self):\n        self.data.go()\n{own}"
+        "class Second(Base[Two]): ...\n"
+        "def fill(second: Second):\n    second.put(Two())\n"
+        "def fill_any(base: Base):\n    base.put(Two())\n"
+    )
+    reader = "app/c/First#f(sig_dd69782a)."
+    assert _owners(tmp_path, _BASE, use, "go", reader, library=library)[0] == expected
+
+
 def test_what_the_subclass_itself_assigns_says_more_than_the_type_it_fills(tmp_path: Path):
     library = "class Reading:\n    def go(self): ...\nclass Part(Reading): ...\n"
     use = (
