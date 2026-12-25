@@ -20,6 +20,7 @@ from sextant.application.resolve.base.declared_types import (
     class_parameters,
     descriptor_tables,
     generic_bases,
+    holds_no_none,
 )
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.value_index import (
@@ -358,13 +359,7 @@ class TypeReads:
         if dispatch is None or held is None:
             return ()
         below = set(dispatch.subtypes.get(held, ()))
-        # An argument is open where it names no class: a type variable, written bare (`T`) or,
-        # imported from another module, as a symbol of it (`sqlalchemy/engine/_result_cy/_R#`).
-        open_arguments = not answer.arguments or any(
-            not is_type_descriptor(named := str(_parsed(one).get("symbol")))
-            or (named not in dispatch.scanned and named not in dispatch.headers)
-            for one in answer.arguments
-        )
+        open_arguments = self._open_arguments(answer, dispatch)
         if not written or not all(
             one.class_object == answer.class_object
             and (
@@ -376,18 +371,28 @@ class TypeReads:
             return ()
         return written
 
+    def leaves_open(self, answer: Answer) -> bool:
+        """Whether `answer` is an object of a generic class whose type arguments it does not
+        say (`Hub[T]`, `Hub` of `class Hub(Generic[T])`): another value may say them."""
+        return (
+            self._dispatch is not None
+            and bool(self.class_parameters.get(bound_owner(answer) or ""))
+            and self._open_arguments(answer, self._dispatch)
+        )
+
+    @staticmethod
+    def _open_arguments(answer: Answer, dispatch: Dispatch) -> bool:
+        # An argument is open where it names no class: a type variable, written bare (`T`) or,
+        # imported from another module, as a symbol of it (`sqlalchemy/engine/_result_cy/_R#`).
+        return not answer.arguments or any(
+            not is_type_descriptor(named := str(_parsed(one).get("symbol")))
+            or (named not in dispatch.scanned and named not in dispatch.headers)
+            for one in answer.arguments
+        )
+
     def admits_no_none(self, callee: str) -> bool:
         """Whether `callee` writes a return type that holds no `None` (not `X | None`)."""
-        written = self._declared.declared_returns.get(bare_descriptor(callee))
-        # The scanner writes `X | None` and `Optional[X]` as `X` marked `nullable`.
-        if not isinstance(written, Mapping) or written.get("nullable"):
-            return False
-        members = (
-            [str(m.get("symbol")) for m in written.get("arguments") or [] if isinstance(m, Mapping)]
-            if written.get("symbol") == _UNION
-            else [str(written.get("symbol"))]
-        )
-        return _NONE not in members
+        return holds_no_none(self._declared.declared_returns.get(bare_descriptor(callee)))
 
     def solved(
         self, written: Mapping[str, Any], row: Mapping[str, Any], callee: str

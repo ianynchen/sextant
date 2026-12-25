@@ -199,9 +199,92 @@ def test_a_caller_that_passes_none_leaves_the_written_type(tmp_path: Path):
     )
     site = _site(workspace, "app/a/Repo#run(sig_dd69782a).", "told")
     assert {(row["owner"], row["evidence"]) for row in _bound(workspace, site)} == {
-        (None, "syntax"),
         ("app/a/Owner#", "declared"),
     }
+    workspace.close()
+
+
+def test_a_parameter_of_a_class_with_none_below_it_is_one_answer_for_every_caller(tmp_path: Path):
+    """`hub: Hub`, which no class is below: no caller can say more, so none is followed."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class Part:\n"
+            "    def go(self):\n"
+            "        return 1\n"
+            "class Hub:\n"
+            "    def __init__(self):\n"
+            "        self.part = Part()\n"
+            "def use(hub: Hub):\n"
+            "    hub.part.go()\n"
+            "def one():\n"
+            "    use(Hub())\n"
+            "def two():\n"
+            "    use(Hub())\n",
+        },
+    )
+    rows = _bound(workspace, _site(workspace, "app/a#use(sig_dd69782a).", "go"))
+    assert [row["owner"] for row in rows] == ["app/a/Part#"]
+    workspace.close()
+
+
+def test_none_handed_to_a_parameter_whose_type_holds_none_of_it_is_the_written_type(tmp_path: Path):
+    """`def use(hub: Base)` given `self.hub`, written `Base | None` and checked before the call:
+    the type of `use`'s parameter holds no `None`, as a written return (ruling R21)."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class Base:\n"
+            "    def go(self):\n"
+            "        return 1\n"
+            "class Sub(Base):\n"
+            "    pass\n"
+            "class Keeper:\n"
+            "    def __init__(self, hub: Base | None = None):\n"
+            "        self.hub = hub\n"
+            "    def run(self):\n"
+            "        if self.hub:\n"
+            "            use(self.hub)\n"
+            "def use(hub: Base):\n"
+            "    kept = hub\n"
+            "    kept.go()\n"
+            "    held(hub)\n"
+            "def held(any_one):\n"
+            "    any_one.go()\n"
+            "def none():\n"
+            "    Keeper().run()\n"
+            "def sub():\n"
+            "    Keeper(Sub()).run()\n",
+        },
+    )
+    rows = _bound(workspace, _site(workspace, "app/a#held(sig_dd69782a).", "go"))
+    assert None not in {row["owner"] for row in rows}
+    assert "app/a/Sub#" in {row["owner"] for row in rows}
+    workspace.close()
+
+
+def test_a_caller_says_the_type_argument_a_parameter_leaves_open(tmp_path: Path):
+    """`hub: Hub[T]`: no class is below `Hub`, but only the caller says what `T` is."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "from typing import Generic, TypeVar\n"
+            'T = TypeVar("T")\n'
+            "class Part:\n"
+            "    def go(self):\n"
+            "        return 1\n"
+            "class Hub(Generic[T]):\n"
+            "    def __init__(self, held: T):\n"
+            "        self.held = held\n"
+            "class User(Generic[T]):\n"
+            "    def __init__(self, hub: Hub[T]):\n"
+            "        hub.held.go()\n"
+            "def one(hub: Hub[Part]):\n"
+            "    User(hub)\n",
+        },
+    )
+    rows = _bound(workspace, _site(workspace, "app/a/User#<init>(sig_dd69782a).", "go"))
+    assert [row["owner"] for row in rows] == ["app/a/Part#"]
     workspace.close()
 
 

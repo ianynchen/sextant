@@ -190,9 +190,11 @@ class AttributeTypes:
         return owner in typed if on is None else bool(on) and on <= typed
 
     def says_all(self, written: tuple[Answer, ...]) -> bool:
-        """Whether no value can say more than the `written` types (`ClassReads.whole`)."""
+        """Whether no value can say more than the `written` types (`ClassReads.whole`, and no
+        type argument left open)."""
         return bool(written) and all(
             not one.class_object
+            and not self._types.leaves_open(one)
             and (held := bound_owner(one)) is not None
             and self._classes.whole(held)
             for one in written

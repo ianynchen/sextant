@@ -198,6 +198,9 @@ _LEGACY = (
     "        Svc(hub).fetch()\n"
     "    setup_platform()\n"
 )
+# The same code with no written type: only the callers say what the hub is.
+_UNTYPED_HUB = _HUB.replace("hub: Hub", "hub")
+_UNTYPED_LEGACY = _LEGACY.replace("hub: Hub", "hub")
 _FETCHED = [("GET", "a.example", "/f", "app/main/Svc#fetch", "resolved", None)]
 # Home Assistant's `core.callback` marks the function with `setattr`, which a value model
 # states changes nothing of it and hands it nowhere (`value-models/python-builtins.yml`).
@@ -241,6 +244,22 @@ def test_a_function_imported_by_another_module_and_called_there_is_read(tmp_path
     ] == [("GET", "a.example", "/f", "resolved")]
 
 
+def test_a_written_type_holds_whoever_calls_the_function(tmp_path, libraries):
+    """`setup_legacy(hub: Hub)` handed to a library: the library runs it with a value the module
+    does not show, and the written type says what that value is (ruled 2026-12-24)."""
+    assert (
+        _outbound(
+            tmp_path,
+            libraries,
+            "import atexit\n"
+            + _HUB
+            + _LEGACY.format(decorator="callback", body=_MARK)
+            + "def setup():\n    setup_legacy(Hub())\n    atexit.register(setup_legacy, None)\n",
+        )
+        == _FETCHED
+    )
+
+
 @pytest.mark.parametrize(
     "handed",
     [
@@ -255,8 +274,8 @@ def test_a_decorated_function_later_handed_to_a_library_escapes(tmp_path, librar
         tmp_path,
         libraries,
         "import asyncio\nimport atexit\n"
-        + _HUB
-        + _LEGACY.format(decorator="callback", body=_MARK)
+        + _UNTYPED_HUB
+        + _UNTYPED_LEGACY.format(decorator="callback", body=_MARK)
         + f"def setup():\n    setup_legacy(Hub())\n    {handed}\n",
     )
     assert _FETCHED[0] not in rows
@@ -276,8 +295,8 @@ def test_a_class_attribute_alias_read_through_another_spelling_escapes(tmp_path,
         tmp_path,
         libraries,
         "import atexit\n"
-        + _HUB
-        + _LEGACY.format(decorator="callback", body=_MARK)
+        + _UNTYPED_HUB
+        + _UNTYPED_LEGACY.format(decorator="callback", body=_MARK)
         + "class Base:\n    handler = setup_legacy\n"
         + "class Sub(Base):\n    pass\n"
         + f"def setup():\n    setup_legacy(Hub())\n    {handed}\n",
@@ -292,10 +311,10 @@ def test_a_function_a_decorator_sets_on_another_object_escapes(tmp_path, librari
         tmp_path,
         libraries,
         "import threading\n"
-        + _HUB
+        + _UNTYPED_HUB
         + "class Registry:\n    pass\n"
         + "REG = Registry()\n"
-        + _LEGACY.format(decorator="register", body="setattr(REG, 'cb', func)")
+        + _UNTYPED_LEGACY.format(decorator="register", body="setattr(REG, 'cb', func)")
         + "def setup(other):\n"
         + "    setup_legacy(Hub())\n"
         + "    threading.Thread(target=REG.cb, args=(other,)).start()\n",
@@ -310,8 +329,8 @@ def test_a_function_a_decorator_also_hands_to_a_library_escapes(tmp_path, librar
         tmp_path,
         libraries,
         "import atexit\n"
-        + _HUB
-        + _LEGACY.format(decorator="register", body="atexit.register(func)")
+        + _UNTYPED_HUB
+        + _UNTYPED_LEGACY.format(decorator="register", body="atexit.register(func)")
         + "def setup():\n    setup_legacy(Hub())\n",
     )
     assert _FETCHED[0] not in rows
@@ -1279,8 +1298,8 @@ def test_an_inherited_method_handed_to_a_library_escapes(tmp_path, libraries, ha
         tmp_path,
         libraries,
         "import atexit\n"
-        + _HUB
-        + "class Base:\n    def go(self, hub: Hub):\n        Svc(hub).fetch()\n"
+        + _UNTYPED_HUB
+        + "class Base:\n    def go(self, hub):\n        Svc(hub).fetch()\n"
         + "class Left(Base):\n    pass\n"
         + handed,
     )

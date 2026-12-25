@@ -30,7 +30,8 @@ site's tier as one more thing the call may run.
 holds. No caller is `external`. A function the module hands on as a value (a `lambda`
 argument, or a name of it read as a module field) is called by whoever received it, so a
 receiver that is its parameter is `escapes`, and so is one more path of a receiver whose path
-crossed out of such a function: its other callers are not in the module.
+crossed out of such a function: its other callers are not in the module. A path that ends at
+the written type of a parameter crosses out of nothing: the type holds whoever calls it.
 
 **Rounds.** A call bound here becomes an edge, and an edge is a caller: `r.run(s)` is an edge
 only once `r` is bound, and `Runner.run`'s parameter has a caller only then. So binding runs

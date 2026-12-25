@@ -22,9 +22,19 @@ from sextant.domain.symbols import (
 
 # A descriptor's method (`written_types.TypeReads.plain_attribute`).
 GET = "__get__"
+_NONE = "builtins/None#"
 # The written types that name a callable (D00 §5a), which a descriptor's constructor takes
 # where it wraps a function (task 9c re-review N1).
 _CALLABLES = frozenset({"typing/Callable#", "collections/abc/Callable#"})
+
+
+def holds_no_none(written: object) -> bool:
+    """Whether `written` is a type that holds no `None` (not `X | None`, which the scanner
+    writes as `X` marked `nullable`)."""
+    if not isinstance(written, Mapping) or written.get("nullable"):
+        return False
+    held = written.get("arguments") or [] if written.get("symbol") == UNION_TYPE else [written]
+    return all(one.get("symbol") != _NONE for one in held if isinstance(one, Mapping))
 
 
 def implementations[R: Mapping[str, Any]](rows: Sequence[R]) -> list[R]:

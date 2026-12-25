@@ -160,6 +160,9 @@ class Parameters:
             return self._filled_by(method, index, injected.provider, trail, frames)
         if isinstance(injected, Ambiguous):
             return only(trail, unresolved(NON_ENUMERABLE))
+        whole = self._bindings.written_whole(method, index)
+        if whole:
+            return tuple((trail, one) for one in whole)
         # **A parameter that names its recipe is also what the framework's call of it hands
         # over** (plan 2026-11-08 N5, ruling R14): one more path BESIDE the callers in the
         # module, never before them, so a caller passing an argument stays its own path. With

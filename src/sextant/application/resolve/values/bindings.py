@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
+from sextant.application.resolve.base.declared_types import holds_no_none
 from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
@@ -137,8 +138,12 @@ class Bindings:
             bool(written_ones) and not self._classes.class_body_only(written_ones),
             own=on,
         )
+        stated = bool(declared) and self._attributes.typed_on(symbol, on)
         if not declared and self._walk.reader.declared_types:
+            # An attribute every write fills with a typed parameter holds that type, whoever
+            # calls the function.
             declared = self._attributes.assigned(symbol, written_ones)
+            stated = bool(declared)
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
         if not written_ones:
@@ -164,7 +169,6 @@ class Bindings:
                 )
             return only(trail, unresolved(NO_WRITER))
         got, own = self._got_below(symbol, on, own, trail)
-        stated = bool(declared) and self._attributes.typed_on(symbol, on)
         if stated and self._attributes.says_all(declared):
             # No write says more than the written type, so none is followed (`coordinator.data`,
             # which each of Home Assistant's integrations writes its own of).
@@ -260,25 +264,39 @@ class Bindings:
             return reached
         # A parameter that holds `None` on every path its callers show holds an object of its
         # written type where a call on it runs: `None` has no method.
+        # Nor is a `None` handed to a type that holds none, as a written return (ruling R21).
         only_none = bool(reached) and all(answer.null for _, answer in reached)
-        if not only_none and not any(
-            answer.kind == UNRESOLVED and answer.reason != ESCAPES for _, answer in reached
-        ):
+        no_none = holds_no_none(written)
+        opened = [
+            (answer.kind == UNRESOLVED and answer.reason != ESCAPES) or (no_none and answer.null)
+            for _, answer in reached
+        ]
+        if not only_none and not any(opened):
             return reached
-        declared = tuple(
-            declared_as(member, of_class, given)
-            for member, of_class, given in self._types.declared_classes_of(written)
-        )
+        declared = self._parameter_classes(written)
         if not declared:
             return reached
         # For the owner of a call the written type IS the type (ruled 2026-12-02), as the
         # scanner reads a parameter it names: it replaces each open path.
-        kept = tuple(
-            (path, answer)
-            for path, answer in reached
-            if answer.kind != UNRESOLVED or answer.reason == ESCAPES
-        )
+        kept = tuple(one for one, is_open in zip(reached, opened, strict=True) if not is_open)
         return (*kept, *((trail, one) for one in declared))
+
+    def written_whole(self, method: str, index: int) -> tuple[Answer, ...]:
+        """For the type reader, the classes parameter `index` of `method` is written to hold,
+        where no caller can say more (`AttributeTypes.says_all`); else empty."""
+        written = (
+            self._index.declared.declared_parameters.get((method, index))
+            if self._walk.reader.declared_types
+            else None
+        )
+        classes = () if written is None else self._parameter_classes(written)
+        return classes if self._attributes.says_all(classes) else ()
+
+    def _parameter_classes(self, written: Mapping[str, Any]) -> tuple[Answer, ...]:
+        return tuple(
+            declared_as(member, of_class, given)
+            for member, of_class, given in self._types.declared_classes_of(written)
+        )
 
     def _declares_descriptor(self, field: str) -> bool:
         """Whether the class body states that `field` is a descriptor (`owner = Link(C)`): every
