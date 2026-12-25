@@ -1,6 +1,6 @@
 # The type of a result in Python projects
 
-Status: draft, waits for the user's approval. The order (written types first, then function bodies) was
+Status: approved by the user 2026-12-25. The order (written types first, then function bodies) was
 approved on 2026-12-25. Builds on `2026-12-23-python-attribute-types-design.md`.
 
 ## 1. Why
