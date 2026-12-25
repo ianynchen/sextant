@@ -65,7 +65,9 @@ class BodyReader:
         )
         self.awaits = Awaits(state, reading, self.returns, self.names, self.callees)
         self.protocols = Protocols(reading, self.names, self.callees, self.awaits)
-        self.stores = Stores(state, reading, self.names, self.protocols)
+        self.stores = Stores(
+            state, reading, self.names, self.protocols, self.returns, self.attributes
+        )
         self.containers = Containers(
             state, reading, self.module_types, self.names, self.protocols, self.stores
         )

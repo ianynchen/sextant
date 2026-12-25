@@ -394,7 +394,7 @@ class Producers:
             return None
         if row.get("owner") is None:
             return self._returns.bound_returns(site, row, value, trail, frames)
-        return self._returns.attribute(row, trail, frames)
+        return self._returns.attribute(site, row, value, trail, frames)
 
     def _unidentified(self, site: tuple[str, int]) -> str:
         """Why the value a call nothing identifies gives is not known: `not_readable` where

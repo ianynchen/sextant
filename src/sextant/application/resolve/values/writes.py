@@ -64,6 +64,9 @@ from sextant.application.resolve.values.terms import (
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
+# What the type reader reads in the frame of the method that writes it.
+_HELD = ("merge", "class")
+
 
 class BindingWrites:
     """Reads the writes of one binding.
@@ -102,7 +105,7 @@ class BindingWrites:
         guarded, reader = self._index.writes.writers_under, self._walk.reader
 
         def on_own(found: "Sequence[Reached]", writer: str) -> "list[Reached]":
-            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
+            classes = self._classes.runs_on(writer, own_classes, symbol)
             if classes is None:
                 return list(found)
             own_paths = [one for one in found if self._classes.built_as(one[0], writer, classes)]
@@ -114,7 +117,7 @@ class BindingWrites:
         def held_by(entry: Mapping[str, Any], writer: str, here: Trail) -> "list[Reached]":
             """What the write `entry` gives, `writer` run on an object of `own_classes`."""
             origin = (BINDING, symbol, writer)
-            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
+            classes = self._classes.runs_on(writer, own_classes, symbol)
             if classes is None:
                 return on_own(self._walk.entry(entry, writer, origin, here, frames), writer)
             step = Step((RUNS_ON, writer, frame_of(frames, writer), classes), RUNS_ON)
@@ -126,7 +129,7 @@ class BindingWrites:
 
         def handed(writer: str, index: int) -> Position:
             """Parameter `index` of `writer`, run on an object of `own_classes`."""
-            classes = None if own_classes is None else self._classes.writes_on(writer, own_classes)
+            classes = self._classes.runs_on(writer, own_classes, symbol)
             position = (PARAMETER, writer, index)
             return position if classes is None else (*position, classes)
 
@@ -177,10 +180,10 @@ class BindingWrites:
                 for each in written_sets()[1]
             )
 
-        # The writes that can replace a plain write of the name (`_replaced`): the writes of
-        # a value or a call, and each parameter write under a test of its own body.
+        # The writes that can replace a plain write of the name (`_replaced`): each write under
+        # a test of its own body. Chosen once: one attribute has 888 writes, 18 under a test.
         replacing = (
-            *produced,
+            *(one for one in (*constants, *produced) if one[1].get(GUARDS) is not None),
             *(
                 (method, {"kind": "parameter", "value": index, GUARDS: under})
                 for method, index in written
@@ -212,12 +215,12 @@ class BindingWrites:
             # A write under a test decided false on a path gives nothing on it (`ran`).
             for ran, undecided in self._decided.ran_kept(held, by, trail, frames)
         ):
+            if len(reached) - members > terms.PATH_CAP:
+                return only(trail, unresolved(NON_ENUMERABLE))
             mark = len(reached)
             # The write under its tests, where it runs under any (`trail_under`).
             here = trail_under(ran, symbol, writer, entry)
-            replaced, flipped = self._replaced(
-                here, symbol, writer, entry, constants, replacing, frames
-            )
+            replaced, flipped = self._replaced(here, symbol, writer, entry, replacing, frames)
             if replaced is None:
                 continue  # replaced in both arms of one test: read on no path
             # `flipped`: read where a write under a test not decided goes the other way.
@@ -291,9 +294,10 @@ class BindingWrites:
                 # other name's alternative writes are alternatives here too (OI-517).
                 members += sum(1 for path, _ in held if through_element(path, here))
                 reached.extend(held)
-            elif entry.get("kind") == "merge" and writer is not None and reader.declared_types:
-                # The type reader reads a merge written to the binding as it reads one passed
-                # on (`_typed_candidates`, ruled 2026-12-02).
+            elif entry.get("kind") in _HELD and writer is not None and reader.declared_types:
+                # The type reader reads a merge written to the binding, and a class
+                # (`form_class = OrderForm`), as it reads one passed on (`_typed_candidates`,
+                # ruled 2026-12-02).
                 reached.extend(held_by(entry, writer, here))
             elif writer is not None and (
                 entry.get("kind") == "array" or (entry.get("kind") == "map" and reader.entries)
@@ -349,7 +353,7 @@ class BindingWrites:
                 flipped = False
                 if under is None:
                     replaced, flipped = self._replaced(
-                        here, symbol, method, parameter, constants, replacing, frames
+                        here, symbol, method, parameter, replacing, frames
                     )
                     if replaced is None:
                         continue
@@ -367,6 +371,8 @@ class BindingWrites:
                 )
                 reached.extend(narrowed(found_here) if flipped else found_here)
         for method, entry in produced:
+            if len(reached) - members > terms.PATH_CAP:
+                return only(trail, unresolved(NON_ENUMERABLE))
             # The origin names the write and has no ordinal, so `through`'s `escapes` window
             # is the whole of the writing method after the call: a call made on the stored
             # object anywhere there changes what every later reader of the field sees.
@@ -376,7 +382,6 @@ class BindingWrites:
                     symbol,
                     method,
                     entry,
-                    constants,
                     replacing,
                     frames,
                 )
@@ -410,8 +415,7 @@ class BindingWrites:
         symbol: str,
         writer: str | None,
         entry: Mapping[str, Any],
-        constants: "tuple[tuple[str | None, Mapping[str, Any]], ...]",
-        produced: "tuple[tuple[str, Mapping[str, Any]], ...]",
+        replacing: "tuple[tuple[str | None, Mapping[str, Any]], ...]",
         frames: "Frames",
     ) -> tuple[Trail | None, bool]:
         """`trail` for a write of `symbol` under no test that its method writes again under
@@ -440,10 +444,10 @@ class BindingWrites:
         # writes, each under the outer test and one test of its own): the arm writes the name
         # where those inner tests cover both of theirs (`covers`).
         outer: dict[
-            tuple[str, bool], tuple[Mapping[str, Any], list[tuple[tuple[str, bool], ...]]]
+            tuple[str, bool],
+            tuple[str | None, Mapping[str, Any], list[tuple[tuple[str, bool], ...]]],
         ] = {}
-        for by, held in (*constants, *produced):
-            guards = held.get(GUARDS)
+        for by, held in replacing:
             # A class attribute is replaced by its class's constructor writing the name on
             # the object (Python's lookup: the object's own name first, ruling R18 (c)).
             constructor = (
@@ -453,13 +457,9 @@ class BindingWrites:
                 and method_name(bare_descriptor(by)) == INIT
                 and owner_of(bare_descriptor(by)) == owner_of(bare_descriptor(writer))
             )
-            if (
-                (by != writer and not constructor)
-                or guards is None
-                or symbol in json.dumps(held, default=str)
-            ):
+            if (by != writer and not constructor) or symbol in json.dumps(held, default=str):
                 continue
-            tests = guards_of(str(guards))
+            tests = guards_of(str(held[GUARDS]))
             first = tests[0]
             # The tests inside the outer one that this path does not decide: one decided true
             # drops out (the arm always runs), one decided false is a write that does not run.
@@ -472,15 +472,19 @@ class BindingWrites:
                     for position, g in enumerate(tests)
                     if position > 0 and position in kept
                 )
-                outer.setdefault((str(first.get("test")), bool(first["holds"])), (first, []))[
-                    1
-                ].append(inner)
-        for key, (first, inside) in outer.items():
+                key = (str(first.get("test")), bool(first["holds"]))
+                outer.setdefault(key, (by, first, []))[2].append(inner)
+        for key, (by, first, inside) in outer.items():
             if not covers(inside):
                 continue
-            if key not in undecided:
-                return None, False  # replaced on every path: the plain write is read on none
             other = {**first, "holds": not first["holds"]}
+            if key not in undecided:
+                if self._decided.ran_kept({GUARDS: json.dumps([other])}, by, trail, frames):
+                    # A caller of the method makes the test go the other way (`Reg()` beside
+                    # `Reg(Low)`, `if kind: self.kind = kind`): the plain write is read there.
+                    opened = True
+                    continue
+                return None, False  # replaced on every path: the plain write is read on none
             flipped.setdefault(str(other.get("test")), set()).add(bool(other["holds"]))
             step = Step(
                 (WRITTEN_UNDER, writer, json.dumps([other], sort_keys=True)),

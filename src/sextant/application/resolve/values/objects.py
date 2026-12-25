@@ -239,14 +239,14 @@ class Objects:
         return self._unseen.get(read_on, self._deps, self._unseen_walked, read_on)
 
     def _unseen_walked(self, read_on: tuple[str, int]) -> tuple[bool, bool]:
-        """`unseen_object`'s walk from the getter call `read_on`; its answer is always kept."""
+        """`unseen_object`'s walk from the getter call `read_on`; a cut one is not kept."""
         site = self._index.calls.sites[read_on]
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
         walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))
         ends = [end for end, _ in ends_with_paths(walk.at(site, RECEIVER), self._index)]
         unseen = all(end.caller is None and end.reason == EXTERNAL for end in ends)
-        return bool(ends) and unseen, True
+        return bool(ends) and unseen, walk.cuts == 0
 
     def object_writes(
         self, symbol: str, site: tuple[str, int], trail: Trail, frames: "Frames"
@@ -368,8 +368,12 @@ class Objects:
                     )
                     continue
                 self._walk.depends((READ_CALLED_AT, writer))
-                if writer not in self._index.call_edges.called_at:
-                    # Called by nothing here, so by something outside what was scanned, on
+                if (
+                    self._classes.on_another(writer, symbol)
+                    or writer not in self._index.call_edges.called_at
+                ):
+                    # A write on an object the writer is handed (`hub.reg = v`), which its own
+                    # call does not name. Or called by nothing here, so by something outside what was scanned, on
                     # an object nothing says: what a call on an unplaced object writes.
                     reached.extend(
                         (path, replace(answer, inexact=True))

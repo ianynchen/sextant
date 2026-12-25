@@ -338,3 +338,39 @@ def test_a_cut_window_asked_again_ends_at_the_budget(monkeypatch):
     walk.computes = 0
     assert walk.entered_window("h0", 0) == (((), "non_enumerable"),)
     assert read[0] <= core.WALK_BUDGET
+
+
+def test_a_walk_inside_another_spends_the_budget_of_the_root(monkeypatch):
+    """Position `P` starts a walk of its own for each of ten objects, each three positions deep.
+    The budget bounds the root resolve, whatever number of walks it starts, and no walk above
+    keeps the cut."""
+    monkeypatch.setattr(core, "WALK_BUDGET", 10)
+    outer = core.Walk(index_of(), deps=[])
+    made = [0]
+
+    def deeper(walk: core.Walk):  # type: ignore[no-untyped-def]
+        def compute(position, trail, frames):  # type: ignore[no-untyped-def]
+            made[0] += 1
+            name, left = position[1], position[2]
+            if left == 0:
+                return (((), Answer(kind="literal", value=name)),)
+            return walk.resolve((terms.SLOT, name, left - 1, 0), (), ())
+
+        return compute
+
+    def started(position, trail, frames):  # type: ignore[no-untyped-def]
+        found = []
+        for each in range(10):
+            walk = outer.inside(core.VALUE_READER)
+            walk._compute = deeper(walk)  # type: ignore[method-assign]
+            found.extend(walk.resolve((terms.SLOT, f"o{each}", 2, 0), (), ()))
+        return tuple(found)
+
+    outer._compute = started  # type: ignore[method-assign]
+    outer.computes = 0
+    answers = [a.value or a.reason for _, a in outer.resolve((terms.SLOT, "P", 0, 0), (), ())]
+    assert made[0] < 10
+    assert answers[:3] == ["o0", "o1", "o2"]
+    assert set(answers[3:]) == {"non_enumerable"}
+    assert outer.cuts > 0
+    assert not outer._memo.held

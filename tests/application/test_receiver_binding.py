@@ -31,6 +31,7 @@ from sextant.application.resolve.values import (
     PRODUCER,
     READ_CALLERS,
     RECEIVER,
+    core,
     producer_paths,
     writes,
 )
@@ -2249,3 +2250,34 @@ def test_a_method_called_on_a_named_class_runs_that_classs_own(
     # A method that hands `self` to its parent's calls it as `super()` does.
     kind = "special" if caller.startswith("Mine") else "virtual"
     assert {row["invoke_kind"] for row in edges} == {kind}
+
+
+def test_an_attribute_changed_by_a_method_many_classes_write_is_read_once_per_class(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """`self.held = self.change(self.held)`, `change` written in six classes below: the body of
+    `change` is left where its parameter is the argument at the call, so what was changed before
+    is read once for each class, not once for each order of them (34,125 computes)."""
+    computes = [0]
+    compute = core.Walk._compute
+
+    def counted(self, position, trail, frames):  # type: ignore[no-untyped-def]
+        computes[0] += 1
+        return compute(self, position, trail, frames)
+
+    monkeypatch.setattr(core.Walk, "_compute", counted)
+    change = "    def change(self, held):\n        return held\n"
+    hub = (
+        "class One:\n    def go(self): ...\n"
+        "class Hub:\n    def __init__(self, held=None):\n        self.held = held\n"
+        "    def save(self):\n        self.held = self.change(self.held)\n        self.held.go()\n"
+        f"{change}"
+    )
+    below = "".join(f"class Low{one}(Hub):\n{change}" for one in range(6))
+    files = {"a.py": f"{hub}{below}def run():\n    Hub(One()).save()\n"}
+    workspace = _resolved(tmp_path, files)
+    site = _site(workspace, "app/a/Hub#save(sig_dd69782a).", "go")
+    targets = {str(row["target"]).split("#")[0] for row in _edges(workspace, site)}
+    workspace.close()
+    assert targets == {"app/a/One"}
+    assert computes[0] < 200

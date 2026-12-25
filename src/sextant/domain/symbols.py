@@ -166,6 +166,15 @@ def outer_type_of(descriptor: str) -> str:
     return descriptor if index == -1 else body[:index] + "#"
 
 
+def nested_type(descriptor: str) -> tuple[str, str] | None:
+    """The type whose body names the nested type `descriptor`, and the name it gives it: `A$B$C#`
+    is `C` of `A$B#`. None for any other symbol."""
+    if not is_type_descriptor(descriptor):
+        return None
+    outer, nested, inner = descriptor.removesuffix("#").rpartition("$")
+    return (f"{outer}#", inner) if nested else None
+
+
 def root_package(descriptor: str) -> str:
     """The first segment of a type's path: `app` of `app/a/One#`, `One` of `One#`."""
     return descriptor.split("/", 1)[0].removesuffix("#")

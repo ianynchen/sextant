@@ -12,21 +12,18 @@ from typing import Any
 
 from sextant.application.resolve.base.dispatch import SPECIAL
 from sextant.application.resolve.base.value_index import (
-    INIT,
-    LITERAL,
-    SYMBOL,
     UNRESOLVED,
     Answer,
-    Code,
     Reached,
     Trail,
 )
-from sextant.application.resolve.base.written_types import TypeReads
+from sextant.application.resolve.base.written_types import TypeReads, bound_owner
 from sextant.application.resolve.values.class_reads import ClassReads
-from sextant.application.resolve.values.terms import BINDING, Frames
+from sextant.application.resolve.values.getters import Getters
+from sextant.application.resolve.values.paths import declared_as
+from sextant.application.resolve.values.terms import BINDING, NO_WRITER, Frames
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, member_field, owner_of
-from sextant.domain.type_solving import CALLABLE_TYPES
 
 
 class AttributeTypes:
@@ -37,7 +34,7 @@ class AttributeTypes:
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
         self._classes = walk.index.code.fold(ClassReads)
-        self._getters = walk.index.code.fold(_getters)
+        self._getters = walk.index.code.fold(Getters)
 
     def answers(
         self,
@@ -48,15 +45,13 @@ class AttributeTypes:
         arguments: tuple[str, ...] = (),
     ) -> tuple[Reached, ...] | None:
         """What the attribute the read `row` names holds on an `owner`, whose type arguments
-        are `arguments`; None where `row` is a call, where the read runs a getter, and where
-        nothing in the code says what the attribute holds."""
-        dispatch = self._index.dispatch
-        if not self._walk.reader.declared_types or not row.get("read") or dispatch is None:
+        are `arguments`, on each class whose objects hold a value there; None where `row` is a
+        call, where every such class runs a getter, and where nothing in the code says what the
+        attribute holds."""
+        if not self._walk.reader.declared_types or not row.get("read"):
             return None
-        if any(
-            bare_descriptor(callee) in self._getters
-            for callee in dispatch.candidates({**row, "owner": owner})
-        ):
+        getters, on = self._getters.split(str(row["name"]), self._read_as(row, owner))
+        if not on:
             return None
         symbol = member_field(owner, str(row["name"]))
         namespace = self._classes.namespace_of(symbol)[0]
@@ -69,12 +64,6 @@ class AttributeTypes:
         # The written type first: it is the type for the owner of a call (ruled 2026-12-02), and
         # the values are those of every object of the class (`coordinator.data`, which each of
         # Home Assistant's integrations fills with its own).
-        # `super().objects` is what the parent's own class says, whatever a class below writes.
-        on = (
-            frozenset((owner,))
-            if row["invoke_kind"] == SPECIAL
-            else self._classes.type_and_below(owner)
-        )
         declared = self.declared(
             symbol,
             bool(assigning) and not self._classes.class_body_only(assigning),
@@ -82,12 +71,67 @@ class AttributeTypes:
             on,
         )
         if declared:
-            return tuple((path, one) for one in declared)
+            # A class that writes the attribute with no written type above it holds its own value.
+            stated = {reader for _, reader in self._classes.declaring(symbol)}
+            untyped = on & {owner_of(one) for one in assigning} - stated
+            return (
+                *((path, one) for one in declared),
+                *(self._walk.resolve((BINDING, symbol, untyped), path, frames) if untyped else ()),
+            )
         reached = self._walk.resolve((BINDING, symbol, on), path, frames)
-        if any(answer.kind != UNRESOLVED for _, answer in reached):
+        if any(
+            answer.kind != UNRESOLVED or (getters and answer.reason != NO_WRITER)
+            for _, answer in reached
+        ):
             return reached
         assigned = self.assigned(symbol, [one for one in namespace if written.get(one)], arguments)
         return tuple((path, one) for one in assigned) or None
+
+    def got(
+        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...] = ()
+    ) -> tuple[tuple[Answer, ...], frozenset[str]]:
+        """What the getters the read `row` runs on an `owner` and the classes below it are
+        written to return (`written_to_return`), and those whose bodies are left to read. One
+        with no written return below a written type of the attribute gives that type, as a value
+        assigned there does (`answers`)."""
+        getters = self._getters.split(str(row["name"]), self._read_as(row, owner))[0]
+        found, unwritten = self.written_to_return(getters, owner, arguments)
+        symbol = member_field(owner, str(row["name"]))
+        stated = {reader for _, reader in self._classes.declaring(symbol)} if unwritten else set()
+        below = frozenset(one for one in map(owner_of, unwritten) if one in stated and one)
+        above = self.declared(symbol, True, own=below) if below else ()
+        if above:
+            unwritten = frozenset(one for one in unwritten if owner_of(one) not in below)
+        return tuple(dict.fromkeys((*found, *above))), unwritten
+
+    def written_to_return(
+        self, getters: Sequence[str], owner: str, arguments: tuple[str, ...] = ()
+    ) -> tuple[tuple[Answer, ...], frozenset[str]]:
+        """The classes `getters` are written to return, read on an `owner`, for the owner of a
+        call the type (ruled 2026-12-02); and the getters whose written return names no class."""
+        assert self._index.dispatch is not None
+        above = self._index.dispatch.lookup_order(owner)
+        found: dict[Answer, None] = {}
+        unwritten: set[str] = set()
+        for getter in getters:
+            declaring = owner_of(getter)
+            written = self._index.declared.declared_returns.get(getter)
+            if written is not None and declaring is not None:
+                # A class below fills no type variable of its own from the class read on.
+                reader, given = (owner, arguments) if declaring in above else (declaring, ())
+                written = self._types.mapped(written, reader, declaring, given)
+            held = () if written is None else self._types.declared_classes_of(written)
+            found.update(dict.fromkeys(declared_as(*one) for one in held))
+            if not held:
+                unwritten.add(getter)
+        return tuple(found), frozenset(unwritten)
+
+    def _read_as(self, row: Mapping[str, Any], owner: str) -> frozenset[str]:
+        """The classes the object can be of. `super().objects` is what the parent's own class
+        says, whatever a class below writes."""
+        if row["invoke_kind"] == SPECIAL:
+            return frozenset((owner,))
+        return self._classes.type_and_below(owner)
 
     def declared(
         self,
@@ -137,17 +181,38 @@ class AttributeTypes:
                 return ()
             for member, read in zip(held, given, strict=True):
                 found.update(dict.fromkeys(read or (member,)))
-        return tuple(
-            Answer(
-                kind=LITERAL,
-                value=member,
-                literal_kind=SYMBOL,
-                declared=True,
-                class_object=of_class,
-                arguments=given,
-            )
-            for member, of_class, given in found
+        return tuple(declared_as(member, of_class, given) for member, of_class, given in found)
+
+    def typed_on(self, symbol: str, on: frozenset[str] | None) -> bool:
+        """Whether the attribute `symbol` itself has a written type on each class `on` of the
+        object it is read on (None: its own class and any below it)."""
+        owner, typed = owner_of(symbol), {reader for _, reader in self._classes.declaring(symbol)}
+        return owner in typed if on is None else bool(on) and on <= typed
+
+    def says_all(self, written: tuple[Answer, ...]) -> bool:
+        """Whether no value can say more than the `written` types (`ClassReads.whole`)."""
+        return bool(written) and all(
+            not one.class_object
+            and (held := bound_owner(one)) is not None
+            and self._classes.whole(held)
+            for one in written
         )
+
+    def says_no_more(self, answer: Answer, written: tuple[Answer, ...]) -> Answer | None:
+        """The one of the `written` types that `answer` says no more than: that type itself, or an
+        object of exactly its class where no class is below it. None where there is no such one."""
+        dispatch, held = self._index.dispatch, bound_owner(answer)
+        below = dispatch is None or held is None or bool(dispatch.subtypes.get(held))
+        if held is None or (below and not answer.declared):
+            return None
+        for one in written:
+            if (
+                bound_owner(one) == held
+                and one.class_object == answer.class_object
+                and answer.arguments in ((), one.arguments)
+            ):
+                return one
+        return None
 
     def _read_on_object(
         self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]
@@ -185,41 +250,9 @@ class AttributeTypes:
                     return ()
                 found.update(
                     (
-                        Answer(
-                            kind=LITERAL,
-                            value=member,
-                            literal_kind=SYMBOL,
-                            declared=True,
-                            class_object=of_class,
-                            arguments=given,
-                        ),
+                        declared_as(member, of_class, given),
                         None,
                     )
                     for member, of_class, given in classes
                 )
         return tuple(found)
-
-
-def _getters(code: Code) -> frozenset[str]:
-    """The functions a read of their name runs, bare: each one handed to the construction of a
-    descriptor (`@property`, a project's own class with `__get__`) by the decorator above it. A
-    descriptor whose `__get__` gives a callable (`staticmethod`) hands the function out instead."""
-    types = code.fold(TypeReads)
-    gives_a_value: dict[str, bool] = {}
-    found: set[str] = set()
-    for site in code.calls.rows:
-        arguments = site.get("arguments") or []
-        if site["name"] != INIT or site["owner"] is None or not arguments:
-            continue
-        if arguments[0].get("kind") != "lambda":
-            continue
-        made = str(site["owner"])
-        if made not in gives_a_value:
-            descriptor = types.descriptor_of(made)
-            gives = None if descriptor is None else descriptor[0]
-            gives_a_value[made] = descriptor is not None and (
-                gives is None or gives.get("symbol") not in CALLABLE_TYPES
-            )
-        if gives_a_value[made]:
-            found.add(bare_descriptor(str(arguments[0].get("symbol"))))
-    return frozenset(found)

@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.class_names import checker_only
-from sextant.application.resolve.base.dispatch import VIRTUAL, Dispatch, dispatch_of
-from sextant.domain.symbols import bare_descriptor, member_name, owner_of
+from sextant.application.resolve.base.dispatch import SPECIAL, VIRTUAL, Dispatch, dispatch_of
+from sextant.domain.symbols import bare_descriptor, member_name, nested_type, owner_of
 
 # What answers a read of a name no class of the order has.
 _ANSWERS_ANY_NAME = frozenset({"__getattr__", "__getattribute__"})
@@ -38,7 +38,7 @@ class NamedTargets:
         """Whether `owner` is a class whose every member was read and `name` is none of them. A
         library's own class is not one: it may set an attribute on its objects that its header
         does not list, where the platform's type files state every one."""
-        if not self.attributes or name.startswith(("<", "__")):
+        if not self.dispatch.rules.attributes_by_name or name.startswith(("<", "__")):
             return False
         key = (owner, name)
         if key not in self._lacking:
@@ -47,6 +47,8 @@ class NamedTargets:
 
     def _lacks(self, owner: str, name: str) -> bool:
         dispatch = self.dispatch
+        if owner == dispatch.root:
+            return True  # `object` has the methods the language calls, and no other.
         order, unread = dispatch.order_through_headers(owner)
         if unread is not None:
             return False
@@ -115,7 +117,8 @@ def _named_targets(workspace: Workspace) -> NamedTargets:
 
 
 def _attributes(workspace: Workspace) -> dict[str, frozenset[str]]:
-    """The names each class holds a value under: the fields it declares, and those code writes."""
+    """The names each class holds a value under: the fields it declares, those code writes, and the
+    classes its body names."""
     found: dict[str, set[str]] = defaultdict(set)
     for query, column in (("declared_symbols", "symbol"), ("field_writes", "field")):
         for row in workspace.query(query):
@@ -123,13 +126,15 @@ def _attributes(workspace: Workspace) -> dict[str, frozenset[str]]:
             owner = owner_of(bare) if bare.endswith(".") and not bare.endswith(").") else None
             if owner is not None:
                 found[owner].add(member_name(bare))
+            elif (nested := nested_type(bare)) is not None:
+                found[nested[0]].add(nested[1])
     return {owner: frozenset(names) for owner, names in found.items()}
 
 
 def runs_nothing(names: NamedTargets, site: dict[str, object]) -> bool:
-    """Whether `site`, a call on a value of a type its facts or its binding name, names a
-    method that type does not have."""
-    if site["invoke_kind"] != VIRTUAL or site["owner"] is None:
+    """Whether `site`, a call on a value of a type its facts or its binding name, or a
+    `super().m()`, names a method that type does not have."""
+    if site["invoke_kind"] not in (VIRTUAL, SPECIAL) or site["owner"] is None:
         return False
     owner, name = bare_descriptor(str(site["owner"])), str(site["name"])
     return names.owner_of(owner, name, not site.get("read")) is None or names.lacks(owner, name)

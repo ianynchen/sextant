@@ -237,18 +237,18 @@ def _site_rows(
     owner does not have (`named_targets.py`); such an owner among several is left out."""
     key = (str(site["caller"]), int(str(site["ordinal"])))
     if not _unowned(site):
-        if runs_nothing(names, site):
+        rows = _rows_for(site, names, rules)
+        if not rows and str(site["invoke_kind"]) != DYNAMIC:
             return [_not_known(site, rules)]
-        return _with_wrapped(site, key, _rows_for(site, names, rules), names, rules, called)
+        return _with_wrapped(site, key, rows, names, rules, called)
     _, tier = bound.get(key, ((), str(Resolution.UNRESOLVED)))
     function = (called or {}).get(key)
     if function is not None:
         # The site's tier counts the function bodies too (`receiver_ends.tier`).
         tier = function.tier
-    owned = [one for one in _owned(site, bound) if not runs_nothing(names, one)]
-    if not owned and function is None:
+    rows = [row for one in _owned(site, bound) for row in _rows_for(one, names, rules)]
+    if not rows and function is None:
         return [_not_known(site, rules)]
-    rows = [row for one in owned for row in _rows_for(one, names, rules)]
     for body in function.bodies if function is not None else ():
         # Exactly the body the value names, as a lambda body is looked up (`_edge`).
         lambda_site = {**site, "invoke_kind": DYNAMIC, "implementation": body}
@@ -429,28 +429,24 @@ def _rows_for(
     """One call site's rows, in candidate order (NFR-1).
 
     Every site produces at least one row except a `dynamic` one naming no
-    implementation — see the module docstring. A site whose callee's body was
+    implementation — see the module docstring — and a call of a method no class it can be
+    made on has. A site whose callee's body was
     never read produces exactly one, with a NULL `callee`: that is the boundary,
     and it is what a walk stops at.
     """
-    target, callees = _edge(site, names)
+    reached = _edges(site, names)
     # A THROW whose type could not be read still gets its row. The alternative is the
     # silent absence `test_every_other_call_site_contributes_at_least_one_edge` exists
     # against — the site was extracted, and dropping it here would lose an exit that the
     # fact stream recorded. MEASURED: 5 of 39 throw sites on the fixture, all rethrows,
     # whose type lives in the try-catch table this extractor does not read.
-    if target is None and str(site["invoke_kind"]) != THROW:
-        return []
     # D01 §3: the tier describes the SITE, not the candidate. NO candidate is
     # `resolved` and not `unresolved` — the compiler named that target exactly,
     # and what is unknown is its BODY, which `callee IS NULL` says on its own.
     # Calling it unresolved would claim we do not know what is called, which is
     # a different and false statement about every third-party call in the
     # module.
-    resolution = Resolution.NARROWED if len(callees) > 1 else Resolution.RESOLVED
-    # A single NULL where no body was read: the row is still written, because
-    # the boundary is the terminal a reader wants to see named.
-    reached: list[str | None] = list(callees) or [None]
+    resolution = Resolution.NARROWED if len(reached) > 1 else Resolution.RESOLVED
     return [
         {
             "caller": str(site["caller"]),
@@ -466,35 +462,50 @@ def _rows_for(
             # rediscover which rows are terminals.
             **classify(rules, target, callee, str(site["invoke_kind"])),
         }
-        for callee in reached
+        for target, callee in reached
     ]
 
 
-def _edge(site: dict[str, object], names: NamedTargets) -> tuple[str | None, list[str]]:
-    """The bare descriptor this edge names, and the bodies it reaches.
+def _edges(site: dict[str, object], names: NamedTargets) -> list[tuple[str | None, str | None]]:
+    """Each bare descriptor this site names, with a body it reaches; None in place of the body
+    where none was read: the boundary is the terminal a reader wants to see named.
 
-    `(None, [])` means the site names nothing an edge could be drawn to, which
-    is exactly one shape: an `invokedynamic` whose bootstrap creates no body.
+    Empty where the site names nothing an edge could be drawn to: an `invokedynamic` whose
+    bootstrap creates no body, and a call of a method no class it can be made on has.
     """
+    dispatch = names.dispatch
     if str(site["invoke_kind"]) == DYNAMIC:
         implementation = site["implementation"]
         if implementation is None:
-            return None, []
+            return []
         # Looked up EXACTLY, with no override walk: a lambda body is a
         # synthetic private method of the class that declares it, so nothing
         # can override it and a subtype's same-named body is a candidate the
         # JVM cannot reach here.
-        return str(implementation), list(names.dispatch.bodies.get(str(implementation), ()))
+        body = str(implementation)
+        lambdas: list[str | None] = [*dispatch.bodies.get(body, ())]
+        return [(body, callee) for callee in lambdas or [None]]
     if str(site["invoke_kind"]) == THROW:
         # The TYPE is the target, whole. No candidates: a throw reaches no body, and an
         # empty candidate list is the honest answer rather than a lookup that cannot run.
         # `owner` is itself NULL for a rethrow whose type the try-catch table holds, and
         # that stays NULL rather than becoming the string "None".
-        owner = site["owner"]
-        return (None if owner is None else str(owner)), []
-    owner, name = str(site["owner"]), str(site["name"])
-    target = method_descriptor(names.owner_of(owner, name) or owner, name, str(site["descriptor"]))
-    return target, names.dispatch.candidates(site)
+        return [(None if site["owner"] is None else str(site["owner"]), None)]
+    name, descriptor = str(site["name"]), str(site["descriptor"])
+    edges: list[tuple[str | None, str | None]] = []
+    for owner in dispatch.next_owners(site):
+        # Each class is asked for on its own: with no caller, no class comes after it.
+        made: dict[str, object] = {**site, "owner": owner, "caller": None}
+        callees = dispatch.candidates(made)
+        if runs_nothing(names, made):
+            # The method is one of a class below: that class names it.
+            edges.extend((bare_descriptor(callee), callee) for callee in callees)
+            continue
+        target = method_descriptor(names.owner_of(owner, name) or owner, name, descriptor)
+        if not callees or dispatch.resolve(owner, name, descriptor)[0] is None:
+            edges.append((target, None))
+        edges.extend((target, callee) for callee in callees)
+    return edges
 
 
 PASS = Pass(

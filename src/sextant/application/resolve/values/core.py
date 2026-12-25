@@ -152,6 +152,10 @@ def _settings_fields(code: Code) -> Mapping[str, Answer]:
     }
 
 
+# A position being worked out, with the call it was entered in: the innermost frame.
+type Entry = tuple[Position, tuple[str, tuple[str, int]] | None]
+
+
 class Walk:
     """One resolve's walk. Not reused across sites: the memo is keyed on (position, path)
     and both are meaningful only within the resolve that built them."""
@@ -186,26 +190,28 @@ class Walk:
         # The options of the kind of reader this walk serves (`Reader`), the same for every walk
         # of the reader. The default is the value walk's (`VALUE_READER`).
         self.reader = reader
-        self._memo: Kept[tuple[Position, Trail], tuple[Reached, ...]] = Kept()
+        self._memo: Kept[tuple[Position, Trail, Frames], tuple[Reached, ...]] = Kept()
         # The position and window computes this root resolve has made (`WALK_BUDGET`, R26), and
         # the computes cut short (`DEPTH_CAP`, and every one past the budget). A cut answers
         # `non_enumerable`, and no compute that had one below it is kept: a kept answer would
         # carry the cut to another asker.
-        self.computes = 0
+        # A walk started inside another one spends the budget of the root resolve it serves
+        # (`inside`): one of its own let weblate's `unit.location` make 3 million computes.
+        self._asker: Walk | None = None
+        self._computes = 0
         self.cuts = 0
         # The positions the current path is IN THE MIDDLE OF resolving. §1d's `cycle` is
         # exactly a return to one of them in the call it was entered in: the innermost frame
         # each was entered under (`_guarded`; one helper entered again by another call of it
         # on one path is no cycle, OI-537).
-        self._pending: set[Position] = set()
-        self._pending_in: dict[Position, list[tuple[str, tuple[str, int]] | None]] = {}
+        self._pending: set[Entry] = set()
         # The pending positions a result below has already answered `cycle` about. A
         # result that depends on one is true of THIS path and not of another that reaches
         # the same position by a different route, so it is not memoised.
-        self._open: set[Position] = set()
+        self._open: set[Entry] = set()
         # The positions each compute in progress has entered, innermost last, its own first:
         # the `D` an answer resting on `_open` is kept with (`Kept`).
-        self._entered: list[set[Position]] = []
+        self._entered: list[set[Entry]] = []
         # The entered windows the current path is inside (`_window_entered`): each is a level
         # of the stack as a position is, so `DEPTH_CAP` counts both (R24).
         self._window_levels = 0
@@ -260,6 +266,33 @@ class Walk:
         """The read stack this walk records its reads on (`depends`)."""
         return self._deps
 
+    @property
+    def computes(self) -> int:
+        """The computes the root resolve has made, this walk's and every walk's inside it."""
+        return self._computes if self._asker is None else self._asker.computes
+
+    @computes.setter
+    def computes(self, made: int) -> None:
+        if self._asker is None:
+            self._computes = made
+        else:
+            self._asker.computes = made
+
+    def _cut_short(self) -> bool:
+        """Count one compute, and say whether the budget or the depth cap ends it. An answer
+        that holds a spent budget is kept by no walk above either."""
+        self.computes += 1
+        if self.computes > WALK_BUDGET:
+            walk: Walk | None = self
+            while walk is not None:
+                walk.cuts += 1
+                walk = walk._asker
+            return True
+        if self._depth() >= DEPTH_CAP:
+            self.cuts += 1
+            return True
+        return False
+
     def inside(
         self,
         reader: Reader,
@@ -269,16 +302,19 @@ class Walk:
         base: int | None = None,
     ) -> "Walk":
         """A walk started inside this one, over the same index and handed this walk's read
-        stack: whatever it reads is read by the position that started it. `base` is the depth
+        stack: whatever it reads is read by the position that started it, and what it
+        computes is computed for the same root resolve (`WALK_BUDGET`). `base` is the depth
         of the frames an object walk is started in (`AskerFrames.base`); None for every other
         walk."""
         walk = Walk(self._index, reader, deps=self._deps, shared=shared, asking=asking)
         walk.asker_frames.base = base
+        walk._asker = self
         return walk
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
-        self.computes = 0
+        if self._asker is None:
+            self.computes = 0
         return self.of_site(site, slot, (), ())
 
     def resolve(self, position: Position, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
@@ -289,14 +325,13 @@ class Walk:
         per-position memo would hand `register`'s second caller the first caller's answer
         and call the pair a row.
 
-        `frames` is not part of the key because it is a function of the path: a frame is
-        pushed only by a return crossing, and that crossing is on the path with the callee
-        and the return it chose.
+        `frames` is part of the key: the path says which calls were entered, and the frames
+        which of them the walk has not left (`AskerFrames.left`).
         """
         if self._upward(position):
             return self._joined_upward(position, trail, frames)
         return self._memo.get(
-            (position, trail),
+            (position, trail, frames),
             self._deps,
             self._guarded,
             position,
@@ -313,36 +348,27 @@ class Walk:
         current path is in the middle of is `cycle` (§1d); an answer resting on a position
         still being worked out is true of this path only, and is kept provisionally with the
         back edges it rests on and the positions it entered (`Kept`)."""
-        self.computes += 1
-        if self.computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
-            self.cuts += 1
+        if self._cut_short():
             return only(trail, unresolved(NON_ENUMERABLE)), False
-        call = frames[-1] if frames else None
-        calls = self._pending_in.setdefault(position, [])
-        if call in calls:
-            self._open.add(position)
+        # Entered again by another call on this path, a position is another one: its answer is
+        # that call's, and what it rests on is told apart from the outer entry's.
+        entry = (position, frames[-1] if frames else None)
+        if entry in self._pending:
+            self._open.add(entry)
             return only(trail, unresolved(CYCLE)), False
-        # Entered again by another call on this path: its answer is that call's alone, and a
-        # cycle below it may rest on the outer entry, so it is not kept.
-        again = bool(calls)
-        calls.append(call)
-        self._pending.add(position)
-        self._entered.append({position})
+        self._pending.add(entry)
+        self._entered.append({entry})
         cuts = self.cuts
         outer, self._open = self._open, set()
         reached = self._compute(position, trail, frames)
         entered = self._entered.pop()
         if self._entered:
             self._entered[-1] |= entered
-        unresolved_back_edges = self._open - ({position} if not again else set())
+        unresolved_back_edges = self._open - {entry}
         self._open = outer | unresolved_back_edges
-        calls.pop()
-        if again:
-            return reached, False
-        del self._pending_in[position]
-        self._pending.discard(position)
-        self._memo.release(position)
-        self._suffixes.release(position)
+        self._pending.discard(entry)
+        self._memo.release(entry)
+        self._suffixes.release(entry)
         if self.cuts != cuts:
             return reached, False
         if unresolved_back_edges:
@@ -353,7 +379,7 @@ class Walk:
         """How many levels deep the current path is: positions and entered windows (`DEPTH_CAP`)."""
         return len(self._entered) + self._window_levels
 
-    def _rests(self, back: frozenset[Position], entered: frozenset[Position]) -> None:
+    def _rests(self, back: frozenset[Entry], entered: frozenset[Entry]) -> None:
         """A provisional answer taken from `Kept`: the position asking rests on its back edges
         and has entered what it entered, as if it had worked the answer out."""
         self._open |= back
@@ -662,9 +688,7 @@ class Walk:
         """`entered_window`'s reading of `callee`, kept where it holds no `cycle` and nothing
         below it was cut. Past `DEPTH_CAP` or `WALK_BUDGET` the window is one path ending
         `non_enumerable`, as a position past them is (R24, R26)."""
-        self.computes += 1
-        if self.computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
-            self.cuts += 1
+        if self._cut_short():
             return (((), NON_ENUMERABLE),), False
         cuts = self.cuts
         self._window_levels += 1

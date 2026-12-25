@@ -140,6 +140,7 @@ class Parameters:
         """
         frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
+            frames = self._asker_frames.left(frames, method)
             slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
                 rest = self._rest(method, index, frame, trail, frames)

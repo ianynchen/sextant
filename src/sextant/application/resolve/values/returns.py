@@ -179,36 +179,16 @@ class Returns:
                 continue
             held = self._attributes.answers(row, owner, path, frames, answer.arguments)
             if held is not None:
-                reached.extend(held)
+                reached.extend(
+                    self._with_getters(
+                        held, site, row, value, path, frames, owner, answer.arguments
+                    )
+                )
                 continue
-            bound = {**row, "owner": owner}
-            found = False
-            for callee in dispatch.candidates(bound):
-                selfish = self.self_answers(row, callee, owner)
-                if selfish:
-                    found = True
-                    reached.extend((path, answer) for answer in selfish)
-                    continue
-                for return_ordinal, entry in self._index.returned.values.get(callee, ()):
-                    found = True
-                    step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
-                    merged = combine(path, (step,))
-                    if merged is None:
-                        continue
-                    inner = frames + ((callee, (method, ordinal)),)
-                    for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
-                        reached.extend(
-                            self.typed_returns(
-                                self._walk.entry(
-                                    entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
-                                ),
-                                site,
-                                callee,
-                                owner,
-                                arguments=answer.arguments,
-                            )
-                        )
-            if not found:
+            read_from = self._bodies(site, row, value, path, frames, owner, answer.arguments)
+            if read_from is not None:
+                reached.extend(read_from)
+            else:
                 declared = self.declared_answers(row, owner, None, arguments=answer.arguments)
                 if declared:
                     reached.extend((path, answer) for answer in declared)
@@ -217,12 +197,90 @@ class Returns:
                 reached.append((path, unresolved(NOT_READABLE if unread is None else EXTERNAL)))
         return tuple(reached)
 
-    def attribute(
-        self, row: Mapping[str, Any], trail: Trail, frames: "Frames"
+    def _bodies(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        value: int,
+        path: Trail,
+        frames: "Frames",
+        owner: str,
+        arguments: tuple[str, ...],
+        only: frozenset[str] | None = None,
     ) -> tuple[Reached, ...] | None:
-        """What the attribute read `row` gives on the class its facts name (`AttributeTypes`)."""
-        given = self._types.receiver_arguments(row)
-        return self._attributes.answers(row, str(row["owner"]), trail, frames, given)
+        """What each body the call `row` can run on an `owner` gives, those of `only` where it is
+        given; None where none was read."""
+        dispatch, method, ordinal = self._index.dispatch, *site
+        assert dispatch is not None
+        reached: list[Reached] = []
+        found = False
+        for callee in dispatch.candidates({**row, "owner": owner}):
+            if only is not None and bare_descriptor(callee) not in only:
+                continue
+            selfish = self.self_answers(row, callee, owner)
+            if selfish:
+                found = True
+                reached.extend((path, answer) for answer in selfish)
+                continue
+            for return_ordinal, entry in self._index.returned.values.get(callee, ()):
+                found = True
+                step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
+                merged = combine(path, (step,))
+                if merged is None:
+                    continue
+                inner = frames + ((callee, (method, ordinal)),)
+                for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
+                    reached.extend(
+                        self.typed_returns(
+                            self._walk.entry(
+                                entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
+                            ),
+                            site,
+                            callee,
+                            owner,
+                            arguments=arguments,
+                        )
+                    )
+        return tuple(reached) if found else None
+
+    def attribute(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        value: int,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...] | None:
+        """What the attribute read `row` gives on the class its facts name (`AttributeTypes`), and
+        on each class below it that runs a getter there."""
+        given, owner = self._types.receiver_arguments(row), str(row["owner"])
+        held = self._attributes.answers(row, owner, trail, frames, given)
+        if held is None:
+            return None
+        return self._with_getters(held, site, row, value, trail, frames, owner, given)
+
+    def _with_getters(
+        self,
+        held: tuple[Reached, ...],
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        value: int,
+        path: Trail,
+        frames: "Frames",
+        owner: str,
+        arguments: tuple[str, ...],
+    ) -> tuple[Reached, ...]:
+        """`held`, what the attribute read `row` gives on the classes that hold a value, and what
+        the getters it runs on the others give: the type each is written to return, once (the
+        path cap counts each answer), and its body's answers where none is written."""
+        written, unwritten = self._attributes.got(row, owner, arguments)
+        known = {answer for _, answer in held}
+        read = (
+            self._bodies(site, row, value, path, frames, owner, arguments, unwritten)
+            if unwritten
+            else None
+        )
+        return (*held, *((path, one) for one in written if one not in known), *(read or ()))
 
     def self_answers(
         self, row: Mapping[str, Any], callee: str, owner: object

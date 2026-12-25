@@ -16,11 +16,12 @@ from sextant.application.resolve.base.value_index import (
 from sextant.application.resolve.base.written_types import SELF, TypeReads
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.own_object import OwnObject
-from sextant.application.resolve.values.paths import only, unresolved
+from sextant.application.resolve.values.paths import declared_as, only, unresolved
 from sextant.application.resolve.values.rows import owner_and_name
 from sextant.application.resolve.values.terms import (
     ESCAPES,
@@ -61,6 +62,7 @@ class Bindings:
         self._index = walk.index
         self._classes = walk.index.code.fold(ClassReads)
         self._types = walk.index.code.fold(TypeReads)
+        self._getters = walk.index.code.fold(Getters)
         self._outside = outside
 
     def binding(
@@ -161,7 +163,13 @@ class Bindings:
                     Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, class_object=True),
                 )
             return only(trail, unresolved(NO_WRITER))
-        reached: list[Reached] = []
+        got, own = self._got_below(symbol, on, own, trail)
+        stated = bool(declared) and self._attributes.typed_on(symbol, on)
+        if stated and self._attributes.says_all(declared):
+            # No write says more than the written type, so none is followed (`coordinator.data`,
+            # which each of Home Assistant's integrations writes its own of).
+            return self._identity.distinct([*got, *((trail, one) for one in declared)])
+        reached = list(got)
         for one in written_ones:
             reached.extend(self._attribute(one, trail, frames, unseen, read_on, own))
         if own is not None and not reached:
@@ -195,13 +203,41 @@ class Bindings:
                     else [
                         (path, one)
                         for one in self._types.narrower_classes(
-                            answer, declared, subclasses=on is not None and answer.declared
+                            answer,
+                            declared,
+                            subclasses=stated and on is not None and answer.declared,
                         )
                     ]
                     or [(path, answer)]
                 )
             ]
+            # The written type holds on every path into the attribute, so it is one row on the
+            # read's own path, not one per write: as `open_filled` gives a parameter's.
+            reached = [
+                (trail, said)
+                if stated and (said := self._attributes.says_no_more(one[1], declared))
+                else one
+                for one in reached
+            ]
         return self._identity.distinct(reached)
+
+    def _got_below(
+        self, symbol: str, on: frozenset[str] | None, own: frozenset[str] | None, trail: Trail
+    ) -> tuple[tuple[Reached, ...], frozenset[str] | None]:
+        """What a read of the attribute `symbol` gives on each class that writes it as a property
+        (`Getters`), as its getter is written to return, and `own` without those classes. Nothing
+        where every class does: the read is then the getter's."""
+        owner = owner_of(bare_descriptor(symbol))
+        if not self._walk.reader.declared_types or owner is None:
+            return (), own
+        name = owner_and_name(bare_descriptor(symbol))[1]
+        classes = self._classes.type_and_below(owner) if on is None else on
+        getters, holding = self._getters.split(name, classes)
+        if not getters or not holding:
+            return (), own
+        written, unwritten = self._attributes.written_to_return(getters, owner)
+        found = [*written, *([unresolved(NOT_READABLE)] if unwritten else ())]
+        return tuple((trail, one) for one in found), None if own is None else own & holding
 
     def open_filled(
         self, method: str, index: int, trail: Trail, reached: tuple[Reached, ...]
@@ -230,14 +266,7 @@ class Bindings:
         ):
             return reached
         declared = tuple(
-            Answer(
-                kind=LITERAL,
-                value=member,
-                literal_kind=SYMBOL,
-                declared=True,
-                class_object=of_class,
-                arguments=given,
-            )
+            declared_as(member, of_class, given)
             for member, of_class, given in self._types.declared_classes_of(written)
         )
         if not declared:
@@ -367,14 +396,7 @@ def _through_descriptors(
             found.extend(
                 (
                     path,
-                    Answer(
-                        kind=LITERAL,
-                        value=one,
-                        literal_kind=SYMBOL,
-                        declared=True,
-                        class_object=of_class,
-                        arguments=given,
-                    ),
+                    declared_as(one, of_class, given),
                 )
                 for one, of_class, given in classes
             )

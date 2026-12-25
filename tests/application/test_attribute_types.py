@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from test_receiver_binding import _bound, _edges, _resolved, _site
 
-from sextant.domain.symbols import bare_descriptor
+from sextant.domain.symbols import bare_descriptor, owner_of
 
 _A = """
 class One:
@@ -171,7 +171,7 @@ def test_the_written_type_of_a_library_not_installed_is_the_type(tmp_path: Path)
     assert _owners(tmp_path / "2", hub, use, "fetch") == owner
 
 
-def test_a_call_of_an_attribute_that_holds_a_class_constructs_it(tmp_path: Path):
+def test_a_call_of_an_attribute_that_holds_an_object_is_not_that_object(tmp_path: Path):
     """`hub.kind()` is a call: never the type the attribute itself holds."""
     hub = "class Hub:\n    def __init__(self):\n        self.kind = Reg()\n"
     use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.kind().go()\n"
@@ -455,3 +455,331 @@ def test_a_class_that_has_no_such_member_is_no_target(
     that line on an object of it."""
     uses = f"from app.b import Any, Left, Right, Told\n{use}"
     assert _owners(tmp_path, _LACKING, uses, name) == found
+
+
+_WRITTEN_OUTSIDE = """
+from app.a import One, Two
+class Hub:
+    def __init__(self):
+        self.held = One()
+    def use(self):
+        self.held.go()
+class Holder:
+    hub: Hub
+"""
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        "def swap(hub: Hub):\n    hub.held = Two()\n",
+        "def swap(hub: Hub, late):\n    hub.held = late\ndef run(hub: Hub):\n    swap(hub, Two())\n",
+        "def swap():\n    hub = Hub()\n    hub.held = Two()\n",
+        "def swap(holder: Holder):\n    holder.hub.held = Two()\n",
+        "class Own(Holder):\n    def swap(self, late):\n        self.hub.held = late\ndef run(own: Own):\n    own.swap(Two())\n",
+        "class Other:\n    def swap(self, hub: Hub):\n        hub.held = Two()\n",
+    ],
+)
+@pytest.mark.parametrize("caller", ["app/b/Hub#use(sig_dd69782a).", _F])
+def test_a_write_on_an_object_from_outside_its_class_is_a_write(
+    tmp_path: Path, write: str, caller: str
+):
+    use = f"from app.a import Two\nfrom app.b import Holder, Hub\n{write}def f(hub: Hub):\n    hub.held.go()\n"
+    assert _owners(tmp_path, _WRITTEN_OUTSIDE, use, "go", caller) == ([_ONE, _TWO], {"narrowed"})
+
+
+_MIXED = """
+from app.a import One, Two
+class Hub:
+    @property
+    def held(self):
+        return One()
+    plain = One()
+    def use(self):
+        self.held.go()
+    def use_plain(self):
+        self.plain.go()
+class Low(Hub):
+    held = Two()
+    @property
+    def plain(self) -> Two:
+        return Two()
+class Noted(Hub):
+    held: One
+"""
+
+
+@pytest.mark.parametrize("caller", ["app/b/Hub#use(sig_dd69782a).", _F])
+def test_a_property_one_class_writes_as_an_attribute_is_each_of_them(tmp_path: Path, caller: str):
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.held.go()\n"
+    assert _owners(tmp_path, _MIXED, use, "go", caller) == ([_ONE, _TWO], {"narrowed"})
+
+
+@pytest.mark.parametrize("caller", ["app/b/Hub#use_plain(sig_dd69782a).", _F])
+def test_an_attribute_one_class_writes_as_a_property_is_each_of_them(tmp_path: Path, caller: str):
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.plain.go()\n"
+    assert _owners(tmp_path, _MIXED, use, "go", caller) == ([_ONE, _TWO], {"narrowed"})
+
+
+_BESIDE = """
+from app.a import One, Two
+class Hub:
+    def make(self):
+        return One()
+    @property
+    def held(self):
+        return One()
+    def use(self):
+        self.make().go()
+    def use_held(self):
+        self.held.go()
+class Mixin:
+    def make(self):
+        return Two()
+    @property
+    def held(self):
+        return Two()
+class Both(Mixin, Hub):
+    pass
+"""
+
+
+@pytest.mark.parametrize("use", ["use", "use_held"])
+def test_a_method_a_parent_beside_the_class_overrides_is_each_of_them(tmp_path: Path, use: str):
+    """A `Both` runs `Mixin.make`, which comes before `Hub.make` in its lookup order."""
+    caller = f"app/b/Hub#{use}(sig_dd69782a)."
+    assert _owners(tmp_path, _BESIDE, "", "go", caller) == ([_ONE, _TWO], {"narrowed"})
+
+
+def test_a_class_named_in_a_class_is_a_member_of_it(tmp_path: Path):
+    hub = "class Hub:\n    class Part:\n        def go(self): ...\n    def use(self):\n        self.Part()\n"
+    caller = "app/b/Hub#use(sig_dd69782a)."
+    assert _owners(tmp_path, hub, "", "Part", caller)[1] == {"resolved"}
+
+
+def _reached(tmp_path: Path, hub: str, name: str, caller: str) -> list[tuple[str, str | None]]:
+    """The class each edge of the call `name` in `caller` names, and the class of the body it
+    reaches."""
+    files = {"a.py": _A, "b.py": f"from app.a import One, Two, Reg\n{hub}", "c.py": ""}
+    workspace = _resolved(tmp_path, files)
+    edges = _edges(workspace, _site(workspace, caller, name))
+    workspace.close()
+    reached = [
+        (
+            "" if row["target"] is None else str(owner_of(bare_descriptor(str(row["target"])))),
+            None if row["callee"] is None else owner_of(bare_descriptor(str(row["callee"]))),
+        )
+        for row in edges
+    ]
+    return sorted(reached, key=str)
+
+
+_NEXT = """
+class Base:
+    def fill(self):
+        return One()
+class Other:
+    def fill(self):
+        return Two()
+class Mixin:
+    def fill(self):
+        return super().fill()
+    def plain(self):
+        self.make()
+class Named(Base, Other):
+    def fill(self):
+        return Other.fill(self)
+class Both(Mixin, Base):
+    def make(self): ...
+def f(both: Both):
+    both.fill().go()
+"""
+_MIXIN = "app/b/Mixin#fill(sig_dd69782a)."
+
+
+def test_super_in_a_mixin_runs_the_next_class_of_each_class_below(tmp_path: Path):
+    """`Mixin` has no parent: its `super()` is what stands after it in the order of `Both`."""
+    base = ("app/b/Base#", "app/b/Base#")
+    assert _reached(tmp_path, _NEXT, "fill", _MIXIN) == [base]
+    second = f"{_NEXT}class Third(Mixin, Other): ...\nclass Last(Named, Mixin, Other): ...\n"
+    assert _reached(tmp_path, second, "fill", _MIXIN) == [base, ("app/b/Other#", "app/b/Other#")]
+
+
+def test_super_runs_the_second_parent_where_the_first_lacks_the_method(tmp_path: Path):
+    """In `Low` itself too: `Plain` has no `fill`, so `Base`'s runs, and never `Plain`'s."""
+    low = (
+        f"{_NEXT}class Plain: ...\nclass Low(Plain, Base):\n"
+        "    def fill(self):\n        return super().fill()\n"
+    )
+    assert _reached(tmp_path, low, "fill", "app/b/Low#fill(sig_dd69782a).") == [
+        ("app/b/Base#", "app/b/Base#")
+    ]
+
+
+def test_a_written_type_below_a_property_is_the_type(tmp_path: Path):
+    """`class AuthenticatedRequest(Request): user: User`, over the parent's `user` property."""
+    code = (
+        "from typing import TYPE_CHECKING\n"
+        "class Request:\n    @property\n    def user(self):\n        return Two()\n"
+        "if TYPE_CHECKING:\n    class Known(Request):\n        user: One\n"
+        "def f(request: Known):\n    request.user.go()\n"
+    )
+    assert _owners(tmp_path, code, "", "go", "app/b#f(sig_dd69782a).") == ([_ONE], {"resolved"})
+
+
+def test_a_property_below_an_attribute_is_what_it_is_written_to_return(tmp_path: Path):
+    """`class LazyState(State)` fills `attributes` in the body of its property, over the parent's
+    `attributes: ReadOnlyDict`. A property with no written type there is what the parent writes,
+    and no body is read: in Home Assistant each read of `state.attributes` read ten such bodies
+    again, to the walk's budget."""
+    code = (
+        "class Third(Two): ...\n"
+        "class State:\n    held: One\n    def __init__(self):\n        self.held = One()\n"
+        "class Lazy(State):\n    @property\n    def held(self) -> Two:\n        return Third()\n"
+        "class Four:\n    def go(self): ...\n"
+        "class Bare(State):\n    @property\n    def held(self):\n        return Four()\n"
+    )
+    use = "from app.b import State\ndef f(state):\n    state.held.go()\ndef g():\n    f(State())\n"
+    found = _owners(tmp_path, code, use, "go")
+    assert found == ([_ONE, _TWO], {"narrowed"})
+
+
+@pytest.mark.parametrize(("sub", "paths"), [("", 1), ("class Sub(Reg): ...\n", 3)])
+def test_a_value_that_says_no_more_than_the_written_type_is_that_type_once(
+    tmp_path: Path, sub: str, paths: int
+):
+    """`hass: HomeAssistant`, which Home Assistant sets in 80 ways: the ways multiply through
+    each later call, past the path cap. A written type with a class below it keeps a value of
+    exactly the class apart: that one runs no method of the class below."""
+    files = {
+        "a.py": f"{_A}{sub}",
+        "b.py": "from app.a import Reg\nclass Flow:\n    reg: Reg\n"
+        "    def __init__(self, reg):\n        self.reg = reg\n"
+        "    def held(self):\n        return self.reg\n",
+        "c.py": "from app.a import Reg\nfrom app.b import Flow\n"
+        "class Low(Flow):\n    def f(self):\n        self.held().add()\n"
+        "def g(given: Reg):\n    Low(Reg())\n    Low(Reg())\n    Low(given)\n",
+    }
+    workspace = _resolved(tmp_path, files)
+    bound = _bound(workspace, _site(workspace, "app/c/Low#f(sig_dd69782a).", "add"))
+    workspace.close()
+    assert {bare_descriptor(str(row["owner"])) for row in bound} == {_REG}
+    assert len({str(row["path_id"]) for row in bound}) == paths
+
+
+@pytest.mark.parametrize(
+    ("written", "owner"), [("One", _ONE), ("Goes", _TWO), ("Base", "app/b/Below#")]
+)
+def test_a_written_type_with_no_class_below_it_is_the_type_whatever_is_assigned(
+    tmp_path: Path, written: str, owner: str
+):
+    """`self.data: Data`, which each of Home Assistant's coordinators writes: no value says more
+    than `Data`, so none is followed. A `Protocol` and a class with one below it are said more of."""
+    hub = (
+        "from typing import Protocol\nclass Goes(Protocol):\n    def go(self): ...\n"
+        "class Base:\n    def go(self): return 1\nclass Below(Base):\n    def go(self): return 2\n"
+        f"class Hub:\n    def __init__(self):\n        self.x: {written} = "
+        f"{'Below' if written == 'Base' else 'Two'}()\n"
+        "    def f(self):\n        self.x.go()\n"
+    )
+    assert _owners(tmp_path, hub, "", "go", "app/b/Hub#f(sig_dd69782a).")[0] == [owner]
+
+
+def test_a_value_a_test_narrows_is_not_written_to_another_object_as_its_whole_type(tmp_path: Path):
+    """weblate: `if isinstance(obj, Component): translation.component = obj`, `obj` one of five
+    classes. The write has no key for the class the test gives, so it names none."""
+    hub = (
+        "class Hub:\n    def __init__(self):\n        self.x = None\n"
+        "    def f(self):\n        self.x.go()\n"
+        "def bind(given: One | Two, hub: Hub):\n"
+        "    if isinstance(given, One):\n        hub.x = given\n"
+    )
+    assert _TWO not in _owners(tmp_path, hub, "", "go", "app/b/Hub#f(sig_dd69782a).")[0]
+
+
+def test_a_subclasss_written_type_is_no_type_of_an_object_of_the_parent(tmp_path: Path):
+    hub = (
+        "class Base:\n    def go(self): return 1\nclass Low(Base):\n    def go(self): return 2\n"
+        "class Hub:\n    def __init__(self, given: Base):\n        self.x = given\n"
+        "    def f(self):\n        self.x.go()\n"
+        "class Sub(Hub):\n    x: Low\n"
+    )
+    found = _owners(tmp_path, hub, "", "go", "app/b/Hub#f(sig_dd69782a).")[0]
+    assert "app/b/Base#" in found
+
+
+def test_what_super_in_a_mixin_gives_is_what_the_next_class_gives(tmp_path: Path):
+    assert _reached(tmp_path, _NEXT, "go", "app/b#f(sig_dd69782a).") == [(_ONE, _ONE)]
+
+
+def test_a_parent_a_method_names_is_the_one_that_runs(tmp_path: Path):
+    named = _reached(tmp_path, _NEXT, "fill", "app/b/Named#fill(sig_dd69782a).")
+    assert named == [("app/b/Other#", "app/b/Other#")]
+
+
+def test_a_method_only_a_class_below_has_is_the_target_of_a_call_on_self(tmp_path: Path):
+    both = ("app/b/Both#", "app/b/Both#")
+    assert _reached(tmp_path, _NEXT, "make", "app/b/Mixin#plain(sig_dd69782a).") == [both]
+
+
+def test_a_class_taken_as_a_value_does_not_fill_a_parent_beside_it(tmp_path: Path):
+    """`entity_cls: type[Entity]` called as `entity_cls(hass)` is no write of the `coordinator`
+    that `CoordinatorEntity`, a parent beside `Entity`, takes in its own constructor."""
+    code = (
+        "class Entity:\n    def __init__(self, hub=None): ...\n"
+        "class Coordinated:\n    def __init__(self, held):\n        self.held = held\n"
+        "    def use(self):\n        self.held.go()\n"
+        "class Sensor(Coordinated, Entity): ...\n"
+        "def make():\n    return Sensor(One())\n"
+        "def fill(kind: type[Entity]):\n    return kind(Two())\n"
+    )
+    use = "app/b/Coordinated#use(sig_dd69782a)."
+    assert _owners(tmp_path, code, "", "go", use)[0] == [_ONE]
+
+
+def test_a_library_method_a_class_below_overrides_is_both(tmp_path: Path):
+    hub = (
+        "import threading\n"
+        "class Worker(threading.Thread):\n    def launch(self):\n        self.run()\n"
+        "class Low(Worker):\n    def run(self): ...\n"
+    )
+    assert _reached(tmp_path, hub, "run", "app/b/Worker#launch(sig_dd69782a).") == [
+        ("app/b/Worker#", "app/b/Low#"),
+        ("app/b/Worker#", None),
+    ]
+
+
+_CLASS_VALUE = """
+from app.a import One, Two
+class Base:
+    @classmethod
+    def make(cls):
+        return One()
+class Low:
+    @classmethod
+    def make(cls):
+        return Two()
+class Reg:
+    kind = Base
+    def __init__(self, kind=None):
+        if kind:
+            self.kind = kind
+    def use(self):
+        self.kind.make().go()
+class Plain:
+    kind = Base
+    def use(self):
+        self.kind.make().go()
+class Below(Plain):
+    kind = Low
+"""
+
+
+@pytest.mark.parametrize("owner", ["Reg", "Plain"])
+def test_a_class_an_attribute_holds_is_the_owner_of_a_call_on_it(tmp_path: Path, owner: str):
+    """`form_class = OrderForm`: the class body's value, and what a constructor or a class below
+    writes over it."""
+    use = "from app.b import Low, Reg\ndef run():\n    Reg()\n    Reg(Low)\n"
+    caller = f"app/b/{owner}#use(sig_dd69782a)."
+    both = (["app/b/Base#", "app/b/Low#"], {"narrowed"})
+    assert _owners(tmp_path, _CLASS_VALUE, use, "make", caller) == both

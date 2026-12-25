@@ -4928,10 +4928,12 @@ GUARDS: dict[str, Guard] = {
                 path="sextant/application/resolve/values/parameters.py",
                 find="        frame = self._asker_frames.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
+                "            frames = self._asker_frames.left(frames, method)\n"
                 "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
                 replace="        frame = None if method in self._walk.reader.stop_at_parameters_of else "
                 "self._asker_frames.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
+                "            frames = self._asker_frames.left(frames, method)\n"
                 "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
             ),
         ),
@@ -9444,7 +9446,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_CALL_EDGES,
-                find="        if implementation is None:\n            return None, []\n",
+                find="        if implementation is None:\n            return []\n",
                 replace="",
             ),
         ),
@@ -9460,8 +9462,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_CALL_EDGES,
-                find="    reached: list[str | None] = list(callees) or [None]",
-                replace="    reached: list[str | None] = list(callees)  # guard disabled",
+                find="        if not callees or dispatch.resolve(owner, name, descriptor)[0] is None:",
+                replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),

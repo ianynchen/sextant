@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from sextant.application.resolve.base.dispatch import Dispatch
+from sextant.application.resolve.base.dispatch import NOT_INHERITED, Dispatch
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code, Trail, object_of
 from sextant.application.resolve.values.paths import Path
 from sextant.application.resolve.values.rows import (
@@ -67,6 +67,29 @@ class ClassReads:
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
         # `type_and_below`'s answers, per type.
         self._below: dict[str, frozenset[str]] = {}
+        # The names of the methods each class has a body for, by class; and `whole`'s answers.
+        self._with_body: dict[str, set[str]] = {}
+        for symbol in () if code.dispatch is None else code.dispatch.bodies:
+            if (owner := owner_of(symbol)) is not None:
+                self._with_body.setdefault(owner, set()).add(method_name(symbol))
+        self._whole: dict[str, bool] = {}
+
+    def whole(self, type_: str) -> bool:
+        """Whether an object written to be a `type_` is of that class and no other: a class of
+        the code read, none below it, and each method it has with a body. What implements a
+        `Protocol` or an abstract class need not be below it."""
+        found = self._whole.get(type_)
+        if found is None:
+            found = self._whole[type_] = self._is_whole(type_)
+        return found
+
+    def _is_whole(self, type_: str) -> bool:
+        dispatch = self._dispatch
+        if dispatch is None or type_ not in dispatch.scanned or dispatch.subtypes.get(type_):
+            return False
+        read = [one for one in dispatch.lookup_order(type_) if one in dispatch.scanned]
+        with_body = NOT_INHERITED.union(*(self._with_body.get(one, ()) for one in read))
+        return all(dispatch.declared_names.get(one, set()) <= with_body for one in read)
 
     def class_body_only(self, written_ones: list[str]) -> bool:
         """Whether every write of the attribute is made by its own class's body, so the object
@@ -96,13 +119,13 @@ class ClassReads:
         def on_own(by: str | None) -> bool:
             if by is not None and CLASS_BODY in by:
                 return owner_of(bare_descriptor(by)) in looked_up
-            return self.writes_on(by, own) is not None
+            return self.writes_on(by, own, symbol) is not None
 
         return (
             tuple(
                 at
                 for at, (by, _) in enumerate(self._edges.writers.get(symbol, ()))
-                if self.writes_on(by, own) is not None
+                if self.writes_on(by, own, symbol) is not None
             ),
             tuple(
                 at
@@ -162,14 +185,37 @@ class ClassReads:
                 return each
         return None
 
-    def writes_on(self, writer: str | None, own: frozenset[str]) -> frozenset[str] | None:
-        """The classes of `own` an object `writer` runs on can be: all of `own` where the
-        writer is no method of an object (a class body, a module), and None where it is a
-        method of a class none of whose objects is one of `own`."""
+    def on_another(self, writer: str | None, symbol: str) -> bool:
+        """Whether `writer` writes the field `symbol` on an object it is handed (`hub.reg = v`),
+        never its own: Python names a write on `self` after the class whose body makes it."""
+        return (
+            self._rules.attributes_by_name
+            and writer is not None
+            and owner_of(bare_descriptor(writer)) != owner_of(bare_descriptor(symbol))
+        )
+
+    def writes_on(
+        self, writer: str | None, own: frozenset[str], symbol: str
+    ) -> frozenset[str] | None:
+        """The classes of `own` an object `writer` writes `symbol` on can be: all of `own` where
+        the writer is no method of an object (a class body, a module), and None where it writes
+        it on an object of a class none of whose objects is one of `own`."""
+        if self.on_another(writer, symbol):
+            owner = owner_of(bare_descriptor(symbol))
+            return own if owner is None else own & self.type_and_below(owner) or None
         if writer is None or writer not in self._declared.instance_methods:
             return own
         classes = own & self._class_and_below(writer)
         return classes or None
+
+    def runs_on(
+        self, writer: str, own: frozenset[str] | None, symbol: str
+    ) -> frozenset[str] | None:
+        """The classes of `own` the object `writer` runs on can be, where they are known and it
+        writes `symbol` on that object."""
+        if own is None or self.on_another(writer, symbol):
+            return None
+        return self.writes_on(writer, own, symbol)
 
     def _class_and_below(self, method: str) -> frozenset[str]:
         """The class declaring `method` and each of its subtypes: the classes an object a
