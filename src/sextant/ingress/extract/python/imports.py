@@ -343,7 +343,7 @@ class _Binder:
         if not isinstance(targets[0], ast.Name) or not isinstance(value, ast.Name | ast.Attribute):
             return None
         found = resolve(value, names, self._index)
-        if not found and isinstance(value, ast.Name) and value.id in _BUILTIN_CLASSES:
+        if not found and isinstance(value, ast.Name) and value.id in BUILTIN_CLASSES:
             found = (Target(_BUILTINS, value.id),)
         if not found or any(
             target.kind not in (None, "class", "function", "new_type") for target in found
@@ -493,7 +493,7 @@ DESCRIPTORS = frozenset(
 CALL_THROUGH = frozenset({("functools", "cache"), ("functools", "lru_cache")})
 _BUILTINS = "builtins"
 _BUILTIN_NAMES = frozenset(dir(builtins))
-_BUILTIN_CLASSES = frozenset(n for n in _BUILTIN_NAMES if isinstance(getattr(builtins, n), type))
+BUILTIN_CLASSES = frozenset(n for n in _BUILTIN_NAMES if isinstance(getattr(builtins, n), type))
 # A property's own decorators (`@x.setter` on `def x`): the property's methods.
 _PROPERTY_PARTS = frozenset({"setter", "getter", "deleter"})
 

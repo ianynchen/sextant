@@ -4,7 +4,10 @@ wherever it is written: in its own file, imported, and in a library."""
 from pathlib import Path
 
 import pytest
-from test_attribute_types import _ONE, _owners
+from test_attribute_types import _F, _ONE, _owners
+from test_receiver_binding import _edges, _resolved, _site
+
+from sextant.domain.symbols import bare_descriptor
 
 _NAMES = (
     "from app.a import One\nfrom typing import TypeVar\nT = TypeVar('T')\n"
@@ -85,3 +88,21 @@ def test_a_name_assigned_two_classes_under_a_test_is_no_second_name(tmp_path: Pa
     )
     use = "from app.b import Which\ndef f(x: Which):\n    x.go()\n"
     assert _owners(tmp_path, held, use, "go")[0] != [_ONE]
+
+
+@pytest.mark.parametrize(
+    "read", ["Store().get().go()", "Held()['a'].go()", "s.held['a'].go()", "s.get().go()"]
+)
+def test_the_projects_own_type_file_types_its_source(tmp_path: Path, read: str):
+    files = {
+        "a.py": "class One:\n    def go(self): ...\n",
+        "b.py": "Held = dict\nclass Store:\n    def __init__(self):\n        self.held = Held()\n"
+        "    def get(self):\n        return load()\n",
+        "b.pyi": "from app.a import One\nclass Held(dict[str, One]): ...\n"
+        "class Store:\n    def get(self) -> One: ...\n",
+        "c.py": f"from app.b import Held, Store\ndef f(s: Store):\n    {read}\n",
+    }
+    workspace = _resolved(tmp_path, files)
+    edges = _edges(workspace, _site(workspace, _F, "go"))
+    workspace.close()
+    assert [bare_descriptor(str(row["target"])).split("#")[0] + "#" for row in edges] == [_ONE]

@@ -9,7 +9,8 @@
   (`BaseManager.from_queryset(QuerySet)`) is the type file's.
 - **What says nothing changes nothing:** `Any` in the type file keeps the type the source writes.
   A name the source assigns what a call or another object's attribute gives (`Match =
-  type(pat.match(""))`) has no type there, so it is the class or function the type file defines.
+  type(pat.match(""))`) has no type there, so it is the class or function the type file defines;
+  so is a name it gives a class of the language (`Held = dict`, `class Held(dict[str, One])`).
 - **A name only the type file has** is added: what it needs to state its types, and a member the
   library makes when it runs. A member a class of the source inherits is not added: it would
   hide the one that runs. A name the source imports from a module that has no file (a compiled
@@ -23,6 +24,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from sextant.ingress.extract.python.generic_classes import is_property
+from sextant.ingress.extract.python.imports import BUILTIN_CLASSES
 from sextant.ingress.extract.python.library_tables import from_base, statements_of
 from sextant.ingress.extract.python.version_tests import VersionTests
 
@@ -177,12 +179,16 @@ def _typed_attribute(node: ast.stmt, stated: _Members, defined: set[str]) -> lis
         return [_annotated(target.id, said, node.value, node)]
     if (
         isinstance(node, ast.Assign)
-        and isinstance(node.value, ast.Call | ast.Attribute)
         and target.id not in defined
+        and (
+            isinstance(node.value, ast.Call | ast.Attribute)
+            or (isinstance(node.value, ast.Name) and node.value.id in BUILTIN_CLASSES)
+        )
     ):
         if target.id in stated.classes:
-            return [stated.classes[target.id]]
-        return [*map(_undecorated, stated.functions.get(target.id, []))] or [node]
+            return [ast.copy_location(stated.classes[target.id], node)]
+        made = [_undecorated(one) for one in stated.functions.get(target.id, [])]
+        return [ast.copy_location(one, node) for one in made] or [node]
     return [node]
 
 

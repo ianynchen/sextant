@@ -25,6 +25,7 @@ from sextant.ingress.extract.python.imports import (
     tested_star_bases,
 )
 from sextant.ingress.extract.python.name_sources import Binding, Target
+from sextant.ingress.extract.python.own_sources import own_tree, type_file
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import every_statement
 
@@ -166,7 +167,8 @@ def read_header(
     read: Callable[[ast.Module, str, TypeScope, bool], HeaderTypes],
 ) -> ModuleHeader | None:
     try:
-        tree = ast.parse(path.read_bytes(), filename=str(path))
+        package = module if is_package else module.rpartition("/")[0]
+        tree = own_tree(path.read_bytes(), type_file(path), str(path), package)
     except (OSError, SyntaxError, ValueError, RecursionError):
         return None
     names = bind_names(tree.body, module, is_package=is_package, index=plain)

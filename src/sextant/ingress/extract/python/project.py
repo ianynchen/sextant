@@ -15,7 +15,6 @@ A file's header is parsed once per scan, whichever files import it.
 """
 
 import ast
-import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -33,6 +32,7 @@ from sextant.ingress.extract.python.module_header import (
     read_header,
 )
 from sextant.ingress.extract.python.name_sources import Target
+from sextant.ingress.extract.python.own_sources import content_hash, type_file
 from sextant.ingress.extract.python.project_types import ProjectTypes
 from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
 
@@ -469,7 +469,7 @@ class ProjectHeaders:
             except OSError:
                 content = None
             self._hashes[module] = (
-                None if content is None else "sha256:" + hashlib.sha256(content).hexdigest()
+                None if content is None else content_hash(content, type_file(entry[0]))
             )
         previous = self._previous.get(module)
         if previous is not None and previous[0] == self._hashes[module]:
