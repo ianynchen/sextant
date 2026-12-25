@@ -1292,6 +1292,32 @@ def test_int_enum_and_int_flag_headers_follow_the_running_python(tmp_path: Path)
     assert not [line for line in report.uncovered if line.startswith("enum.")]
 
 
+@pytest.mark.parametrize(
+    "bases", ["Base[Fan]", "Other, Base[Fan]", "Base[list[Fan]]", "Base['Fan']", "Base[Fan | None]"]
+)
+def test_a_type_argument_of_a_written_base_gets_a_header(tmp_path: Path, bases: str):
+    """`class Mine(Base[Fan])` names `Fan` as `def f(x: Fan)` does."""
+    models = _install(
+        tmp_path / "site",
+        "models",
+        "1.0",
+        {
+            "models/py.typed": "",
+            "models/__init__.py": "from .model import *\n",
+            "models/model.py": "class Info: ...\nclass Fan(Info):\n    speed: int = 0\n",
+        },
+    )
+    text = (
+        "from typing import Generic, TypeVar\nfrom models import Fan\nT = TypeVar('T')\n"
+        "class Other: ...\nclass Base(Generic[T]):\n    info: T\n"
+        f"class Mine({bases}): ...\n"
+    )
+
+    _, tree = _scan(tmp_path, {"app/m.py": text}, (models,))
+
+    assert {"models/model/Fan#", "models/model/Info#"} <= _library_symbols(tree).keys()
+
+
 def test_a_library_class_whose_bases_are_not_all_read_gets_no_header(tmp_path: Path):
     """`class Model(Base)` where `Base = declarative_base()`: the class's parents are not
     all read (Task 5b's rule), and `type_header` has no key to say so, so no header is

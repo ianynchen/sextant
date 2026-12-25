@@ -485,7 +485,7 @@ class LibraryHeaders:
 
 def referenced_types(facts: Iterable[Fact]) -> set[str]:
     """Every type symbol, bare, that the module's own facts name: a call's owner, a class
-    or an instance argument, a written base, a parameter or return type and its type
+    or an instance argument, a written base, a parameter or return type, each with its type
     arguments. The JVM scanner reads the same from a class file's constant pool."""
     found: set[str] = set()
     for fact in facts:
@@ -493,6 +493,9 @@ def referenced_types(facts: Iterable[Fact]) -> set[str]:
             for parent in [fact.superclass, *fact.interfaces]:
                 if parent is not None:
                     found.add(parent)
+            for base in [fact.supertype, *fact.generic_interfaces]:
+                if base is not None:
+                    _type_symbols(base, found)
             if fact.signature is not None:
                 for parameter in fact.signature.parameters:
                     _type_symbols(parameter.type, found)
