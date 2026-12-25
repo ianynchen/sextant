@@ -343,6 +343,8 @@ class _Binder:
         if not isinstance(targets[0], ast.Name) or not isinstance(value, ast.Name | ast.Attribute):
             return None
         found = resolve(value, names, self._index)
+        if not found and isinstance(value, ast.Name) and value.id in _BUILTIN_CLASSES:
+            found = (Target(_BUILTINS, value.id),)
         if not found or any(
             target.kind not in (None, "class", "function", "new_type") for target in found
         ):
@@ -373,7 +375,7 @@ class _Binder:
             )
         if isinstance(value, ast.Call) and self._is_typing(value.func, names, _CLASS_FACTORIES):
             return "new_class", None
-        return "variable", None
+        return "variable", value if writes_a_type(value) else None
 
     def _is_typing(
         self, node: ast.expr, names: dict[str, Binding], members: frozenset[str] | set[str]
@@ -399,6 +401,15 @@ class _Binder:
         return "/".join(part for part in (package, written) if part)
 
 
+def writes_a_type(value: ast.expr | None) -> bool:
+    """Whether an assigned value has the form of a written type (`Ones = dict[str, One]`,
+    `Either = One | Two`, `Also = Ones`): the name is that type where it is written as one, and
+    a variable everywhere else."""
+    return isinstance(value, ast.Name | ast.Subscript) or (
+        isinstance(value, ast.BinOp) and isinstance(value.op, ast.BitOr)
+    )
+
+
 def _one(target: Target) -> Binding:
     return Binding((target,))
 
@@ -415,8 +426,15 @@ def _either(before: dict[str, Binding], branches: list[dict[str, Binding]]) -> d
             for target in found.targets if found is not None else ():
                 if target not in targets:
                     targets.append(target)
-        merged[name] = Binding(tuple(targets))
+        merged[name] = Binding(_one_variable(targets))
     return merged
+
+
+def _one_variable(targets: list[Target]) -> tuple[Target, ...]:
+    """`targets` with a variable that branches give different values as the one variable it is:
+    what it holds is no one type."""
+    plain = [replace(t, alias_of=None) if t.kind == "variable" else t for t in targets]
+    return tuple(targets if len(set(plain)) == len(plain) else dict.fromkeys(plain))
 
 
 def _names_in(target: ast.expr) -> list[str]:
@@ -475,6 +493,7 @@ DESCRIPTORS = frozenset(
 CALL_THROUGH = frozenset({("functools", "cache"), ("functools", "lru_cache")})
 _BUILTINS = "builtins"
 _BUILTIN_NAMES = frozenset(dir(builtins))
+_BUILTIN_CLASSES = frozenset(n for n in _BUILTIN_NAMES if isinstance(getattr(builtins, n), type))
 # A property's own decorators (`@x.setter` on `def x`): the property's methods.
 _PROPERTY_PARTS = frozenset({"setter", "getter", "deleter"})
 

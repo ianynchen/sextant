@@ -1015,7 +1015,9 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
     # some names by `sys.version_info`, which is read for the Python running the scan, so the
     # set has a part per Python: 3.12 takes `TypeVar`/`deprecated` from `typing_extensions`,
     # and only 3.14's stubs reach the coroutine and generator classes.
+    # `ReadableBuffer: TypeAlias = Buffer` is `Buffer`, which `bytes`' written methods take.
     common = {
+        "_collections_abc/Buffer#",
         "_collections_abc/dict_items#",
         "_collections_abc/dict_keys#",
         "_collections_abc/dict_values#",

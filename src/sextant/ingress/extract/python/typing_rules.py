@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, replace
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
+from sextant.ingress.extract.python.class_hierarchy import alias_given, is_variable
 from sextant.ingress.extract.python.imports import ModuleIndex, is_typing, resolve
 from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.type_refs import (
@@ -322,14 +323,17 @@ def _read(
         return _subscript(node, scope, depth, reading)
     if isinstance(node, ast.Name | ast.Attribute):
         targets = scope.lookup(node)
-        if len(targets) == 1:
-            return _named(targets[0], scope, depth, reading)
-        return (
-            union_of([_named(target, scope, depth, reading) for target in targets])
-            if targets
-            else None
-        )
+        found = [_named(target, scope, depth, reading) for target in targets]
+        named = found[0] if len(found) == 1 else union_of(found) if found else None
+        # A type variable is written as one; one left in an alias is `Any` (`alias_given`).
+        return named if named is None or is_variable(named) else alias_given(named, [])
     return None
+
+
+def alias_type(target: Target, scope: TypeScope) -> TypeRef | None:
+    """The type the alias or type variable `target` of this scope's file is, its own type
+    variables left open for the arguments a use of it writes."""
+    return _named(target, scope, _DEPTH, frozenset())
 
 
 def _named(
@@ -337,8 +341,10 @@ def _named(
 ) -> TypeRef | None:
     if target.kind == "type_variable" and target.member is not None:
         return TypeRef(symbol=target.member.rpartition(".")[2])
-    if target.kind == "type_alias" and target.alias_of is not None:
+    if target.kind in ("type_alias", "variable") and target.alias_of is not None:
         if target in reading:
+            if target.kind == "variable":
+                return None
             # An alias that names itself on the path (`X = list[X]`) is written as the code
             # writes it, its name: reading it again repeats it without end.
             return known(type_symbol(target))
@@ -377,6 +383,11 @@ def _named(
         return known(scope.self_type) if scope.self_type is not None else None
     if target.module == BUILTINS and target.member == "None":
         return known(NONE, nullable=True)
+    libraries = scope.index.libraries
+    if target.kind is None and libraries is not None and not scope.index.owns(target.module):
+        second = libraries.alias(target)
+        if second is not None:
+            return second
     return known(type_symbol(target))
 
 
@@ -423,8 +434,8 @@ def _subscripted(
     # An argument the file does not name drops every argument, as an erased type does:
     # a partial list would put a known type at the wrong position.
     if any(argument is None for argument in arguments):
-        return base
-    return base.model_copy(update={"arguments": arguments})
+        return alias_given(base, [])
+    return alias_given(base, [argument for argument in arguments if argument is not None])
 
 
 def alternatives(node: ast.expr) -> list[ast.expr]:

@@ -13,7 +13,12 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.ingress.extract.python.class_hierarchy import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import (
+    ClassShape,
+    alias_given,
+    is_variable,
+    variables,
+)
 from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.constructed_attributes import (
     Construction,
@@ -62,11 +67,13 @@ class ProjectTypes:
         shape = None if header is None else header.classes.get(named)
         if shape is None or shape.bases is None:
             return shape
-        return replace(
-            shape,
-            bases=tuple(self._typed(base) for base in shape.bases),
-            defaults=tuple(d if d is None else self._typed(d) for d in shape.defaults),
-        )
+        bases = tuple(self._typed(base) for base in shape.bases)
+        # The file's own header reads no other file, so a type variable it imports is known for
+        # one here. `Generic[...]` lists every one, so one it lacks says the class writes none.
+        free = variables(bases)
+        listed = shape.parameters if set(free) <= set(shape.parameters) else tuple(free)
+        defaults = tuple(d if d is None else self._typed(d) for d in shape.defaults)
+        return replace(shape, bases=bases, parameters=listed, defaults=defaults)
 
     def returns(self, descriptor: str) -> TypeRef | None:
         """The return the `def` `descriptor` (a module function or a method, bare) of another
@@ -246,11 +253,12 @@ class ProjectTypes:
                 ]
             )
             return found or written
-        aliased = (
-            None if written.arguments or depth == 0 or symbol in reading else self._aliased(symbol)
-        )
+        aliased = None if depth == 0 or symbol in reading else self._aliased(symbol)
         if aliased is not None:
             found = self._typed(aliased, depth - 1, reading | {symbol})
+            if not is_variable(found):
+                given = [self._typed(argument, depth, reading) for argument in written.arguments]
+                found = alias_given(found, given)
             if written.nullable and not found.nullable:
                 found = found.model_copy(
                     update={"nullable": True, "nullable_resolution": written.nullable_resolution}

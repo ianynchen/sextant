@@ -189,7 +189,7 @@ class LibraryOverloads:
             return True if target.member == "Any" else None
         named = type_ref(annotation, scope)
         if named is None or not names_a_type(named.symbol) or named.symbol == ANY:
-            alias = self._alias(target)
+            alias = self._core.assigned(target)
             if alias is None:
                 return None
             return self._fits_type(typed, alias[0], alias[1], depth - 1)
@@ -258,7 +258,7 @@ class LibraryOverloads:
             return _fits_builtin(value, target.member or "")
         if target.module in _TYPING and target.member in ("Any", "LiteralString"):
             return target.member == "Any" or isinstance(value, str) or value is _SOME_TEXT
-        alias = self._alias(target)
+        alias = self._core.assigned(target)
         if alias is None:
             return None
         written, alias_scope = alias
@@ -324,23 +324,6 @@ class LibraryOverloads:
             return False
         targets = scope.lookup(node)
         return len(targets) == 1 and targets[0].module in _TYPING and targets[0].member == "Any"
-
-    def _alias(self, target: Target) -> tuple[ast.expr, TypeScope] | None:
-        """What a library name assigned once to a type names (`OpenTextMode = ...`), with
-        the names of its module; None where it is not one such name."""
-        if target.member is None or "." in target.member:
-            return None
-        defined = self._core.defining(target.module, target.member, set())
-        if len(defined) != 1 or defined[0].member is None:
-            return None
-        table = self._core.table(defined[0].module)
-        if table is None:
-            return None
-        values = table.values.get(defined[0].member, [])
-        entries = table.names.get(defined[0].member, ())
-        if len(values) != 1 or entries != (("own", "variable"),):
-            return None
-        return values[0], self._core.scope(table)
 
 
 def _is_overload(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:

@@ -14,14 +14,14 @@ from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
 from sextant.ingress.extract.python.module_header import HeaderTypes
 from sextant.ingress.extract.python.module_names import names
 from sextant.ingress.extract.python.name_sources import Target
-from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
+from sextant.ingress.extract.python.typing_rules import TypeScope, alias_type, type_symbol
 from sextant.ingress.extract.python.version_tests import live_arm
 
 
 def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bool) -> HeaderTypes:
     """What another file's header says (`project.ProjectHeaders`): its class shapes, the
     returns its `def`s declare, the attributes its class bodies declare, the type each
-    module-level type alias is, the function each module-level name is written from
+    module-level type alias (and each type variable) is, the function each module-level name is written from
     (`factory_calls`) and the construction of each class attribute, read as this file's own
     are. An alias bound two ways, or whose type the file does not name, has none."""
     classes = class_shapes(tree.body, module, types.names, types)
@@ -34,10 +34,11 @@ def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bo
         if len(binding.targets) != 1:
             continue
         (target,) = binding.targets
-        if target.kind != "type_alias" or target.module != module or target.member != name:
+        if target.module != module or target.member != name:
             continue
-        # By its name, so an alias that names itself is read through once (`typing_rules`).
-        typed = type_ref(ast.Name(id=name), types) if target.alias_of is not None else None
+        if target.kind != "type_variable" and target.alias_of is None:
+            continue
+        typed = alias_type(target, types)
         if typed is not None:
             aliases[name] = typed
     made = constructions(tree.body, module, types, is_package=is_package, index=types.index)

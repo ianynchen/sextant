@@ -18,7 +18,7 @@ from dataclasses import replace
 from itertools import zip_longest
 
 from sextant.domain.facts import CallArgument, TypeRef
-from sextant.domain.symbols import names_a_type, without_type_marker
+from sextant.domain.symbols import names_a_type
 from sextant.domain.type_solving import CALLABLE_TYPES, solve_type_variables
 from sextant.domain.type_solving import argument_value as _value
 from sextant.ingress.extract.python.class_hierarchy import (
@@ -63,8 +63,6 @@ class LibraryCalls:
         self._overloads = overloads
         # A call's callee, read once however many calls name it (GUIDELINES §8.7).
         self._functions: dict[tuple[str, str], _Function | None] = {}
-        # Whether a library name another module imports is a type variable, read once.
-        self._variables: dict[str, bool] = {}
         # Each call shape's answer (`call_returns`) and each construction's (`construct`).
         self._answers: dict[tuple[object, ...], Returned | None] = {}
         self._made: dict[tuple[object, ...], TypeRef | None] = {}
@@ -384,7 +382,6 @@ class LibraryCalls:
             returned = _callable(stated, scope) or written_type(stated, scope)
             given = {**self._solve(bound, argument_types, scope, mapping.get(SELF)), **mapping}
             if isinstance(returned, TypeRef):
-                returned = self._unimported(returned)
                 filled = substitute(returned, given)
                 if filled is None or not self._gives_a_class(filled, _symbols_of(given)):
                     return None
@@ -420,7 +417,7 @@ class LibraryCalls:
                 continue
             written = type_ref(annotation, scope)
             if written is not None:
-                parameters.append(completed(self._unimported(written), self._core.shape_of))
+                parameters.append(completed(written, self._core.shape_of))
                 arguments.append(typed)
         return dict(solve_type_variables(parameters, arguments, as_base=self._as_base))
 
@@ -437,30 +434,6 @@ class LibraryCalls:
                 return substitute(entry, given)
         return None
 
-    def _unimported(self, written: TypeRef) -> TypeRef:
-        """`written` with each type variable another library module defines, which the
-        import reads as a name of that module (`from _typeshed import
-        SupportsRichComparisonT`), as the bare type variable it is."""
-        arguments = [self._unimported(argument) for argument in written.arguments]
-        if self._is_imported_variable(written.symbol):
-            return TypeRef(symbol=_member_name(written.symbol), nullable=written.nullable)
-        if arguments == list(written.arguments):
-            return written
-        return written.model_copy(update={"arguments": arguments})
-
-    def _is_imported_variable(self, symbol: str) -> bool:
-        if symbol in self._variables:
-            return self._variables[symbol]
-        self._variables[symbol] = False
-        target = self._files.target_of(symbol) if names_a_type(symbol) else None
-        if target is not None and target.member is not None and "." not in target.member:
-            for defined in self._core.defining(target.module, target.member, set()):
-                table = None if defined.member is None else self._core.table(defined.module)
-                values = [] if table is None else table.values.get(str(defined.member), [])
-                if len(values) == 1 and _makes_type_variable(values[0]):
-                    self._variables[symbol] = True
-        return self._variables[symbol]
-
 
 _ANY = "typing/Any#"
 # A keyword argument unpacked from a mapping (`f(**options)`), as `call_sites.py` writes it.
@@ -469,21 +442,6 @@ _UNPACKED = "**"
 _INSTANCE = "instance"
 # What calling a value runs: `type(value).__call__`.
 _CALL = "__call__"
-
-
-def _makes_type_variable(value: ast.expr) -> bool:
-    """`TypeVar("T", ...)`, `ParamSpec(...)` or `TypeVarTuple(...)`, the typing
-    specification's three."""
-    if not isinstance(value, ast.Call):
-        return False
-    called = value.func
-    name = called.id if isinstance(called, ast.Name) else getattr(called, "attr", None)
-    return name in ("TypeVar", "ParamSpec", "TypeVarTuple")
-
-
-def _member_name(symbol: str) -> str:
-    """The bare name of a library member's type symbol: `T` for `_typeshed/T#`."""
-    return without_type_marker(symbol).rpartition("/")[2]
 
 
 def _argument_key(argument: CallArgument) -> tuple[object, ...]:

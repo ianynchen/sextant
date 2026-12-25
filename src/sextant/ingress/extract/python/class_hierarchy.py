@@ -5,12 +5,13 @@ Users(list[User])`): `substitute` and `Hierarchy`, the typing specification's ru
 generic classes, read by the scanner to type what a library method returns (OI-324).
 """
 
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
 from sextant.ingress.extract.python.type_refs import (
+    ANY,
     NONE,
     TUPLE,
     UNION,
@@ -45,6 +46,27 @@ class ClassShape:
 
 def is_variable(written: TypeRef) -> bool:
     return not names_a_type(written.symbol)
+
+
+def variables(types: Iterable[TypeRef]) -> list[str]:
+    """The type variables `types` name, each once, in the order they appear."""
+    found: list[str] = []
+    for written in types:
+        found += [written.symbol] if is_variable(written) else variables(written.arguments)
+    return list(dict.fromkeys(found))
+
+
+def alias_given(alias: TypeRef, arguments: list[TypeRef]) -> TypeRef:
+    """What the type alias `alias` is where it is written with `arguments`: they fill its type
+    variables in the order they appear (`Lists = list[T]`, `Lists[One]`), and one with no
+    argument is `Any` (the typing specification's generic aliases). An alias with no type
+    variable that writes no arguments either (`Store = dict`) takes them itself."""
+    named = variables([alias])
+    if not named:
+        plain = arguments and not alias.arguments
+        return alias.model_copy(update={"arguments": arguments}) if plain else alias
+    unknown = {name: TypeRef(symbol=ANY) for name in named}
+    return substitute(alias, unknown | dict(zip(named, arguments, strict=False))) or alias
 
 
 def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | None:

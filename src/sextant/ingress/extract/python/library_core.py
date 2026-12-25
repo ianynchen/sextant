@@ -1,5 +1,6 @@
 """`LibraryCore` names what the library collaborators ask of the one `Libraries` object."""
 
+import ast
 from typing import Protocol
 
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
@@ -28,5 +29,7 @@ class LibraryCore(Protocol):
     def defining(
         self, module: str, name: str, seen: set[tuple[str, str]]
     ) -> tuple[Target, ...]: ...
+
+    def assigned(self, target: Target) -> tuple[ast.expr, TypeScope] | None: ...
 
     def names_a_class(self, symbol: str) -> bool: ...

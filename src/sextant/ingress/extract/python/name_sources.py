@@ -31,7 +31,8 @@ class Target:
     # Set only for a name this file defines.
     kind: Kind | None = None
     # A `type X = ...` statement or a `TypeAlias` assignment: the written type. Of a type
-    # variable, its written default (PEP 696).
+    # variable, its written default (PEP 696). Of a variable, its value where that has the form
+    # of a written type (`imports.writes_a_type`).
     alias_of: ast.expr | None = None
 
 
@@ -71,6 +72,12 @@ class LibraryNames(Protocol):
     def member(self, target: Target, name: str) -> tuple[Target, ...] | None:
         """`target.name` as the library defines it, or None where no library read says:
         one target, or the closed list where the library's branches bind it differently."""
+        ...
+
+    def alias(self, target: Target) -> TypeRef | None:
+        """The type a library name assigned once is a second name for (`Ones = dict[str,
+        One]`), its type variables left open, or the type variable it is; None for a class and
+        any other name."""
         ...
 
     def variable_type(self, target: Target) -> TypeRef | None:

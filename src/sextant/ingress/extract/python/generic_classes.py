@@ -9,7 +9,7 @@ import ast
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, is_variable
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, is_variable, variables
 from sextant.ingress.extract.python.imports import is_typing
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -59,7 +59,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
             continue
         bases.append(named)
     if listed is None:
-        listed = list(dict.fromkeys(_variables(bases or [])))
+        listed = variables(bases or [])
     methods = frozenset(
         n.name for n in body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
     )
@@ -103,12 +103,3 @@ def class_members(body: list[ast.stmt]) -> frozenset[str]:
         elif isinstance(node, ast.Assign):
             names.update(t.id for t in node.targets if isinstance(t, ast.Name))
     return frozenset(names)
-
-
-def _variables(types: list[TypeRef]) -> list[str]:
-    found: list[str] = []
-    for written in types:
-        if is_variable(written):
-            found.append(written.symbol)
-        found += _variables(list(written.arguments))
-    return found

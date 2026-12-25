@@ -1,0 +1,87 @@
+"""A second name for a class or a type (`Store = dict`, `Ones = dict[str, One]`) is that type
+wherever it is written: in its own file, imported, and in a library."""
+
+from pathlib import Path
+
+import pytest
+from test_attribute_types import _ONE, _owners
+
+_NAMES = (
+    "from app.a import One\nfrom typing import TypeVar\nT = TypeVar('T')\n"
+    "Store = dict\nOnes = dict[str, One]\ntype New = dict[str, One]\n"
+    "Lists = list[T]\nMine = One\n"
+)
+_USES = [
+    ("Store[str, One]", "x['a'].go()"),
+    ("Ones", "x['a'].go()"),
+    ("New", "x['a'].go()"),
+    ("Lists[One]", "x[0].go()"),
+    ("Mine", "x.go()"),
+    ("Ones | None", "x['a'].go()"),
+    ("list[Ones]", "x[0]['a'].go()"),
+]
+
+
+@pytest.mark.parametrize(("written", "read"), _USES)
+def test_a_second_name_in_the_same_file_is_the_type(tmp_path: Path, written: str, read: str):
+    use = f"{_NAMES}def f(x: {written}):\n    {read}\n"
+    assert _owners(tmp_path, "", use, "go")[0] == [_ONE]
+
+
+@pytest.mark.parametrize(("written", "read"), _USES)
+def test_a_second_name_of_another_file_is_the_type(tmp_path: Path, written: str, read: str):
+    use = (
+        "from app.a import One\nfrom app.b import Lists, Mine, New, Ones, Store\n"
+        f"def f(x: {written}):\n    {read}\n"
+    )
+    assert _owners(tmp_path, _NAMES, use, "go")[0] == [_ONE]
+
+
+@pytest.mark.parametrize(("written", "read"), _USES)
+def test_a_second_name_of_a_library_is_the_type(tmp_path: Path, written: str, read: str):
+    library = _NAMES.replace("from app.a import One\n", "class One:\n    def go(self): ...\n")
+    use = (
+        f"from shelf import Lists, Mine, New, One, Ones, Store\ndef f(x: {written}):\n    {read}\n"
+    )
+    assert _owners(tmp_path, "", use, "go", library=library)[0] == ["shelf/One#"]
+
+
+@pytest.mark.parametrize("name", ["Ones", "Lists[One]", "Mine"])
+def test_a_second_name_as_a_type_argument_of_a_parent(tmp_path: Path, name: str):
+    library = (
+        "from typing import Generic, TypeVar\nT = TypeVar('T')\n"
+        "class One:\n    def go(self): ...\n"
+        "Ones = dict[str, One]\nLists = list[T]\nMine = One\n"
+        "class Base(Generic[T]):\n    data: T\n"
+    )
+    read = {"Ones": "['a']", "Lists[One]": "[0]", "Mine": ""}[name]
+    use = (
+        "from shelf import Base, Lists, Mine, One, Ones\n"
+        f"class Top(Base[{name}]):\n    def f(self):\n        self.data{read}.go()\n"
+    )
+    reader = "app/c/Top#f(sig_dd69782a)."
+    assert _owners(tmp_path, "", use, "go", reader, library=library)[0] == ["shelf/One#"]
+
+
+@pytest.mark.parametrize("parent", ["Generic[T]", "Base[T]"])
+def test_a_type_variable_of_another_file_is_the_class_s_own(tmp_path: Path, parent: str):
+    held = (
+        "from typing import Generic, TypeVar\nT = TypeVar('T')\n"
+        "class Base(Generic[T]):\n    data: T\n"
+    )
+    use = (
+        "from typing import Generic\nfrom app.a import One\nfrom app.b import Base, T\n"
+        f"class Top({parent}):\n    held: T\n"
+        "class Low(Top[One]):\n    def f(self):\n        self.held.go()\n"
+    )
+    reader = "app/c/Low#f(sig_dd69782a)."
+    assert _owners(tmp_path, held, use, "go", reader)[0] == [_ONE]
+
+
+def test_a_name_assigned_two_classes_under_a_test_is_no_second_name(tmp_path: Path):
+    held = (
+        "import sys\nfrom app.a import One, Two\n"
+        "if len(sys.argv) > 1:\n    Which = One\nelse:\n    Which = Two\n"
+    )
+    use = "from app.b import Which\ndef f(x: Which):\n    x.go()\n"
+    assert _owners(tmp_path, held, use, "go")[0] != [_ONE]
