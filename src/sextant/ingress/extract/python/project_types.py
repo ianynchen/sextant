@@ -14,8 +14,8 @@ from sextant.domain.symbols import (
     without_type_marker,
 )
 from sextant.ingress.extract.python.class_hierarchy import (
+    Alias,
     ClassShape,
-    alias_given,
     is_variable,
     variables,
 )
@@ -115,7 +115,7 @@ class ProjectTypes:
             and binding.targets[0].module == module
         )
 
-    def alias(self, module: str, name: str) -> TypeRef | None:
+    def alias(self, module: str, name: str) -> Alias | None:
         """The type `module.name` is where that file binds it to a module-level type alias,
         its types by their defining symbols. None for any other name."""
         header = self.header(module)
@@ -123,7 +123,8 @@ class ProjectTypes:
         if written is None:
             return None
         # `written` is the alias already read through once in its own file.
-        return self._typed(written, reading=frozenset({f"{module}/{name}#"}))
+        typed = self._typed(written.typed, reading=frozenset({f"{module}/{name}#"}))
+        return replace(written, typed=typed)
 
     def binds_class(self, module: str, name: str) -> bool:
         """Whether `module` binds `name` to its own class `name` alone, its one binding the
@@ -255,10 +256,10 @@ class ProjectTypes:
             return found or written
         aliased = None if depth == 0 or symbol in reading else self._aliased(symbol)
         if aliased is not None:
-            found = self._typed(aliased, depth - 1, reading | {symbol})
+            found = self._typed(aliased.typed, depth - 1, reading | {symbol})
             if not is_variable(found):
                 given = [self._typed(argument, depth, reading) for argument in written.arguments]
-                found = alias_given(found, given)
+                found = replace(aliased, typed=found).given(given)
             if written.nullable and not found.nullable:
                 found = found.model_copy(
                     update={"nullable": True, "nullable_resolution": written.nullable_resolution}
@@ -271,7 +272,7 @@ class ProjectTypes:
             return written
         return written.model_copy(update={"symbol": symbol, "arguments": arguments})
 
-    def _aliased(self, symbol: str) -> TypeRef | None:
+    def _aliased(self, symbol: str) -> Alias | None:
         """The type a top-level type symbol of a module file is, where that file binds its
         name to a type alias; None for a class and anything else."""
         named = self._top_level(symbol)

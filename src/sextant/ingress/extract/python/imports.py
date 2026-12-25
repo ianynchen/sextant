@@ -277,7 +277,8 @@ class _Binder:
             kind: Kind = "variable" if decorated else "function"
             names[node.name] = self._own(node.name, kind)
         elif isinstance(node, ast.TypeAlias) and isinstance(node.name, ast.Name):
-            names[node.name.id] = self._own(node.name.id, "type_alias", node.value)
+            stated = self._own(node.name.id, "type_alias", node.value).targets[0]
+            names[node.name.id] = _one(replace(stated, type_parameters=tuple(node.type_params)))
         elif isinstance(node, ast.Assign | ast.AnnAssign):
             self._assignment(node, names)
         elif isinstance(node, ast.If):

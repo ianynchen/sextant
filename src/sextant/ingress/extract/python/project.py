@@ -24,7 +24,7 @@ from sextant.domain.symbols import (
     is_type_descriptor,
     without_type_marker,
 )
-from sextant.ingress.extract.python.class_hierarchy import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape
 from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import (
     HeaderTypes,
@@ -445,7 +445,7 @@ class ProjectHeaders:
     def names_an_alias(self, module: str, name: str) -> bool:
         return self._types.names_an_alias(module, name)
 
-    def alias(self, module: str, name: str) -> TypeRef | None:
+    def alias(self, module: str, name: str) -> Alias | None:
         return self._types.alias(module, name)
 
     def binds_class(self, module: str, name: str) -> bool:

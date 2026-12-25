@@ -32,11 +32,12 @@ class ClassNames:
 
 
 def checker_only(workspace: Workspace) -> frozenset[str]:
-    """The library classes only a type checker sees (`@type_check_only`): a type file states
-    them, and no program makes an object of one."""
+    """The classes only a type checker sees (`@type_check_only`): a type file states them, and
+    no program makes an object of one."""
     return frozenset(
         bare_descriptor(str(row["target"]))
-        for row in workspace.query("type_header_annotations")
+        for query in ("type_header_annotations", "annotations")
+        for row in workspace.query(query)
         if row["annotation"] == _CHECKER_ONLY
     )
 

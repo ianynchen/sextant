@@ -6,8 +6,9 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from sextant.domain.closed_sets import ConstructKind
-from sextant.domain.facts import ParentsUnread, TypeRef
+from sextant.domain.facts import ParentsUnread
 from sextant.ingress.extract.python.class_heads import class_kind, class_shapes, parents
+from sextant.ingress.extract.python.class_hierarchy import Alias
 from sextant.ingress.extract.python.constructed_attributes import constructions
 from sextant.ingress.extract.python.declared_types import declared_types, factory_calls
 from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
@@ -29,7 +30,7 @@ def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bo
         tree.body, module, types, is_package=is_package, index=types.index
     )
     factories = factory_calls(tree, types)
-    aliases: dict[str, TypeRef] = {}
+    aliases: dict[str, Alias] = {}
     for name, binding in types.names.items():
         if len(binding.targets) != 1:
             continue

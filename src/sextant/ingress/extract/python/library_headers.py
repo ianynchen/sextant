@@ -7,7 +7,6 @@
   library's bodies are read only when the module opts in (`extract_libraries`, D04 §2a).
 """
 
-import ast
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
@@ -46,13 +45,13 @@ from sextant.ingress.extract.python.library_files import LibraryFiles, Provider
 from sextant.ingress.extract.python.library_tables import Table
 from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.structure import file_facts
+from sextant.ingress.extract.python.type_overlay import checker_only
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
 _PACKAGE_MANAGER = "pypi"
 # Python's root type: every class has it and no base list writes it, so it gets no header,
 # as the JVM's root type gets none (D00 §5 `type_header`).
 _C3_ROOT = "builtins/object#"
-_CHECKER_ONLY = "typing/type_check_only#"
 # The kinds of library declaration a header is written for: a type (a Python module is a
 # type, ruling R4), never a member.
 _TYPE_KINDS = frozenset(
@@ -74,12 +73,6 @@ class _Declared:
     # read (fact schema 12); None where only a whole-module read answers.
     body: tuple[str, str] | None = None
     annotations: tuple[AnnotationUse, ...] = ()
-
-
-def _checker_only(statement: ast.ClassDef) -> tuple[AnnotationUse, ...]:
-    """The mark of a class only a type checker sees, which no program can name."""
-    marked = any(ast.unparse(d).endswith("type_check_only") for d in statement.decorator_list)
-    return (AnnotationUse(annotation=_CHECKER_ONLY),) if marked else ()
 
 
 @dataclass(frozen=True)
@@ -313,7 +306,7 @@ class LibraryHeaders:
             [prefix + parent for parent in written[1:]],
             parents_unread,
             (source.module, target.member),
-            _checker_only(chain[-1]),
+            checker_only(chain[-1]),
         )
 
     @staticmethod

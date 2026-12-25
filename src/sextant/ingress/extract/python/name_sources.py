@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from sextant.domain.facts import CallArgument, TypeRef
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape, Hierarchy
 
 # What a name of THIS file is, where the file can tell. An imported name has no kind:
 # whether `fastapi.FastAPI` is a class or a function is in a file this scanner does not
@@ -34,6 +34,8 @@ class Target:
     # variable, its written default (PEP 696). Of a variable, its value where that has the form
     # of a written type (`imports.writes_a_type`).
     alias_of: ast.expr | None = None
+    # The type parameters a `type X[K, V] = ...` statement declares.
+    type_parameters: tuple[ast.type_param, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -74,7 +76,7 @@ class LibraryNames(Protocol):
         one target, or the closed list where the library's branches bind it differently."""
         ...
 
-    def alias(self, target: Target) -> TypeRef | None:
+    def alias(self, target: Target) -> Alias | None:
         """The type a library name assigned once is a second name for (`Ones = dict[str,
         One]`), its type variables left open, or the type variable it is; None for a class and
         any other name."""
@@ -222,7 +224,7 @@ class ProjectNames(Protocol):
         the type it is can be named."""
         ...
 
-    def alias(self, module: str, name: str) -> TypeRef | None:
+    def alias(self, module: str, name: str) -> Alias | None:
         """The type `module.name` is, where that file binds it to a module-level type alias
         (`DbSession = Annotated[Session, ...]` is `Session`). None for any other name."""
         ...

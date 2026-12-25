@@ -47,13 +47,21 @@ from sextant.application.resolve.values.terms import (
 )
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.facts import TypeRef
-from sextant.domain.symbols import bare_descriptor, method_descriptor, method_name, owner_of
+from sextant.domain.symbols import (
+    ANY_TYPE,
+    bare_descriptor,
+    method_descriptor,
+    method_name,
+    owner_of,
+    with_descriptor,
+)
 from sextant.domain.type_solving import (
+    ASYNC_ITERATORS,
     AWAITABLES,
     CALLABLE_TYPE,
     CALLABLE_TYPES,
+    COROUTINE,
     GENERATOR,
-    solve_type_variables,
 )
 
 
@@ -509,9 +517,17 @@ class Returns:
         keeps one gives, where its written signature gives the same. None for anything
         else."""
         if entry.get("kind") == "lambda":
-            return self._index.declared.declared_returns.get(
-                bare_descriptor(str(entry.get("symbol")))
-            )
+            function = bare_descriptor(str(entry.get("symbol")))
+            written = self._index.declared.declared_returns.get(function)
+            if (
+                written is None
+                or with_descriptor(method, function) not in self._index.declared.coroutines
+                or written.get("symbol") in ASYNC_ITERATORS
+            ):
+                return written
+            # A call of an `async def` gives a coroutine of what it writes.
+            unknown = {"symbol": ANY_TYPE}
+            return {"symbol": COROUTINE, "arguments": [unknown, unknown, written]}
         if entry.get("kind") != UNRESOLVED:
             return None
         source = entry.get("source")
@@ -539,7 +555,7 @@ class Returns:
                 return None
             solved = {
                 name: typed.model_dump(exclude_none=True)
-                for name, typed in solve_type_variables(
+                for name, typed in self._types.type_variables(
                     [TypeRef.model_validate(parameter)], [taken]
                 ).items()
             }
@@ -551,9 +567,18 @@ class Returns:
                 if made.get("symbol") in CALLABLE_TYPES and held
                 else None
             )
-            if gives is None or not same_type(gives, given):
+            if gives is None or not same_type(_awaited(gives), _awaited(given)):
                 return None
         return given
+
+
+def _awaited(written: Mapping[str, Any]) -> Mapping[str, Any]:
+    """`written`, each awaitable of a type as one: a decorator that takes `Awaitable[R]` and
+    gives `Coroutine[Any, Any, R]` keeps what awaiting the function's call gives."""
+    held = written.get("arguments") or []
+    if written.get("symbol") not in AWAITABLES or not held:
+        return written
+    return {"symbol": COROUTINE, "arguments": [held[-1]]}
 
 
 def constructed_through(index: ValueIndex, owner: str, trail: Trail) -> tuple[Reached, ...]:

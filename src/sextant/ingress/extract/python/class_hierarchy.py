@@ -56,17 +56,28 @@ def variables(types: Iterable[TypeRef]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def alias_given(alias: TypeRef, arguments: list[TypeRef]) -> TypeRef:
-    """What the type alias `alias` is where it is written with `arguments`: they fill its type
-    variables in the order they appear (`Lists = list[T]`, `Lists[One]`), and one with no
-    argument is `Any` (the typing specification's generic aliases). An alias with no type
-    variable that writes no arguments either (`Store = dict`) takes them itself."""
-    named = variables([alias])
-    if not named:
-        plain = arguments and not alias.arguments
-        return alias.model_copy(update={"arguments": arguments}) if plain else alias
-    unknown = {name: TypeRef(symbol=ANY) for name in named}
-    return substitute(alias, unknown | dict(zip(named, arguments, strict=False))) or alias
+@dataclass(frozen=True)
+class Alias:
+    """The type `typed` a name is written to be. `parameters` are the type variables its own
+    statement declares, in order (`type Pair[K, V] = dict[V, K]`), None where it declares none
+    (`Lists = list[T]`, a class)."""
+
+    typed: TypeRef
+    parameters: tuple[str, ...] | None = None
+
+    def given(self, arguments: list[TypeRef]) -> TypeRef:
+        """The type where the name is written with `arguments`: they fill the declared
+        parameters, else the type variables in the order they appear (`Lists[One]`), and one
+        with no argument is `Any` (the typing specification's generic aliases). A type with no
+        variable that writes no arguments either (`Store = dict`) takes them itself."""
+        free = variables([self.typed])
+        if not free:
+            plain = arguments and self.parameters is None and not self.typed.arguments
+            return self.typed.model_copy(update={"arguments": arguments}) if plain else self.typed
+        listed = free if self.parameters is None else self.parameters
+        unknown = {name: TypeRef(symbol=ANY) for name in free}
+        given = dict(zip(listed, arguments, strict=False))
+        return substitute(self.typed, unknown | given) or self.typed
 
 
 def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | None:

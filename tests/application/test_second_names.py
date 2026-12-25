@@ -106,3 +106,70 @@ def test_the_projects_own_type_file_types_its_source(tmp_path: Path, read: str):
     edges = _edges(workspace, _site(workspace, _F, "go"))
     workspace.close()
     assert [bare_descriptor(str(row["target"])).split("#")[0] + "#" for row in edges] == [_ONE]
+
+
+@pytest.mark.parametrize(
+    ("read", "name", "target"),
+    [
+        ("s.held['a']", "__getitem__", "builtins/dict#"),
+        ("s.held.get('a')", "get", "builtins/dict#"),
+        ("s.held.items()", "items", "builtins/dict#"),
+        ("s.held['a'].go()", "go", _ONE),
+    ],
+)
+def test_a_call_names_the_class_the_source_gives_the_name(
+    tmp_path: Path, read: str, name: str, target: str
+):
+    """`Held = dict` runs `dict`'s methods; the class `Held` of the type file gives the type of
+    what they return, and no program makes one."""
+    files = {
+        "a.py": "class One:\n    def go(self): ...\n",
+        "b.py": "Held = dict\nclass Store:\n    def __init__(self):\n        self.held = Held()\n",
+        "b.pyi": "from app.a import One\nclass Held(dict[str, object]):\n"
+        "    def __getitem__(self, key: str) -> One: ...\n"
+        "    def get(self, key: str) -> One | None: ...\nclass Store:\n    held: Held\n",
+        "c.py": f"from app.b import Store\ndef f(s: Store):\n    {read}\n",
+    }
+    workspace = _resolved(tmp_path, files)
+    edges = _edges(workspace, _site(workspace, _F, name))
+    workspace.close()
+    assert [bare_descriptor(str(row["target"])).split("#")[0] + "#" for row in edges] == [target]
+
+
+_GENERIC = (
+    "from app.a import One\nclass Other: ...\n"
+    "type Swap[K, V] = dict[V, K]\ntype Named[V] = dict[str, V]\ntype Maybe[V] = V | None\n"
+    "type Any_[*Vs] = tuple[int, *Vs]\n"
+)
+_FILLED = [
+    ("Swap[One, str]", "x['a'].go()"),
+    ("Named[One]", "x['a'].go()"),
+    ("Maybe[One]", "x.go()"),
+]
+_GENERIC_NAMES = "Maybe, Named, One, Other, Swap"
+
+
+@pytest.mark.parametrize(("written", "read"), _FILLED)
+def test_the_arguments_fill_the_parameters_the_type_statement_declares(
+    tmp_path: Path, written: str, read: str
+):
+    use = f"{_GENERIC}def f(x: {written}):\n    {read}\n"
+    assert _owners(tmp_path, "", use, "go")[0] == [_ONE]
+
+
+@pytest.mark.parametrize(("written", "read"), _FILLED)
+def test_a_generic_type_statement_of_another_file(tmp_path: Path, written: str, read: str):
+    use = f"from app.b import {_GENERIC_NAMES}\ndef f(x: {written}):\n    {read}\n"
+    assert _owners(tmp_path, _GENERIC, use, "go")[0] == [_ONE]
+
+
+@pytest.mark.parametrize(("written", "read"), _FILLED)
+def test_a_generic_type_statement_of_a_library(tmp_path: Path, written: str, read: str):
+    library = _GENERIC.replace("from app.a import One\n", "class One:\n    def go(self): ...\n")
+    use = f"from shelf import {_GENERIC_NAMES}\ndef f(x: {written}):\n    {read}\n"
+    assert _owners(tmp_path, "", use, "go", library=library)[0] == ["shelf/One#"]
+
+
+def test_a_type_statement_that_takes_any_number_of_types_says_nothing_of_each(tmp_path: Path):
+    use = f"{_GENERIC}def f(x: Any_[str, One]):\n    x[1].go()\n"
+    assert _owners(tmp_path, "", use, "go")[0] == []

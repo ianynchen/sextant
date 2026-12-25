@@ -25,7 +25,12 @@ CALLABLE_TYPES = frozenset(
 _DEPTH = 16
 # The awaitables whose awaited value is their last type argument, as `async for` awaits
 # what `__anext__` returns: the scanner's step and the resolver's alike.
-AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
+COROUTINE = "typing/Coroutine#"
+AWAITABLES = frozenset({"typing/Awaitable#", COROUTINE})
+# What an `async def` that yields is written to return: the call gives it as written, no coroutine.
+ASYNC_ITERATORS = frozenset(
+    {"typing/AsyncGenerator#", "typing/AsyncIterator#", "typing/AsyncIterable#"}
+)
 # What an awaitable's written `__await__` returns: the generator whose return (its third,
 # last argument) is the awaited value (U8, `await`).
 GENERATOR = "typing/Generator#"

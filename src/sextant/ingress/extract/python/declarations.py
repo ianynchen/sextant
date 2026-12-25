@@ -21,6 +21,7 @@ from dataclasses import replace
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
+    AnnotationFact,
     CallArgument,
     FieldWriteFact,
     Signature,
@@ -50,6 +51,7 @@ from sextant.ingress.extract.python.name_sources import ProjectNames, Target
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.type_overlay import checker_only
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -201,7 +203,9 @@ class Declarations:
             )
             for parent in written
         ]
-        callees = self._calls.decorators(node, scope)
+        # A class only a type checker sees (a type file's) runs no decorator.
+        marks = checker_only(node)
+        callees = [] if marks else self._calls.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
             self._protocols.type_form(written_base, scope)
@@ -232,6 +236,15 @@ class Declarations:
                 # What the metaclass is handed beside the namespace (task 9c review C1).
                 keywords=keywords or None,
             )
+        )
+        self._state.facts.extend(
+            AnnotationFact(
+                document_id=self._state.context.document_id,
+                target=self._state.full(owner),
+                use=mark,
+                retention="source",
+            )
+            for mark in marks
         )
         class_names = bind_names(
             node.body,

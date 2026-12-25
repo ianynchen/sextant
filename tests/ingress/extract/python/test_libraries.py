@@ -663,6 +663,39 @@ def test_a_reexport_is_followed_into_an_installed_distribution_not_declared(tmp_
     )
 
 
+def test_a_library_asked_first_for_a_second_name_still_reads_what_it_imports(tmp_path: Path):
+    """`Item`'s parent comes from a distribution the project does not declare. The first question
+    is whether `Item` is a second name for a type: the names of its file are bound then, and the
+    parent is still read, so the class `Item` inherits `size` from is known."""
+    site = tmp_path / "site"
+    shelf = _install(
+        site,
+        "shelf",
+        "1.0",
+        {
+            "shelf/py.typed": "",
+            "shelf/__init__.py": ("from mixins import Sized\nclass Item(Sized): ...\nBox = Item\n"),
+        },
+    )
+    _install(
+        site,
+        "mixins",
+        "1.0",
+        {
+            "mixins/py.typed": "",
+            "mixins/__init__.py": "from .sized import Sized\n",
+            "mixins/sized.py": "class Sized:\n    size: int\n",
+        },
+    )
+    libraries = Libraries((shelf,), typeshed_dir())
+
+    second = libraries.alias(Target("shelf", "Box"))
+
+    assert second is not None and second.typed.symbol == "shelf/Item#"
+    found = libraries.attribute_type(second.typed, "size")
+    assert found is not None and found[0] == "mixins/sized/Sized#"
+
+
 def test_an_unpacked_argument_list_leaves_the_closed_list(tmp_path: Path):
     """`*args` and `**options` make the arguments' number and names unknown, so the
     overloads the count would choose between are all left."""

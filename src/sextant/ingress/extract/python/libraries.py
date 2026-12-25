@@ -29,7 +29,12 @@ from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.facts import CallArgument, Fact, TypeRef
-from sextant.ingress.extract.python.class_hierarchy import PYTHON_OBJECT, ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import (
+    PYTHON_OBJECT,
+    Alias,
+    ClassShape,
+    Hierarchy,
+)
 from sextant.ingress.extract.python.generic_classes import class_shape
 from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
 from sextant.ingress.extract.python.library_attributes import LibraryAttributes
@@ -88,7 +93,7 @@ class Libraries:
         self._shapes: dict[str, ClassShape | None] = {}
         self.hierarchy = Hierarchy(self.shape_of)
         # The type each library name assigned once is a second name for (`alias`).
-        self._aliases: dict[Target, TypeRef | None] = {}
+        self._aliases: dict[Target, Alias | None] = {}
         self._overloads = LibraryOverloads(self)
         self._calls = LibraryCalls(self, self._files, self._overloads)
         self._attributes = LibraryAttributes(self, self._files)
@@ -242,7 +247,7 @@ class Libraries:
             return None
         return values[0], self.scope(table)
 
-    def alias(self, target: Target) -> TypeRef | None:
+    def alias(self, target: Target) -> Alias | None:
         top = target.module.partition("/")[0]
         if not self.inside and top not in self._files.declared and top not in self._files.stdlib:
             return None
@@ -252,7 +257,7 @@ class Libraries:
             self._aliases[target] = self._second_name(target)
         return self._aliases[target]
 
-    def _second_name(self, target: Target) -> TypeRef | None:
+    def _second_name(self, target: Target) -> Alias | None:
         assigned = self.assigned(target)
         scope = None if assigned is None else assigned[1]
         bound = None if scope is None else scope.names.get(str(target.member))
@@ -338,9 +343,15 @@ class Libraries:
     def scope(self, table: Table) -> TypeScope:
         if table.scope is None:
             source = table.source
-            names: dict[str, Binding] = bind_names(
-                table.tree.body, source.module, is_package=source.is_package, index=self.index
-            )
+            # The names are bound once, whoever asks first: they may lead into any installed
+            # distribution.
+            inside, self.inside = self.inside, True
+            try:
+                names: dict[str, Binding] = bind_names(
+                    table.tree.body, source.module, is_package=source.is_package, index=self.index
+                )
+            finally:
+                self.inside = inside
             table.scope = TypeScope(names=names, here=source.module, index=self.index)
         return table.scope
 

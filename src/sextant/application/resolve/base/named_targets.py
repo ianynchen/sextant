@@ -84,23 +84,15 @@ class NamedTargets:
         itself for a type of the module, one whose order was not all read, and a method the
         language calls (`__iter__`, which another may stand for)."""
         dispatch = self.dispatch
+        if owner in self.checker_only and not name.startswith("<"):
+            running = self._running(owner, name)
+            if running is not None:
+                return running
         if owner not in dispatch.header_names or name.startswith(("<", "__")):
             return owner
         order, unread = dispatch.order_through_headers(owner)
-        having = {one for one in order if name in dispatch.header_names.get(one, ())}
-        if having:
-            real = having - self.checker_only
-            if owner not in self.checker_only or not real:
-                return owner
-            return next(
-                (
-                    one
-                    for one in order
-                    if one not in self.checker_only
-                    and real.intersection(dispatch.order_through_headers(one)[0])
-                ),
-                owner,
-            )
+        if any(name in dispatch.header_names.get(one, ()) for one in order):
+            return owner
         read = unread is None and all(one in dispatch.header_names for one in order)
         any_name = any(_ANSWERS_ANY_NAME & dispatch.header_names.get(one, set()) for one in order)
         if not read or any_name:
@@ -111,6 +103,19 @@ class NamedTargets:
         for parent in order[1:]:
             below.update(dispatch.scanned.intersection(dispatch.subtypes.get(parent, ())))
         return None if any(self._writes(one, name) for one in below) else owner
+
+    def _running(self, owner: str, name: str) -> str | None:
+        """The class a program makes in place of `owner`, a class only a type checker sees: the
+        first real one of its order that has `name`, itself or by a parent."""
+        dispatch = self.dispatch
+        for one in dispatch.order_through_headers(owner)[0]:
+            if one not in self.checker_only and any(
+                name in dispatch.header_names.get(parent, ()) or self._writes(parent, name)
+                for parent in dispatch.order_through_headers(one)[0]
+                if parent not in self.checker_only
+            ):
+                return one
+        return None
 
     def _writes(self, owner: str, name: str) -> bool:
         return name in self.dispatch.declared_names.get(owner, ()) or name in self.attributes.get(

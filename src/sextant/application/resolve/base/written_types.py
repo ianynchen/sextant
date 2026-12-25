@@ -410,14 +410,18 @@ class TypeReads:
             if declared is not None and typed is not None:
                 written_parameters.append(TypeRef.model_validate(declared))
                 actual.append(typed)
-        solved = solve_type_variables(
-            written_parameters, actual, as_base=lambda actual, base: self._as_base(actual, base)
-        )
+        solved = self.type_variables(written_parameters, actual)
         if not solved:
             return written
         return substituted(
             written, {name: typed.model_dump(exclude_none=True) for name, typed in solved.items()}
         )
+
+    def type_variables(
+        self, written: Sequence[TypeRef], actual: Sequence[TypeRef]
+    ) -> Mapping[str, TypeRef]:
+        """`solve_type_variables`, a class read as each class of its lookup order."""
+        return solve_type_variables(written, actual, as_base=self._as_base)
 
     def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
         """`actual` as the class `base` of its lookup order, `base`'s type parameters filled

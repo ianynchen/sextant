@@ -23,6 +23,7 @@ import copy
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from sextant.domain.facts import AnnotationUse
 from sextant.ingress.extract.python.generic_classes import is_property
 from sextant.ingress.extract.python.imports import BUILTIN_CLASSES
 from sextant.ingress.extract.python.library_tables import from_base, statements_of
@@ -42,6 +43,8 @@ _KEPT_DECORATORS = frozenset(
 _ACCESSORS = frozenset({"setter", "getter", "deleter"})
 # What a type file's name is called where the source binds the name to something else.
 _RENAMED = "_types_"
+# The decorator of a class only a type checker sees.
+CHECKER_ONLY = "type_check_only"
 _OWN = ("own",)
 _EXPORTS = "__all__"
 
@@ -95,6 +98,12 @@ def with_types(
         more = ast.AugAssign(ast.Name(_EXPORTS, ast.Store()), ast.Add(), listed.value)
         source.body.append(ast.copy_location(more, listed))
     return source
+
+
+def checker_only(statement: ast.ClassDef) -> tuple[AnnotationUse, ...]:
+    """The mark of a class only a type checker sees, which no program makes an object of."""
+    marked = any(ast.unparse(d).endswith(CHECKER_ONLY) for d in statement.decorator_list)
+    return (AnnotationUse(annotation=f"typing/{CHECKER_ONLY}#"),) if marked else ()
 
 
 @dataclass(frozen=True)
@@ -186,7 +195,11 @@ def _typed_attribute(node: ast.stmt, stated: _Members, defined: set[str]) -> lis
         )
     ):
         if target.id in stated.classes:
-            return [ast.copy_location(stated.classes[target.id], node)]
+            class_ = stated.classes[target.id]
+            if isinstance(node.value, ast.Name):
+                # `Held = dict`: the program makes `dict`s, and the class types them.
+                class_.decorator_list = [ast.Name(CHECKER_ONLY, ast.Load())]
+            return [ast.copy_location(class_, node)]
         made = [_undecorated(one) for one in stated.functions.get(target.id, [])]
         return [ast.copy_location(one, node) for one in made] or [node]
     return [node]

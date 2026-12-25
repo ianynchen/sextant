@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sextant.domain.facts import TypeRef
-from sextant.ingress.extract.python.class_hierarchy import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape
 from sextant.ingress.extract.python.constructed_attributes import Construction
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
@@ -36,7 +36,7 @@ HeaderTypes = tuple[
     dict[str, ClassShape],
     dict[str, TypeRef],
     dict[str, TypeRef],
-    dict[str, TypeRef],
+    dict[str, Alias],
     dict[str, tuple[Target, ...]],
     dict[str, Construction],
 ]
@@ -53,7 +53,7 @@ class ModuleHeader:
     digest: str
     # The type each module-level type alias is (`DbSession = Annotated[Session, ...]`,
     # `X: TypeAlias = ...`, `type X = ...`), by name, read in the file's own scope.
-    aliases: dict[str, TypeRef]
+    aliases: dict[str, Alias]
     # The function each module-level name is written from, where every write to it in the
     # file is a call of a named function (ruling R17), by name, as the file binds it.
     factories: dict[str, tuple[Target, ...]]
