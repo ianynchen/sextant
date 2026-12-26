@@ -413,6 +413,11 @@ SEXTANT_VERSION = version("sextant")
 #             parameters before its result, and a `lambda` has the parameter types of its place.
 #             A Python call whose object is one of several values names them in
 #             `receiver_value` (approved by the user 2026-12-26).
-FACT_SCHEMA_VERSION = 32
+#     33      a guard gains `classes` (approved by the user 2026-12-26): where its test is one
+#             `isinstance` of a name or its negation, the classes the test names, with the
+#             value it reads in `value` and what makes the test true in `member`. A fact set
+#             of the older vintage has none, so a reader would call the method of a class the
+#             test ruled out; it is refused and re-extracted.
+FACT_SCHEMA_VERSION = 33
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

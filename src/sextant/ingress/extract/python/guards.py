@@ -1,11 +1,13 @@
 """Puts a test's guard on the calls it decides."""
 
 import ast
+from typing import NamedTuple
 
 from sextant.domain.facts import CallArgument, CallGuard, GuardWhen
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope
 from sextant.ingress.extract.python.imports import is_typing
 from sextant.ingress.extract.python.names import Names, is_dotted
+from sextant.ingress.extract.python.narrowing import Narrowing
 from sextant.ingress.extract.python.reachability import always_raises, falls_through
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.version_tests import live_arm
@@ -14,15 +16,28 @@ from sextant.ingress.extract.python.version_tests import live_arm
 _OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
 
 
+class _Tested(NamedTuple):
+    """The one value a test reads and what of it makes the test true: `when`, or, for an
+    `isinstance` test, whether it is an object of one of `classes` (`member`)."""
+
+    value: CallArgument | None = None
+    when: GuardWhen | None = None
+    classes: list[str] | None = None
+    member: bool | None = None
+
+
 class Guards:
     """Reads each test of one file's reading as the guard it is."""
 
-    def __init__(self, state: FileState, reading: Reading, names: Names) -> None:
+    def __init__(
+        self, state: FileState, reading: Reading, names: Names, narrowing: Narrowing
+    ) -> None:
         self._state = state
         self._reading = reading
         self._names = names
+        self._narrowing = narrowing
         # What each test read (`_tested`), by the id of its node.
-        self._tests: dict[int, tuple[CallArgument | None, GuardWhen | None]] = {}
+        self._tests: dict[int, _Tested] = {}
 
     def runs(self, test: ast.expr, scope: Scope) -> bool | None:
         """Whether an `if` test is true when the code runs, where the language fixes it: a
@@ -60,7 +75,7 @@ class Guards:
                 )
             )
         reads = _reads(test)
-        value, when = self._tested(test, scope)
+        tested = self._tested(test, scope)
         operand, member = test, True
         while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
             operand, member = operand.operand, not member
@@ -83,15 +98,17 @@ class Guards:
             holds=holds,
             reads=reads,
             fields=self._fields(reads, scope),
-            value=value,
-            when=when,
+            value=tested.value,
+            when=tested.when,
             compares=compares,
-            member=member if decided else None,
+            member=member if decided else tested.member,
+            classes=tested.classes,
         )
 
-    def _tested(self, test: ast.expr, scope: Scope) -> tuple[CallArgument | None, GuardWhen | None]:
+    def _tested(self, test: ast.expr, scope: Scope) -> _Tested:
         """The one value a test reads and what of it makes the test true (`CallGuard.value`,
-        `when`): `x`, `not x`, `x is None`, `x is not None`, with `x` a name or a dotted name.
+        `when`): `x`, `not x`, `x is None`, `x is not None`, with `x` a name or a dotted name;
+        and `isinstance(x, C)`, with the classes it names.
         Read once per test, where the test is first read: the statements after an arm that
         always returns are under the value the test read, not one an arm wrote since."""
         if id(test) in self._tests:
@@ -109,17 +126,25 @@ class Guards:
         ):
             is_none = isinstance(operand.ops[0], ast.Is) == (when == "true")
             operand, when = operand.left, "null" if is_none else "not_null"
-        found: tuple[CallArgument | None, GuardWhen | None] = (None, None)
-        if is_dotted(operand):
-            self._state.rereading, held = True, self._state.rereading
-            try:
-                value = self._reading.value(operand, scope)
-            finally:
-                self._state.rereading = held
+        found = _Tested()
+        named = self._narrowing.tested_classes(operand, scope)
+        if named is not None:
+            value = self._read_again(named[0], scope)
+            if value != UNKNOWN:
+                found = _Tested(value, None, named[1], when == "true")
+        elif is_dotted(operand):
+            value = self._read_again(operand, scope)
             if value.kind != UNKNOWN.kind:
-                found = (value, when)
+                found = _Tested(value, when)
         self._tests[id(test)] = found
         return found
+
+    def _read_again(self, node: ast.expr, scope: Scope) -> CallArgument:
+        self._state.rereading, held = True, self._state.rereading
+        try:
+            return self._reading.value(node, scope)
+        finally:
+            self._state.rereading = held
 
     def _fields(self, reads: list[str], scope: Scope) -> dict[str, str]:
         """Each dotted read of a test that is a read of a field, to that field's symbol, as the

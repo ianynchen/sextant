@@ -31,6 +31,7 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Position,
 )
+from sextant.application.resolve.values.type_tests import TypeTests
 from sextant.application.resolve.values.walking import Walking
 
 
@@ -40,10 +41,13 @@ class Merges:
     One per walk: it holds its walk (`Walking`), which works out every position it reads, and
     `Producers` and `Decided`."""
 
-    def __init__(self, walk: Walking, producers: Producers, decided: Decided) -> None:
+    def __init__(
+        self, walk: Walking, producers: Producers, decided: Decided, type_tests: TypeTests
+    ) -> None:
         self._walk = walk
         self._producers = producers
         self._decided = decided
+        self._type_tests = type_tests
         self._index = walk.index
 
     def merged(
@@ -160,7 +164,8 @@ class Merges:
                 if others
                 else [(start, ())]
             ):
-                for crossed, answer in self._walk.entry(arm, method, origin, path, frames):
+                read = self._walk.entry(arm, method, origin, path, frames)
+                for crossed, answer in self._type_tests.on_argument(read, guards, arm):
                     decided = decided_on_itself(own, arm, crossed, path, answer)
                     if decided is False:
                         continue

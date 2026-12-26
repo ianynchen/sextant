@@ -72,7 +72,10 @@ class BodyReader:
         self.containers = Containers(
             state, reading, self.module_types, self.names, self.protocols, self.stores
         )
-        self.guards = Guards(state, reading, self.names)
+        self.narrowing = Narrowing(
+            self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
+        )
+        self.guards = Guards(state, reading, self.names, self.narrowing)
         self.calls = CallSites(
             state,
             reading,
@@ -93,9 +96,6 @@ class BodyReader:
             state, reading, self.module_types, self.protocols, self.stores, self.calls, self.bodies
         )
         state.hierarchy = Hierarchy(self.declarations.shape_or_none)
-        self.narrowing = Narrowing(
-            self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
-        )
         self.expressions = Expressions(
             state,
             ExpressionJobs(

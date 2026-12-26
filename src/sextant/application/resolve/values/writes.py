@@ -61,6 +61,7 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Position,
 )
+from sextant.application.resolve.values.type_tests import TypeTests
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
@@ -74,10 +75,13 @@ class BindingWrites:
     One per walk: it holds its walk (`Walking`), which works out every position it reads, and
     `Decided` and `CallIdentity`."""
 
-    def __init__(self, walk: Walking, decided: Decided, identity: CallIdentity) -> None:
+    def __init__(
+        self, walk: Walking, decided: Decided, identity: CallIdentity, type_tests: TypeTests
+    ) -> None:
         self._walk = walk
         self._decided = decided
         self._identity = identity
+        self._type_tests = type_tests
         self._index = walk.index
         self._classes = walk.index.code.fold(ClassReads)
         self._changed_lists = walk.index.fold(changed_lists, compared=lists_compared)
@@ -358,9 +362,10 @@ class BindingWrites:
                     if replaced is None:
                         continue
                     here = replaced
+                read = self._walk.resolve(handed(method, index), here, frames)
                 found_here = one_of_two(
                     taken(
-                        on_own(self._walk.resolve(handed(method, index), here, frames), method),
+                        on_own(self._type_tests.on_argument(read, under, parameter), method),
                         under,
                         parameter,
                         here,

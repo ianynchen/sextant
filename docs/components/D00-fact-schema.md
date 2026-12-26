@@ -1589,8 +1589,8 @@ above:
   `source`), read where the test is, and `when` is what of it makes the test true: `true`
   (the value is true), `false`, `null` (it is `None`), `not_null`. The resolver decides such
   a test where the value is one written literal on the path (D01 `endpoint_existence`).
-  Both absent on every other form of test (`==`, `in`, `isinstance`, `and`, `or`, a call),
-  where the scanner names no value, and on the JVM (OI-553).
+  Both absent on every other form of test (`==`, `in`, `and`, `or`, a call), where the scanner
+  names no value, and on the JVM (OI-553); an `isinstance` test has `value` and `classes`.
 - **`compared_with`** (fact schema 26, approved by the user 2026-12-01): on a Python read of
   an attribute (the call sites of fact schema 18 and 21) whose value is used only as the left
   side of one `==`, `!=`, `in` or `not in` against written texts (`request.method == "POST"`,
@@ -1612,12 +1612,22 @@ above:
   one of the texts (`==`, `in`: true; `!=`, `not in`: false; a `not` in front turns it
   round). With `holds`, a reader learns the texts a call runs under: `holds == member`
   allows them, the other case removes them. Both absent on every other test (two parts
-  joined by `and` or `or`), and on the JVM. Fact schema 28: a read that carries
+  joined by `and` or `or`; `member` is also written beside `classes`), and on the JVM. Fact schema 28: a read that carries
   `compared_to` is named the same way; and a test that holds such a comparison as one part
   of several (`request.method == "POST" and request.body`) carries `compares`, the first
   such read the scanner meets (another part may compare another read), with NO `member`: the test reads it in a way not decided, and a reader must
   not take the call for one that runs for every value. A fact set of an older vintage is
   refused and re-extracted.
+- **`guards[].classes`** (fact schema 33, approved by the user 2026-12-26; the role of a Java
+  `instanceof`): where a test is ONE `isinstance` of a local name, a parameter or an attribute
+  of the receiver, or its negation, the type symbols of the classes it names (`isinstance(x, C)`,
+  `(A, B)`, `A | B`). The guard then carries `value`, what the test reads, as an argument at that
+  place would name it, and `member`, whether the test is true where the value IS an object of
+  one of the classes (a `not` in front turns it round); it carries no `when`. With `holds`, a
+  reader learns which classes a value can be of under the test, also where only the resolver
+  knows its class: `holds == member` says one of `classes` or of a class below one, the other
+  case rules those out. Absent on every other test (a part of an `and` or an `or`, an exact-type
+  test, a class the scanner does not name), and on the JVM.
 - **`narrowed`** (fact schema 29, U6, ruled by the user 2026-12-07): on a Python call whose
   receiver an `isinstance` test narrows to several classes (`if isinstance(x, (A, B)):` or
   `isinstance(x, A | B)`, on a local or on an attribute of the receiver, `self.s`), the type

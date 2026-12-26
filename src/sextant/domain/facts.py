@@ -585,6 +585,11 @@ class CallGuard(BaseModel):
     # read in `compares` with no `member`: the test reads it in a way not decided.
     compares: int | None = Field(default=None, exclude_if=lambda held: held is None)
     member: bool | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Approved by the user 2026-12-26 (fact schema 33): where the test is one `isinstance` of a
+    # name, or its negation, the type symbols of the classes it names; `value` is then the value
+    # it reads, and `member` whether the test is true where the value is an object of one of
+    # them. Absent on every other form.
+    classes: list[str] | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 CallArgument.model_rebuild()

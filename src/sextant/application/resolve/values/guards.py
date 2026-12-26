@@ -58,17 +58,20 @@ def truth_of(answer: Answer) -> tuple[bool, bool] | None:
     return bool(answer.value), False
 
 
-def tests_on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
-    """For each test of `guards`, whether it tests `value` itself (`a` of `a or b`, `a and
-    b`: D00 §5 `guards[].value`), the facts' None keys aside."""
+def reads(guard: Mapping[str, Any], value: Mapping[str, Any]) -> bool:
+    """Whether the test `guard` reads `value` itself (D00 §5 `guards[].value`), the facts' None
+    keys aside."""
 
     def written(entry: Mapping[str, Any]) -> dict[str, Any]:
         return {key: held for key, held in entry.items() if held is not None and key != GUARDS}
 
-    return [
-        isinstance(guard.get("value"), dict) and written(guard["value"]) == written(value)
-        for guard in guards
-    ]
+    return isinstance(guard.get("value"), dict) and written(guard["value"]) == written(value)
+
+
+def tests_on_itself(guards: "Sequence[Mapping[str, Any]]", value: Mapping[str, Any]) -> list[bool]:
+    """For each test of `guards`, whether it tests the truth of `value` itself (`a` of `a or b`,
+    `a and b`). A type test is not decided on a value: `TypeTests` drops what it rules out."""
+    return [guard.get("classes") is None and reads(guard, value) for guard in guards]
 
 
 def decided_on_itself(

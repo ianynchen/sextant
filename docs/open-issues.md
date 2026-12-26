@@ -635,6 +635,8 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-642 | [SEXTANT-636](https://app.plane.so/portolan/browse/SEXTANT-636/) | A recursive type alias (`type J = dict[str, J] \| str`) read two levels deep names only `str`, `partial`. Python |
 | OI-643 | [SEXTANT-637](https://app.plane.so/portolan/browse/SEXTANT-637/) | A library decorator written `def same[F](f: F) -> F` is not seen to keep its function, so a method below it held in a name stays open; the `TypeVar` form works. Python |
 | OI-644 | [SEXTANT-638](https://app.plane.so/portolan/browse/SEXTANT-638/) | A parameter the code writes with the wrong class (`device: HomematicipGenericEntity`, given a `Device`) loses 12 right answers in Home Assistant: the written type is the type. Python |
+| OI-645 | [SEXTANT-639](https://app.plane.so/portolan/browse/SEXTANT-639/) | After `if isinstance(x, One): return` / `elif isinstance(x, Two): return`, only the first test is a guard of the code that follows, so `Two` is still called. Python |
+| OI-646 | [SEXTANT-640](https://app.plane.so/portolan/browse/SEXTANT-640/) | An `isinstance` test of an attribute (`self.a`) says nothing about a later read of it (`run(self.a)`): the attribute can be written again between them. Python |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |

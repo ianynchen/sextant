@@ -8,6 +8,7 @@ from sextant.application.resolve.base.settings_fields import settings_keys
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
+    GUARDS,
     LITERAL,
     SYMBOL,
     Answer,
@@ -57,6 +58,7 @@ from sextant.application.resolve.values.terms import (
     Position,
     Window,
 )
+from sextant.application.resolve.values.type_tests import TypeTests
 from sextant.application.resolve.values.walking import VALUE_READER, Reader
 from sextant.application.resolve.values.windows import Windows
 from sextant.application.resolve.values.writes import BindingWrites
@@ -231,6 +233,7 @@ class Walk:
         self.asker_frames = AskerFrames()
         own_object = OwnObject(walk.index, self.asker_frames)
         self.decided = Decided(walk, self.asker_frames)
+        self._type_tests = TypeTests(walk)
         self.windows = Windows(walk, self.identity)
         self.elements = Elements(walk, self.windows)
         attributes = AttributeTypes(walk)
@@ -240,8 +243,8 @@ class Walk:
         self.producers = Producers(
             walk, self.windows, self.returns, self.identity, self.stated, self.decided, own_object
         )
-        self.merges = Merges(walk, self.producers, self.decided)
-        self.writes = BindingWrites(walk, self.decided, self.identity)
+        self.merges = Merges(walk, self.producers, self.decided, self._type_tests)
+        self.writes = BindingWrites(walk, self.decided, self.identity, self._type_tests)
         outside = OutsideReads(walk, self.writes)
         self.objects = Objects(
             walk,
@@ -475,31 +478,7 @@ class Walk:
     ) -> tuple[Reached, ...]:
         method, ordinal = str(site["caller"]), int(str(site["ordinal"]))
         if slot == RECEIVER:
-            # A receiver read from a static field, or from a field of `this`, is that field
-            # (D00 §5's `receiver_field`), resolved as the same field read as an ARGUMENT is: the
-            # read's own value id names nothing any other fact joins to.
-            field = site.get("receiver_field")
-            if field is not None:
-                return self.objects.own_read(str(field), method, trail, frames)
-            # A receiver that is the method's parameter is that parameter, whether or not the
-            # facts also name a value id for it: a call left for the resolver to bind must name
-            # a receiver (D00 §5), so a call on an untyped parameter carries both, and the id
-            # is produced by nothing. A JVM site never names both (`receiver_parameter` is the
-            # other half of a null `receiver` there), so for it the order is no change.
-            parameter = site.get("receiver_parameter")
-            if parameter is not None:
-                return self.windows.through_parameter(
-                    method, int(str(parameter)), ordinal, trail, frames
-                )
-            several = site.get("receiver_value")
-            if several is not None:
-                # One of several values: read as the same `merge` read as an argument is.
-                here = (SLOT, method, ordinal, RECEIVER)
-                return self.entry(several, method, here, trail, frames)
-            receiver = site.get("receiver")
-            if receiver is None:
-                return only(trail, unresolved(NOT_READABLE))
-            return self.windows.through(method, int(str(receiver)), ordinal, trail, frames)
+            return self._type_tests.on_receiver(self._receiver(site, trail, frames), site)
         arguments = site["arguments"] or []
         if not isinstance(slot, int) or not 0 <= slot < len(arguments):
             # A slot this site does not have, and **this is the guard that holds the
@@ -514,7 +493,38 @@ class Walk:
             # slot — which is the Critical, and the reason the branch is a refusal rather
             # than an exception a consumer cannot act on.
             return only(trail, unresolved(NOT_READABLE))
-        return self.entry(arguments[slot], method, (SLOT, method, ordinal, slot), trail, frames)
+        found = self.entry(arguments[slot], method, (SLOT, method, ordinal, slot), trail, frames)
+        return self._type_tests.on_argument(found, site.get("guards"), arguments[slot])
+
+    def _receiver(
+        self, site: Mapping[str, Any], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
+        method, ordinal = str(site["caller"]), int(str(site["ordinal"]))
+        # A receiver read from a static field, or from a field of `this`, is that field
+        # (D00 §5's `receiver_field`), resolved as the same field read as an ARGUMENT is: the
+        # read's own value id names nothing any other fact joins to.
+        field = site.get("receiver_field")
+        if field is not None:
+            return self.objects.own_read(str(field), method, trail, frames)
+        # A receiver that is the method's parameter is that parameter, whether or not the
+        # facts also name a value id for it: a call left for the resolver to bind must name
+        # a receiver (D00 §5), so a call on an untyped parameter carries both, and the id
+        # is produced by nothing. A JVM site never names both (`receiver_parameter` is the
+        # other half of a null `receiver` there), so for it the order is no change.
+        parameter = site.get("receiver_parameter")
+        if parameter is not None:
+            return self.windows.through_parameter(
+                method, int(str(parameter)), ordinal, trail, frames
+            )
+        several = site.get("receiver_value")
+        if several is not None:
+            # One of several values: read as the same `merge` read as an argument is.
+            here = (SLOT, method, ordinal, RECEIVER)
+            return self.entry(several, method, here, trail, frames)
+        receiver = site.get("receiver")
+        if receiver is None:
+            return only(trail, unresolved(NOT_READABLE))
+        return self.windows.through(method, int(str(receiver)), ordinal, trail, frames)
 
     def entry(
         self,
@@ -528,8 +538,19 @@ class Walk:
 
         `origin` is where the entry was read — a slot of a site, or a return of a method —
         and is what names the choice when an entry branches, and what says where a value
-        is USED when one has to be followed back.
+        is USED when one has to be followed back. A write or a return carries its own tests.
         """
+        found = self._entry(argument, method, origin, trail, frames)
+        return self._type_tests.on_argument(found, argument.get(GUARDS), argument)
+
+    def _entry(
+        self,
+        argument: Mapping[str, Any],
+        method: str,
+        origin: Position,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[Reached, ...]:
         kind = str(argument.get("kind"))
         literal_kind = ANSWER_KIND_OF.get(kind)
         if literal_kind is not None:

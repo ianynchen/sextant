@@ -472,10 +472,10 @@ def test_a_merge_with_no_test_has_no_guards(tmp_path: Path):
     ]
 
 
-def test_fact_schema_is_32():
+def test_fact_schema_is_33():
     from sextant.domain.version import FACT_SCHEMA_VERSION
 
-    assert FACT_SCHEMA_VERSION == 32
+    assert FACT_SCHEMA_VERSION == 33
 
 
 def test_one_value_under_both_arms_of_one_test_is_one_value(tmp_path: Path):
@@ -543,3 +543,50 @@ def test_an_f_string_element_is_a_guarded_merge(tmp_path: Path):
         ("parameter", 0, [("o", True)]),
         ("string", "a", [("o", False)]),
     ]
+
+
+def test_an_isinstance_test_names_its_value_and_its_classes(tmp_path: Path):
+    """`classes`, approved by the user 2026-12-26: the role of Java's `instanceof`."""
+    facts = _scan(
+        tmp_path,
+        "class One: ...\n"
+        "class Two: ...\n"
+        "def f(x, y):\n"
+        "    if isinstance(x, One):\n"
+        "        a()\n"
+        "    if not isinstance(x, (One, Two)):\n"
+        "        b()\n"
+        "    got = run()\n"
+        "    if isinstance(got, One | Two):\n"
+        "        return\n"
+        "    c()\n"
+        "def g(x, y):\n"
+        "    if isinstance(x, One) and y:\n"
+        "        d()\n"
+        "    if isinstance(x, y):\n"
+        "        e()\n",
+    )
+
+    sites = {f.target.name: f for f in facts if isinstance(f, CallSiteFact)}
+    run = sites["run"].result
+    read = {
+        name: [
+            (
+                g.value and (g.value.kind, g.value.value, g.value.source),
+                g.member,
+                g.holds,
+                g.classes,
+            )
+            for g in sites[name].guards or ()
+        ]
+        for name in "abcde"
+    }
+    prefix = (read["a"][0][3] or [""])[0].removesuffix("One#")
+    one, two = f"{prefix}One#", f"{prefix}Two#"
+    assert read == {
+        "a": [(("parameter", 0, None), True, True, [one])],
+        "b": [(("parameter", 0, None), False, True, [one, two])],
+        "c": [(("unresolved", None, run), True, False, [one, two])],
+        "d": [(None, None, True, None)],
+        "e": [(None, None, True, None)],
+    }

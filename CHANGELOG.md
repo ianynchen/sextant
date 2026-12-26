@@ -38,6 +38,10 @@ here would restate those documents rather than add anything.
 - **A Python call on one of several values names the method of each** (`x = find(n) if n else Speaker()`,
   then `x.play()`; `(a or b).go()`). The call site has the new key `receiver_value`, which holds the values
   (fact schema 32).
+- **A Python `isinstance` test tells the class of the value past it** (`if isinstance(result, Edition): return`,
+  then `result.connector`): the call no longer names `Edition`, also where the class comes from another
+  function; and a value handed on in the arm where the test holds is of the tested class. A guard has the new
+  key `classes` (fact schema 33): every module is read again once.
 - **An object a method makes takes the type arguments its written return states** (`return Rows(One)` in a
   method written `-> Rows[One]`): `rows.first().go()` names `One.go` alone, where it also named the classes
   other `Rows` hold.

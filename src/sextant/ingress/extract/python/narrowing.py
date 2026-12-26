@@ -264,6 +264,16 @@ class Narrowing:
             return None
         return name
 
+    def tested_classes(self, test: ast.expr, scope: Scope) -> tuple[ast.expr, list[str]] | None:
+        """The name one `isinstance` test reads and the classes it names (`CallGuard.classes`);
+        None for any other expression."""
+        found = self._isinstance_test(test, scope) if scope.frame is not None else None
+        if found is None or not isinstance(test, ast.Call):
+            return None
+        typed = found[1]
+        named = typed.arguments if typed.symbol == UNION else [typed]
+        return test.args[0], [str(one.symbol) for one in named]
+
     def _isinstance_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef] | None:
         """`isinstance(x, C)` on a local `x`, as `(x, C)`, or on an attribute of the receiver,
         as `("self.s", C)`; a tuple of classes `(A, B)` as their union. None for any other

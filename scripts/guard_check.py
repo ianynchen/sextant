@@ -4800,8 +4800,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/core.py",
-                find='            field = site.get("receiver_field")\n',
-                replace="            field = None  # guard disabled by scripts/guard_check.py\n",
+                find='        field = site.get("receiver_field")\n',
+                replace="        field = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
