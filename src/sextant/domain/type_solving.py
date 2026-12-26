@@ -10,8 +10,9 @@ from sextant.domain.facts import CallArgument, ParameterKind, TypeRef
 from sextant.domain.symbols import ANY_TYPE, TYPE_OF_TYPE, UNION_TYPE, names_a_type
 
 # The typing specification's callable type, in each spelling a file may name it. A function
-# value is one too, written `Callable[R]` with `R` the return its `def` writes (the written
-# parameters are not read: `Callable[..., R]` drops `...`).
+# value is one too, written `Callable[R]` with `R` the return its `def` writes. The last argument
+# is what calling it gives, the ones before it the parameters it lists (`Callable[[A, B], R]`);
+# none where it lists none (`Callable[..., R]`).
 CALLABLE_TYPE = "typing/Callable#"
 CALLABLE_TYPES = frozenset(
     {

@@ -409,7 +409,8 @@ SEXTANT_VERSION = version("sextant")
 #             site is an attribute read (`hub.reg`), absent on a call (`hub.reg()`), which had
 #             the same fact. A read is written on every value the facts name, where it was
 #             written on a parameter alone, and a read of a property on the method's own object
-#             is a site of its getter.
+#             is a site of its getter. In the same version a Python callable's type lists its
+#             parameters before its result, and a `lambda` has the parameter types of its place.
 FACT_SCHEMA_VERSION = 32
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

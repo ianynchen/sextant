@@ -23,10 +23,12 @@ from sextant.ingress.extract.python.function_declarations import FunctionDeclara
 from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.merging import join
 from sextant.ingress.extract.python.narrowing import Narrowing, kept, narrowed
+from sextant.ingress.extract.python.place_types import expect, takes_a_type
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.scope_nodes import captures
 from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.typing_rules import attribute_scope, type_ref
 from sextant.ingress.extract.python.version_tests import live_arm
 
 # What `with x as y` binds `y` to: `type(x).__enter__(x)`.
@@ -94,6 +96,9 @@ class Statements:
         self._jobs.declarations.class_(node, scope)
 
     def _assignment(self, node: ast.Assign | ast.AnnAssign, scope: Scope) -> None:
+        if isinstance(node, ast.AnnAssign) and node.value is not None and takes_a_type(node.value):
+            written = type_ref(node.annotation, attribute_scope(node.annotation, scope.types))
+            expect(node.value, written, self._state.expected)
         frame = scope.frame
         if frame is None:
             self._jobs.declarations.assignment(node, scope)

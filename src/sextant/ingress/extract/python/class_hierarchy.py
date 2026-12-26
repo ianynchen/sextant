@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
+from sextant.domain.type_solving import CALLABLE_TYPES
 from sextant.ingress.extract.python.type_refs import (
     ANY,
     NONE,
@@ -108,6 +109,11 @@ def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | No
     if not written.arguments:
         return written
     arguments = [substitute(argument, mapping) for argument in written.arguments]
+    if written.symbol in CALLABLE_TYPES:
+        # Of its parameters and what calling it gives, one left unfilled says nothing of the
+        # others. A callable that lists no parameters is what it gives alone.
+        listed = len(arguments) > 1
+        arguments = [one or TypeRef(symbol=ANY) if listed else one for one in arguments]
     if any(argument is None for argument in arguments):
         return written.model_copy(update={"arguments": []})
     if all(new is old for new, old in zip(arguments, written.arguments, strict=True)):

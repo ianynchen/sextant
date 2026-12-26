@@ -32,6 +32,9 @@ here would restate those documents rather than add anything.
   the attribute's type is its written type, else what the code writes to it, for the class of the object it is
   read on. The read of an attribute is itself a call site, marked `read` (fact schema 32): every module is read
   again once.
+- **A Python lambda's parameter has the type of the place that takes the lambda.** With
+  `value_fn: Callable[[Data], str]`, the call in `value_fn=lambda data: data.go()` names `Data.go`. A second
+  name of a callable type (`Made = Callable[[T], R]`, `Made[Two, One]`) now gives `One`; it gave `Two`.
 - **Python Celery periodic tasks in settings are read.** Each entry of `CELERY_BEAT_SCHEDULE` is one
   `scheduled_work` row with its task and kind, and the schedule each settings module gives it, read as the
   schedule of `add_periodic_task(...)` is. `app.conf.beat_schedule` is not read.

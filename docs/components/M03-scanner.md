@@ -658,6 +658,15 @@ arm's return, never both. The module's own files are read whole, every branch.
   is that variable. Where that is not a class either (`option(…)`'s `Callable[[FC], FC]`
   applied to a function), the result has no type. `evidence` stays `declared`, as for
   every written type.
+- **The parameters of a lambda take the types of its place.** `value_fn: Callable[[Data], str]`
+  given `lambda data: data.go()` makes `data` a `Data`, as a Java lambda takes the parameter
+  types of its functional interface. The place is a parameter of a function or constructor (of
+  the module or a library), a field that a generated constructor takes by keyword, or a name, a
+  default or a return written with a type; the type reaches the lambda through a tuple, a list, a
+  dict, a comprehension and the arms of a condition. A type variable is filled by the type
+  arguments written for the class (`Desc[Data](...)`, `x: tuple[Desc[Data], ...] = (Desc(...),)`)
+  or by the other arguments of the call, which are read first. Not read: a positional argument of
+  a generated constructor, and a name or attribute whose type is written on an earlier line.
 - **What is written of a library is its type headers, as on the JVM** (ruled A,
   2026-11-06; D00 §5 `type_header`). After the module's own files, one synthetic
   `header_only` document, `__type_headers__.jsonl` labelled `<environment>`, holds a

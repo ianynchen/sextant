@@ -32,6 +32,7 @@ from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.narrowing import Narrowing
+from sextant.ingress.extract.python.place_types import PlaceTypes
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.statements import StatementJobs, Statements
@@ -73,7 +74,14 @@ class BodyReader:
         )
         self.guards = Guards(state, reading, self.names)
         self.calls = CallSites(
-            state, reading, self.returns, self.names, self.callees, self.protocols, self.stores
+            state,
+            reading,
+            self.returns,
+            self.names,
+            self.callees,
+            self.protocols,
+            self.stores,
+            PlaceTypes(state, self.returns, self.attributes),
         )
         self.branches = Branches(reading, self.protocols, self.stores)
         self.imports = BodyImports(state, self.stores)

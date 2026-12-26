@@ -1,6 +1,8 @@
 """`LibraryCore` names what the library collaborators ask of the one `Libraries` object."""
 
 import ast
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Protocol
 
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
@@ -33,3 +35,16 @@ class LibraryCore(Protocol):
     def assigned(self, target: Target) -> tuple[ast.expr, TypeScope] | None: ...
 
     def names_a_class(self, symbol: str) -> bool: ...
+
+
+@contextmanager
+def reading_inside(core: LibraryCore) -> Iterator[None]:
+    """Reads a library's own text: its names may lead into any installed distribution, and one
+    that is not installed is no note of the scanned code."""
+    recording, core.recording = core.recording, False
+    inside, core.inside = core.inside, True
+    try:
+        yield
+    finally:
+        core.recording = recording
+        core.inside = inside

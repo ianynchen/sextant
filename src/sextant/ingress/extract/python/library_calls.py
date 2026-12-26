@@ -21,6 +21,7 @@ from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import names_a_type
 from sextant.domain.type_solving import CALLABLE_TYPES, solve_type_variables
 from sextant.domain.type_solving import argument_value as _value
+from sextant.ingress.extract.python.built_returns import built_class
 from sextant.ingress.extract.python.class_hierarchy import (
     ClassShape,
     completed,
@@ -29,7 +30,7 @@ from sextant.ingress.extract.python.class_hierarchy import (
     substitute,
 )
 from sextant.ingress.extract.python.class_objects import TYPE_OF
-from sextant.ingress.extract.python.library_core import LibraryCore
+from sextant.ingress.extract.python.library_core import LibraryCore, reading_inside
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_overloads import (
     RECEIVER,
@@ -111,16 +112,11 @@ class LibraryCalls:
         if defining is None:
             return None
         found_in, mapping = defining
-        key = (found_in, name)
-        if key not in self._functions:
-            self._functions[key] = self._function(found_in, name)
-        known = self._functions[key]
+        known = self._function(found_in, name)
         if known is None:
             return None
         table, target, defined = known
-        recording, self._core.recording = self._core.recording, False
-        inside, self._core.inside = self._core.inside, True
-        try:
+        with reading_inside(self._core):
             scope = replace(self._core.scope(table), self_type=SELF)
             chosen = self._overloads.choose(
                 defined,
@@ -131,13 +127,53 @@ class LibraryCalls:
                 unpacked=unpacked or any(a.keyword == _UNPACKED for a in arguments),
             )
             found = None if chosen is None else self._filled(chosen, argument_types, mapping, scope)
-        finally:
-            self._core.recording = recording
-            self._core.inside = inside
         if found is None:
             # A type variable (`-> _T`) nothing fills, a special form or a name no library
             # read defines: what the call returns depends on more than the signature says.
             return None
+        return found
+
+    def place_types(
+        self,
+        owner: str,
+        name: str,
+        arguments: Sequence[CallArgument],
+        argument_types: Sequence[TypeRef | None],
+        *,
+        receiver: TypeRef,
+        self_type: TypeRef,
+    ) -> list[dict[int, TypeRef]]:
+        """The type written for the parameter each argument fills, by the argument's position,
+        for each definition the arguments choose, its type variables filled as a return's are."""
+        defining = self._defining_class(owner, name, receiver, self_type)
+        known = None if defining is None else self._function(defining[0], name)
+        if defining is None or known is None:
+            return []
+        table, target, defined = known
+        found: list[dict[int, TypeRef]] = []
+        with reading_inside(self._core):
+            scope = replace(self._core.scope(table), self_type=SELF)
+            for _, bound in (
+                self._overloads.choose(
+                    defined,
+                    list(arguments),
+                    list(argument_types),
+                    scope,
+                    method=target.member is not None,
+                    unpacked=any(a.keyword in (_UNPACKED, "*") for a in arguments),
+                )
+                or ()
+            ):
+                given = {**self._solve(bound, argument_types, scope, self_type), **defining[1]}
+                found.append(
+                    {
+                        at: filled
+                        for at, annotation in bound.items()
+                        if at != RECEIVER and annotation is not None
+                        if (written := type_ref(annotation, scope)) is not None
+                        if (filled := substitute(written, given)) is not None
+                    }
+                )
         return found
 
     def defines_coroutine(self, owner: str, name: str) -> bool:
@@ -147,10 +183,7 @@ class LibraryCalls:
         defining = self._defining_class(owner, name, None, None)
         if defining is None:
             return False
-        key = (defining[0], name)
-        if key not in self._functions:
-            self._functions[key] = self._function(defining[0], name)
-        known = self._functions[key]
+        known = self._function(defining[0], name)
         return known is not None and all(
             isinstance(node, ast.AsyncFunctionDef) for node in known[2]
         )
@@ -180,9 +213,7 @@ class LibraryCalls:
         if known is None:
             return False
         table, _, defined = known
-        recording, self._core.recording = self._core.recording, False
-        inside, self._core.inside = self._core.inside, True
-        try:
+        with reading_inside(self._core):
             scope = replace(self._core.scope(table), self_type=SELF)
             chosen = self._overloads.choose(
                 defined,
@@ -202,9 +233,6 @@ class LibraryCalls:
                     if written.symbol == SELF or not names_a_type(written.symbol)
                     else written.symbol
                 )
-        finally:
-            self._core.recording = recording
-            self._core.inside = inside
         if len(answers) != 1:
             return False
         (answer,) = answers
@@ -245,9 +273,7 @@ class LibraryCalls:
             if known is None:
                 return None
             table, _, defined = known
-            recording, self._core.recording = self._core.recording, False
-            inside, self._core.inside = self._core.inside, True
-            try:
+            with reading_inside(self._core):
                 scope = replace(self._core.scope(table), self_type=SELF)
                 chosen = self._overloads.choose(
                     defined,
@@ -266,9 +292,6 @@ class LibraryCalls:
                 written = node.returns if method == "__new__" else bound.get(RECEIVER)
                 made = TypeRef(symbol=SELF) if written is None else written_type(written, scope)
                 solved = self._completed_by_default(solved, shape, bound, scope)
-            finally:
-                self._core.recording = recording
-                self._core.inside = inside
             if made.symbol == _ANY and method == "__new__":
                 # `-> Any` names no other class: `__init__` states what is made.
                 continue
@@ -353,6 +376,12 @@ class LibraryCalls:
         return any(parameter.symbol == result for parameter in returned.parameters or ())
 
     def _function(self, owner: str, name: str) -> _Function | None:
+        key = (owner, name)
+        if key not in self._functions:
+            self._functions[key] = self._defined(owner, name)
+        return self._functions[key]
+
+    def _defined(self, owner: str, name: str) -> _Function | None:
         """Each written definition of the function `owner.name` (its `@overload` stubs
         among them), with the module it is in."""
         target = self._files.target_of(owner)
@@ -384,8 +413,8 @@ class LibraryCalls:
         types: list[TypeRef | CallableType] = []
         for node, bound in chosen:
             # A function that states no return type and hands back an object it builds
-            # (`ns = Namespace(...)`, `return ns`) returns that class (`_built_class`).
-            stated = node.returns if node.returns is not None else _built_class(node)
+            # (`ns = Namespace(...)`, `return ns`) returns that class (`built_class`).
+            stated = node.returns if node.returns is not None else built_class(node)
             if stated is None:
                 return None
             returned = _callable(stated, scope) or written_type(stated, scope)
@@ -513,72 +542,6 @@ def _symbols_of(mapping: dict[str, TypeRef]) -> frozenset[str]:
         if typed.symbol == UNION:
             found.update(member.symbol for member in typed.arguments)
     return frozenset(found)
-
-
-def _built_class(node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.expr | None:
-    """The name a function with no return annotation calls to build what it returns: every
-    `return` of its own body (not a nested function's) gives one call of the same name
-    (`return Namespace(...)`), or a local name the body writes once, with such a call
-    (`ns = Namespace(...)`, `return ns`). None for a generator, for a body that returns
-    anything else on some path, and where the returns name two things. A name the body binds
-    itself is no module name: a parameter, an import, a nested `def` or class, and a returned
-    name that is a parameter too (the caller may hand in another object) give None. Whether
-    the name is a class is the caller's check (`_gives_a_class`): a call of a function says
-    nothing."""
-    returns: list[ast.Return] = []
-    stores: dict[str, list[ast.expr | None]] = {}
-    arguments = node.args
-    for parameter in (
-        *arguments.posonlyargs,
-        *arguments.args,
-        *arguments.kwonlyargs,
-        *filter(None, (arguments.vararg, arguments.kwarg)),
-    ):
-        stores.setdefault(parameter.arg, []).append(None)
-    pending: list[ast.AST] = list(node.body)
-    while pending:
-        each = pending.pop()
-        if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-            stores.setdefault(each.name, []).append(None)
-            continue
-        if isinstance(each, ast.Lambda):
-            continue
-        if isinstance(each, ast.Import | ast.ImportFrom):
-            for alias in each.names:
-                stores.setdefault((alias.asname or alias.name).split(".")[0], []).append(None)
-        if isinstance(each, ast.MatchAs | ast.MatchStar) and each.name is not None:
-            stores.setdefault(each.name, []).append(None)
-        if isinstance(each, ast.Yield | ast.YieldFrom):
-            return None
-        if isinstance(each, ast.Return):
-            returns.append(each)
-        if isinstance(each, ast.Name) and isinstance(each.ctx, ast.Store):
-            stores.setdefault(each.id, []).append(None)
-        if (
-            isinstance(each, ast.Assign)
-            and len(each.targets) == 1
-            and isinstance(each.targets[0], ast.Name)
-        ):
-            # Counted once here, with its value; the target is not visited again.
-            stores.setdefault(each.targets[0].id, []).append(each.value)
-            pending.append(each.value)
-            continue
-        pending.extend(ast.iter_child_nodes(each))
-    built: dict[str, ast.expr] = {}
-    for returned in returns:
-        value = returned.value
-        if isinstance(value, ast.Name):
-            written = stores.get(value.id, [])
-            value = written[0] if len(written) == 1 else None
-        if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name | ast.Attribute):
-            return None
-        named: ast.expr = value.func
-        while isinstance(named, ast.Attribute):
-            named = named.value
-        if not isinstance(named, ast.Name) or named.id in stores:
-            return None
-        built[ast.dump(value.func)] = value.func
-    return next(iter(built.values())) if len(built) == 1 else None
 
 
 def _callable(annotation: ast.expr, scope: TypeScope) -> CallableType | None:

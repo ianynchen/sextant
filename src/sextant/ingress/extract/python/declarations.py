@@ -18,6 +18,7 @@ control-flow fields are read by a later part of this scanner.
 
 import ast
 from dataclasses import replace
+from functools import cache
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
@@ -40,7 +41,7 @@ from sextant.ingress.extract.python.class_heads import (
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
 from sextant.ingress.extract.python.constructed_attributes import constructed, constructions
-from sextant.ingress.extract.python.declared_types import declared_types
+from sextant.ingress.extract.python.declared_types import declared_parameters, declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.imports import bind_names
@@ -115,6 +116,9 @@ class Declarations:
             types,
             is_package=self._state.context.is_package,
             index=self._state.context.index,
+        )
+        self._state.own_parameters = cache(
+            lambda: declared_parameters(tree.body, types, is_package=self._state.context.is_package)
         )
         libraries = self._state.context.index.libraries
         self._state.hierarchy = Hierarchy(

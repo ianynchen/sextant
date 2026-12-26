@@ -47,7 +47,7 @@ class WrittenAttributes:
         lookup order that does, with what `declared_field_on` answers for its type (None where
         none is declared); None where no class of the module has it (R23: such a read is a
         read of that field)."""
-        found = self._written_on(receiver, name)
+        found = self.written_on(receiver, name)
         return None if found is None else (found[0], self._read_through(found[1], receiver))
 
     def class_attribute(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
@@ -58,7 +58,7 @@ class WrittenAttributes:
         any other attribute."""
         if self.is_property(owner, name) and self._returns.project_shape(owner) is not None:
             return f"{owner}{name}.", None
-        found = self._written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
+        found = self.written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
         if found is not None and found[1] is None:
             made = self._constructed_on(owner, name)
             typed = None if made is None else self._got(made, [known(NONE, nullable=True)], owner)
@@ -115,7 +115,7 @@ class WrittenAttributes:
             return made if made is not None and self._is_descriptor(made) else None
         return None
 
-    def _written_on(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
+    def written_on(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
         """The field `member_field` names, with the type written for it, before any read."""
         owner = receiver.symbol
         shape = self._returns.project_shape(owner)

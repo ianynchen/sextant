@@ -1482,7 +1482,12 @@ above:
   where the function is made, and its captured value is `unresolved`, as is a name a nested
   function rebinds with `nonlocal`. A nested function that captures nothing and a nested
   class are named directly (`captures` 0, no capture call), and the method's `self` is not
-  captured: inside them it is the receiver, as `this` is in a JVM lambda body.
+  captured: inside them it is the receiver, as `this` is in a JVM lambda body. A `lambda`
+  writes no type for its parameters, so its `signature.parameters` holds the types of the
+  place that takes it (M03 "The parameters of a lambda"), absent where the place states none.
+- A callable's type is `typing/Callable#` with the parameters it lists first and what a call
+  gives last (`Callable[[A, B], R]` is `[A, B, R]`); a `Callable[..., R]` lists none and is
+  `[R]`. A part whose type names no class is `Any`, so the others keep their places.
 - A name defined twice (on two branches) is one method symbol: `ordinal`, value ids and
   `method_return.ordinal` continue from one body to the next, so no two sites of the method
   share an ordinal or a value id.

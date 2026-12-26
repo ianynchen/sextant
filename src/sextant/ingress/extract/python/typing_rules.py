@@ -450,8 +450,14 @@ def _subscripted(
     if base is None:
         return None
     if base.typed.symbol in CALLABLE_TYPES and not base.typed.arguments:
-        # `Callable[[P], R]`, `Callable[..., R]`: what calling it gives.
-        written = written[1:]
+        # `Callable[[P], R]`: its parameters, then what calling it gives; `R` alone where the
+        # parameters are not listed (`...`, a `ParamSpec`).
+        listed = written[0].elts if len(written) == 2 and isinstance(written[0], ast.List) else []
+        taken = [_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY) for p in listed]
+        gives = _read(written[-1], scope, depth - 1, reading)
+        if gives is None:
+            return base.given([*taken, TypeRef(symbol=ANY)] if taken else [])
+        return base.given([*taken, gives])
     if base.parameters is not None:
         # Each argument has its own parameter, a list of types or `...` one too (`X[A, ..., B]`).
         return base.given(

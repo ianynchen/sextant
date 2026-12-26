@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from sextant.domain.facts import CallArgument, TypeRef
+from sextant.domain.facts import CallArgument, Parameter, TypeRef
 from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape, Hierarchy
 
 # What a name of THIS file is, where the file can tell. An imported name has no kind:
@@ -115,6 +115,20 @@ class LibraryNames(Protocol):
         """Whether `owner.name` is written `async def` in every definition (U9)."""
         ...
 
+    def place_types(
+        self,
+        owner: str,
+        name: str,
+        arguments: Sequence[CallArgument],
+        argument_types: Sequence[TypeRef | None],
+        *,
+        receiver: TypeRef,
+        self_type: TypeRef,
+    ) -> list[dict[int, TypeRef]]:
+        """The type written for the parameter each argument of the call fills, by position, for
+        each definition the arguments choose."""
+        ...
+
     def construct(
         self,
         owner: str,
@@ -208,6 +222,10 @@ class ProjectNames(Protocol):
 
     def returns(self, descriptor: str) -> TypeRef | None:
         """The return a `def` of another file of the module declares."""
+        ...
+
+    def parameters(self, descriptor: str) -> list[list[Parameter]]:
+        """The parameters of each `def` of another file that `descriptor` names."""
         ...
 
     def field(self, field: str) -> TypeRef | None:

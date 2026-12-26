@@ -208,6 +208,20 @@ class Libraries:
     ) -> TypeRef | None:
         return self._calls.construct(owner, arguments, argument_types)
 
+    def place_types(
+        self,
+        owner: str,
+        name: str,
+        arguments: Sequence[CallArgument],
+        argument_types: Sequence[TypeRef | None],
+        *,
+        receiver: TypeRef,
+        self_type: TypeRef,
+    ) -> list[dict[int, TypeRef]]:
+        return self._calls.place_types(
+            owner, name, arguments, argument_types, receiver=receiver, self_type=self_type
+        )
+
     def shape_of(self, symbol: str) -> ClassShape | None:
         """A library class's type parameters, written bases and members; None for a name
         that is not a library class."""

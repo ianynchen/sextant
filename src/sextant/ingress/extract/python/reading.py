@@ -6,12 +6,20 @@ write or read, and by name the jobs it uses (SEXTANT-603, part 6). No job takes 
 """
 
 import ast
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from sextant.domain.closed_sets import ConstructKind
-from sextant.domain.facts import CallArgument, Fact, Signature, SymbolFact, TypeParameter, TypeRef
+from sextant.domain.facts import (
+    CallArgument,
+    Fact,
+    Parameter,
+    Signature,
+    SymbolFact,
+    TypeParameter,
+    TypeRef,
+)
 from sextant.ingress.extract.python.calls import Callee, FileContext
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
 from sextant.ingress.extract.python.constructed_attributes import Construction
@@ -80,6 +88,12 @@ class FileState:
     # The type each class of this file declares for an attribute in its body (`client:
     # HttpClient`, PEP 526), by bare field symbol (`app/m/C#client.`).
     own_fields: dict[str, TypeRef] = field(default_factory=dict)
+    # The parameters of each `def` of this file, by bare descriptor, one list per overload:
+    # read when a call first asks (`place_types`).
+    own_parameters: Callable[[], Mapping[str, Sequence[Sequence[Parameter]]]] = dict
+    # The type each `lambda` and each construction is expected to be by the place it is
+    # written in, by node id (`place_types.expect`).
+    expected: dict[int, TypeRef] = field(default_factory=dict)
     # The call each class of this file writes an attribute from, by bare field symbol.
     own_constructions: dict[str, Construction] = field(default_factory=dict)
     # The type parameters, written bases and members of each class this file defines, and

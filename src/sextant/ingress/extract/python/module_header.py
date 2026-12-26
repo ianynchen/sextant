@@ -159,6 +159,19 @@ def _strip(body: list[ast.stmt]) -> None:
     body[:] = kept
 
 
+def read_module(
+    module: str, path: Path, is_package: bool, plain: ModuleIndex
+) -> tuple[ast.Module, TypeScope] | None:
+    """A module file's tree and the names it is read against; None where it does not parse."""
+    try:
+        package = module if is_package else module.rpartition("/")[0]
+        tree = own_tree(path.read_bytes(), type_file(path), str(path), package)
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        return None
+    names = bind_names(tree.body, module, is_package=is_package, index=plain)
+    return tree, TypeScope(names=names, here=module, index=plain)
+
+
 def read_header(
     module: str,
     path: Path,
@@ -166,13 +179,10 @@ def read_header(
     plain: ModuleIndex,
     read: Callable[[ast.Module, str, TypeScope, bool], HeaderTypes],
 ) -> ModuleHeader | None:
-    try:
-        package = module if is_package else module.rpartition("/")[0]
-        tree = own_tree(path.read_bytes(), type_file(path), str(path), package)
-    except (OSError, SyntaxError, ValueError, RecursionError):
+    found = read_module(module, path, is_package, plain)
+    if found is None:
         return None
-    names = bind_names(tree.body, module, is_package=is_package, index=plain)
-    types = TypeScope(names=names, here=module, index=plain)
+    tree, types = found
     classes, returns, fields, aliases, factories, constructed = read(
         tree, module, types, is_package
     )
@@ -188,7 +198,7 @@ def read_header(
         for alias in node.names
     )
     return ModuleHeader(
-        names,
+        types.names,
         classes,
         returns,
         fields,

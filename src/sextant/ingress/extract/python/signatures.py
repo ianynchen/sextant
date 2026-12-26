@@ -1,9 +1,10 @@
 """The signature a `def` or a `lambda` is written with (D00 §5a), read from its text alone."""
 
 import ast
+from collections.abc import Mapping
 from dataclasses import replace
 
-from sextant.domain.facts import Parameter, ParameterKind, Signature
+from sextant.domain.facts import Parameter, ParameterKind, Signature, TypeRef
 from sextant.domain.symbols import TYPE_OF_TYPE, names_a_type
 from sextant.ingress.extract.python.calls import ParameterValues
 from sextant.ingress.extract.python.type_refs import ANY, UNANNOTATED
@@ -16,8 +17,10 @@ def signature(
     *,
     skip_first: bool,
     values: ParameterValues | None = None,
+    placed: Mapping[str, TypeRef] | None = None,
 ) -> Signature:
-    """The signature a `def` or a `lambda` is written with."""
+    """The signature a `def` or a `lambda` is written with. `placed` are the types a `lambda`'s
+    place gives its parameters, by name."""
     written = node.args
     # Each parameter with how a call fills it (D00 §5a `kind`), in the order Python lists
     # them: `self` (or `cls`) taken by the receiver is not one.
@@ -35,7 +38,9 @@ def signature(
     annotated = {} if values is None else values.annotated
     for argument, kind in ordered:
         found = (
-            UNANNOTATED if argument.annotation is None else written_type(argument.annotation, types)
+            (placed or {}).get(argument.arg, UNANNOTATED)
+            if argument.annotation is None
+            else written_type(argument.annotation, types)
         )
         # A type variable erases to `Any`, as a JVM one erases to its bound. A type the
         # file does not name keeps its written text: it is not `Any`.

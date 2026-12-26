@@ -1116,6 +1116,10 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
             "warnings/deprecated#",
         },
         (3, 14): {
+            # What a listed callable takes (`__annotate__: Callable[[Format], ...]`).
+            "annotationlib/Format#",
+            "enum/IntEnum#",
+            "enum/ReprEnum#",
             "types/CoroutineType#",
             "types/GeneratorType#",
             "typing/Awaitable#",

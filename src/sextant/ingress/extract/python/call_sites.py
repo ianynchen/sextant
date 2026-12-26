@@ -28,6 +28,7 @@ from sextant.ingress.extract.python.class_objects import class_object_form
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope, callable_type, known_type
 from sextant.ingress.extract.python.name_sources import CallableType
 from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.place_types import PlaceTypes, expect, takes_a_type
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
@@ -58,6 +59,7 @@ class CallSites:
         callees: Callees,
         protocols: Protocols,
         stores: Stores,
+        places: PlaceTypes,
     ) -> None:
         self._state = state
         self._reading = reading
@@ -66,6 +68,7 @@ class CallSites:
         self._callees = callees
         self._protocols = protocols
         self._stores = stores
+        self._places = places
 
     def decorators(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, scope: Scope
@@ -108,35 +111,48 @@ class CallSites:
         on_self = self._callees.of_named_parent(node, scope)
         callee = on_self or self._callees.callee(node.func, scope)
         written = node.args if on_self is None else node.args[1:]
-        positional = []
-        types: list[TypeRef | None] = []
+        given = [*written, *(keyword.value for keyword in node.keywords)]
+        names = [*(None for _ in written), *(k.arg or _UNPACKED for k in node.keywords)]
+        # A `lambda` is read after the other arguments: what they are fills the type variables
+        # its place is written with (`map(lambda user: ..., users)`).
+        late = [isinstance(one, ast.Lambda) and takes_a_type(one) for one in given]
+        arguments = [
+            CallArgument(kind="lambda" if after else "unresolved", keyword=name)
+            for after, name in zip(late, names, strict=True)
+        ]
+        types: list[TypeRef | None] = [None] * len(given)
         type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
-        for position, argument in enumerate(written):
-            if position == type_at:
-                positional.append(self._protocols.type_form(argument, scope))
-                types.append(class_object_form(argument, scope))
+        for position in sorted(range(len(given)), key=lambda at: late[at]):
+            argument = given[position]
+            if takes_a_type(argument):
+                places = self._places.of_arguments(node, callee, arguments, types, scope)
+                expect(argument, places.get(position), self._state.expected)
+            if position == type_at and position < len(written):
+                value = self._protocols.type_form(argument, scope)
+                typed = class_object_form(argument, scope)
             elif isinstance(argument, ast.Starred):
                 # Unpacked into the positional arguments (D00 §5 `keyword: "*"`): how many it
                 # fills, and so where every later one lands, is not known. A name keeps its
                 # `field` or its `parameter` (which value is unpacked, ruling R9); anything
                 # else is `unresolved`.
                 unpacked = self._reading.value(argument.value, scope)
-                positional.append(
-                    (unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN).model_copy(
-                        update={"keyword": UNPACKED_POSITIONAL}
-                    )
-                )
-                types.append(None)
+                value = unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN
+                value, typed = value.model_copy(update={"keyword": UNPACKED_POSITIONAL}), None
             else:
-                positional.append(self._reading.value(argument, scope))
-                types.append(self._argument_type(argument, positional[-1], scope))
-        keywords = []
-        for keyword in node.keywords:
-            keywords.append((keyword.arg, self._reading.value(keyword.value, scope)))
-            types.append(self._argument_type(keyword.value, keywords[-1][1], scope))
+                value = self._reading.value(argument, scope)
+                typed = self._argument_type(argument, value, scope)
+            # Written as ruling R27 states: the positional ones in order, then each keyword one
+            # with its name in `keyword` (`**` for a mapping unpacked into them). The resolver
+            # binds them to the callee's parameters, by one calling rule for every call
+            # (`argument_slots.parameter_slots`).
+            name = names[position]
+            arguments[position] = (
+                value if name is None else value.model_copy(update={"keyword": name})
+            )
+            types[position] = typed
         return self.invoke(
             callee,
-            self._arguments(positional, keywords),
+            arguments,
             scope,
             unpacked=any(isinstance(a, ast.Starred) for a in node.args),
             types=types,
@@ -148,19 +164,6 @@ class CallSites:
         if isinstance(node, ast.Constant):
             return constant_type(node)
         return self._names.typed(node, value, scope)
-
-    def _arguments(
-        self,
-        positional: list[CallArgument],
-        keywords: list[tuple[str | None, CallArgument]],
-    ) -> list[CallArgument]:
-        """The arguments as written (ruling R27): the positional ones in order, then each
-        keyword one with its name in `keyword` (`**` for a mapping unpacked into them). The
-        resolver binds them to the callee's parameters, by one calling rule for every call
-        (`argument_slots.parameter_slots`)."""
-        return positional + [
-            value.model_copy(update={"keyword": name or _UNPACKED}) for name, value in keywords
-        ]
 
     def invoke(
         self,

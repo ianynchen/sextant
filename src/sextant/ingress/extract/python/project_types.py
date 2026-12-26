@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from sextant.domain.facts import TypeRef
+from sextant.domain.facts import Parameter, TypeRef
 from sextant.domain.symbols import (
     PY_SIGNATURE,
     is_type_descriptor,
@@ -42,7 +42,7 @@ class ProjectTypes:
 
     It asks the headers through the functions it is given: `header` a module's header,
     `member` where a name of a module is defined, `canonical` the class a symbol is defined as.
-    `files` are the module's files by module path and `plain` the index its headers are bound
+    `parameters` what a module's `def`s are written to take. `files` are the module's files by module path and `plain` the index its headers are bound
     against."""
 
     def __init__(
@@ -50,12 +50,14 @@ class ProjectTypes:
         header: Callable[[str], ModuleHeader | None],
         member: Callable[[str, str], tuple[Target, ...] | None],
         canonical: Callable[[str], str],
+        parameters: Callable[[str], Mapping[str, list[list[Parameter]]]],
         files: Mapping[str, tuple[Path, bool]],
         plain: ModuleIndex,
     ) -> None:
         self.header = header
         self.member = member
         self.canonical = canonical
+        self._parameters = parameters
         self._files = files
         self._plain = plain
 
@@ -79,6 +81,19 @@ class ProjectTypes:
         """The return the `def` `descriptor` (a module function or a method, bare) of another
         module file declares, its types by their defining symbols."""
         return self._declared(descriptor, lambda header: header.returns)
+
+    def parameters(self, descriptor: str) -> list[list[Parameter]]:
+        """The parameters of each `def` of another module file that `descriptor` (bare) names,
+        their types by their defining symbols."""
+        owner = owner_of(descriptor)
+        if owner is None:
+            return []
+        named = self.canonical(owner)
+        written = self._parameters(self._module_of(named)).get(named + descriptor[len(owner) :])
+        return [
+            [one.model_copy(update={"type": self._typed(one.type)}) for one in parameters]
+            for parameters in written or ()
+        ]
 
     def field(self, field: str) -> TypeRef | None:
         """The type a class body of another module file declares for an attribute, or its one

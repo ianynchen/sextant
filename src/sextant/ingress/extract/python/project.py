@@ -19,17 +19,19 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from sextant.domain.facts import TypeRef
+from sextant.domain.facts import Parameter, TypeRef
 from sextant.domain.symbols import (
     is_type_descriptor,
     without_type_marker,
 )
 from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape
+from sextant.ingress.extract.python.declared_types import declared_parameters
 from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import (
     HeaderTypes,
     ModuleHeader,
     read_header,
+    read_module,
 )
 from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.own_sources import content_hash, type_file
@@ -67,13 +69,17 @@ class ProjectHeaders:
         # Each module file by its type symbol (`replaceable_field`), built when first asked.
         self._by_symbol: dict[str, str] | None = None
         self._hashes: dict[str, str | None] = {}
+        # The parameters each file's `def`s are written with, read when a call first asks.
+        self._parameters: dict[str, dict[str, list[list[Parameter]]]] = {}
         # Each answer, with the modules whose headers it read.
         self._canonical: dict[str, tuple[str, frozenset[str]]] = {}
         self._starred_names: dict[str, tuple[tuple[str, ...], frozenset[str]]] = {}
         # The questions of the file being read (`ModuleIndex.asked`), set by the scan.
         self.asked: set[tuple[str, str]] | None = None
         # The type each header writes for a name, return or field (`project_types.py`).
-        self._types = ProjectTypes(self.header, self.member, self.canonical, files, plain)
+        self._types = ProjectTypes(
+            self.header, self.member, self.canonical, self.written_parameters, files, plain
+        )
 
     # -- what a reading of another file consults ------------------------------------------
 
@@ -88,6 +94,22 @@ class ProjectHeaders:
                 module, *self._files[module], self._plain, self._read
             )
         return self._headers[module]
+
+    def written_parameters(self, module: str) -> Mapping[str, list[list[Parameter]]]:
+        """The parameters `module`'s `def`s are written with (`declared_parameters`), read on
+        their own: few calls ask, and a header held for the whole scan stays small. The header's
+        digest covers them."""
+        if self.header(module) is None:
+            return {}
+        if module not in self._parameters:
+            path, is_package = self._files[module]
+            found = read_module(module, path, is_package, self._plain)
+            self._parameters[module] = (
+                {}
+                if found is None
+                else declared_parameters(found[0].body, found[1], is_package=is_package)
+            )
+        return self._parameters[module]
 
     def member(
         self, module: str, name: str, seen: frozenset[tuple[str, str]] = frozenset()
@@ -435,6 +457,9 @@ class ProjectHeaders:
 
     def returns(self, descriptor: str) -> TypeRef | None:
         return self._types.returns(descriptor)
+
+    def parameters(self, descriptor: str) -> list[list[Parameter]]:
+        return self._types.parameters(descriptor)
 
     def field(self, field: str) -> TypeRef | None:
         return self._types.field(field)
