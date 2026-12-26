@@ -334,6 +334,7 @@ class Callees:
             hinted=by_hint,
             narrowed=narrowed,
             narrowed_exact=exact or None,
+            receiver_value=value if value.kind == "merge" else None,
         )
 
     def _closed_list_field(self, node: ast.expr, scope: Scope) -> str | None:

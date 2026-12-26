@@ -158,6 +158,7 @@ _READS_NOTHING_A_ROUND_CHANGES = frozenset(
         "_slots",
         "_groups",
         "_chains",
+        "_typed",
     }
 )
 

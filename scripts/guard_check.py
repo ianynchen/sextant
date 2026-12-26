@@ -11582,14 +11582,14 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            if len(reached) > terms.PATH_CAP:\n"
+                find="            if len(reached) > terms.PATH_CAP and not self._folds(reached, trail):\n"
                 "                # The cap counts the WHOLE path",
                 replace="            if False:  # guard disabled\n"
                 "                # The cap counts the WHOLE path",
             ),
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        if len(reached) > terms.PATH_CAP:\n"
+                find="        if len(reached) > terms.PATH_CAP and not self._folds(reached, trail):\n"
                 "            return ((trail, unresolved(NON_ENUMERABLE)),)\n"
                 "        return tuple(reached)\n",
                 replace="        return tuple(reached)  # guard disabled\n",

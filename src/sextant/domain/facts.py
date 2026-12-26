@@ -685,6 +685,11 @@ class CallSiteFact(BaseModel):
     # what calling it gives, as a class file's `getfield` is not an `invokevirtual`. Absent on
     # every call, and on the JVM.
     read: bool | None = None
+    # Fact schema 32 (approved by the user 2026-12-26): on a Python call whose object is one of
+    # several values (`x = f() if c else g()`, then `x.go()`), that `merge`, as an argument at
+    # that place would name it: `receiver` holds one value id, which no call produces there.
+    # Absent on every other call, and on the JVM.
+    receiver_value: CallArgument | None = Field(default=None, exclude_if=lambda held: held is None)
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

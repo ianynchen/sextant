@@ -23,6 +23,7 @@ from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.elements import Elements
 from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.kept_decorators import KeptDecorators
 from sextant.application.resolve.values.merges import Merges
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
@@ -233,7 +234,8 @@ class Walk:
         self.windows = Windows(walk, self.identity)
         self.elements = Elements(walk, self.windows)
         attributes = AttributeTypes(walk)
-        self.returns = Returns(walk, self.decided, attributes)
+        kept = KeptDecorators(walk)
+        self.returns = Returns(walk, self.decided, attributes, kept)
         self.stated = StatedValues(walk, self.elements)
         self.producers = Producers(
             walk, self.windows, self.returns, self.identity, self.stated, self.decided, own_object
@@ -252,7 +254,7 @@ class Walk:
             together,
         )
         self.bindings = Bindings(
-            walk, outside, self.writes, self.objects, self.identity, attributes, own_object
+            walk, outside, self.writes, self.objects, self.identity, attributes, own_object, kept
         )
         self.parameters = Parameters(walk, self.asker_frames, self.bindings)
 
@@ -489,6 +491,11 @@ class Walk:
                 return self.windows.through_parameter(
                     method, int(str(parameter)), ordinal, trail, frames
                 )
+            several = site.get("receiver_value")
+            if several is not None:
+                # One of several values: read as the same `merge` read as an argument is.
+                here = (SLOT, method, ordinal, RECEIVER)
+                return self.entry(several, method, here, trail, frames)
             receiver = site.get("receiver")
             if receiver is None:
                 return only(trail, unresolved(NOT_READABLE))

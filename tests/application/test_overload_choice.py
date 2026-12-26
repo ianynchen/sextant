@@ -239,3 +239,52 @@ def test_a_library_attribute_written_as_a_descriptor_gives_what_it_gives_an_obje
 ):
     use = f"from shelf import Model\ndef f(m: Model):\n    m.{name}.go()\n"
     assert _owners(tmp_path, "", use, "go", library=_LINK)[0] == [owner]
+
+
+@pytest.mark.parametrize(
+    ("read", "expected"),
+    [
+        # Text is no index of a text or a list: only the item of the `dict` is left, and its type,
+        # which names itself, is not read.
+        ("load(k)['a']", []),
+        ("load(k)['a']['b']", []),
+        ("load(k)[0]", ["str"]),
+        ("load(k)[0][1]", ["str"]),
+        ("load(k)[k]", ["str"]),
+        ("load(k)[1:2]", ["str"]),
+    ],
+)
+def test_a_call_no_overload_accepts_gives_nothing(tmp_path: Path, read: str, expected: list[str]):
+    hub = "type J = dict[str, J] | list[J] | str\ndef load(k) -> J:\n    return unknown(k)\n"
+    use = f"from app.b import load\ndef f(k):\n    held = {read}\n    held.upper()\n"
+    assert _owners(tmp_path, hub, use, "upper")[0] == _named("builtins", expected)
+
+
+_TAKES = (
+    "from typing import overload\nclass One:\n    def go(self): ...\nclass Two: ...\n"
+    "class Pick:\n    def one(self, k: str) -> One: ...\n"
+    "    @overload\n    def at(self, k: str) -> One: ...\n"
+    "    @overload\n    def at(self, k: int) -> One: ...\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [("p.at(k)", ["One"]), ("p.at(1)", ["One"]), ("p.at(None)", []), ("p.one(1)", ["One"])],
+)
+def test_only_a_literal_no_overload_accepts_refuses_the_call(
+    tmp_path: Path, call: str, expected: list[str]
+):
+    # A type the code writes for a value (`k: Two`) may be wrong where nothing checked it against
+    # the library's parameter: the library still gives what it is written to give.
+    use = f"from shelf import Pick, Two\ndef f(p: Pick, k: Two):\n    {call}.go()\n"
+    assert _owners(tmp_path, "", use, "go", library=_TAKES)[0] == _named("shelf", expected)
+
+
+def test_a_builtin_a_module_class_extends_refuses_a_text_key_too(tmp_path: Path):
+    hub = (
+        "class Name(str):\n    def go(self): ...\n"
+        "type J = dict[str, J] | list[J] | str\ndef load(k) -> J:\n    return unknown(k)\n"
+    )
+    use = "from app.b import load\ndef f(k):\n    load(k)['a'].upper()\n"
+    assert _owners(tmp_path, hub, use, "upper")[0] == []

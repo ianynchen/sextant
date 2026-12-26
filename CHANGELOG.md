@@ -35,6 +35,21 @@ here would restate those documents rather than add anything.
 - **A Python lambda's parameter has the type of the place that takes the lambda.** With
   `value_fn: Callable[[Data], str]`, the call in `value_fn=lambda data: data.go()` names `Data.go`. A second
   name of a callable type (`Made = Callable[[T], R]`, `Made[Two, One]`) now gives `One`; it gave `Two`.
+- **A Python call on one of several values names the method of each** (`x = find(n) if n else Speaker()`,
+  then `x.play()`; `(a or b).go()`). The call site has the new key `receiver_value`, which holds the values
+  (fact schema 32).
+- **An object a method makes takes the type arguments its written return states** (`return Rows(One)` in a
+  method written `-> Rows[One]`): `rows.first().go()` names `One.go` alone, where it also named the classes
+  other `Rows` hold.
+- **A method held in a name is that method also where a parent of its class was not read**
+  (`m = tool.run`, then `m(1)`, with `class Tool(ABC)`): the call named the class `run` returns.
+  So is a method a decorator is written to keep (`@override`, `@final`), which hid each plain `run` beside it.
+- **A value of a class the written type excludes no longer names a call** (`def move(old: dict[str, Any])`
+  handed the `dict | str` a JSON reader is written to give): `old["a"]` names `dict.__getitem__` alone, for a
+  parameter and for an attribute, as for a written return before.
+- **An item read with a text key gives no text on a `str`** (`load(k)["a"]["b"]` for a JSON type
+  `dict[str, J] | list[J] | str`): the second read named `str.__getitem__` alone. Where no overload
+  of a method takes the literals the call writes, the method gives nothing.
 - **A Python call `Box[One](...)` of a data class names its constructor**, as `Box(...)` does, and its object
   holds a `One`. Also a class with no written constructor that is handed on and then called. The call of what
   `View.as_view()` gives (`Items.as_view()(request)`) no longer names the constructor of `Items`.

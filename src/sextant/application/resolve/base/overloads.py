@@ -3,6 +3,7 @@ written to be. The overloads are those a library's type header lists, and the `@
 of the project's own code."""
 
 import builtins
+import typing
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -10,8 +11,8 @@ from typing import Any
 from sextant.application.resolve.base.argument_slots import UNPACKED_MAPPING, UNPACKED_SEQUENCE
 from sextant.application.resolve.base.declared_types import own_overloads
 from sextant.application.resolve.base.type_arguments import left_open, substituted
-from sextant.application.resolve.base.value_index import Code
-from sextant.application.resolve.base.written_types import TypeReads, same_type
+from sextant.application.resolve.base.value_index import UNRESOLVED, Answer, Code
+from sextant.application.resolve.base.written_types import TypeReads, bound_owner, same_type
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import (
     ANY_TYPE,
@@ -22,12 +23,15 @@ from sextant.domain.symbols import (
     is_type_descriptor,
     simple_name,
 )
-from sextant.domain.type_solving import CALLABLE_TYPE, CALLABLE_TYPES, bind_arguments
+from sextant.domain.type_solving import CALLABLE_TYPE, CALLABLE_TYPES, TYPED_DICTS, bind_arguments
 
 _NONE = "builtins/None#"
 # Parents a class statement writes that declare nothing a value is checked against.
 _FORMS = frozenset({"typing/Protocol#", "typing_extensions/Protocol#", "typing/Generic#"})
 _BUILTINS = "builtins"
+_TYPING = "typing"
+# The kinds of an argument the call itself writes, whose class is certain.
+_WRITTEN = frozenset({"string", "number", "null"})
 # The number types a value of each is accepted for (the typing specification's promotions).
 _PROMOTED = {
     int: (float, complex),
@@ -79,8 +83,47 @@ class Overloads:
         on an `owner` with the type `arguments`: the return of the overload the call's
         arguments fit, its type variables filled. The overloads the arguments cannot bind to or
         do not fit are out; the first whose every argument fits is the one, else all those left
-        must give one type (`_one_class`). A `*` or `**` argument binds to no one parameter, so
-        every overload is left. None where the method has no overloads or several are left."""
+        must give one type (`_one_class`). None where the method has no overloads or several are
+        left."""
+        left, unpacked = self._left(listed, row, owner, arguments, self_type)
+        returned = [one.returned for one in left] if unpacked else _first_that_fits(left)
+        if not returned:
+            return None
+        if all(same_type(one or {}, returned[0] or {}) for one in returned):
+            return returned[0]
+        return self._one_class(returned, bool(row.get("awaited")))
+
+    def refuse(
+        self,
+        listed: tuple[str, str],
+        row: Mapping[str, Any],
+        owner: str,
+        arguments: tuple[str, ...],
+    ) -> bool:
+        """Whether no overload of the method `listed` takes the arguments the call `row` writes as
+        literals (`d["one"]` on a `str`): the object of the call is of another class. Any other
+        argument decides nothing: the type the code writes for one may be wrong for a library's
+        parameter, which no checker compared."""
+        if len(self._listed.get(listed, ())) < 2:
+            return False
+        given = [
+            one if one.get("kind") in _WRITTEN else {**one, "kind": UNRESOLVED, "source": None}
+            for one in row.get("arguments") or []
+            if isinstance(one, Mapping)
+        ]
+        return not self._left(listed, {**row, "arguments": given}, owner, arguments, None)[0]
+
+    def _left(
+        self,
+        listed: tuple[str, str],
+        row: Mapping[str, Any],
+        owner: str,
+        arguments: tuple[str, ...],
+        self_type: str | None,
+    ) -> tuple[list[_Left], bool]:
+        """The overloads of `listed` that the arguments of the call `row` may run, and whether
+        one of them is a `*` or `**` argument: that binds to no one parameter, so every overload
+        is left."""
         given = [
             CallArgument.model_validate(one)
             for one in row.get("arguments") or []
@@ -121,12 +164,7 @@ class Overloads:
             if False not in fits.values():
                 result = None if result is None else self._filled(result, wanted, typed)
                 left.append(_Left(parameters, wanted, fits, result))
-        returned = [one.returned for one in left] if unpacked else _first_that_fits(left)
-        if not returned:
-            return None
-        if all(same_type(one or {}, returned[0] or {}) for one in returned):
-            return returned[0]
-        return self._one_class(returned, bool(row.get("awaited")))
+        return left, unpacked
 
     def _type_of(self, method: str, argument: Mapping[str, Any]) -> Mapping[str, Any] | None:
         """The written type of an argument; a function with no written return is a callable, and
@@ -192,6 +230,10 @@ class Overloads:
             return False if dotted_package(asked) == _BUILTINS else None
         if dotted_package(held) == dotted_package(asked) == _BUILTINS:
             return _builtin_is_a(simple_name(held), simple_name(asked))
+        if dotted_package(held) == _BUILTINS and dotted_package(asked) == _TYPING:
+            found = _builtin_has(simple_name(held), simple_name(asked))
+            if found is not None:
+                return found
         if dispatch is None:
             return None
         if held != _NONE:
@@ -199,15 +241,34 @@ class Overloads:
             if asked in order:
                 return True
             if unread is not None and unread not in _FORMS:
-                return None
+                return _typed_dict_is(unread, asked)
         if asked == _NONE:
             return False
         if asked not in dispatch.scanned and asked not in dispatch.headers:
             return None
         above, unread = dispatch.order_through_headers(asked)
-        if (unread is not None and unread not in _FORMS) or held in above:
+        if unread is not None and unread not in _FORMS:
+            return _typed_dict_is(unread, held)
+        if held in above:
             return None
         return None if asked in self._protocols else False
+
+    def rules_out(self, written: tuple[Answer, ...], answer: Answer) -> bool:
+        """Whether the class `answer` names is surely none of the `written` types nor below one:
+        what a body gives on a path the call cannot take (`pick(k, two=False)`, whose overload is
+        written `-> One`, does not give the `Two` its body returns for `two=True`). A class the
+        body makes when it runs (`type(name, bases, {})`) is the one it is written to return
+        (`-> type[Self]`)."""
+        held = bound_owner(answer)
+        if held == TYPE_OF_TYPE and not answer.class_object and written:
+            return all(one.class_object for one in written)
+        return bool(written) and all(
+            held is not None
+            and one.class_object == answer.class_object
+            and self.is_a(held, str(bound_owner(one))) is False
+            and self.is_a(str(bound_owner(one)), held) is False
+            for one in written
+        )
 
     def _arguments_fit(self, given: Mapping[str, Any], wanted: Mapping[str, Any]) -> bool | None:
         """Whether `given`, of the class `wanted` names or of one below it, has type arguments
@@ -320,10 +381,30 @@ def _members(written: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     return [*named, {"symbol": _NONE}] if written.get("nullable") else named
 
 
+def _typed_dict_is(unread: str, other: str) -> bool | None:
+    """`Overloads.is_a` for a class whose order ends at `unread`, which nothing read, and the class
+    `other`: an object of a `TypedDict` is a `dict`, so none of any other builtin class."""
+    is_open = unread not in TYPED_DICTS or dotted_package(other) != _BUILTINS
+    return None if is_open or simple_name(other) in ("dict", "object") else False
+
+
+def _builtin(name: str) -> object:
+    return type(None) if name == "None" else getattr(builtins, name, None)
+
+
+def _builtin_has(held: str, protocol: str) -> bool | None:
+    """`Overloads.is_a` for a builtin class and a protocol of `typing` that Python can check
+    (`SupportsIndex`: an `int` is one, a `str` is not), by the classes themselves."""
+    one = _builtin(held)
+    other: Any = getattr(typing, protocol, None)
+    if not isinstance(one, type) or not getattr(other, "_is_runtime_protocol", False):
+        return None
+    return issubclass(one, other)
+
+
 def _builtin_is_a(held: str, asked: str) -> bool | None:
     """`Overloads.is_a` for two builtin classes, by the classes themselves."""
-    one = type(None) if held == "None" else getattr(builtins, held, None)
-    other = type(None) if asked == "None" else getattr(builtins, asked, None)
+    one, other = _builtin(held), _builtin(asked)
     if not isinstance(one, type) or not isinstance(other, type):
         return None
     return issubclass(one, (other,)) or other in _PROMOTED.get(one, ())

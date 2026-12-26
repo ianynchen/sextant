@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     LITERAL,
@@ -23,6 +24,7 @@ from sextant.application.resolve.base.written_types import (
 )
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
+from sextant.application.resolve.values.kept_decorators import KeptDecorators
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.possible_classes import PossibleClasses
 from sextant.application.resolve.values.rows import (
@@ -58,7 +60,9 @@ class Returns:
     One per walk: it holds its walk (`Walking`), which works out every position it reads,
     `Decided` and `AttributeTypes`."""
 
-    def __init__(self, walk: Walking, decided: Decided, attributes: AttributeTypes) -> None:
+    def __init__(
+        self, walk: Walking, decided: Decided, attributes: AttributeTypes, kept: KeptDecorators
+    ) -> None:
         self._walk = walk
         self._attributes = attributes
         self._decided = decided
@@ -66,7 +70,8 @@ class Returns:
         self._types = walk.index.code.fold(TypeReads)
         self._statements = walk.index.code.fold(StatedReturns)
         self._possible = walk.index.code.fold(PossibleClasses)
-        self.written = WrittenResults(walk, attributes)
+        self._overloads = walk.index.code.fold(Overloads)
+        self.written = WrittenResults(walk, attributes, kept)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""
@@ -423,14 +428,21 @@ class Returns:
             # `None` arm of a name written under a test: a `None` handed in and returned under
             # a test (`if t is not None: return t`) stays, as R21 does not cover it (cost:
             # the type a library writes there opens every class under it).
-            if answer.declared and bound_owner(answer) is not None:
+            if bound_owner(answer) and (answer.declared or self._types.leaves_open(answer)):
                 # Two written types hold for the result, the type a declaration in the body
                 # gives (`for p in self.prices` over `Sequence[Price]`) and the function's
                 # written return: where the return names subclasses of it (a `TypeIs` test
-                # chose them, `-> SeatPrice | None`), those are the result (fix round 2).
-                narrower = self._types.narrower_classes(answer, written())
+                # chose them, `-> SeatPrice | None`), those are the result (fix round 2). An
+                # object the body makes is of its own class, and takes the type arguments the
+                # return writes for that class (`return Rows(One)` in `-> Rows[One]`).
+                narrower = self._types.narrower_classes(
+                    answer, written(), subclasses=answer.declared
+                )
                 if narrower:
-                    found.extend((path, one) for one in narrower)
+                    found.extend(
+                        (path, one if answer.declared else replace(answer, arguments=one.arguments))
+                        for one in narrower
+                    )
                     continue
             if (
                 answer.kind != UNRESOLVED
@@ -440,7 +452,7 @@ class Returns:
                     and an_arm_of_a_write(path, callee)
                     and self._types.admits_no_none(callee)
                 )
-                and not (bound_owner(answer) and self.written.rules_out(written(), answer))
+                and not (bound_owner(answer) and self._overloads.rules_out(written(), answer))
             ):
                 found.append((path, answer))
                 continue

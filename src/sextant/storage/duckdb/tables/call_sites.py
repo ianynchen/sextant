@@ -62,7 +62,10 @@ SELECT document_id,
        (payload ->> 'awaited')::BOOLEAN        AS awaited,
        -- Fact schema 32: TRUE where the site is an attribute read, with no parentheses; NULL
        -- on every call and on the JVM.
-       (payload ->> 'read')::BOOLEAN           AS read
+       (payload ->> 'read')::BOOLEAN           AS read,
+       -- Fact schema 32: the several values the call's object is one of, in the argument
+       -- grammar; NULL elsewhere and on the JVM.
+       payload ->  'receiver_value'            AS receiver_value
 FROM raw_facts WHERE kind = 'call_site'
   AND document_id IN (SELECT document_id FROM selected_documents)
 """
@@ -104,6 +107,7 @@ TABLE = Table(
         Column("narrowed_exact", "VARCHAR", PLAIN),
         Column("awaited", "BOOLEAN", PLAIN),
         Column("read", "BOOLEAN", PLAIN),
+        Column("receiver_value", "JSON", GRAMMAR),
     ),
     # `ordinal` alone would tie across callers; `caller` first is what makes
     # the ordering total, the same reason `shape_fields` orders by

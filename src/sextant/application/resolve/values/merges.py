@@ -88,9 +88,9 @@ class Merges:
             return only(trail, unresolved(NON_ENUMERABLE))
         if any(candidate.get(GUARDS) is not None for candidate in candidates):
             return self._chosen_under_tests(candidates, method, origin, trail, frames)
-        root = _root_of(self._index, candidates, method)
-        if root is None and self._walk.reader.declared_types:
+        if self._walk.reader.declared_types:
             return self._typed_candidates(candidates, method, origin, trail, frames)
+        root = _root_of(self._index, candidates, method)
         if root is None:
             passed = self._producers.passed_through(candidates, method, trail, frames)
             if passed is not None:
@@ -224,9 +224,10 @@ class Merges:
         trail: Trail,
         frames: "Frames",
     ) -> tuple[Reached, ...]:
-        """For the type reader, a merge with no root and no test (a `try`/`except` or loop
-        join; one a test chose between is `_chosen_under_tests`') holds what each candidate
-        holds, each on its own path (ruled 2026-12-02). A candidate that is `None` is not the
+        """For the type reader, a merge with no test (a `try`/`except` or loop join; one a
+        test chose between is `_chosen_under_tests`') holds what each candidate holds, each on
+        its own path (ruled 2026-12-02), a root or not: `x` and `x.next()` can be of two
+        classes. A candidate that is `None` is not the
         value where another candidate gives one."""
         reached = [
             one

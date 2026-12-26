@@ -7,12 +7,12 @@ from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.overloads import Overloads
-from sextant.application.resolve.base.type_arguments import names_a_variable, substituted
+from sextant.application.resolve.base.type_arguments import names_a_variable
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
-    UNRESOLVED,
     Answer,
+    Kept,
     Reached,
     Trail,
     ValueIndex,
@@ -21,39 +21,32 @@ from sextant.application.resolve.base.written_types import (
     AWAIT,
     TypeReads,
     bound_owner,
-    same_type,
     type_argument,
 )
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.getters import Getters
+from sextant.application.resolve.values.kept_decorators import KeptDecorators
 from sextant.application.resolve.values.rows import (
     owner_and_name,
 )
 from sextant.application.resolve.values.terms import (
     ANEXT,
     CALL,
-    READ_CALLEES,
     RECEIVER,
     SLOT,
     Frames,
 )
 from sextant.application.resolve.values.walking import Walking
-from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
     ANY_TYPE,
-    TYPE_OF_TYPE,
     bare_descriptor,
     member_field,
     method_descriptor,
     owner_of,
-    with_descriptor,
 )
 from sextant.domain.type_solving import (
-    ASYNC_ITERATORS,
     AWAITABLES,
-    CALLABLE_TYPE,
     CALLABLE_TYPES,
-    COROUTINE,
     GENERATOR,
     TYPED_DICTS,
 )
@@ -68,13 +61,16 @@ _NAMED_READ = ("builtins#", "getattr")
 class WrittenResults:
     """Answers a call with the type its written signature gives. One per walk."""
 
-    def __init__(self, walk: Walking, attributes: AttributeTypes) -> None:
+    def __init__(self, walk: Walking, attributes: AttributeTypes, kept: KeptDecorators) -> None:
         self._walk = walk
         self._attributes = attributes
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
         self._overloads = walk.index.code.fold(Overloads)
         self._getters = walk.index.code.fold(Getters)
+        self._kept = kept
+        # `declared_answers`' memo: a call is asked once for each path its object is reached by.
+        self._typed: Kept[tuple[Any, ...], tuple[Answer, ...]] = Kept()
 
     def result(
         self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
@@ -193,9 +189,31 @@ class WrittenResults:
         call on the class itself (`on_class`) by the call's arguments, as a function's own; a
         library method written as overloads that return different types takes the one the
         call's arguments choose (`Overloads`)."""
-        dispatch = self._index.dispatch
-        if not self._walk.reader.declared_types or dispatch is None:
+        if not self._walk.reader.declared_types or self._index.dispatch is None:
             return ()
+        site = (row["caller"], row["ordinal"], row["name"])
+        key = (*site, owner, body, callee, arguments, on_class)
+        return self._typed.get(
+            key,
+            self._walk.deps,
+            lambda: (
+                self._written_answers(row, owner, body, callee, arguments, on_class),
+                True,
+            ),
+        )
+
+    def _written_answers(
+        self,
+        row: Mapping[str, Any],
+        owner: str | None,
+        body: str | None,
+        callee: str | None,
+        arguments: tuple[str, ...],
+        on_class: bool,
+    ) -> tuple[Answer, ...]:
+        """`declared_answers`, worked out."""
+        dispatch = self._index.dispatch
+        assert dispatch is not None
         name = str(row["name"])
         unfilled = None
         if not arguments and (on_class or row.get("invoke_kind") == "static"):
@@ -216,6 +234,8 @@ class WrittenResults:
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
+                if self._overloads.refuse((declaring, name), row, owner, arguments):
+                    return ()
                 body = method_descriptor(declaring, name, str(row["descriptor"]))
                 chosen = self._chosen(body, row, owner, arguments)
                 written = self._index.declared.declared_returns.get(body)
@@ -223,7 +243,11 @@ class WrittenResults:
                 # No body read: the return a library's type header writes (ruled 2026-12-02,
                 # a written return is the result's type).
                 listed = _listed(self._index, self._types, owner, name)
-                if listed is None or (row.get("read") and self._getters.hands_out(listed)):
+                if (
+                    listed is None
+                    or (row.get("read") and self._getters.hands_out(listed))
+                    or self._overloads.refuse(listed, row, owner, arguments)
+                ):
                     return ()
                 declaring, name = listed
                 body = method_descriptor(declaring, name, str(row["descriptor"]))
@@ -244,7 +268,7 @@ class WrittenResults:
         decorated = f"{owner_of(body)}{name}."
         if (
             decorated in self._index.declared.static_fields
-            and not self._keeps_type(decorated)
+            and not self._kept.keeps_type(decorated)
             # A read on an object runs the getter, which its own declaration describes.
             and not (row.get("read") and self._getters.runs(body))
         ):
@@ -282,23 +306,6 @@ class WrittenResults:
             if self._types.names_variable_of(unfilled, one.arguments)
             else one
             for one in self._answers_of(written)
-        )
-
-    def rules_out(self, written: tuple[Answer, ...], answer: Answer) -> bool:
-        """Whether the class `answer` names is surely none of the `written` types nor below one:
-        what a body gives on a path the call cannot take (`pick(k, two=False)`, whose overload is
-        written `-> One`, does not give the `Two` its body returns for `two=True`). A class the
-        body makes when it runs (`type(name, bases, {})`) is the one it is written to return
-        (`-> type[Self]`)."""
-        held = bound_owner(answer)
-        if held == TYPE_OF_TYPE and not answer.class_object and written:
-            return all(one.class_object for one in written)
-        return bool(written) and all(
-            held is not None
-            and one.class_object == answer.class_object
-            and self._overloads.is_a(held, str(bound_owner(one))) is False
-            and self._overloads.is_a(str(bound_owner(one)), held) is False
-            for one in written
         )
 
     def _chosen(
@@ -352,90 +359,6 @@ class WrittenResults:
             )
             for member, of_class, given in self._types.declared_classes_of(written)
         )
-
-    def _keeps_type(self, decorated: str) -> bool:
-        """Whether every write of the decorated name `decorated` is a decorator call whose
-        decorator's written signature, its type variables filled by what it takes (ruled
-        2026-12-02; `type_solving`), gives a callable whose call gives what the function
-        declares (`def d[F](f: F) -> F`, `def d[**P, T](f: Callable[P, T]) -> Callable[P,
-        T]`, a factory's `singleton(key)(f)` returning such a `d`), applied to the function or
-        to another such call: the function's own declaration still describes the name's
-        call."""
-        if self._index.edges.writers.get(decorated) or self._index.writes.constants.get(decorated):
-            return False
-        produced = self._index.writes.produced.get(decorated, ())
-        return bool(produced) and all(
-            self._kept_return(writer, entry) is not None for writer, entry in produced
-        )
-
-    def _kept_return(self, method: str, entry: Mapping[str, Any]) -> Mapping[str, Any] | None:
-        """What a call of the value `entry` gives where every decorator call that made it
-        keeps it: a function's written return, or what a decorator call on a value that
-        keeps one gives, where its written signature gives the same. None for anything
-        else."""
-        if entry.get("kind") == "lambda":
-            function = bare_descriptor(str(entry.get("symbol")))
-            written = self._index.declared.declared_returns.get(function)
-            if (
-                written is None
-                or with_descriptor(method, function) not in self._index.declared.coroutines
-                or written.get("symbol") in ASYNC_ITERATORS
-            ):
-                return written
-            # A call of an `async def` gives a coroutine of what it writes.
-            unknown = {"symbol": ANY_TYPE}
-            return {"symbol": COROUTINE, "arguments": [unknown, unknown, written]}
-        if entry.get("kind") != UNRESOLVED:
-            return None
-        source = entry.get("source")
-        ordinals = (
-            () if source is None else self._index.edges.producers.get((method, int(source)), ())
-        )
-        site = None if not ordinals else self._index.calls.sites.get((method, min(ordinals)))
-        if site is not None:
-            self._walk.depends((READ_CALLEES, (method, min(ordinals))))
-        callees = (
-            () if site is None else self._index.call_edges.callees.get((method, min(ordinals)), ())
-        )
-        arguments = [] if site is None else site.get("arguments") or []
-        if not callees or len(arguments) != 1:
-            return None
-        (argument,) = arguments
-        given = self._kept_return(method, argument)
-        if given is None:
-            return None
-        taken = TypeRef(symbol=CALLABLE_TYPE, arguments=[TypeRef.model_validate(given)])
-        for callee in callees:
-            written = self._index.declared.declared_returns.get(bare_descriptor(callee))
-            parameter = self._index.declared.declared_parameters.get((callee, 0))
-            if written is None or parameter is None:
-                return None
-            solved = {
-                name: typed.model_dump(exclude_none=True)
-                for name, typed in self._types.type_variables(
-                    [TypeRef.model_validate(parameter)], [taken]
-                ).items()
-            }
-            # The decorator's result, and what calling it gives: a callable's last argument.
-            made = substituted(written, solved)
-            held = made.get("arguments") or []
-            gives = (
-                substituted(held[-1], solved)
-                if made.get("symbol") in CALLABLE_TYPES and held
-                else None
-            )
-            if gives is None or not same_type(_awaited(gives), _awaited(given)):
-                return None
-        return given
-
-
-def _awaited(written: Mapping[str, Any]) -> Mapping[str, Any]:
-    """`written`, each awaitable of a type as one: a decorator that takes `Awaitable[R]` and
-    gives `Coroutine[Any, Any, R]` keeps what awaiting the function's call gives."""
-    held = written.get("arguments") or []
-    if written.get("symbol") not in AWAITABLES or not held:
-        return written
-    return {"symbol": COROUTINE, "arguments": [held[-1]]}
 
 
 def made_on(row: Mapping[str, Any]) -> str | None:

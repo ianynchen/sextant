@@ -163,6 +163,85 @@ def test_a_method_read_and_not_called_is_not_its_result(
     assert owners == [f"{module.replace('.', '/')}/{one}#" for one in classes]
 
 
+@pytest.mark.parametrize("parent", ["", "(ABC)", "(ABC, Shape)"])
+@pytest.mark.parametrize("asynchronous", ["", "async "])
+def test_a_method_held_in_a_name_is_the_method_below_a_parent_not_read(
+    tmp_path: Path, parent: str, asynchronous: str
+):
+    # The class's own `def` comes before any parent in the lookup order, as for a call of it.
+    hub = (
+        "from abc import ABC\nfrom shelf import Shape\n"
+        f"class One:\n    def go(self): ...\nclass Base{parent}:\n    def other(self): ...\n"
+        f"class Tool(Base):\n    {asynchronous}def run(self, x) -> One:\n        return One()\n"
+        "def made(k) -> Tool | None:\n    return Tool()\n"
+    )
+    awaited = "await " if asynchronous else ""
+    use = (
+        f"from app.b import made\n{asynchronous}def f(k):\n    m = made(k).run\n    {awaited}m(1)\n"
+    )
+    owners = _owners(tmp_path, hub, use, "__call__", library="class Shape: ...\n")[0]
+    assert owners == ["app/b/Tool#"]
+
+
+_KEEPS = (
+    "from typing import TypeVar\nF = TypeVar('F')\ndef same(f: F) -> F: ...\ndef other(f): ...\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("above", "below", "expected", "resolutions"),
+    [
+        ("", "@same", ["Low", "Tool"], {"narrowed"}),
+        ("@same", "", ["Low", "Tool"], {"narrowed"}),
+        ("@same", "@same", ["Low", "Tool"], {"narrowed"}),
+        ("", "@other", ["Tool"], {"partial"}),
+    ],
+)
+@pytest.mark.parametrize("asynchronous", ["", "async "])
+def test_a_decorated_method_held_in_a_name_is_the_method_its_decorator_is_written_to_keep(
+    tmp_path: Path,
+    above: str,
+    below: str,
+    expected: list[str],
+    resolutions: set[str],
+    asynchronous: str,
+):
+    # `@same` is a library function with no body read, as `typing.override` and `final` are.
+    hub = (
+        "from shelf import other, same\n"
+        f"class Tool:\n    {above or 'other_name: int'}\n    {asynchronous}def run(self, x) -> One: ...\n"
+        f"class Low(Tool):\n    {below or 'low_name: int'}\n    {asynchronous}def run(self, x) -> One: ...\n"
+    )
+    use = "from app.b import Tool\ndef f(t: Tool):\n    m = t.run\n    m(1)\n"
+    found = _owners(tmp_path, hub, use, "__call__", library=_KEEPS)
+    assert found == ([f"app/b/{one}#" for one in expected], resolutions)
+
+
+@pytest.mark.parametrize("read", ["    def top(self):\n        self.kept.go()\n", ""])
+def test_a_getter_with_a_second_decorator_gives_what_it_returns(tmp_path: Path, read: str):
+    hub = (
+        "from typing import override\nclass Tool:\n    @property\n    def kept(self): ...\n"
+        "class Low(Tool):\n    @property\n    @override\n    def kept(self) -> One:\n"
+        f"        return One()\n{read}"
+    )
+    use = "from app.b import Low\ndef f(t: Low):\n    t.kept.go()\n"
+    caller = "app/b/Low#top(sig_dd69782a)." if read else "app/c#f(sig_dd69782a)."
+    assert _owners(tmp_path, hub, use, "go", caller=caller) == ([_ONE], {"resolved"})
+
+
+def test_a_method_held_in_a_name_is_open_where_a_class_below_has_it_only_from_a_parent_not_read(
+    tmp_path: Path,
+):
+    hub = (
+        "from shelf import Shape\nclass Tool:\n    def run(self, x): ...\n"
+        "class Own(Tool):\n    pass\nclass Other(Shape, Tool):\n    pass\n"
+        "def made(k) -> Tool:\n    return k\n"
+    )
+    use = "from app.b import made\ndef f(k):\n    m = made(k).run\n    m(1)\n"
+    found = _owners(tmp_path, hub, use, "__call__", library="class Shape: ...\n")
+    assert found == (["app/b/Tool#"], {"partial"})
+
+
 @pytest.mark.parametrize("module", ["shelf", "app.b"])
 def test_a_protocol_a_function_is_written_to_give_keeps_the_classes_its_body_gives(
     tmp_path: Path, module: str
@@ -272,3 +351,104 @@ def test_an_object_a_written_class_makes_keeps_its_type_arguments(tmp_path: Path
 def test_a_class_nothing_fills_gives_no_item_type(tmp_path: Path):
     use = "from app.b import Manager\ndef f(rows):\n    Manager.of(rows)().get().go()\n"
     assert _owners(tmp_path, _MADE, use, "go")[0] == []
+
+
+_STORE = """
+from typing import Self
+class Row:
+    @classmethod
+    def load(cls, data) -> Self:
+        return cls()
+class A(Row):
+    def go(self): ...
+class B(Row):
+    def go(self): ...
+class Store[S: Row]:
+    def __init__(self, kind: type[S]):
+        self.kind = kind
+    def one(self, key) -> S | None:
+        return self.kind.load(key)
+    def other(self, key, kind=None) -> S | None:
+        kind = kind or self.kind
+        return kind.load(key)
+class Grouped[S: Row](Store[S]):
+    pass
+class Stores:
+    def a_s(self) -> Grouped[A]:
+        return Grouped(A)
+    @property
+    def b_s(self) -> Grouped[B]:
+        return Grouped(B)
+"""
+
+
+@pytest.mark.parametrize(
+    ("body", "owner"),
+    [
+        ("s.a_s().one(1).go()", "app/b/A#"),
+        ("s.a_s().other(1).go()", "app/b/A#"),
+        ("s.b_s.one(1).go()", "app/b/B#"),
+        ("s.b_s.other(1).go()", "app/b/B#"),
+    ],
+)
+def test_an_object_a_body_makes_takes_the_type_arguments_its_return_writes(
+    tmp_path: Path, body: str, owner: str
+):
+    """`Grouped(A)` in a method written `-> Grouped[A]` holds an `A`: no answer names the class
+    another store holds."""
+    use = f"from app.b import Stores\ndef f(s: Stores):\n    {body}\n"
+    assert _owners(tmp_path, _STORE, use, "go") == ([owner], {"resolved"})
+
+
+_EITHER = "class Below(One): ...\ndef pick(k) -> One | Two:\n    return k\n"
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [("One", ["One"]), ("One | Two", ["One", "Two"]), ("Any", ["One", "Two"])],
+)
+@pytest.mark.parametrize("place", ["parameter", "attribute", "own attribute"])
+def test_a_value_the_written_type_excludes_is_not_what_the_place_holds(
+    tmp_path: Path, place: str, written: str, expected: list[str]
+):
+    # `One` and `Two` are no parents of each other: what is written to hold a `One` holds no
+    # `Two`. `One` has a class below it, so a value may say more than the written type.
+    if place == "parameter":
+        use = f"def f(given: {written}):\n    kept = given\n    kept.go()\ndef g(k):\n    f(pick(k))\n"
+    else:
+        hub = f"class Hub:\n    kept: {written}\n    def __init__(self, k):\n        self.kept = pick(k)\n"
+        read = "    def top(self):\n        self.kept.go()\n"
+        use = hub + (read if place == "own attribute" else "def f(h: Hub):\n    h.kept.go()\n")
+    use = f"from typing import Any\nfrom app.a import One, Two\nfrom app.b import pick\n{use}"
+    caller = (
+        "app/c/Hub#top(sig_dd69782a)." if place == "own attribute" else "app/c#f(sig_dd69782a)."
+    )
+    owners = _owners(tmp_path, _EITHER, use, "go", caller=caller)[0]
+    assert owners == [f"app/a/{one}#" for one in expected]
+
+
+def test_a_function_name_a_module_writes_an_object_for_is_that_object(tmp_path: Path):
+    # Python runs `__get__` for a value found on a class, never for one a module holds.
+    hub = (
+        "from typing import TYPE_CHECKING\nclass Bound:\n    def __call__(self, x): ...\n"
+        "    def __get__(self, one, kind): ...\n"
+        "if TYPE_CHECKING:\n    def run(x) -> One: ...\nelse:\n    run = Bound()\n"
+        "def top():\n    run(1)\n"
+    )
+    use = "from app.b import run\ndef f():\n    run(1)\n"
+    caller = "app/b#top(sig_dd69782a)."
+    assert _owners(tmp_path, hub, use, "__call__", caller=caller)[0] == ["app/b/Bound#"]
+
+
+@pytest.mark.parametrize(
+    ("other", "expected"), [("str", ["Top"]), ("dict[str, One]", ["Top", "dict"])]
+)
+def test_a_typed_dict_is_no_text_and_may_be_a_dict(tmp_path: Path, other: str, expected: list[str]):
+    hub = (
+        "from typing import TypedDict\nclass Top(TypedDict):\n    top: One\n"
+        f"def pick(k) -> Top | {other}:\n    return k\n"
+        "def load(k) -> Top:\n    return pick(k)\n"
+    )
+    use = "from app.b import load\ndef f(k):\n    load(k)['top']\n"
+    owners = _owners(tmp_path, hub, use, "__getitem__")[0]
+    assert [one.rstrip("#").split("/")[-1] for one in owners] == expected

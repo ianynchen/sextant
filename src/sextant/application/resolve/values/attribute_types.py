@@ -38,6 +38,8 @@ class AttributeTypes:
         self._classes = walk.index.code.fold(ClassReads)
         self._getters = walk.index.code.fold(Getters)
         self._possible = walk.index.code.fold(PossibleClasses)
+        # `declared`'s memo: a read is asked once for each path its object is reached by.
+        self._typed: dict[tuple[Any, ...], tuple[Answer, ...]] = {}
 
     def answers(
         self,
@@ -164,6 +166,20 @@ class AttributeTypes:
         own object can be, where they are known; each other class's declaration is left out."""
         if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
+        key = (symbol, on_instance, read_on, own)
+        held = self._typed.get(key)
+        if held is None:
+            held = self._typed[key] = self._written(symbol, on_instance, read_on, own)
+        return held
+
+    def _written(
+        self,
+        symbol: str,
+        on_instance: bool,
+        read_on: tuple[str, tuple[str, ...]] | None,
+        own: frozenset[str] | None,
+    ) -> tuple[Answer, ...]:
+        """`declared`, worked out."""
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
         declaring = self._classes.declaring(symbol)
         owner, arguments = read_on or (None, ())

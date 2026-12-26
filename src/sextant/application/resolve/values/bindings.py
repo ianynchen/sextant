@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.base.declared_types import holds_no_none
+from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.value_index import (
     INIT,
     LITERAL,
@@ -19,6 +20,7 @@ from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.kept_decorators import KeptDecorators
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
 from sextant.application.resolve.values.own_object import OwnObject, WrittenAs
@@ -34,7 +36,7 @@ from sextant.application.resolve.values.terms import (
 )
 from sextant.application.resolve.values.walking import Walking
 from sextant.application.resolve.values.writes import BindingWrites
-from sextant.domain.symbols import bare_descriptor, owner_of
+from sextant.domain.symbols import bare_descriptor, member_field, owner_of
 
 
 class Bindings:
@@ -53,6 +55,7 @@ class Bindings:
         identity: CallIdentity,
         attributes: AttributeTypes,
         own_object: OwnObject,
+        kept: KeptDecorators,
     ) -> None:
         self._walk = walk
         self._attributes = attributes
@@ -64,7 +67,9 @@ class Bindings:
         self._classes = walk.index.code.fold(ClassReads)
         self._types = walk.index.code.fold(TypeReads)
         self._getters = walk.index.code.fold(Getters)
+        self._overloads = walk.index.code.fold(Overloads)
         self._outside = outside
+        self._kept = kept
 
     def binding(
         self,
@@ -152,28 +157,12 @@ class Bindings:
             stated = bool(declared)
         if not written_ones and declared:
             return tuple((trail, answer) for answer in declared)
+        if self._walk.reader.functions and not declared:
+            functions = self._functions(symbol, written_ones, trail, frames, unseen, read_on, own)
+            if functions:
+                return functions
         if not written_ones:
-            if beyond:
-                return only(trail, unresolved(EXTERNAL))
-            # **A name a `def` binds is that function** (Python's rule), for the call reader: a
-            # file importing it reads it as a field, which nothing writes because the `def` is
-            # the binding (`from deps import get_db`, then `Depends(get_db)`). One answer per
-            # function of the name, as a `lambda` entry names its body.
-            named_functions = (
-                self._classes.bound_functions(symbol) if self._walk.reader.functions else ()
-            )
-            if named_functions:
-                return tuple(
-                    (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
-                    for function in named_functions
-                )
-            named = self._classes.named_type_in(symbol)
-            if named is not None:
-                return only(
-                    trail,
-                    Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, class_object=True),
-                )
-            return only(trail, unresolved(NO_WRITER))
+            return self._unwritten(symbol, trail, beyond)
         got, own = self._got_below(symbol, on, own, trail)
         if self._walk.reader.declared_types:
             # Also where the filled type names no class: another object's value is still not this
@@ -213,7 +202,7 @@ class Bindings:
                 for path, answer in reached
                 for typed in (
                     [(path, one) for one in declared]
-                    if answer.kind == UNRESOLVED
+                    if answer.kind == UNRESOLVED or self._overloads.rules_out(declared, answer)
                     else [
                         (path, one)
                         for one in self._types.narrower_classes(
@@ -234,6 +223,56 @@ class Bindings:
                 for one in reached
             ]
         return self._identity.distinct(reached)
+
+    def _functions(
+        self,
+        symbol: str,
+        written_ones: list[str],
+        trail: Trail,
+        frames: "Frames",
+        unseen: bool,
+        read_on: tuple[str, int] | None,
+        own: frozenset[str] | None,
+    ) -> tuple[Reached, ...]:
+        """**A name a `def` binds is that function** (Python's rule), for the call reader: a file
+        importing it reads it as a field, which nothing writes because the `def` is the binding
+        (`from deps import get_db`, then `Depends(get_db)`). One answer per function of the
+        name, as a `lambda` entry names its body. A `def` with a decorator, one of
+        `written_ones`, is what the decorator gives, else the function where the decorator is
+        written to keep it. Empty where the name holds anything but functions."""
+        functions, beyond = self._classes.bound_functions(symbol)
+        if any(self._getters.runs(one) for one in functions) or not (
+            self._classes.defined_only(written_ones) if written_ones else functions
+        ):
+            return ()
+        reached: list[Reached] = []
+        for function in functions:
+            field = member_field(*owner_and_name(function))
+            itself = (trail, Answer(kind=LITERAL, literal_kind=SYMBOL, value=function))
+            if field not in written_ones:
+                reached.append(itself)
+                continue
+            read = list(self._attribute(field, trail, frames, unseen, read_on, own))
+            if owner_of(field) not in self._types.module_types:
+                read = _through_descriptors(self._index, self._types, [field], read)
+            known = all(answer.kind != UNRESOLVED for _, answer in read)
+            reached.extend(read if known or not self._kept.keeps(field, function) else (itself,))
+        if beyond:
+            reached.append((trail, unresolved(EXTERNAL)))
+        return self._identity.distinct(reached)
+
+    def _unwritten(self, symbol: str, trail: Trail, beyond: bool) -> tuple[Reached, ...]:
+        """What a read of `symbol`, which nothing scanned writes and no `def` binds, gives;
+        `beyond`: code not scanned may write it."""
+        if beyond:
+            return only(trail, unresolved(EXTERNAL))
+        named = self._classes.named_type_in(symbol)
+        if named is not None:
+            return only(
+                trail,
+                Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, class_object=True),
+            )
+        return only(trail, unresolved(NO_WRITER))
 
     def _got_below(
         self, symbol: str, on: frozenset[str] | None, own: frozenset[str] | None, trail: Trail
@@ -281,9 +320,15 @@ class Bindings:
             (answer.kind == UNRESOLVED and answer.reason != ESCAPES) or (no_none and answer.null)
             for _, answer in reached
         ]
+        declared = self._parameter_classes(written)
+        # Nor is a value of a class the written type excludes (`old: dict` handed what a call
+        # written `-> dict | str` gives), as a value a body returns against its written return.
+        opened = [
+            is_open or self._overloads.rules_out(declared, answer)
+            for is_open, (_, answer) in zip(opened, reached, strict=True)
+        ]
         if not only_none and not any(opened):
             return reached
-        declared = self._parameter_classes(written)
         if not declared:
             return reached
         # For the owner of a call the written type IS the type (ruled 2026-12-02), as the

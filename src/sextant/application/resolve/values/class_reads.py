@@ -58,7 +58,7 @@ class ClassReads:
         # `namespace_of`'s answers, per field symbol.
         self._namespaces: dict[str, tuple[tuple[str, ...], bool]] = {}
         # `bound_functions`' answers, per field symbol.
-        self._bound: dict[str, tuple[str, ...]] = {}
+        self._bound: dict[str, tuple[tuple[str, ...], bool]] = {}
         # `declaring`'s answers, per field symbol.
         self._declaring: dict[str, tuple[tuple[str, str | None], ...]] = {}
         # `own_object`'s answers, per reading method.
@@ -107,6 +107,16 @@ class ClassReads:
             ):
                 return False
         return True
+
+    def defined_only(self, written_ones: list[str]) -> bool:
+        """Whether each of the fields `written_ones` is a `def` with a decorator and nothing
+        else writes it."""
+        return self.class_body_only(written_ones) and all(
+            owner_and_name(one) in self.named_functions
+            and not self._writes.constants.get(one)
+            and len(self._writes.produced.get(one, ())) == 1
+            for one in written_ones
+        )
 
     def own_kept(
         self, symbol: str, own: frozenset[str]
@@ -366,11 +376,14 @@ class ClassReads:
         self._declaring[symbol] = found
         return found
 
-    def bound_functions(self, symbol: str) -> tuple[str, ...]:
+    def bound_functions(self, symbol: str) -> tuple[tuple[str, ...], bool]:
         """The functions a read of `symbol` that nothing writes names: the `def` the name binds
         on its class and, on each subtype, the first class of its lookup order that defines it
         (an object read as the class may be any subtype, so a handler runs the override, as a
-        method reference on a declared type does). The name alone where no class is read."""
+        method reference on a declared type does), and whether one of those classes has none
+        before a type of its order that was not read, which may define it: a `def` of the class
+        itself comes first, as for a call (`Dispatch.resolve`). The name alone where no class is
+        read."""
         cached = self._bound.get(symbol)
         if cached is not None:
             return cached
@@ -383,14 +396,17 @@ class ClassReads:
             or not self._rules.attributes_by_name
             or not (owner in dispatch.ancestors or owner in dispatch.subtypes)
         ):
-            return found.get((owner, name), ())
+            return found.get((owner, name), ()), False
         methods: dict[str, None] = {}
+        beyond = False
         for type_ in (owner, *dispatch.subtypes.get(owner, ())):
             for each in dispatch.lookup_order(type_):
                 if (each, name) in found:
                     methods.update(dict.fromkeys(found[(each, name)]))
                     break
-        self._bound[symbol] = answer = tuple(methods)
+            else:
+                beyond = beyond or dispatch.order_boundary(type_) is not None
+        self._bound[symbol] = answer = tuple(methods), beyond
         return answer
 
     def named_type_in(self, symbol: str) -> str | None:

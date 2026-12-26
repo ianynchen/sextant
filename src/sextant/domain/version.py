@@ -411,6 +411,8 @@ SEXTANT_VERSION = version("sextant")
 #             written on a parameter alone, and a read of a property on the method's own object
 #             is a site of its getter. In the same version a Python callable's type lists its
 #             parameters before its result, and a `lambda` has the parameter types of its place.
+#             A Python call whose object is one of several values names them in
+#             `receiver_value` (approved by the user 2026-12-26).
 FACT_SCHEMA_VERSION = 32
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

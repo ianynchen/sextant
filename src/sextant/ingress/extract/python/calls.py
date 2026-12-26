@@ -70,6 +70,8 @@ class Callee:
     narrowed: tuple[str, ...] | None = None
     # Beside `narrowed`, the classes an exact-type test ruled out of it (D00 §5, U7).
     narrowed_exact: tuple[str, ...] | None = None
+    # The several values the receiver is one of (D00 §5 `receiver_value`).
+    receiver_value: CallArgument | None = None
 
 
 def target(owner: str | None, name: str) -> CallTarget:
