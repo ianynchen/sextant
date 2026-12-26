@@ -79,8 +79,8 @@ class NamedTargets:
     def owner_of(self, owner: str, name: str, called: bool = False) -> str | None:
         """The class a target of a call of `name` on `owner` names; None where no class of
         its lookup order has it and `name` is `called`, not read, or a class below it has
-        it, or a class of the module that shares a parent with it does (Django makes a
-        relation's manager from the project's). `owner`
+        it, or it is a method of a class of the module that shares a parent with it (Django
+        makes a relation's manager from the project's). `owner`
         itself for a type of the module, one whose order was not all read, and a method the
         language calls (`__iter__`, which another may stand for)."""
         dispatch = self.dispatch
@@ -99,10 +99,16 @@ class NamedTargets:
             return owner
         if called:
             return None
-        below = {*dispatch.subtypes.get(owner, ())}
-        for parent in order[1:]:
-            below.update(dispatch.scanned.intersection(dispatch.subtypes.get(parent, ())))
-        return None if any(self._writes(one, name) for one in below) else owner
+        if any(self._writes(one, name) for one in dispatch.subtypes.get(owner, ())):
+            return None
+        beside = {
+            one
+            for parent in order[1:]
+            for one in dispatch.scanned.intersection(dispatch.subtypes.get(parent, ()))
+        }
+        return (
+            None if any(name in dispatch.declared_names.get(one, ()) for one in beside) else owner
+        )
 
     def _running(self, owner: str, name: str) -> str | None:
         """The class a program makes in place of `owner`, a class only a type checker sees: the

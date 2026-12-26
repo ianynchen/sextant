@@ -1168,3 +1168,16 @@ def test_a_field_of_a_class_below_is_no_member_of_the_library_class(
         f"def f(x: Either):\n    {read}\n"
     )
     assert _owners(tmp_path, "", use, read[2:], library=library)[0] == owners
+
+
+def test_a_field_of_a_class_beside_it_says_nothing_of_the_library_class(tmp_path: Path):
+    """The library sets `gross` on its object; `Line`, which only shares a parent with `Taxed`,
+    has a field of that name."""
+    library = (
+        "class Base: ...\nclass Taxed(Base):\n    def __init__(self, v):\n        self.gross = v\n"
+    )
+    use = (
+        "from shelf import Base, Taxed\nclass Line(Base):\n    gross = str()\n"
+        "def f(x: Taxed):\n    x.gross\n"
+    )
+    assert _owners(tmp_path, "", use, "gross", library=library)[0] == ["shelf/Taxed#"]

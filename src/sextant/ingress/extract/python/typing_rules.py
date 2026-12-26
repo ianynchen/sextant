@@ -337,6 +337,13 @@ def _bare(named: Alias | None) -> TypeRef | None:
     return named.given([])
 
 
+def is_annotated(written: ast.expr | None, scope: TypeScope) -> bool:
+    """Whether `written` is `Annotated[X, ...]`."""
+    return isinstance(written, ast.Subscript) and any(
+        is_typing(target, "Annotated") for target in scope.lookup(written.value)
+    )
+
+
 def alias_type(target: Target, scope: TypeScope) -> Alias | None:
     """The type the alias or type variable `target` of this scope's file is, its own type
     variables left open for the arguments a use of it writes."""

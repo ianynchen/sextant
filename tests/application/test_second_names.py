@@ -173,3 +173,18 @@ def test_a_generic_type_statement_of_a_library(tmp_path: Path, written: str, rea
 def test_a_type_statement_that_takes_any_number_of_types_says_nothing_of_each(tmp_path: Path):
     use = f"{_GENERIC}def f(x: Any_[str, One]):\n    x[1].go()\n"
     assert _owners(tmp_path, "", use, "go")[0] == []
+
+
+def test_a_decorated_overload_is_not_what_the_name_holds(tmp_path: Path):
+    """`@overload` with another decorator (`@override`): the name holds the last `def`, so the
+    first overload's written return is not what each call gives."""
+    use = (
+        "from typing import overload, override\nfrom app.a import One, Two\n"
+        "class Low:\n    def get(self, key): ...\n"
+        "class Top(Low):\n"
+        "    @overload\n    @override\n    def get(self, key: int) -> Two: ...\n"
+        "    @overload\n    @override\n    def get(self, key: str) -> One: ...\n"
+        "    @override\n    def get(self, key):\n        return self.box[key]\n"
+        "def f(x: Top):\n    x.get('a').go()\n"
+    )
+    assert _owners(tmp_path, "", use, "go")[0] != ["app/a/Two#"]
