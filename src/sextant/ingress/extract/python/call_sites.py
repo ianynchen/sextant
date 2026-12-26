@@ -33,6 +33,7 @@ from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
 from sextant.ingress.extract.python.type_refs import constant_type
+from sextant.ingress.extract.python.typing_rules import type_ref
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
@@ -150,13 +151,24 @@ class CallSites:
                 value if name is None else value.model_copy(update={"keyword": name})
             )
             types[position] = typed
-        return self.invoke(
+        result = self.invoke(
             callee,
             arguments,
             scope,
             unpacked=any(isinstance(a, ast.Starred) for a in node.args),
             types=types,
         )
+        self._made_with_type_arguments(node.func, result, scope)
+        return result
+
+    def _made_with_type_arguments(self, func: ast.expr, result: CallArgument, scope: Scope) -> None:
+        """`Box[One](...)` gives a `Box[One]`, whatever its constructor's arguments are."""
+        if not isinstance(func, ast.Subscript) or result.source is None:
+            return
+        owner = self._names.generic_class(func.value, scope)
+        written = None if owner is None else type_ref(func, scope.types)
+        if written is not None and written.symbol == owner:
+            scope.body.returned[result.source] = written
 
     def _argument_type(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
         """The type of an argument: a literal's own class (`None` in `next(xs, None)`), else

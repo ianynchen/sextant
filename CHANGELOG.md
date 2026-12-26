@@ -35,6 +35,9 @@ here would restate those documents rather than add anything.
 - **A Python lambda's parameter has the type of the place that takes the lambda.** With
   `value_fn: Callable[[Data], str]`, the call in `value_fn=lambda data: data.go()` names `Data.go`. A second
   name of a callable type (`Made = Callable[[T], R]`, `Made[Two, One]`) now gives `One`; it gave `Two`.
+- **A Python call `Box[One](...)` of a data class names its constructor**, as `Box(...)` does, and its object
+  holds a `One`. Also a class with no written constructor that is handed on and then called. The call of what
+  `View.as_view()` gives (`Items.as_view()(request)`) no longer names the constructor of `Items`.
 - **Python Celery periodic tasks in settings are read.** Each entry of `CELERY_BEAT_SCHEDULE` is one
   `scheduled_work` row with its task and kind, and the schedule each settings module gives it, read as the
   schedule of `add_periodic_task(...)` is. `app.conf.beat_schedule` is not read.

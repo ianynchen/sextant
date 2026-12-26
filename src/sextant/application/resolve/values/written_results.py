@@ -22,6 +22,7 @@ from sextant.application.resolve.base.written_types import (
     TypeReads,
     bound_owner,
     same_type,
+    type_argument,
 )
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.getters import Getters
@@ -139,6 +140,25 @@ class WrittenResults:
             for _, answer in self._walk.resolve((SLOT, *site, RECEIVER), trail, frames)
         }
         return given.pop() if len(given) == 1 else ()
+
+    def form_arguments(
+        self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
+    ) -> tuple[str, ...]:
+        """The type arguments the subscript `site` of a class writes (`Rows[One]`), each read as
+        the class its value is; `Any` for one that names no class."""
+        if not self._walk.reader.declared_types:
+            return ()
+        given: list[str] = []
+        for slot in range(len(row.get("arguments") or [])):
+            read = {answer for _, answer in self._walk.resolve((SLOT, *site, slot), trail, frames)}
+            one = read.pop() if len(read) == 1 else None
+            named = bound_owner(one) if one is not None and one.class_object else None
+            given.append(
+                type_argument(ANY_TYPE)
+                if one is None or named is None
+                else type_argument(named, one.arguments)
+            )
+        return tuple(given)
 
     def _read_on_the_walk(self, row: Mapping[str, Any]) -> bool:
         """Whether the walk says more of the type arguments of the call's object than is written

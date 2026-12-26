@@ -81,6 +81,12 @@ def _written(typed: TypeRef) -> str:
     return json.dumps(typed.model_dump(mode="json"), sort_keys=True)
 
 
+def type_argument(symbol: str, arguments: Sequence[str] = ()) -> str:
+    """A type argument an `Answer` holds: the class `symbol` with its own type `arguments`."""
+    given = [TypeRef.model_validate(_parsed(one)) for one in arguments]
+    return _written(TypeRef(symbol=symbol, arguments=given))
+
+
 def _given(
     parameters: Sequence[str], arguments: Sequence[Mapping[str, Any]]
 ) -> dict[str, Mapping[str, Any]]:

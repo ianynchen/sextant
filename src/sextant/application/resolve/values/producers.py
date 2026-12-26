@@ -132,7 +132,14 @@ class Producers:
             return self._attribute_read(made, value, trail, frames)
         owner = str(row["owner"])
         return only(
-            trail, Answer(kind=LITERAL, value=owner, literal_kind=SYMBOL, class_object=True)
+            trail,
+            Answer(
+                kind=LITERAL,
+                value=owner,
+                literal_kind=SYMBOL,
+                class_object=True,
+                arguments=self._returns.written.form_arguments(made, row, trail, frames),
+            ),
         )
 
     def _run_here(

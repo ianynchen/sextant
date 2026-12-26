@@ -208,6 +208,15 @@ class Names:
         index = self._state.context.index
         return class_named(self.targets(node, scope), index, index.headers)
 
+    def generic_class(self, node: ast.expr, scope: Scope) -> str | None:
+        """The class with type parameters `node` names, of any file: its subscript is a type,
+        never an item (`Color["RED"]`, an enum, is one)."""
+        if not isinstance(node, ast.Name | ast.Attribute):
+            return None
+        named = self.class_named(node, scope)
+        shape = None if named is None else self._state.hierarchy.shape_of(named)
+        return named if shape is not None and shape.parameters else None
+
     def library_class(self, target: Target) -> bool:
         """Whether `target` is a class a library defines."""
         index = self._state.context.index

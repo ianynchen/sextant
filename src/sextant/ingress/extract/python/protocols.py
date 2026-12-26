@@ -156,8 +156,12 @@ class Protocols:
 
     def _form(self, node: ast.expr, scope: Scope) -> str | None:
         """The one type form `node` names, as `_names_a_type_form` reads it: a class of this
-        file, a builtin class, a typing form or a library class. None where it names none of
-        them, or several: the form is not known, and no call is written for it."""
+        file, a builtin class, a typing form, a library class or a class with type parameters.
+        None where it names none of them, or several: the form is not known, and no call is
+        written for it."""
+        generic = self._names.generic_class(node, scope)
+        if generic is not None:
+            return generic
         if not self._names_a_type_form(node, scope):
             return None
         targets = self._names.targets(node, scope)
@@ -165,11 +169,13 @@ class Protocols:
 
     def _names_a_type_form(self, node: ast.expr, scope: Scope) -> bool:
         """Whether `node` names a class or one of typing's forms, whose subscript is a
-        type: a class of this file, a builtin, a typing form, or a class a library
-        defines. A name imported from another file of the module may be a class too; the
-        resolver tells (ruling R37)."""
+        type: a class of this file, a builtin, a typing form, a class a library defines, or a
+        class of another file that has type parameters. Any other name imported from a file of
+        the module may be a class too; the resolver tells (ruling R37)."""
         if not isinstance(node, ast.Name | ast.Attribute):
             return False
+        if self._names.generic_class(node, scope) is not None:
+            return True
         targets = self._names.targets(node, scope)
         return bool(targets) and all(
             t.kind == "class"

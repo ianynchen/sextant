@@ -106,7 +106,7 @@ def test_a_declared_union_is_each_of_its_classes(tmp_path: Path):
 def test_a_call_of_a_declared_class_object_constructs_it(tmp_path: Path):
     """A declared `-> type[User]` is the class (A11; the facts keep `type[...]`), so
     `m.kind()()`, with `m` bound by the resolver, constructs a `User`: never `User.__call__`.
-    No constructor of `User` is written, so no edge, and the row says why."""
+    No code writes a constructor of `User`, so the call ends at its own, as `User()` does."""
     workspace = _resolved(
         tmp_path,
         {
@@ -117,11 +117,8 @@ def test_a_call_of_a_declared_class_object_constructs_it(tmp_path: Path):
         },
     )
     site = _site(workspace, "app/b#f(sig_dd69782a).", "__call__")
-    ((owner, _, reason),) = _rows(workspace, site)
-    assert (owner, reason) == (None, "not_readable")
-    (row,) = _bound(workspace, site)
-    assert "calling it constructs it" in str(row["detail"])
-    assert not [row for row in _edges(workspace, site) if row["callee"]]
+    (edge,) = _edges(workspace, site)
+    assert (edge["target"], edge["callee"]) == ("app/a/User#<init>(sig_dd69782a).", None)
     workspace.close()
 
 

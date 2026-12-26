@@ -1284,8 +1284,8 @@ def test_a_type_of_x_value_is_the_class_so_syntax_calls_reach_no_instance_method
 
 
 def test_a_module_alias_of_a_class_is_the_class_too(tmp_path: Path):
-    """`Alias = Repo` in a third file: a read of `Alias` takes that write, which names the
-    class, so `Alias[User]` is a type form on that arm too."""
+    """`Alias = Repo` in a third file: `Alias` is the class, so `Alias[User]` is a type form
+    of it."""
     workspace = _resolved(
         tmp_path,
         {
@@ -1300,10 +1300,12 @@ def test_a_module_alias_of_a_class_is_the_class_too(tmp_path: Path):
             ),
         },
     )
-    site = _site(workspace, "app/run#f(sig_dd69782a).", "__getitem__")
-    assert [(row["owner"], row["reason"]) for row in _bound(workspace, site)] == [
-        (None, "not_readable")
-    ]
+    site = _site(workspace, "app/run#f(sig_dd69782a).", "__class_getitem__")
+    assert "app/models/Repo#__class_getitem__(sig_dd69782a)." in {
+        str(row["target"])
+        for row in workspace.query("call_edges")
+        if (row["caller"], row["ordinal"]) == site
+    }
     assert _GETITEM not in {str(row["callee"]) for row in workspace.query("call_edges")}
     workspace.close()
 

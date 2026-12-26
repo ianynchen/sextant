@@ -169,21 +169,12 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
             # Calling a class constructs it (ruling R37): the call runs the class's
             # constructor, found by its lookup order, never the instance's `__call__`. A
             # written `type[X]` may hold a subclass too, as `cls()` may (A11).
+            if path.passed():
+                # `Items.as_view()` stands for `Items`, and what it gives is a function.
+                found.append((path_id, None, NOT_READABLE, _passed_detail(name, owner)))
+                continue
             built = _constructors(index, site, owner, virtual=ended.declared)
-            if built:
-                functions.extend(body for body in built if body not in functions)
-            else:
-                found.append(
-                    (
-                        path_id,
-                        None,
-                        NOT_READABLE,
-                        (
-                            f"receiver of {name} is the class {bare_descriptor(owner)} itself: "
-                            "calling it constructs it, and no constructor of it was read"
-                        ),
-                    )
-                )
+            functions.extend(body for body in built if body not in functions)
         elif owner is not None and name in _PROTOCOL and ended is not None and ended.class_object:
             found.append(
                 (
@@ -279,8 +270,6 @@ def _members(
         if of_class and name == _CALL:
             built = _constructors(index, site, member, virtual=True)
             functions.extend(body for body in built if body not in functions)
-            if not built:
-                found.append(("", None, NOT_READABLE, detail))
         elif of_class and name in _PROTOCOL:
             found.append(("", None, NOT_READABLE, _class_object_detail(name, member)))
         else:
@@ -328,13 +317,24 @@ def _constructors(
 ) -> list[str]:
     """The constructor bodies a call of the class `owner` runs: its `<init>` by lookup
     order, as a construction of it is dispatched; `virtual`, of `owner` or any subclass, as
-    the scanner writes `cls()` and a call of a value written `type[X]` (R37)."""
+    the scanner writes `cls()` and a call of a value written `type[X]` (R37). A class whose
+    constructor no code writes (a data class) or no one read is still constructed: its own
+    `<init>`, as a call of the class by its name is written."""
     dispatch = index.dispatch
-    if dispatch is None:
-        return []
     kind = VIRTUAL if virtual else "special"
     construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": kind}
-    return [bare_descriptor(callee) for callee in dispatch.candidates(construction)]
+    written = [] if dispatch is None else dispatch.candidates(construction)
+    return [bare_descriptor(callee) for callee in written] or [
+        method_descriptor(owner, "<init>", str(site["descriptor"]))
+    ]
+
+
+def _passed_detail(name: str, owner: str) -> str:
+    """Why a call of what a stated call gives for a class constructs no object of it."""
+    return (
+        f"receiver of {name} is what a library call gives for the class {bare_descriptor(owner)}, "
+        "which is not read, not the class itself"
+    )
 
 
 def _class_object_detail(name: str, owner: str) -> str:
