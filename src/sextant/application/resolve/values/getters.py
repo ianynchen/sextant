@@ -29,8 +29,19 @@ class Getters:
         self._writes = code.writes
         self._declared = code.declared.declared_fields
         self._functions = {owner_and_name(one): one for one in _getters(code)}
+        # Every function a call takes first: a decorator's, above all.
+        self._taken = {
+            owner_and_name(bare_descriptor(str(arguments[0].get("symbol"))))
+            for site in code.calls.rows
+            if (arguments := site.get("arguments")) and arguments[0].get("kind") == "lambda"
+        }
         self._names = {name for _, name in self._functions}
         self._split: dict[tuple[str, frozenset[str]], tuple[tuple[str, ...], frozenset[str]]] = {}
+
+    def hands_out(self, method: tuple[str, str]) -> bool:
+        """Whether a read of the library method `method` (its class, its name) gives the function
+        itself (`poll = device.poll`): no decorator above it may make it a value of another type."""
+        return method not in self._taken
 
     def split(self, name: str, classes: frozenset[str]) -> tuple[tuple[str, ...], frozenset[str]]:
         """The getters a read of `name` runs on the objects of `classes`, and the classes whose

@@ -1,9 +1,11 @@
 """Reads what a call is written to give: the declared return of what it names, or the written
 signature of a library method no body of which is read (`Returns` reads the bodies)."""
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
+from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.type_arguments import substituted
 from sextant.application.resolve.base.value_index import (
     LITERAL,
@@ -21,6 +23,7 @@ from sextant.application.resolve.base.written_types import (
     same_type,
 )
 from sextant.application.resolve.values.attribute_types import AttributeTypes
+from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.rows import (
     owner_and_name,
 )
@@ -54,6 +57,7 @@ from sextant.domain.type_solving import (
 
 # The reads of one item of a `TypedDict` by its key (`WrittenResults._item`).
 _ITEMS = frozenset({"__getitem__", "get"})
+_TUPLE = "builtins/tuple#"
 
 
 class WrittenResults:
@@ -64,6 +68,8 @@ class WrittenResults:
         self._attributes = attributes
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
+        self._overloads = walk.index.code.fold(Overloads)
+        self._getters = walk.index.code.fold(Getters)
 
     def result(
         self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
@@ -73,14 +79,8 @@ class WrittenResults:
         else, for an object another call gives (`d["a"][0]`, `iter(xs)`), those the walk reads
         on each path. Empty where a path names no class."""
         owner = str(row["owner"])
-        given = self._types.receiver_arguments(row)
-        if (
-            given
-            or row.get("receiver") is None
-            or row.get("receiver_field") is not None
-            or not self._walk.reader.declared_types
-            or not self._types.class_parameters.get(owner)
-        ):
+        if not self._read_on_the_walk(row):
+            given = self._types.receiver_arguments(row)
             return tuple(
                 (trail, one) for one in self.declared_answers(row, owner, None, arguments=given)
             )
@@ -92,6 +92,37 @@ class WrittenResults:
                 return ()
             found.extend((path, one) for one in declared)
         return tuple(found)
+
+    def arguments_of(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any] | None,
+        trail: Trail,
+        frames: "Frames",
+    ) -> tuple[str, ...]:
+        """The type arguments of the object the call `row` is made on, where every path to it
+        gives the same: a `Rows[One]` that another call gives (`rows.same().get()`)."""
+        if row is None or row.get("owner") is None or not self._read_on_the_walk(row):
+            return () if row is None else self._types.receiver_arguments(row)
+        owner = str(row["owner"])
+        given = {
+            answer.arguments if bound_owner(answer) == owner else ()
+            for _, answer in self._walk.resolve((SLOT, *site, RECEIVER), trail, frames)
+        }
+        return given.pop() if len(given) == 1 else ()
+
+    def _read_on_the_walk(self, row: Mapping[str, Any]) -> bool:
+        """Whether the walk says more of the type arguments of the call's object than is written
+        at the call: another call gives the object, or what is written names a type variable of
+        the caller's class (`kept: list[T]`), which the caller's own object fills."""
+        if not self._walk.reader.declared_types or not self._types.class_parameters.get(
+            str(row["owner"])
+        ):
+            return False
+        given = self._types.receiver_arguments(row)
+        if not given:
+            return row.get("receiver") is not None and row.get("receiver_field") is None
+        return self._types.names_variable_of(owner_of(bare_descriptor(str(row["caller"]))), given)
 
     def declared_answers(
         self,
@@ -110,7 +141,7 @@ class WrittenResults:
         type, `None`, a type variable left unfilled, a type the file did not name. The class's
         own type variables are filled by the receiver's type `arguments` (A12, `mapped`); a
         library method written as overloads that return different types takes the one the
-        call's arguments choose (`overload`)."""
+        call's arguments choose (`Overloads`)."""
         dispatch = self._index.dispatch
         if not self._walk.reader.declared_types or dispatch is None:
             return ()
@@ -119,31 +150,34 @@ class WrittenResults:
             item = self._item(row, owner, arguments)
             if item:
                 return item
-        written = None if body is None else self._index.declared.declared_returns.get(body)
-        if written is not None and body is not None and owner is not None:
-            written = self._types.mapped(
-                written, owner, owner_of(body), arguments, self_type=made_on(row)
-            )
-        if written is not None and callee is not None:
-            written = self._types.solved(written, row, callee)
+        written = None if body is None else self._chosen(body, row, owner, arguments)
+        if written is None and body is not None:
+            written = self._index.declared.declared_returns.get(body)
+            if written is not None and owner is not None:
+                written = self._types.mapped(
+                    written, owner, owner_of(body), arguments, self_type=made_on(row)
+                )
+            if written is not None and callee is not None:
+                written = self._types.solved(written, row, callee)
         if written is None and owner is not None:
             declaring, _ = dispatch.resolve(owner, name, str(row["descriptor"]))
             if declaring is not None:
-                written = self._index.declared.declared_returns.get(
-                    method_descriptor(declaring, name, str(row["descriptor"]))
-                )
+                body = method_descriptor(declaring, name, str(row["descriptor"]))
+                chosen = self._chosen(body, row, owner, arguments)
+                written = self._index.declared.declared_returns.get(body)
             else:
                 # No body read: the return a library's type header writes (ruled 2026-12-02,
                 # a written return is the result's type).
                 listed = _listed(self._index, self._types, owner, name)
-                if listed is None:
+                if listed is None or (row.get("read") and self._getters.hands_out(listed)):
                     return ()
                 declaring, name = listed
-                written = self._types.function_returns.get(listed) or self._types.overload(
-                    listed, row
-                )
-            body = method_descriptor(declaring, name, str(row["descriptor"]))
-            if written is not None:
+                body = method_descriptor(declaring, name, str(row["descriptor"]))
+                written = self._types.function_returns.get(listed)
+                chosen = None if written else self._chosen(body, row, owner, arguments)
+            if chosen is not None:
+                written = chosen
+            elif written is not None:
                 written = self._types.mapped(
                     written, owner, declaring, arguments, self_type=made_on(row)
                 )
@@ -182,15 +216,46 @@ class WrittenResults:
             written = held[-1]
         return self._answers_of(written)
 
+    def rules_out(self, written: tuple[Answer, ...], answer: Answer) -> bool:
+        """Whether the class `answer` names is surely none of the `written` types nor below one:
+        what a body gives on a path the call cannot take (`pick(k, two=False)`, whose overload is
+        written `-> One`, does not give the `Two` its body returns for `two=True`)."""
+        held = bound_owner(answer)
+        return bool(written) and all(
+            held is not None
+            and one.class_object == answer.class_object
+            and self._overloads.is_a(held, str(bound_owner(one))) is False
+            and self._overloads.is_a(str(bound_owner(one)), held) is False
+            for one in written
+        )
+
+    def _chosen(
+        self, method: str, row: Mapping[str, Any], owner: str | None, arguments: tuple[str, ...]
+    ) -> Mapping[str, Any] | None:
+        """What the overload of `method` that the call runs gives on an `owner`
+        (`Overloads.returned`); None where the method has none, or which one is not known."""
+        listed = owner_and_name(method)
+        return self._overloads.returned(
+            listed, row, owner or listed[0], arguments, self_type=made_on(row)
+        )
+
     def _item(
         self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...]
     ) -> tuple[Answer, ...]:
         """What `d["one"]` and `d.get("one")` give where the class `owner` of `d` is a
         `TypedDict`: the type it writes for the key `one`, as an attribute's. Empty for a key
         that is no written text or that no class writes, for any other class, and for a default
-        that is not `None`, which may be another type."""
+        that is not `None`, which may be another type. `t[1]` on a `tuple[A, B]` is a `B`."""
         dispatch = self._index.dispatch
         given = row.get("arguments") or []
+        if (
+            owner == _TUPLE
+            and len(arguments) > 1
+            and [one.get("kind") for one in given] == ["number"]
+        ):
+            at = given[0]["value"]
+            inside = isinstance(at, int) and -len(arguments) <= at < len(arguments)
+            return self._answers_of(json.loads(arguments[at])) if inside else ()
         if (
             dispatch is None
             or not given

@@ -54,6 +54,28 @@ def _abstract(row: Mapping[str, Any]) -> bool:
     return isinstance(modifiers, dict) and bool(modifiers.get("abstract"))
 
 
+def own_overloads(
+    workspace: Workspace,
+) -> dict[tuple[str, str], tuple[tuple[tuple[Any, ...], Mapping[str, Any] | None], ...]]:
+    """Each function's `@overload` stubs the module writes, `(owner, name)`, in order, each
+    `(parameters, returns)` as `header_overloads` holds a library's."""
+    found: dict[tuple[str, str], list[tuple[tuple[Any, ...], Mapping[str, Any] | None]]] = {}
+    for row in workspace.query("method_declarations"):
+        bare = bare_descriptor(str(row["symbol"]))
+        owner = owner_of(bare)
+        if owner is None or not _abstract(row):
+            continue
+        signature = row["signature"]
+        signature = json.loads(signature) if isinstance(signature, str) else signature
+        found.setdefault((owner, method_name(bare)), []).append(
+            (
+                tuple(_parameter_entries(row)),
+                signature.get("returns") if isinstance(signature, dict) else None,
+            )
+        )
+    return {key: tuple(stubs) for key, stubs in found.items() if len(stubs) > 1}
+
+
 def written_parameter_types[R: Mapping[str, Any]](
     rows: Sequence[R],
 ) -> dict[tuple[str, int], Mapping[str, Any]]:

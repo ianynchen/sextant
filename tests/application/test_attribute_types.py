@@ -1181,3 +1181,18 @@ def test_a_field_of_a_class_beside_it_says_nothing_of_the_library_class(tmp_path
         "def f(x: Taxed):\n    x.gross\n"
     )
     assert _owners(tmp_path, "", use, "gross", library=library)[0] == ["shelf/Taxed#"]
+
+
+def test_a_written_item_type_is_the_type_whatever_value_is_given(tmp_path: Path):
+    """`self.kept: dict[str, One] = ones.data`: the parent class writes `data` as a
+    `dict[str, D]`, and each of its subclasses fills `D` with its own class."""
+    hub = (
+        "from collections import UserDict\n"
+        "class Base[D](UserDict[str, D]):\n    data: dict[str, D]\n"
+        "class Ones(Base[One]): ...\nclass Twos(Base[Two]): ...\n"
+        "class Hub:\n    kept: dict[str, One]\n"
+        "    def load(self):\n        ones = Ones()\n        self.kept = ones.data\n"
+        "    def one(self, key: str):\n        return self.kept.get(key)\n"
+    )
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.one('a').go()\n"
+    assert _owners(tmp_path, hub, use, "go")[0] == [_ONE]

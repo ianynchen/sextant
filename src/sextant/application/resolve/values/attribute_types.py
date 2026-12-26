@@ -238,19 +238,22 @@ class AttributeTypes:
 
     def says_no_more(self, answer: Answer, written: tuple[Answer, ...]) -> Answer | None:
         """The one of the `written` types that `answer` says no more than: that type itself, or an
-        object of exactly its class where no class is below it. None where there is no such one."""
+        object of exactly its class where no class is below it. What it holds is what is written
+        (`kept: dict[str, One]` is no `dict[str, Two]`, whatever value it is given). None where
+        there is no such one."""
         dispatch, held = self._index.dispatch, bound_owner(answer)
         below = dispatch is None or held is None or bool(dispatch.subtypes.get(held))
         if held is None or (below and not answer.declared):
             return None
-        for one in written:
-            if (
-                bound_owner(one) == held
-                and one.class_object == answer.class_object
-                and answer.arguments in ((), one.arguments)
-            ):
+        same = [
+            one
+            for one in written
+            if bound_owner(one) == held and one.class_object == answer.class_object
+        ]
+        for one in same:
+            if answer.arguments in ((), one.arguments):
                 return one
-        return None
+        return same[0] if len(same) == 1 and not self._types.leaves_open(same[0]) else None
 
     def _read_on_object(
         self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]

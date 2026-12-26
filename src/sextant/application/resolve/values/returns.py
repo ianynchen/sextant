@@ -24,6 +24,7 @@ from sextant.application.resolve.base.written_types import (
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
+from sextant.application.resolve.values.possible_classes import PossibleClasses
 from sextant.application.resolve.values.rows import (
     called_function,
     made_on_self,
@@ -38,6 +39,7 @@ from sextant.application.resolve.values.terms import (
     RECEIVER,
     RESULT_CALLS,
     RETURN_OF,
+    RUNS_ON,
     SLOT,
     Frames,
 )
@@ -63,6 +65,7 @@ class Returns:
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
         self._statements = walk.index.code.fold(StatedReturns)
+        self._possible = walk.index.code.fold(PossibleClasses)
         self.written = WrittenResults(walk, attributes)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
@@ -213,11 +216,17 @@ class Returns:
         for callee in dispatch.candidates({**row, "owner": owner}):
             if only is not None and bare_descriptor(callee) not in only:
                 continue
-            selfish = self.self_answers(row, callee, owner)
+            if not self._possible.runs(callee, owner, arguments):
+                continue
+            selfish = self.self_answers(row, callee, owner, arguments)
             if selfish:
                 found = True
                 reached.extend((path, answer) for answer in selfish)
                 continue
+            on = Step(
+                (RUNS_ON, callee, site, self._possible.of(owner, arguments), (owner, arguments)),
+                RUNS_ON,
+            )
             for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 found = True
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
@@ -226,10 +235,16 @@ class Returns:
                     continue
                 inner = frames + ((callee, (method, ordinal)),)
                 for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
+                    # The body runs on the object this path found, which its facts do not name.
+                    found_on = (*ran, on)
+                    read = self._walk.entry(
+                        entry, callee, (RETURN_OF, callee, return_ordinal), found_on, inner
+                    )
                     reached.extend(
                         self.typed_returns(
-                            self._walk.entry(
-                                entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
+                            tuple(
+                                (tuple(step for step in one if step != on), answer)
+                                for one, answer in read
                             ),
                             site,
                             callee,
@@ -278,11 +293,31 @@ class Returns:
         )
         return (*held, *((path, one) for one in written if one not in known), *(read or ()))
 
+    def itself(
+        self,
+        produced: tuple[str, int],
+        row: Mapping[str, Any] | None,
+        callee: str,
+        trail: Trail,
+        arguments: tuple[str, ...],
+    ) -> tuple[Reached, ...] | None:
+        """`self_answers` of a call whose class the facts name, on the path they are reached by;
+        None where there is none."""
+        answers = () if row is None else self.self_answers(row, callee, row["owner"], arguments)
+        if not answers:
+            return None
+        merged = combine(trail, (Step((RETURN_OF, *produced), f"{callee} returns Self"),))
+        return () if merged is None else tuple((merged, answer) for answer in answers)
+
     def self_answers(
-        self, row: Mapping[str, Any], callee: str, owner: object
+        self,
+        row: Mapping[str, Any],
+        callee: str,
+        owner: object,
+        arguments: tuple[str, ...] = (),
     ) -> tuple[Answer, ...]:
         """For the type reader, what a call of a method declared `-> Self` gives on this
-        path: the class the call was made through, `owner` — exactly, where the walk bound
+        path: the class the call was made through, `owner` with its type `arguments` — exactly, where the walk bound
         it; where the call is made on the method's own receiver (`self.m()`, `cls.m()`, no
         receiver in the facts), that class or any subclass, one answer each (ruling R37's
         list). The body is not read for it: what it builds (`cls()`) is that same class.
@@ -305,7 +340,10 @@ class Returns:
                 replace(answer, declared=True) if answer.kind == LITERAL else answer
                 for _, answer in constructed_through(self._index, named, ())
             )
-        return (Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, declared=True),)
+        given = arguments if named == owner else ()
+        return (
+            Answer(kind=LITERAL, value=named, literal_kind=SYMBOL, declared=True, arguments=given),
+        )
 
     def typed_returns(
         self,
@@ -368,11 +406,15 @@ class Returns:
                 if narrower:
                     found.extend((path, one) for one in narrower)
                     continue
-            if answer.kind != UNRESOLVED and not (
-                answer.kind == ABSENT
-                and answer.null
-                and an_arm_of_a_write(path, callee)
-                and self._types.admits_no_none(callee)
+            if (
+                answer.kind != UNRESOLVED
+                and not (
+                    answer.kind == ABSENT
+                    and answer.null
+                    and an_arm_of_a_write(path, callee)
+                    and self._types.admits_no_none(callee)
+                )
+                and not (bound_owner(answer) and self.written.rules_out(written(), answer))
             ):
                 found.append((path, answer))
                 continue

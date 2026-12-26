@@ -21,7 +21,7 @@ from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.objects import Objects
 from sextant.application.resolve.values.outside import OutsideReads
-from sextant.application.resolve.values.own_object import OwnObject
+from sextant.application.resolve.values.own_object import OwnObject, WrittenAs
 from sextant.application.resolve.values.paths import declared_as, only, unresolved
 from sextant.application.resolve.values.rows import owner_and_name
 from sextant.application.resolve.values.terms import (
@@ -74,6 +74,7 @@ class Bindings:
         unseen: bool = False,
         read_on: tuple[str, int] | None = None,
         own: frozenset[str] | None = None,
+        written_as: WrittenAs | None = None,
     ) -> tuple[Reached, ...]:
         """A value read out of a named mutable location (§5a: a binding, never a field —
         it is a field in one language, a module-level variable in another, a package var
@@ -132,10 +133,15 @@ class Bindings:
         # on every type of the read's namespace (ruling R33), one answer per class. A write
         # whose value the walk reads no type of, a write by code nothing scanned, and no write
         # at all (a dataclass's generated `__init__`) take it.
-        on = own if read_on is None else self._own_classes(symbol, trail, frames)
+        on = own
+        if frames and (unseen or read_on is not None):
+            # Read through the call of the innermost frame (`Objects.object_site`).
+            on = self._own_classes(symbol, trail, frames)
+            written_as = self._own_object.written_as(symbol, frames[-1][0], trail, frames)
         declared = self._attributes.declared(
             symbol,
             bool(written_ones) and not self._classes.class_body_only(written_ones),
+            written_as,
             own=on,
         )
         stated = bool(declared) and self._attributes.typed_on(symbol, on)

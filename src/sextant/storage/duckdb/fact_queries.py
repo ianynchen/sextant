@@ -472,6 +472,16 @@ FACT_QUERIES = {
     "module_types": """
         SELECT symbol FROM symbols WHERE construct_kind = 'module' ORDER BY symbol
     """,
+    # Every Python `Protocol`, the module's own and each library's read by its type header: a
+    # class is an object of one by the methods it has, with no parent written.
+    "protocols": """
+        SELECT symbol FROM symbols WHERE construct_kind = 'protocol'
+        UNION
+        SELECT payload ->> 'symbol' AS symbol FROM raw_facts
+        WHERE kind = 'type_header' AND (payload ->> 'construct_kind') = 'protocol'
+          AND document_id IN (SELECT document_id FROM selected_documents)
+        ORDER BY symbol
+    """,
     # Each class statement's keyword arguments (fact schema 12, task 9c review C1): a module
     # class's off its `symbol` fact, a library class's off its type header.
     "class_keywords": """

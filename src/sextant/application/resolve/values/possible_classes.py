@@ -4,6 +4,7 @@ that is an object of another type (`Live(Base[Reading])` is no `Base[Order]`).""
 from sextant.application.resolve.base.value_index import Code
 from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.domain.symbols import bare_descriptor, owner_of
 
 
 class PossibleClasses:
@@ -24,6 +25,16 @@ class PossibleClasses:
             found = frozenset(one for one in below if self._may_be(one, owner, arguments))
             self._found[owner, arguments] = found
         return found
+
+    def runs(self, body: str, owner: str, arguments: tuple[str, ...]) -> bool:
+        """Whether a call on an `owner` with the type `arguments` can run `body`, a method: not
+        the override of a class below that the object cannot be of."""
+        declaring = owner_of(bare_descriptor(body))
+        return (
+            not arguments
+            or declaring in self.of(owner, arguments)
+            or declaring not in self._classes.type_and_below(owner)
+        )
 
     def _may_be(self, below: str, owner: str, arguments: tuple[str, ...]) -> bool:
         """Whether an `owner` with the type `arguments` can be a `below`: not where that class

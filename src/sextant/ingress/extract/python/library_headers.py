@@ -96,6 +96,30 @@ class _WholeModule:
 WHOLE_MODULE = _WholeModule()
 
 
+def _below_stubs(facts: Sequence[Fact]) -> frozenset[int]:
+    """The functions written below `@overload` stubs of the same name, by identity: a type
+    checker reads the stubs alone, so they say no type of a call."""
+    stubbed: set[str] = set()
+    hidden: set[int] = set()
+    functions = (ConstructKind.METHOD, ConstructKind.CONSTRUCTOR)
+    for fact in facts:
+        if not isinstance(fact, SymbolFact) or fact.construct_kind not in functions:
+            continue
+        if (fact.modifiers or {}).get("abstract"):
+            stubbed.add(fact.symbol)
+        elif fact.symbol in stubbed:
+            hidden.add(id(fact))
+    return frozenset(hidden)
+
+
+def _header_method(name: str, fact: SymbolFact) -> HeaderMethod:
+    if fact.signature is None:
+        return HeaderMethod(name=name)
+    return HeaderMethod(
+        name=name, returns=fact.signature.returns, parameters=fact.signature.parameters
+    )
+
+
 class LibraryHeaders:
     """The type headers of the library types one scan's modules refer to, read through the
     one `Libraries` object of the scan."""
@@ -373,6 +397,7 @@ class LibraryHeaders:
         module_body = method_descriptor(module_type, CLINIT, PY_SIGNATURE)
         kept: list[Fact] = []
         methods: dict[str, list[HeaderMethod]] = {}
+        hidden = _below_stubs(read.facts)
         keywords: dict[str, list[CallArgument] | None] = {}
         called: list[str] = []
         for fact in read.facts:
@@ -410,13 +435,8 @@ class LibraryHeaders:
                         returned: set[str] = set()
                         _type_symbols(fact.signature.returns, returned)
                         called.extend(sorted(returned))
-                    methods.setdefault(holder, []).append(
-                        HeaderMethod(
-                            name=name,
-                            returns=None if fact.signature is None else fact.signature.returns,
-                            parameters=[] if fact.signature is None else fact.signature.parameters,
-                        )
-                    )
+                    if id(fact) not in hidden:
+                        methods.setdefault(holder, []).append(_header_method(name, fact))
                 elif (
                     holder == module_type
                     and fact.construct_kind == ConstructKind.FIELD
@@ -516,11 +536,14 @@ def called_types(facts: Iterable[Fact]) -> set[str]:
     class constructs it: the class gets a header so the resolver can read the construction.
     So does the class a module name a call is made on may hold (`TemplateView.as_view()`,
     written on the field `django/views/generic/base#TemplateView.`), so the resolver can bind
-    the call to it."""
+    the call to it; and the class such a name handed to a call may hold (`get(Note)`, written
+    `def get(kind: type[T]) -> T`), which says what the call gives."""
     found: set[str] = set()
     for fact in facts:
         if not isinstance(fact, CallSiteFact):
             continue
+        for argument in fact.arguments:
+            _named_fields(argument, found)
         named = None
         if (
             fact.invoke_kind == "static"
@@ -533,6 +556,14 @@ def called_types(facts: Iterable[Fact]) -> set[str]:
         if named is not None:
             found.add(bare_descriptor(named))
     return found
+
+
+def _named_fields(argument: CallArgument, into: set[str]) -> None:
+    named = field_type(argument.symbol) if argument.kind == "field" and argument.symbol else None
+    if named is not None:
+        into.add(bare_descriptor(named))
+    for nested in [*(argument.candidates or []), *(argument.elements or [])]:
+        _named_fields(nested, into)
 
 
 def _type_symbols(written: TypeRef, into: set[str]) -> None:

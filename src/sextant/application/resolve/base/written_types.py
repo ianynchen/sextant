@@ -10,8 +10,6 @@ from typing import Any
 
 from sextant.application.resolve.base.argument_slots import (
     UNFILLED,
-    UNPACKED_MAPPING,
-    UNPACKED_SEQUENCE,
     parameter_slots,
 )
 from sextant.application.resolve.base.class_names import class_names
@@ -37,24 +35,18 @@ from sextant.application.resolve.base.value_index import (
     Answer,
     Code,
 )
-from sextant.domain.facts import CallArgument, TypeRef
+from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
     TYPE_OF_TYPE,
     bare_descriptor,
-    dotted_package,
     is_type_descriptor,
     method_descriptor,
     root_package,
-    simple_name,
 )
 from sextant.domain.type_solving import (
     AWAITABLES,
     CALLABLE_TYPE,
     TYPED_DICTS,
-    UNKNOWN_VALUE,
-    argument_value,
-    bind_arguments,
-    fits_builtin,
     solve_type_variables,
 )
 
@@ -63,17 +55,18 @@ from sextant.domain.type_solving import (
 _UNION = "typing/Union#"
 _ANY = "typing/Any#"
 _NONE = "builtins/None#"
+# The class of a value the code writes out, by its call-argument kind (a number's is its own).
+_WRITTEN_VALUES = {
+    "string": "builtins/str#",
+    "concat": "builtins/str#",
+    "boolean": "builtins/bool#",
+    "null": _NONE,
+}
 # A return written `Self` (D00 §5a): the class the call was made through.
 SELF = "Self"
-# A type argument left open where the overloads Option A reads differ on it (`_agreed`): it
-# names no class, as a type variable nothing fills does.
-_OPEN = "?"
-
 
 # What `await` runs on its operand (`is_awaitable`).
 AWAIT = "__await__"
-# The module of Python's builtin classes (`builtins/int#`).
-_BUILTINS = "builtins"
 
 
 @lru_cache(maxsize=4096)
@@ -83,44 +76,21 @@ def _parsed(text: str) -> Mapping[str, Any]:
     return parsed
 
 
-def _fits(argument: CallArgument, parameter: Any) -> bool | None:
-    """Whether an argument fits a parameter's written type, by the scanner's rule for a
-    literal against a builtin class (`type_solving.fits_builtin`) and for `None` against a
-    type that holds it (`None`, `X | None`); None where that rule cannot say (a protocol, a
-    class it does not read, a value not written)."""
-    symbol = parameter.get("symbol") if isinstance(parameter, Mapping) else None
-    value = argument_value(argument)
-    if value is None and isinstance(parameter, Mapping) and parameter.get("nullable"):
-        return True
-    if (
-        value is UNKNOWN_VALUE
-        or not isinstance(symbol, str)
-        or not is_type_descriptor(symbol)
-        or dotted_package(symbol) != _BUILTINS
-    ):
-        return None
-    return fits_builtin(value, simple_name(symbol))
-
-
-def _agreed(written: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-    """The type arguments every one of `written` (types of one class) agrees on, by position
-    (Option A per position): an argument written the same in all, or, where all name one
-    class, that class with the arguments they agree on; any other is `_OPEN`, an argument
-    that names no class. None at all where they write different numbers of arguments."""
-    lists = [list(one.get("arguments") or []) for one in written]
-    if not lists or any(len(held) != len(lists[0]) for held in lists):
-        return []
-    agreed: list[Mapping[str, Any]] = []
-    for position in zip(*lists, strict=True):
-        first = position[0]
-        symbols = {one.get("symbol") for one in position}
-        if all(same_type(one, first) for one in position):
-            agreed.append(first)
-        elif len(symbols) == 1 and is_type_descriptor(str(first.get("symbol"))):
-            agreed.append({"symbol": first.get("symbol"), "arguments": _agreed(position)})
-        else:
-            agreed.append({"symbol": _OPEN})
-    return agreed
+def _given(
+    parameters: Sequence[str], arguments: Sequence[Mapping[str, Any]]
+) -> dict[str, Mapping[str, Any]]:
+    """Each of a class's type parameters with the argument written for it, by position. Only a
+    tuple is written with more: `tuple[A, B]` holds an `A` and a `B`, so an item read from it with
+    no position is one of the two."""
+    if len(parameters) == 1 and len(arguments) > 1:
+        held = [
+            one
+            for written in arguments
+            for one in (written["arguments"] if written.get("symbol") == _UNION else [written])
+        ]
+        nullable = any(bool(written.get("nullable")) for written in arguments)
+        return {parameters[0]: {"symbol": _UNION, "arguments": held, "nullable": nullable}}
+    return dict(zip(parameters, arguments, strict=False))
 
 
 def same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
@@ -262,11 +232,20 @@ class TypeReads:
         function, as the callable it is (`Callable[R]`,
         `R` its written return); a list or tuple display of objects of one class, as that
         container of it; a parameter or the result of a function of the module, as the type
-        written for it. None for any other value."""
+        written for it; an attribute no `__get__` reads, as the type written for it; a literal, as
+        its builtin class. None for any other value."""
         kind, symbol = argument.get("kind"), argument.get("symbol")
+        if kind in _WRITTEN_VALUES:
+            return TypeRef(symbol=_WRITTEN_VALUES[kind])
+        if kind == "number":
+            return TypeRef(symbol=f"builtins/{type(argument.get('value')).__name__}#")
         if kind == "field" and isinstance(symbol, str) and self._class_names is not None:
-            symbol = self._class_names.named(bare_descriptor(symbol))
-            kind = "class"
+            named = self._class_names.named(bare_descriptor(symbol))
+            if named is None:
+                kept = self._declared.declared_fields.get(bare_descriptor(symbol))
+                plain = kept is not None and self.plain_attribute(str(kept.get("symbol")))
+                return TypeRef.model_validate(kept) if plain else None
+            kind, symbol = "class", named
         if kind == "class" and isinstance(symbol, str) and is_type_descriptor(symbol):
             return TypeRef(symbol=TYPE_OF_TYPE, arguments=[TypeRef(symbol=symbol)])
         if kind == "instance" and isinstance(symbol, str) and is_type_descriptor(symbol):
@@ -350,7 +329,12 @@ class TypeReads:
         held = bound_owner(answer)
         if dispatch is None or held is None:
             return ()
-        below = set(dispatch.subtypes.get(held, ()))
+        below = {
+            named
+            for one in written
+            if (named := bound_owner(one)) not in (None, held)
+            and held in dispatch.order_through_headers(str(named))[0]
+        }
         open_arguments = self._open_arguments(answer, dispatch)
         if not written or not all(
             one.class_object == answer.class_object
@@ -421,10 +405,18 @@ class TypeReads:
     def type_variables(
         self, written: Sequence[TypeRef], actual: Sequence[TypeRef]
     ) -> Mapping[str, TypeRef]:
-        """`solve_type_variables`, a class read as each class of its lookup order."""
-        return solve_type_variables(written, actual, as_base=self._as_base)
+        """`solve_type_variables`, a class read as each class of its lookup order. `None` fills
+        a variable only where no other argument does: what it may be beside that names no
+        class."""
+        empty = [one.symbol == _NONE for one in actual]
+        rest = [None if none else one for none, one in zip(empty, actual, strict=True)]
+        nones = [one if none else None for none, one in zip(empty, actual, strict=True)]
+        return {
+            **solve_type_variables(written, nones, as_base=self.as_base),
+            **solve_type_variables(written, rest, as_base=self.as_base),
+        }
 
-    def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
+    def as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
         """`actual` as the class `base` of its lookup order, `base`'s type parameters filled
         through `actual`'s written parents (`TypeArguments`) and its own type arguments; None where
         `base` is not one of them or a parameter is left unfilled."""
@@ -454,18 +446,17 @@ class TypeReads:
         *,
         self_type: str | None = None,
     ) -> Mapping[str, Any] | None:
-        """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as
-        `self_type`, where the object is of another class): each type variable
+        """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as the `owner`
+        with its type `arguments`, or as `self_type`, where the object is of another class): each type variable
         of `declaring` replaced by what `owner`'s written parents give it (`TypeArguments`), and
         `owner`'s own type variables by the receiver's type `arguments` (A12: `dict[str,
         Client]` gives `dict`'s `_VT` `Client`, by position as `TypeArguments.mapping` gives a parent's, the
         first ones where fewer are written). None where two parents give one variable two
         types: no one answer."""
-        own: dict[str, Mapping[str, Any]] = {SELF: {"symbol": self_type or owner}}
-        given = {
-            name: _parsed(text)
-            for name, text in zip(self.class_parameters.get(owner, ()), arguments, strict=False)
-        }
+        held = [_parsed(text) for text in arguments]
+        given = _given(self.class_parameters.get(owner, ()), held)
+        itself = {"symbol": owner, "arguments": held}
+        own = {SELF: itself if self_type is None else {"symbol": self_type}}
         if declaring is None or declaring == owner:
             return substituted(written, {**given, **own})
         mappings = self._arguments.mapping(owner)
@@ -475,80 +466,6 @@ class TypeReads:
             name: substituted(held, given) for name, held in (mappings.get(declaring) or {}).items()
         }
         return substituted(written, {**through, **own})
-
-    def overload(self, listed: tuple[str, str], row: Mapping[str, Any]) -> Mapping[str, Any] | None:
-        """What a library method written as overloads returns at this call: the overloads the
-        call's arguments bind to and fit, by the scanner's rules (`type_solving.bind_arguments`:
-        by place and by name, no parameter without a default left out; `fits_builtin`: the
-        literal `0` is no `slice`), the first where every argument's fit is decided or all
-        those left return one type; None where they leave several (A12). A `*` or `**`
-        argument binds to no one parameter, so every overload is left (the scanner's rule):
-        only one type every overload returns answers (`path.open(**kw)` is no
-        `TextIOWrapper`)."""
-        given = [
-            CallArgument.model_validate(one)
-            for one in row.get("arguments") or []
-            if isinstance(one, Mapping)
-        ]
-        unpacked = any(
-            argument.keyword in (UNPACKED_SEQUENCE, UNPACKED_MAPPING) for argument in given
-        )
-        matches: list[tuple[list[bool | None], Mapping[str, Any] | None]] = []
-        for parameters, returns in self.header_overloads.get(listed, ()):
-            if unpacked:
-                matches.append(([None], returns))
-                continue
-            places = bind_arguments(
-                [
-                    (one.get("name"), one.get("kind"), bool(one.get("declares_default")))
-                    for one in parameters
-                ],
-                given,
-            )
-            if places is None:
-                continue
-            fits = [
-                _fits(given[position], parameters[at].get("type"))
-                for position, at in places.items()
-            ]
-            if False not in fits:
-                matches.append((fits, returns))
-        if not matches:
-            return None
-        if all(fit is True for fit in matches[0][0]) or all(
-            same_type(returns or {}, matches[0][1] or {}) for _, returns in matches
-        ):
-            return matches[0][1]
-        return self._one_class([returns for _, returns in matches], bool(row.get("awaited")))
-
-    def _one_class(
-        self, returns: list[Mapping[str, Any] | None], awaited: bool = False
-    ) -> Mapping[str, Any] | None:
-        """The class every overload left returns, with the type arguments they agree on by
-        position, and the same again inside an argument whose class they agree on; an argument
-        they differ on is left open (`_OPEN`; `datetime.now(tz=tz)`: a `datetime[None]` or a
-        `datetime[tzinfo]` is a `datetime[?]`; `ws_connect`'s `Manager[Response[Literal[True]]]`
-        and `Manager[Response[bool]]` are a `Manager[Response[?]]`): each one is that class, and
-        the class decides dispatch. None where two classes are left, a return is not a class,
-        or the class is awaitable (`is_awaitable`) and the call is not `awaited`: an awaited one
-        is read on by `awaited`, never answered as itself."""
-        symbols = {(one or {}).get("symbol") for one in returns}
-        if len(symbols) != 1 or any(one is None for one in returns):
-            return None
-        symbol = symbols.pop()
-        if (
-            not isinstance(symbol, str)
-            or symbol == _UNION
-            or not is_type_descriptor(symbol)
-            or (awaitable := self.is_awaitable(symbol)) is None
-            or (awaitable and not awaited)
-        ):
-            return None
-        return {
-            "symbol": symbol,
-            "nullable": any(bool((one or {}).get("nullable")) for one in returns),
-            "arguments": _agreed([one or {} for one in returns]),
-        }
 
     def is_awaitable(self, owner: str) -> bool | None:
         """Whether `await` runs on an `owner`: a type of its lookup order is one of
@@ -569,6 +486,11 @@ class TypeReads:
             or AWAIT in dispatch.declared_names.get(type_, ())
             for type_ in order
         )
+
+    def names_variable_of(self, owner: str | None, arguments: tuple[str, ...]) -> bool:
+        """Whether a type of `arguments` names a type variable of the class `owner`."""
+        names = self.class_parameters.get(owner or "", ())
+        return bool(names) and any(names_one_of(_parsed(one), names) for one in arguments)
 
     def filled(self, written: Mapping[str, Any], owner: str, declaring: str) -> bool:
         """Whether `written`, declared on `declaring`, names a type variable of it that an `owner`

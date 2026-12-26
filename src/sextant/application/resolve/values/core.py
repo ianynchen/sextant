@@ -455,7 +455,8 @@ class Walk:
             return self.parameters.recipe_paths(position[1], position[2], trail, frames)
         # `(BINDING, symbol)` — the symbol the `field` argument carried, which the sixth
         # edge is keyed on — marked `UNSEEN`, or carrying the getter site the read was made
-        # through (`Objects.object_site`).
+        # through (`Objects.object_site`), or the classes of the object it is made on and what that
+        # object is written as (`Objects.own_read`).
         mark = position[2] if len(position) > 2 else None
         return self.bindings.binding(
             position[1],
@@ -464,6 +465,7 @@ class Walk:
             unseen=mark == UNSEEN,
             read_on=mark if isinstance(mark, tuple) else None,
             own=mark if isinstance(mark, frozenset) else None,
+            written_as=position[3] if len(position) > 3 else None,
         )
 
     def of_site(

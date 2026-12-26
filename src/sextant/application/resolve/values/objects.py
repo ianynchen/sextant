@@ -179,6 +179,9 @@ class Objects:
         on_path = self._own_object.narrowed(reader, trail, frames)
         if on_path is not None:
             position = (BINDING, symbol, on_path)
+        written = self._own_object.written_as(symbol, reader, trail, frames)
+        as_written = () if written is None else (written,)
+        position = (*position, *as_written)
         key = (reader, frame_of(frames, reader))
         self._own_reads.setdefault(key, set()).add(symbol)
         together = self._together.get(key)
@@ -193,7 +196,9 @@ class Objects:
         for named, classes in groups:
             on_object = combine(trail, (Step((OBJECT_OF, *key, ("self",)), named),))
             if on_object is not None:
-                reached.extend(self._walk.resolve((BINDING, symbol, classes), on_object, frames))
+                reached.extend(
+                    self._walk.resolve((BINDING, symbol, classes, *as_written), on_object, frames)
+                )
         return tuple(reached)
 
     def _object_groups(

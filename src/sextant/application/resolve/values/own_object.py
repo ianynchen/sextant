@@ -4,9 +4,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.base.value_index import INIT, Trail, ValueIndex, object_of
+from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.possible_classes import PossibleClasses
 from sextant.application.resolve.values.terms import RUNS_ON, Frames
+from sextant.domain.symbols import bare_descriptor, owner_of
+
+# A class and the type arguments an object of it is written with (`Rows[One]`).
+WrittenAs = tuple[str, tuple[str, ...]]
 
 
 class OwnObject:
@@ -25,6 +31,8 @@ class OwnObject:
         self._sites = index.calls.sites
         self._by_name = index.code.rules.attributes_by_name
         self._classes = index.code.fold(ClassReads)
+        self._types = index.code.fold(TypeReads)
+        self._possible = index.code.fold(PossibleClasses)
         self._asker_frames = asker_frames
 
     def narrowed(self, method: str, trail: Trail, frames: Frames) -> frozenset[str] | None:
@@ -36,6 +44,39 @@ class OwnObject:
         found = self._on_path(method, every, trail, frames, frozenset())
         return None if found == every else found
 
+    def written_as(
+        self, symbol: str, method: str, trail: Trail, frames: Frames
+    ) -> WrittenAs | None:
+        """The class and the type arguments the object `method` reads its attribute `symbol` on is
+        written with on this path (`rows: Rows[One]`, then `rows.first()`), which fill the type
+        variables `method` reads by; None where the path states no type arguments, and where the
+        attribute's class has no type variable."""
+        if not self._types.class_parameters.get(owner_of(bare_descriptor(symbol)) or ""):
+            return None
+        return self._written(method, trail, frames, frozenset())
+
+    def _written(
+        self, method: str, trail: Trail, frames: Frames, seen: frozenset[str]
+    ) -> WrittenAs | None:
+        body = self._classes.body_with_self(method)
+        held = self._stepped(body, trail, frames)
+        if held is not None:
+            return held[4] if len(held) > 4 and held[4][1] else None
+        call = None if body in seen else self._asker_frames.frame_in(frames, body)
+        row = None if call is None else self._sites.get(call)
+        if call is None or row is None:
+            return None
+        if self._classes.calls_self(row) or self._classes.calls_super(row):
+            return self._written(call[0], trail, frames, seen | {body})
+        given = self._types.receiver_arguments(row)
+        return (str(row["owner"]), given) if given else None
+
+    @staticmethod
+    def _stepped(body: str, trail: Trail, frames: Frames) -> tuple[Any, ...] | None:
+        """What the trail says of the object `body` runs on (`RUNS_ON`), if anything."""
+        here = (RUNS_ON, body, frame_of(frames, body))
+        return next((step.context for step in trail if step.context[:3] == here), None)
+
     def _on_path(
         self, method: str, every: frozenset[str], trail: Trail, frames: Frames, seen: frozenset[str]
     ) -> frozenset[str]:
@@ -44,10 +85,9 @@ class OwnObject:
         that leaves no class says nothing here: a class whose parents were not all read can be
         below a type the facts do not name."""
         body = self._classes.body_with_self(method)
-        here = (RUNS_ON, body, frame_of(frames, body))
-        held = next((step.context[3] for step in trail if step.context[:3] == here), None)
+        held = self._stepped(body, trail, frames)
         if held is not None:
-            return every & held or every
+            return every & held[3] or every
         call = None if body in seen else self._asker_frames.frame_in(frames, body)
         row = None if call is None else self._sites.get(call)
         if call is None or row is None:
@@ -73,4 +113,4 @@ class OwnObject:
             return every
         if row["name"] == INIT and object_of(row) is not None and row["invoke_kind"] == "special":
             return frozenset((str(owner),))
-        return self._classes.type_and_below(str(owner))
+        return self._possible.of(str(owner), self._types.receiver_arguments(row))
