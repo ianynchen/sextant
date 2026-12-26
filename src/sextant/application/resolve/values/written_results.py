@@ -20,6 +20,7 @@ from sextant.application.resolve.base.written_types import (
     bound_owner,
     same_type,
 )
+from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.rows import (
     owner_and_name,
 )
@@ -36,6 +37,7 @@ from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import (
     ANY_TYPE,
     bare_descriptor,
+    member_field,
     method_descriptor,
     owner_of,
     with_descriptor,
@@ -47,14 +49,19 @@ from sextant.domain.type_solving import (
     CALLABLE_TYPES,
     COROUTINE,
     GENERATOR,
+    TYPED_DICTS,
 )
+
+# The reads of one item of a `TypedDict` by its key (`WrittenResults._item`).
+_ITEMS = frozenset({"__getitem__", "get"})
 
 
 class WrittenResults:
     """Answers a call with the type its written signature gives. One per walk."""
 
-    def __init__(self, walk: Walking) -> None:
+    def __init__(self, walk: Walking, attributes: AttributeTypes) -> None:
         self._walk = walk
+        self._attributes = attributes
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
 
@@ -108,6 +115,10 @@ class WrittenResults:
         if not self._walk.reader.declared_types or dispatch is None:
             return ()
         name = str(row["name"])
+        if body is None and owner is not None and name in _ITEMS:
+            item = self._item(row, owner, arguments)
+            if item:
+                return item
         written = None if body is None else self._index.declared.declared_returns.get(body)
         if written is not None and body is not None and owner is not None:
             written = self._types.mapped(
@@ -170,6 +181,26 @@ class WrittenResults:
             # `__await__`'s generator returns, its last argument (U8, `awaited`).
             written = held[-1]
         return self._answers_of(written)
+
+    def _item(
+        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...]
+    ) -> tuple[Answer, ...]:
+        """What `d["one"]` and `d.get("one")` give where the class `owner` of `d` is a
+        `TypedDict`: the type it writes for the key `one`, as an attribute's. Empty for a key
+        that is no written text or that no class writes, for any other class, and for a default
+        that is not `None`, which may be another type."""
+        dispatch = self._index.dispatch
+        given = row.get("arguments") or []
+        if (
+            dispatch is None
+            or not given
+            or given[0].get("kind") != "string"
+            or any(one.get("kind") != "null" for one in given[1:])
+            or TYPED_DICTS.isdisjoint(dispatch.order_through_headers(owner)[0])
+        ):
+            return ()
+        key = member_field(owner, str(given[0].get("value")))
+        return self._attributes.declared(key, read_on=(owner, arguments))
 
     def _answers_of(self, written: Mapping[str, Any]) -> tuple[Answer, ...]:
         """One declared answer per class the written type names."""

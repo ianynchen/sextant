@@ -63,7 +63,7 @@ class Returns:
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
         self._statements = walk.index.code.fold(StatedReturns)
-        self.written = WrittenResults(walk)
+        self.written = WrittenResults(walk, attributes)
 
     def runs_coroutines(self, site: tuple[str, int]) -> bool:
         """Whether every callee of the call `site` is written `async def` (U9)."""

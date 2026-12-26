@@ -21,6 +21,11 @@ CALLABLE_TYPES = frozenset(
         "_collections_abc/Callable#",
     }
 )
+# The typing specification's `TypedDict`, in each spelling a file may name it: an item read by a
+# written key is what its class writes for that key.
+TYPED_DICTS = frozenset(
+    {"typing/TypedDict#", "typing_extensions/TypedDict#", "mypy_extensions/TypedDict#"}
+)
 # A bound on how deep a written type is matched against an argument's type.
 _DEPTH = 16
 # The awaitables whose awaited value is their last type argument, as `async for` awaits

@@ -50,6 +50,7 @@ from sextant.domain.symbols import (
 from sextant.domain.type_solving import (
     AWAITABLES,
     CALLABLE_TYPE,
+    TYPED_DICTS,
     UNKNOWN_VALUE,
     argument_value,
     bind_arguments,
@@ -633,15 +634,15 @@ class TypeReads:
         order, placed through the type headers, had what it declares read (a class of the
         module, or a library class whose header read its body), and none defines `__get__`.
         A descriptor's read runs `__get__` (SQLAlchemy's `Mapped[T]` gives a `T`), and a type
-        whose body is not read may be one."""
+        whose body is not read may be one. An object of a `TypedDict` is a plain `dict`."""
         dispatch = self._dispatch
         if dispatch is None:
             return False
         order, unread = dispatch.order_through_headers(declared)
-        if unread is not None:
+        if unread is not None and unread not in TYPED_DICTS:
             return False
         return all(
-            (type_ in dispatch.scanned or type_ in self.header_bodies)
+            (type_ in TYPED_DICTS or type_ in dispatch.scanned or type_ in self.header_bodies)
             and GET not in dispatch.declared_names.get(type_, ())
             and (type_, GET) not in self.header_methods
             for type_ in order
