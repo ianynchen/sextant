@@ -52,6 +52,7 @@ from sextant.ingress.extract.python.library_tables import (
 )
 from sextant.ingress.extract.python.name_sources import Binding, Returned, Target
 from sextant.ingress.extract.python.type_overlay import with_types
+from sextant.ingress.extract.python.type_refs import UNION
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
     alias_type,
@@ -268,14 +269,19 @@ class Libraries:
         bound = None if scope is None else scope.names.get(str(target.member))
         if scope is None or bound is None or len(bound.targets) != 1:
             return None
-        if is_annotated(bound.targets[0].alias_of, scope):
-            # `UUID4 = Annotated[UUID, UuidVersion(4)]`: the name says more than the type does.
-            return None
         inside, self.inside = self.inside, True
         try:
-            return alias_type(bound.targets[0], scope)
+            named = alias_type(bound.targets[0], scope)
         finally:
             self.inside = inside
+        if (
+            named is not None
+            and named.typed.symbol != UNION
+            and is_annotated(bound.targets[0].alias_of, scope)
+        ):
+            # `UUID4 = Annotated[UUID, UuidVersion(4)]`: the name says more than the type does.
+            return None
+        return named
 
     # -- reading -------------------------------------------------------------------------
 

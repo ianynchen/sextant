@@ -214,3 +214,17 @@ def test_what_a_callable_parameter_gives_is_typed(tmp_path: Path):
         "def f(x: Callable[[int], One]):\n    x(1).go()\n"
     )
     assert _owners(tmp_path, "", use, "go")[0] == [_ONE]
+
+
+@pytest.mark.parametrize(("written", "read"), [("list[Both]", "x[0].go()"), ("Both", "x.go()")])
+def test_a_library_name_for_an_annotated_union_is_each_class(
+    tmp_path: Path, written: str, read: str
+):
+    library = (
+        "from typing import Annotated, Union\n"
+        "class One:\n    def go(self): ...\nclass Two:\n    def go(self): ...\n"
+        "Both = Annotated[Union[One, Two], 'kind']\n"
+    )
+    use = f"from shelf import Both\ndef f(x: {written}):\n    {read}\n"
+    found = _owners(tmp_path, "", use, "go", library=library)
+    assert found == (["shelf/One#", "shelf/Two#"], {"narrowed"})
