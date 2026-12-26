@@ -371,9 +371,9 @@ class Producers:
         # 2), for the type reader: a `Protocol` or abstract method, whose declaration is the
         # only answer the code gives.
         if row is not None and row.get("owner") is not None:
-            declared = self._returns.declared_answers(row, str(row["owner"]), None)
+            declared = self._returns.written.result(site, row, trail, frames)
             if declared:
-                return tuple((trail, answer) for answer in declared)
+                return declared
         # Nothing identifies it. Whether its BODY was read is what separates the two
         # reasons, and `call_edges` is the table that says so — it writes a row per site
         # with a NULL callee at the third-party boundary. MEASURED on `mall-admin`: 1,411
