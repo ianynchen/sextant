@@ -385,9 +385,11 @@ class LibraryCalls:
                 filled = substitute(returned, given)
                 if filled is None or not self._gives_a_class(filled, _symbols_of(given)):
                     return None
+                # What the receiver holds (`dict[str, Callable[..., R]]`) keeps its written type;
+                # `atomic(using: _C) -> _C` given a function hands back what is called.
+                held = returned.symbol in mapping
                 returned = filled
-                if filled.symbol in CALLABLE_TYPES and filled.arguments:
-                    # `atomic(using: _C) -> _C` given a function: what it hands back is called.
+                if not held and filled.symbol in CALLABLE_TYPES and filled.arguments:
                     returned = CallableType(None, filled.arguments[-1])
             elif not self._gives_a_class(returned, frozenset()):
                 return None

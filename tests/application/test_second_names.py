@@ -188,3 +188,29 @@ def test_a_decorated_overload_is_not_what_the_name_holds(tmp_path: Path):
         "def f(x: Top):\n    x.get('a').go()\n"
     )
     assert _owners(tmp_path, "", use, "go")[0] != ["app/a/Two#"]
+
+
+@pytest.mark.parametrize("written", ["Callable", "Callable[..., One]", "Callable[[int], One]"])
+def test_a_callable_out_of_a_container_is_called(tmp_path: Path, written: str):
+    use = (
+        "from collections.abc import Callable\nfrom app.a import One\n"
+        f"def f(x: dict[str, {written}]):\n    x['a'](1)\n"
+    )
+    assert _owners(tmp_path, "", use, "__call__")[0] == ["typing/Callable#"]
+
+
+@pytest.mark.parametrize("written", ["Callable[..., One]", "Callable[[int], One]"])
+def test_what_a_callable_out_of_a_container_gives_is_typed(tmp_path: Path, written: str):
+    use = (
+        "from collections.abc import Callable\nfrom app.a import One\n"
+        f"def f(x: dict[str, {written}]):\n    x['a'](1).go()\n"
+    )
+    assert _owners(tmp_path, "", use, "go")[0] == [_ONE]
+
+
+def test_what_a_callable_parameter_gives_is_typed(tmp_path: Path):
+    use = (
+        "from collections.abc import Callable\nfrom app.a import One\n"
+        "def f(x: Callable[[int], One]):\n    x(1).go()\n"
+    )
+    assert _owners(tmp_path, "", use, "go")[0] == [_ONE]
