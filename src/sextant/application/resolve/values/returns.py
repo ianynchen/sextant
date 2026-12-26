@@ -165,6 +165,7 @@ class Returns:
                             value=owner,
                             literal_kind=SYMBOL,
                             declared=answer.declared,
+                            arguments=answer.arguments,
                         ),
                     )
                 )
@@ -182,12 +183,24 @@ class Returns:
                     )
                 )
                 continue
-            read_from = self._bodies(site, row, value, path, frames, owner, answer.arguments)
+            read_from = self._bodies(
+                site,
+                value,
+                path,
+                frames,
+                owner,
+                answer.arguments,
+                on_class=answer.class_object,
+            )
             if read_from is not None:
                 reached.extend(read_from)
             else:
                 declared = self.written.declared_answers(
-                    row, owner, None, arguments=answer.arguments
+                    row,
+                    owner,
+                    None,
+                    arguments=answer.arguments,
+                    on_class=answer.class_object,
                 )
                 if declared:
                     reached.extend((path, answer) for answer in declared)
@@ -199,18 +212,20 @@ class Returns:
     def _bodies(
         self,
         site: tuple[str, int],
-        row: Mapping[str, Any],
         value: int,
         path: Trail,
         frames: "Frames",
         owner: str,
         arguments: tuple[str, ...],
         only: frozenset[str] | None = None,
+        *,
+        on_class: bool = False,
     ) -> tuple[Reached, ...] | None:
-        """What each body the call `row` can run on an `owner` gives, those of `only` where it is
-        given; None where none was read."""
+        """What each body the call `site` can run on an `owner`, or on that class itself
+        (`on_class`), gives, those of `only` where it is given; None where none was read."""
         dispatch, method, ordinal = self._index.dispatch, *site
         assert dispatch is not None
+        row = self._index.calls.sites[site]
         reached: list[Reached] = []
         found = False
         for callee in dispatch.candidates({**row, "owner": owner}):
@@ -250,9 +265,18 @@ class Returns:
                             callee,
                             owner,
                             arguments=arguments,
+                            on_class=on_class,
                         )
                     )
         return tuple(reached) if found else None
+
+    def constructs(
+        self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...]:
+        """The objects a call of the class object the facts name (`kind()`) may make, with the
+        type arguments the class is written with (`kind: type[Rows[One]]`)."""
+        given = self.written.arguments_of(site, row, trail, frames)
+        return constructed_through(self._index, str(row["owner"]), trail, given)
 
     def attribute(
         self,
@@ -287,7 +311,7 @@ class Returns:
         written, unwritten = self._attributes.got(row, owner, arguments)
         known = {answer for _, answer in held}
         read = (
-            self._bodies(site, row, value, path, frames, owner, arguments, unwritten)
+            self._bodies(site, value, path, frames, owner, arguments, unwritten)
             if unwritten
             else None
         )
@@ -354,6 +378,7 @@ class Returns:
         *,
         through_value: bool = False,
         arguments: tuple[str, ...] = (),
+        on_class: bool = False,
     ) -> tuple[Reached, ...]:
         """For the type reader, each return path of `callee` the body answers with no type
         answered instead with the type the method declares (`declared_answers`), an
@@ -386,6 +411,7 @@ class Returns:
                         bare_descriptor(callee),
                         callee,
                         arguments=given,
+                        on_class=on_class,
                     )
                 )
             return once[0]
@@ -428,14 +454,29 @@ class Returns:
         return tuple(found)
 
 
-def constructed_through(index: ValueIndex, owner: str, trail: Trail) -> tuple[Reached, ...]:
-    """The classes a call of the class object `owner` may construct: `owner` and each of
-    its subtypes, one answer each, and `external` where one of their lookup orders left
-    the scanned code."""
+def constructed_through(
+    index: ValueIndex, owner: str, trail: Trail, arguments: tuple[str, ...] = ()
+) -> tuple[Reached, ...]:
+    """The classes a call of the class object `owner`, written with the type `arguments`
+    (`type[Rows[One]]`), may construct: `owner` and each of its subtypes that can be one, one
+    answer each, and `external` where one of their lookup orders left the scanned code."""
     dispatch = index.dispatch
-    types = [owner, *(() if dispatch is None else dispatch.subtypes.get(owner, ()))]
+    below = () if dispatch is None else dispatch.subtypes.get(owner, ())
+    if arguments:
+        possible = index.code.fold(PossibleClasses).of(owner, arguments)
+        below = [one for one in below if one in possible]
+    types = [owner, *below]
     reached: list[Reached] = [
-        (trail, Answer(kind=LITERAL, value=type_, literal_kind=SYMBOL)) for type_ in types
+        (
+            trail,
+            Answer(
+                kind=LITERAL,
+                value=type_,
+                literal_kind=SYMBOL,
+                arguments=arguments if type_ == owner else (),
+            ),
+        )
+        for type_ in types
     ]
     if dispatch is not None and any(dispatch.order_boundary(t) is not None for t in types):
         reached.append((trail, unresolved(EXTERNAL)))

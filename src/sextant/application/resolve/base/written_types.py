@@ -76,6 +76,11 @@ def _parsed(text: str) -> Mapping[str, Any]:
     return parsed
 
 
+def _written(typed: TypeRef) -> str:
+    """A type argument as `declared_classes` writes it."""
+    return json.dumps(typed.model_dump(mode="json"), sort_keys=True)
+
+
 def _given(
     parameters: Sequence[str], arguments: Sequence[Mapping[str, Any]]
 ) -> dict[str, Mapping[str, Any]]:
@@ -303,7 +308,9 @@ class TypeReads:
         else:
             return ()
         held = () if written is None else self.declared_classes_of(written)
-        named = [given for one, of_class, given in held if one == row.get("owner") and not of_class]
+        # `kind()` with `kind: type[Rows[One]]` makes a `Rows[One]`.
+        made = row.get("name") == INIT
+        named = [given for one, is_, given in held if one == row.get("owner") and is_ == made]
         return named[0] if len(named) == 1 else ()
 
     def declared_classes_of(
@@ -405,16 +412,8 @@ class TypeReads:
     def type_variables(
         self, written: Sequence[TypeRef], actual: Sequence[TypeRef]
     ) -> Mapping[str, TypeRef]:
-        """`solve_type_variables`, a class read as each class of its lookup order. `None` fills
-        a variable only where no other argument does: what it may be beside that names no
-        class."""
-        empty = [one.symbol == _NONE for one in actual]
-        rest = [None if none else one for none, one in zip(empty, actual, strict=True)]
-        nones = [one if none else None for none, one in zip(empty, actual, strict=True)]
-        return {
-            **solve_type_variables(written, nones, as_base=self.as_base),
-            **solve_type_variables(written, rest, as_base=self.as_base),
-        }
+        """`solve_type_variables`, a class read as each class of its lookup order."""
+        return solve_type_variables(written, actual, as_base=self.as_base)
 
     def as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
         """`actual` as the class `base` of its lookup order, `base`'s type parameters filled
@@ -436,6 +435,16 @@ class TypeReads:
         if any(f is None for f in filled):
             return None
         return TypeRef(symbol=base, arguments=[TypeRef.model_validate(f) for f in filled])
+
+    def arguments_as(self, answer: Answer, owner: str) -> tuple[str, ...]:
+        """The type arguments `answer` has as an `owner`: its own, or those the parents of its
+        class state (a `Low` of `class Low(Rows[One])` is a `Rows[One]`); none where not said."""
+        held = bound_owner(answer)
+        if held is None or held == owner:
+            return answer.arguments if held else ()
+        given = [TypeRef.model_validate(_parsed(one)) for one in answer.arguments]
+        base = self.as_base(TypeRef(symbol=held, arguments=given), owner)
+        return () if base is None else tuple(_written(one) for one in base.arguments)
 
     def mapped(
         self,
@@ -486,6 +495,11 @@ class TypeReads:
             or AWAIT in dispatch.declared_names.get(type_, ())
             for type_ in order
         )
+
+    def own_variables(self, owner: str) -> tuple[str, ...]:
+        """The type variables of the class `owner`, as `Answer.arguments` holds them: a call on
+        the class itself (`Rows.of(kind)`) states none of them, and its arguments may fill them."""
+        return tuple(json.dumps({"symbol": one}) for one in self.class_parameters.get(owner, ()))
 
     def names_variable_of(self, owner: str | None, arguments: tuple[str, ...]) -> bool:
         """Whether a type of `arguments` names a type variable of the class `owner`."""

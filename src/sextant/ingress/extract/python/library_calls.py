@@ -66,6 +66,8 @@ class LibraryCalls:
         # Each call shape's answer (`call_returns`) and each construction's (`construct`).
         self._answers: dict[tuple[object, ...], Returned | None] = {}
         self._made: dict[tuple[object, ...], TypeRef | None] = {}
+        # The protocols `_as_protocol` is reading now.
+        self._fitting: set[str] = set()
 
     def call_returns(
         self,
@@ -267,10 +269,17 @@ class LibraryCalls:
             finally:
                 self._core.recording = recording
                 self._core.inside = inside
+            if made.symbol == _ANY and method == "__new__":
+                # `-> Any` names no other class: `__init__` states what is made.
+                continue
             if made.symbol == SELF:
                 made = own
             if made.symbol != owner:
-                return None
+                # `reversed(xs)` is written to give what `xs.__reversed__()` gives.
+                other = substitute(made, solved)
+                if other is None or method != "__new__":
+                    return None
+                return other if self._gives_a_class(other, frozenset()) else None
             filled = substitute(made, solved)
             if filled is None or len(filled.arguments) != len(shape.parameters):
                 return None
@@ -425,7 +434,8 @@ class LibraryCalls:
 
     def _as_base(self, actual: TypeRef, base: str) -> TypeRef | None:
         """`actual` as the class `base` of its lookup order, its type parameters filled by
-        `actual`'s type arguments; None where the order is not read or lacks `base`."""
+        `actual`'s type arguments, or as the protocol `base` it satisfies (`_as_protocol`);
+        None where the order is not read or it is neither."""
         order = self._core.hierarchy.order(actual.symbol)
         shape = self._core.shape_of(actual.symbol)
         if order is None or shape is None:
@@ -434,7 +444,42 @@ class LibraryCalls:
         for entry in order:
             if entry.symbol == base:
                 return substitute(entry, given)
-        return None
+        return self._as_protocol(actual, base)
+
+    def _as_protocol(self, actual: TypeRef, base: str) -> TypeRef | None:
+        """`actual` as the protocol `base` that no class of its order names (the typing
+        specification's structural fit): each type parameter of `base` is what `actual`'s own
+        methods give where `base` writes them to give it (`SupportsNext[_T]`,
+        `def __next__(self) -> _T`, given an `Iterator[One]`). Read from methods called with no
+        argument; None where `base` has another member, `actual` lacks one or a parameter
+        stays open."""
+        shape = self._core.shape_of(base)
+        if shape is None or not shape.protocol or not shape.parameters or base in self._fitting:
+            # An `Iterator`'s own `__iter__` gives an `Iterator`: `__next__` says of what.
+            return None
+        open_ = TypeRef(symbol=base, arguments=[TypeRef(symbol=p) for p in shape.parameters])
+        written: list[TypeRef] = []
+        gives: list[TypeRef] = []
+        for name in sorted(shape.members):
+            wanted = self._one_type(self.call_returns(base, name, [], receiver=open_))
+            given = self._one_type(self.call_returns(actual.symbol, name, [], receiver=actual))
+            if wanted is None or given is None:
+                return None
+            written.append(wanted)
+            gives.append(given)
+        self._fitting.add(base)
+        try:
+            solved = solve_type_variables(written, gives, as_base=self._as_base)
+        finally:
+            self._fitting.discard(base)
+        return substitute(open_, dict(solved)) if solved.keys() >= set(shape.parameters) else None
+
+    @staticmethod
+    def _one_type(returned: Returned | None) -> TypeRef | None:
+        if returned is None or len(returned.types) != 1:
+            return None
+        (typed,) = returned.types
+        return typed if isinstance(typed, TypeRef) else None
 
 
 _ANY = "typing/Any#"

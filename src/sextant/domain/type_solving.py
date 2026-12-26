@@ -152,6 +152,9 @@ def _no_base(actual: TypeRef, base: str) -> TypeRef | None:
     return None
 
 
+_NONE = "builtins/None#"
+
+
 def solve_type_variables(
     parameters: Sequence[TypeRef | None],
     arguments: Sequence[TypeRef | None],
@@ -165,13 +168,19 @@ def solve_type_variables(
     object (`type[_T]` given `type[C]`), or a callable's return (`Callable[..., _T]` given a
     function written `-> C`). Of a union parameter (`type[_T] | Manager[_T]`), the members the
     argument fits, where they agree. A variable two arguments fill differently is left
-    unfilled."""
-    found: dict[str, TypeRef] = {}
-    clashes: set[str] = set()
-    for written, actual in zip(parameters, arguments, strict=False):
-        if written is not None and actual is not None:
+    unfilled. `None` fills a variable only where no other argument does: what it may be
+    beside that names no class."""
+    filled: dict[str, TypeRef] = {}
+    for none in (True, False):
+        found: dict[str, TypeRef] = {}
+        clashes: set[str] = set()
+        for written, actual in zip(parameters, arguments, strict=False):
+            if written is None or actual is None or (actual.symbol == _NONE) is not none:
+                continue
             _match(written, actual, found, clashes, _DEPTH, as_base)
-    return {name: typed for name, typed in found.items() if name not in clashes}
+        filled |= found
+        filled = {name: typed for name, typed in filled.items() if name not in clashes}
+    return filled
 
 
 def _match(

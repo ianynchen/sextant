@@ -42,6 +42,8 @@ class ClassShape:
     properties: frozenset[str] = frozenset()
     # The written default of each of `parameters` (PEP 696), None where it writes none.
     defaults: tuple[TypeRef | None, ...] = ()
+    # Whether the statement writes `Protocol` as a base: any class with its methods fits it.
+    protocol: bool = False
 
 
 def is_variable(written: TypeRef) -> bool:

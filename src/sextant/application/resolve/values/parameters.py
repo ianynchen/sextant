@@ -183,14 +183,16 @@ class Parameters:
                 or only(trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, parameter=(method, index))),
             )
         reached: list[Reached] = []
-        others = False
+        others = folded = False
         for caller, ordinal, argument in callers:
             if len(reached) > terms.PATH_CAP:
-                # The cap bounds the work, not only the answer (R39): past it no more paths
-                # are enumerated, and the parameter is one path, `non_enumerable`.
-                return self._bindings.open_filled(
-                    method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
-                )
+                folded = True
+                if not self._folds(reached):
+                    # The cap bounds the work, not only the answer (R39): past it no more paths
+                    # are enumerated, and the parameter is one path, `non_enumerable`.
+                    return self._bindings.open_filled(
+                        method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
+                    )
             captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
                 method,
                 index,
@@ -219,11 +221,25 @@ class Parameters:
             # Every call the walk read is made on another object: this one was handed its value
             # by a call it did not read, so the value is from outside, never nothing (OI-222).
             return only(trail, unresolved(EXTERNAL))
-        if len(reached) > terms.PATH_CAP:
+        if (folded or len(reached) > terms.PATH_CAP) and not self._folds(reached):
             return self._bindings.open_filled(
                 method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
             )
         return self._bindings.open_filled(method, index, trail, tuple(reached))
+
+    def _folds(self, reached: list[Reached]) -> bool:
+        """Makes `reached`, more paths than are kept, one path for each different answer, and says
+        whether that is what the parameter may be: the reader asks which values, not on which
+        call, and each call's value is known. One that is not leaves the others a guess."""
+        kept: dict[Answer, Trail] = {}
+        for path, answer in reached:
+            kept.setdefault(answer, path)
+        reached[:] = [(path, answer) for answer, path in kept.items()]
+        return (
+            self._walk.reader.declared_types
+            and len(kept) <= terms.PATH_CAP
+            and all(one.kind != UNRESOLVED for one in kept)
+        )
 
     def _rest(
         self, method: str, index: int, call: tuple[str, int], trail: Trail, frames: "Frames"

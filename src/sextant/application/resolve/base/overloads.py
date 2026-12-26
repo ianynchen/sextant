@@ -88,8 +88,11 @@ class Overloads:
         ]
         typed = [self._type_of(str(row["caller"]), one) for one in row.get("arguments") or []]
         unpacked = any(one.keyword in (UNPACKED_SEQUENCE, UNPACKED_MAPPING) for one in given)
-        open_ = (*self._types.class_parameters.get(owner, ()),)
-        open_ += (*self._types.class_parameters.get(listed[0], ()),)
+        # A call on the class itself leaves its variables for the arguments to fill.
+        own = self._types.class_parameters.get(owner, ())
+        filled = own if arguments == self._types.own_variables(owner) else ()
+        every = (*own, *self._types.class_parameters.get(listed[0], ()))
+        open_ = tuple(one for one in every if one not in filled)
 
         def on_owner(written: Mapping[str, Any]) -> Mapping[str, Any] | None:
             return self._types.mapped(written, owner, listed[0], arguments, self_type=self_type)

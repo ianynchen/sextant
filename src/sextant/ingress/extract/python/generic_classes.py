@@ -44,10 +44,12 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
         [type_parameter_name(p) for p in node.type_params] if node.type_params else None
     )
     bases: list[TypeRef] | None = []
+    protocol = False
     for base in node.bases:
         head = base.value if isinstance(base, ast.Subscript) else base
         targets = generic.lookup(head) if isinstance(head, ast.Name | ast.Attribute) else ()
         if len(targets) == 1 and any(is_typing(targets[0], f) for f in _PARAMETER_FORMS):
+            protocol = protocol or is_typing(targets[0], "Protocol")
             if listed is None and isinstance(base, ast.Subscript):
                 written = base.slice.elts if isinstance(base.slice, ast.Tuple) else [base.slice]
                 found = [type_ref(part, generic) for part in written]
@@ -81,7 +83,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
     )
     defaults = tuple(_default(name, generic) for name in listed)
     return ClassShape(
-        tuple(listed), held, class_members(body), methods, metaclass, properties, defaults
+        tuple(listed), held, class_members(body), methods, metaclass, properties, defaults, protocol
     )
 
 

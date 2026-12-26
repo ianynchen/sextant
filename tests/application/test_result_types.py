@@ -214,3 +214,61 @@ def test_a_type_variable_in_what_a_body_gives_is_what_the_object_fills_it_with(
         f"from app.b import Hub, Low, Shelf\nfrom app.a import One\ndef f({params}):\n    {body}\n"
     )
     assert _owners(tmp_path, hub, use, "go")[0] == owners
+
+
+_MADE = """
+from typing import Generic, Self, TypeVar
+T = TypeVar('T')
+class Rows(Generic[T]):
+    def get(self) -> T:
+        return self._one()
+    def filter(self) -> Self:
+        return self._clone()
+class Manager(Generic[T]):
+    @classmethod
+    def of(cls, rows: type[Rows[T]]) -> type[Self]:
+        return type('X', (cls,), {})
+    def filter(self) -> Rows[T]:
+        return self._rows().filter()
+    def get(self) -> T:
+        return self._rows().get()
+    def go(self): ...
+"""
+
+
+@pytest.mark.parametrize("own", [True, False])
+@pytest.mark.parametrize(
+    ("body", "owner"),
+    [
+        ("Manager.of(OneRows)().go()", "Manager#"),
+        ("Manager.of(OneRows)().get().go()", _ONE),
+        ("OneManager().get().go()", _ONE),
+        ("Order.objects.filter().get().go()", _ONE),
+        ("o.objects.get().go()", _ONE),
+    ],
+)
+def test_a_class_made_when_the_code_runs_is_the_one_it_is_written_to_be(
+    tmp_path: Path, own: bool, body: str, owner: str
+):
+    module = "app.b" if own else "shelf"
+    use = (
+        f"from {module} import Manager, Rows\nfrom app.a import One\n"
+        "class OneRows(Rows[One]):\n    pass\nOneManager = Manager.of(OneRows)\n"
+        f"class Order:\n    objects = OneManager()\ndef f(o: Order):\n    {body}\n"
+    )
+    owners = _owners(tmp_path, _MADE if own else "", use, "go", library=None if own else _MADE)[0]
+    assert owners == [owner if owner == _ONE else f"{module.replace('.', '/')}/{owner}"]
+
+
+@pytest.mark.parametrize("extra", ["", "class Low(Manager[One]):\n    pass\n"])
+def test_an_object_a_written_class_makes_keeps_its_type_arguments(tmp_path: Path, extra: str):
+    use = (
+        f"from app.b import Manager\nfrom app.a import One\n{extra}"
+        "def f(kind: type[Manager[One]]):\n    kind().get().go()\n"
+    )
+    assert _owners(tmp_path, _MADE, use, "go")[0] == [_ONE]
+
+
+def test_a_class_nothing_fills_gives_no_item_type(tmp_path: Path):
+    use = "from app.b import Manager\ndef f(rows):\n    Manager.of(rows)().get().go()\n"
+    assert _owners(tmp_path, _MADE, use, "go")[0] == []

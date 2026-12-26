@@ -53,8 +53,11 @@ class WrittenAttributes:
     def class_attribute(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
         """The field a class has as the attribute `name` of the class `owner` itself, where it
         is a descriptor, with what its `__get__` is written to return for no object
-        (`Order.owner`, where `owner = Link(C)`): never the type a read on an object has. None
-        for any other attribute."""
+        (`Order.owner`, where `owner = Link(C)`): never the type a read on an object has. A
+        property is one whose own object the class gives, which no type is read for. None for
+        any other attribute."""
+        if self.is_property(owner, name) and self._returns.project_shape(owner) is not None:
+            return f"{owner}{name}.", None
         found = self._written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
         if found is not None and found[1] is None:
             made = self._constructed_on(owner, name)
@@ -155,6 +158,19 @@ class WrittenAttributes:
         # A library's `__get__` names library classes: which of them the object is.
         held = [one for one in order if self._returns.project_shape(one.symbol) is None]
         return self._got(declared, held or [receiver], receiver.symbol)
+
+    def library_read(
+        self, owner: str, name: str, typed: TypeRef, receiver: TypeRef
+    ) -> TypeRef | None:
+        """What a read of the attribute `name` of the library class `owner`, written as `typed`,
+        gives on a `receiver`: `typed`, or what the `__get__` it is known to have gives. A
+        property is what its getter gives."""
+        held = class_of(typed)
+        if held is None or self._state.hierarchy.order(held) is None:
+            return typed
+        if self.is_property(owner, name) or not self._is_descriptor(typed):
+            return typed
+        return self._read_through(typed, receiver)
 
     def _got(self, declared: TypeRef, held: list[TypeRef], owner: str) -> TypeRef | None:
         """What `declared`'s `__get__` is written to return for an object of the class `owner`

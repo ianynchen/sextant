@@ -31,6 +31,7 @@ from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.type_refs import constant_type
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
@@ -128,11 +129,11 @@ class CallSites:
                 types.append(None)
             else:
                 positional.append(self._reading.value(argument, scope))
-                types.append(self._names.typed(argument, positional[-1], scope))
+                types.append(self._argument_type(argument, positional[-1], scope))
         keywords = []
         for keyword in node.keywords:
             keywords.append((keyword.arg, self._reading.value(keyword.value, scope)))
-            types.append(self._names.typed(keyword.value, keywords[-1][1], scope))
+            types.append(self._argument_type(keyword.value, keywords[-1][1], scope))
         return self.invoke(
             callee,
             self._arguments(positional, keywords),
@@ -140,6 +141,13 @@ class CallSites:
             unpacked=any(isinstance(a, ast.Starred) for a in node.args),
             types=types,
         )
+
+    def _argument_type(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
+        """The type of an argument: a literal's own class (`None` in `next(xs, None)`), else
+        what the scanner knows of the value."""
+        if isinstance(node, ast.Constant):
+            return constant_type(node)
+        return self._names.typed(node, value, scope)
 
     def _arguments(
         self,
@@ -210,6 +218,9 @@ class CallSites:
             made = libraries.construct(str(callee.target.owner), arguments, types or [])
             if made is not None:
                 scope.body.returned[callee.receiver] = made
+                if made.symbol != str(callee.target.owner):
+                    # `__new__` is written to give another class: this makes no such instance.
+                    return CallArgument(kind="unresolved", source=callee.receiver)
         if callee.receiver is not None:
             return CallArgument(kind="instance", symbol=callee.target.owner, source=callee.receiver)
         return UNKNOWN

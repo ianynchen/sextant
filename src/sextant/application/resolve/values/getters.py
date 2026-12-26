@@ -43,6 +43,10 @@ class Getters:
         itself (`poll = device.poll`): no decorator above it may make it a value of another type."""
         return method not in self._taken
 
+    def runs(self, method: str) -> bool:
+        """Whether a read of the name of the project's `method` (bare) runs it."""
+        return self._functions.get(owner_and_name(method)) == method
+
     def split(self, name: str, classes: frozenset[str]) -> tuple[tuple[str, ...], frozenset[str]]:
         """The getters a read of `name` runs on the objects of `classes`, and the classes whose
         objects hold a value there."""

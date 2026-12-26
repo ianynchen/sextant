@@ -34,6 +34,13 @@ def left_open(written: Mapping[str, Any], parameters: Sequence[str]) -> Mapping[
     return substituted(written, dict.fromkeys(parameters, _UNSTATED))
 
 
+def names_a_variable(written: Mapping[str, Any]) -> bool:
+    """Whether `written` names a type variable, at its top or in its arguments."""
+    return not is_type_descriptor(str(written.get("symbol"))) or any(
+        names_a_variable(one) for one in written.get("arguments") or [] if isinstance(one, Mapping)
+    )
+
+
 def names_one_of(written: Mapping[str, Any], parameters: Sequence[str]) -> bool:
     """Whether `written` names one of the type `parameters`, at its top or in its arguments."""
     return left_open(written, parameters) is not written

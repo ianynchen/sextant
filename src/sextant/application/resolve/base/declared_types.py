@@ -168,6 +168,19 @@ def generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], ..
     return found
 
 
+def _given_an_object(
+    stubs: Sequence[tuple[tuple[Any, ...], Mapping[str, Any] | None]],
+) -> Mapping[str, Any] | None:
+    """What the overloads `stubs` of a `__get__` are written to return for an object, where all
+    of them that take one agree."""
+    held: list[Mapping[str, Any] | None] = []
+    for parameters, returns in stubs:
+        instance = (parameters[0].get("type") or {}) if parameters else {}
+        if instance.get("symbol") != _NONE and returns not in held:
+            held.append(returns)
+    return held[0] if len(held) == 1 else None
+
+
 def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
     """`TypeReads.descriptors`, `module_types`, `function_returns` (task 9c re-review N1) and
     `header_methods`,
@@ -263,11 +276,15 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
                 entry.get("returns"),
                 [one.get("type") for one in entry.get("parameters") or []],
             )
+    listed_gets = {**overloads, **own_overloads(workspace)} if conflicting & callables else {}
+    for owner in conflicting:
+        # A decorator's object is read on an object of the class it decorates a function of,
+        # as a `property` is: the overload for no object (`Hub.one`) is not the one that runs.
+        gets[owner] = (
+            _given_an_object(listed_gets.get((owner, GET), ())) if owner in callables else None
+        )
     return {
-        "descriptors": {
-            owner: (None if owner in conflicting else written, owner in callables)
-            for owner, written in gets.items()
-        },
+        "descriptors": {owner: (written, owner in callables) for owner, written in gets.items()},
         "module_types": frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("module_types")
         ),

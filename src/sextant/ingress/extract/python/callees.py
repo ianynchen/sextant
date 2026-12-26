@@ -399,7 +399,10 @@ class Callees:
                 found = libraries.attribute_type(defining_entry, node.attr)
         if found is None:
             return None
-        return self._getter(node, scope, *found, declared=held)
+        defining, typed = found
+        if typed is not None:
+            typed = self._attributes.library_read(defining, node.attr, typed, held)
+        return self._getter(node, scope, defining, typed, declared=held)
 
     def _class_attribute_read(
         self, node: ast.Attribute, owner: ast.Name | ast.Attribute, scope: Scope

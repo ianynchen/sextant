@@ -88,10 +88,12 @@ def a_class(typed: TypeRef | None) -> TypeRef | None:
 
 def class_object_form(node: ast.expr, scope: Scope) -> TypeRef | None:
     """The type of a type expression that names one class, as the annotation reader reads
-    it (a forward reference `"Client"`, `Client | None`): the class object `type[C]`
-    (`cast(Client, v)` is `cast(typ: type[_T], ...)` given `type[Client]`). None for any
-    other form."""
+    it (a forward reference `"Client"`, `Client | None`, `list[Client]`): the class object
+    `type[C]` (`cast(Client, v)` is `cast(typ: type[_T], ...)` given `type[Client]`). None
+    for any other form."""
     named = type_ref(node, scope.types)
-    if named is None or class_of(named) is None or named.arguments:
+    if named is None or class_of(named) is None:
         return None
-    return TypeRef(symbol=TYPE_OF, arguments=[TypeRef(symbol=named.symbol)])
+    return TypeRef(
+        symbol=TYPE_OF, arguments=[TypeRef(symbol=named.symbol, arguments=named.arguments)]
+    )

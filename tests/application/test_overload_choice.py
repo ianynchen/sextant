@@ -179,3 +179,63 @@ def test_an_overload_that_takes_a_protocol_is_not_out(tmp_path: Path, module: st
     use = f"from {module} import Item, Pick\ndef f(p: Pick):\n    p.at(Item()).go()\n"
     owners = _owners(tmp_path, kinds if own else "", use, "go", library=None if own else kinds)[0]
     assert owners == [f"{module.replace('.', '/')}/One#"]
+
+
+_KEPT = """
+from typing import Any, Callable, Generic, Self, TypeVar, overload
+T = TypeVar('T')
+class kept(Generic[T]):
+    def __init__(self, wrapped: Callable[[Any], T]) -> None:
+        self.wrapped = wrapped
+    @overload
+    def __get__(self, inst: None, owner: type | None = None) -> Self: ...
+    @overload
+    def __get__(self, inst: object, owner: type | None = None) -> T: ...
+    def __get__(self, inst: Any, owner: type | None = None) -> T | Self:
+        return self.wrapped(inst)
+"""
+
+
+@pytest.mark.parametrize("own", [True, False])
+@pytest.mark.parametrize(
+    ("body", "owners"),
+    [("h.one.go()", ["app/a/One#"]), ("h.many[0].go()", ["app/a/Two#"])],
+)
+def test_a_function_a_descriptor_wraps_is_read_as_the_overload_for_an_object(
+    tmp_path: Path, own: bool, body: str, owners: list[str]
+):
+    hub = (
+        "class Hub:\n    @kept\n    def one(self) -> One:\n        return self.unknown()\n"
+        "    @kept\n    def many(self) -> list[Two]:\n        return self.unknown()\n"
+    )
+    hub = (_KEPT if own else "from shelf import kept\n") + hub
+    use = f"from app.b import Hub\ndef f(h: Hub):\n    {body}\n"
+    assert _owners(tmp_path, hub, use, "go", library=None if own else _KEPT)[0] == owners
+
+
+_LINK = """
+from typing import Any, Self, overload
+class One:
+    def go(self): ...
+class Link:
+    @overload
+    def __get__(self, inst: None, owner: type) -> Self: ...
+    @overload
+    def __get__(self, inst: object, owner: type) -> One: ...
+    def __get__(self, inst: Any, owner: type) -> One | Self:
+        return self.unknown(inst)
+    def go(self): ...
+class Model:
+    link: Link
+    @property
+    def itself(self) -> Link:
+        return self.unknown()
+"""
+
+
+@pytest.mark.parametrize(("name", "owner"), [("link", "shelf/One#"), ("itself", "shelf/Link#")])
+def test_a_library_attribute_written_as_a_descriptor_gives_what_it_gives_an_object(
+    tmp_path: Path, name: str, owner: str
+):
+    use = f"from shelf import Model\ndef f(m: Model):\n    m.{name}.go()\n"
+    assert _owners(tmp_path, "", use, "go", library=_LINK)[0] == [owner]

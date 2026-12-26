@@ -24,7 +24,7 @@ from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import combine, only, unresolved
 from sextant.application.resolve.values.possible_classes import PossibleClasses
-from sextant.application.resolve.values.returns import Returns, constructed_through
+from sextant.application.resolve.values.returns import Returns
 from sextant.application.resolve.values.rows import overload_of
 from sextant.application.resolve.values.stated import StatedValues
 from sextant.application.resolve.values.statements import StatedReturns
@@ -364,7 +364,7 @@ class Producers:
             and row.get("invoke_kind") == "virtual"
             and row.get("owner") is not None
         ):
-            return constructed_through(self._index, str(row["owner"]), trail)
+            return self._returns.constructs(site, row, trail, frames)
         # **A call whose owner the facts left to the resolver returns what the method its
         # receiver's type runs returns**, on each path the receiver is read by.
         if row is not None and row.get("owner") is None and row.get("invoke_kind") != DYNAMIC:

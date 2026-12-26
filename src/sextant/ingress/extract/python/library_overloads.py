@@ -69,6 +69,15 @@ class LibraryOverloads:
             return [(node, {}) for node in candidates]
         matches: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]]
         matches = []
+        values = [
+            # A type expression written as a text (`cast("One", v)`) is the class it names.
+            _UNKNOWN_VALUE
+            if argument.kind == "string"
+            and (typed := type_at(argument_types, p)) is not None
+            and typed.symbol == TYPE_OF
+            else _value(argument)
+            for p, argument in enumerate(arguments)
+        ]
         # The positions whose fit this rule cannot decide for the first match: one it fits is
         # its own, whatever a later overload writes there.
         undecided: set[int] = set()
@@ -77,9 +86,9 @@ class LibraryOverloads:
             if bound is None:
                 continue
             fits = {
-                position: self._fits(_value(arguments[position]), annotation, scope, _DEPTH)
+                position: self._fits(values[position], annotation, scope, _DEPTH)
                 for position, annotation in bound.items()
-                if position != RECEIVER and _value(arguments[position]) is not _UNKNOWN_VALUE
+                if position != RECEIVER and values[position] is not _UNKNOWN_VALUE
             }
             fits |= {
                 position: self._fits_type(typed, annotation, scope, _DEPTH)
@@ -105,8 +114,8 @@ class LibraryOverloads:
         # writes none takes every receiver.
         unknown = [
             p
-            for p, argument in enumerate(arguments)
-            if _value(argument) is _UNKNOWN_VALUE and type_at(argument_types, p) is None
+            for p, value in enumerate(values)
+            if value is _UNKNOWN_VALUE and type_at(argument_types, p) is None
         ]
         # A constructor's `self` states what it makes, and no argument is checked against it.
         open_receiver = matches[0][1].get(RECEIVER) is None
@@ -174,8 +183,15 @@ class LibraryOverloads:
                 return False if refused else None
             if target == Target(BUILTINS, "type") or self._is_special_form(target):
                 return None
-            # A generic class (`slice[int]`): the value fits its class or does not.
-            return self._fits_type(typed, annotation.value, scope, depth - 1)
+            # A generic class (`slice[int]`): the value fits its class or does not. A protocol
+            # written with type variables alone (`SupportsIter[_T]`) asks for its methods, not
+            # for what they give.
+            fits = self._fits_type(typed, annotation.value, scope, depth - 1)
+            if fits is None and all(is_type_variable(part, scope) for part in parts):
+                shape = self._core.shape_of(type_symbol(target))
+                known = self._core.hierarchy.order(typed.symbol) is not None
+                return True if known and shape is not None and shape.protocol else None
+            return fits
         if not is_name(annotation):
             return None
         targets = scope.lookup(annotation)

@@ -13,16 +13,24 @@ from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
-from sextant.ingress.extract.python.type_refs import BUILTINS, LITERAL_CLASSES, one_class, union_of
+from sextant.ingress.extract.python.type_refs import (
+    ANY,
+    LITERAL_CLASSES,
+    NONE,
+    constant_type,
+    one_class,
+    union_of,
+)
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
-_NONE = "builtins/None#"
 # The class a comprehension builds (OI-324 part 2).
 _COMPREHENSION_CLASSES: dict[type[ast.expr], str] = {
     ast.ListComp: "builtins/list#",
     ast.SetComp: "builtins/set#",
     ast.DictComp: "builtins/dict#",
 }
+# What a generator expression makes: its elements, and no value sent in or returned.
+_GENERATOR = "types/GeneratorType#"
 
 
 class Containers:
@@ -118,7 +126,12 @@ class Containers:
         if frame is not None and saved is not None:
             frame.values, frame.local_names = saved
         if lazy:
-            return UNKNOWN
+            asynchronous = any(generator.is_async for generator in node.generators)
+            if asynchronous or None in typed:
+                return UNKNOWN
+            nothing = TypeRef(symbol=NONE)
+            held = [p for p in typed if p is not None]
+            return part(TypeRef(symbol=_GENERATOR, arguments=[*held, nothing, nothing]))
         # The object it builds is its class, with the type of what each pass adds.
         symbol = _COMPREHENSION_CLASSES[type(node)]
         if any(one is None for one in typed):
@@ -134,10 +147,12 @@ class Containers:
     ) -> TypeRef:
         """The type a list, tuple or set literal builds: its class, with its elements'
         types where every one is known. Several types are their union (a closed list, never
-        one of them); a tuple keeps them by position. An empty literal, a starred element or
-        an element of no known type gives the class alone."""
+        one of them); a tuple keeps them by position. A starred element `*xs` adds what one
+        pass over `xs` gives. An empty literal, a tuple with a starred element or an element
+        of no known type gives the class alone."""
         symbol = LITERAL_CLASSES[type(node)]
-        if not written or any(isinstance(element, ast.Starred) for element in written):
+        starred = any(isinstance(element, ast.Starred) for element in written)
+        if not written or (starred and isinstance(node, ast.Tuple)):
             return TypeRef(symbol=symbol)
         found = [self._element_type(w, e, scope) for w, e in zip(written, elements, strict=True)]
         types = [typed for typed in found if typed is not None]
@@ -181,12 +196,19 @@ class Containers:
         """The type of one element the code writes: a literal's own class, else what the
         scanner knows of the value (`Names.typed`). None where it is not known."""
         if isinstance(node, ast.Constant):
-            if node.value is None:
-                return TypeRef(symbol=_NONE, nullable=True)
-            literal = type(node.value)
-            if literal in (str, int, float, bool, bytes, complex):
-                return TypeRef(symbol=f"{BUILTINS}/{literal.__name__}#")
-            return None
+            return constant_type(node)
+        if isinstance(node, ast.Starred):
+            return self._item_type(self._names.typed(node.value, value, scope))
         if value.kind in ("string", "concat"):
             return TypeRef(symbol=STRING)
         return self._names.typed(node, value, scope)
+
+    def _item_type(self, typed: TypeRef | None) -> TypeRef | None:
+        """The type of one item of a `typed` that is iterated: what `list(xs)` holds. None
+        where the libraries do not say."""
+        libraries = self._state.context.index.libraries
+        if typed is None or libraries is None:
+            return None
+        made = libraries.construct(LITERAL_CLASSES[ast.List], [UNKNOWN], [typed])
+        item = made.arguments[0] if made is not None and made.arguments else None
+        return None if item is None or item.symbol == ANY else item
