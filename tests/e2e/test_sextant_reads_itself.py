@@ -146,7 +146,8 @@ def test_the_commands_parameters_are_their_request_params(workspace: DuckDbWorks
 def test_every_call_site_has_a_target_or_a_reason(workspace: DuckDbWorkspace):
     """A site the scanner wrote with an owner has its target. A site it left to the resolver
     has a `bound_receivers` row per path, naming an owner or a reason, or is a call of a
-    function value whose edge enters the function's body (ruling R29); nothing else."""
+    function value or of a class, whose edge names the body it runs (rulings R29 and R37): of a
+    library's class that is its constructor, whose body is not read; nothing else."""
     neither = list(
         workspace._connection.execute(
             """
@@ -158,7 +159,7 @@ def test_every_call_site_has_a_target_or_a_reason(workspace: DuckDbWorkspace):
                     AND (b.owner IS NOT NULL OR b.reason IS NOT NULL))
               AND NOT EXISTS (
                   SELECT 1 FROM call_edges e
-                  WHERE e.caller = s.caller AND e.ordinal = s.ordinal AND e.callee IS NOT NULL)
+                  WHERE e.caller = s.caller AND e.ordinal = s.ordinal AND e.target IS NOT NULL)
             ORDER BY 1, 2
             """
         ).fetchall()

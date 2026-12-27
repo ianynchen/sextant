@@ -207,11 +207,21 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
         for method in through:
             if function_of(method) in handed_on:
                 found.append(_escapes(name, method))
+    if not found and not functions:
+        found.append(("", None, NOT_READABLE, _unreached_detail(name)))
     return Walked(
         tuple(dict.fromkeys(found)),
         frozenset(depends_on),
         tuple(functions),
         frozenset(named - objects),
+    )
+
+
+def _unreached_detail(name: str) -> str:
+    """Why a call no path reaches binds nothing (`TypeTests`)."""
+    return (
+        f"no object reaches the receiver of {name}: "
+        "the tests before the call rule out each class it can be"
     )
 
 

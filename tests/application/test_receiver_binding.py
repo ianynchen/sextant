@@ -2166,6 +2166,41 @@ def test_a_class_an_exact_type_test_ruled_out_comes_back_where_a_subclass_exists
     workspace.close()
 
 
+def test_a_call_no_object_reaches_says_so(tmp_path: Path):
+    """Where the tests before a call rule out each class its receiver can be, no path reaches
+    it: the site has a row that says why it has no target."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class One:\n    def go(self): ...\n"
+            "def make():\n    return One()\n"
+            "def f():\n    one = make()\n    if isinstance(one, One):\n        return\n"
+            "    one.go()\n",
+        },
+    )
+    sites = {
+        (row["caller"], row["ordinal"])
+        for row in workspace.query("call_sites")
+        if row["name"] == "go"
+    }
+    assert [
+        (row["owner"], row["resolution"], row["reason"], row["detail"])
+        for row in workspace.query("bound_receivers")
+        if (row["caller"], row["ordinal"]) in sites
+    ] == [
+        (
+            None,
+            "unresolved",
+            "not_readable",
+            (
+                "no object reaches the receiver of go: "
+                "the tests before the call rule out each class it can be"
+            ),
+        )
+    ]
+    workspace.close()
+
+
 _PLATFORM = """
 from collections.abc import Iterator
 class One:
