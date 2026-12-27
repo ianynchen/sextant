@@ -23,6 +23,16 @@ def is_argument_reference(value: Any) -> bool:
     )
 
 
+def is_condition(value: Any) -> bool:
+    """`{arg: <reference>, equals: <value>}`: the one form of a condition on an argument."""
+    return (
+        isinstance(value, dict)
+        and set(value) == {"arg", "equals"}
+        and is_argument_reference(value["arg"])
+        and isinstance(value["equals"], str | int | float | bool)
+    )
+
+
 # The styles whose engines read an argument written in a keyword form (`{keyword: name}`,
 # `{arg: N, keyword: name}`, design 2026-11-06-reading-decorators §3a), and the keys whose
 # every reader there takes such a reference (`argument_slots.argument_slot`, `arg_at`): `single_call`'s
@@ -66,6 +76,8 @@ _LIST_ARGUMENT_KEYS = frozenset({"body_arg", "channel_arg"})
 # mapping by design and no argument of a call.
 _NOT_AN_ARGUMENT = frozenset({"annotation_arg"})
 _REFERENCE_KEYS = frozenset({"arg", "keyword"})
+# A verb's reference also says how the library writes the text it is handed (`case`).
+_VERB_KEYS = _REFERENCE_KEYS | {"case"}
 
 
 def check_argument_references(node: Any, style: Any, path: Path, dispatch: bool = False) -> None:
@@ -109,7 +121,7 @@ def check_argument_references(node: Any, style: Any, path: Path, dispatch: bool 
         ):
             keyword, position = value.get("keyword"), value.get("arg", 0)
             valid = (
-                set(value) <= _REFERENCE_KEYS
+                set(value) <= (_VERB_KEYS if key == "method_arg" else _REFERENCE_KEYS)
                 and isinstance(keyword, str)
                 and keyword.isidentifier()
                 and isinstance(position, int)

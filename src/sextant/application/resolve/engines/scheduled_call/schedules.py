@@ -1,4 +1,4 @@
-"""The schedule argument of a claimed call, read by the value walk. A number is `number_kind`.
+"""The schedule argument of a claimed call, read by the value walk. A number is the kind `kinds` gives `number`.
 A call the catalog's `kinds` names is that kind, written as the code writes it
 (`shapes/chain_text.py`); a part not read is written `<not read>` and the row is `partial`.
 Anything else is no kind and no expression: `unresolved` where a call made it, else `partial`.
@@ -49,10 +49,10 @@ def schedule_of(
     if (
         ended is not None
         and ended.kind == LITERAL
-        and ended.literal_kind == NUMBER
+        and (kind := words.literal_kinds.get(str(ended.literal_kind))) is not None
         and not ended.inexact
     ):
-        return words.number_kind, str(ended.value), None, _RESOLVED
+        return kind, str(ended.value), None, _RESOLVED
     return None
 
 

@@ -257,6 +257,38 @@ def test_an_unknown_generator_leaves_names_unresolved_and_the_shape_open(tmp_pat
     assert _open(workspace) is True
 
 
+def test_the_configuration_is_what_the_field_holds_whatever_class_makes_it(
+    tmp_path: Path, libraries
+):
+    """The configuration field is enough to know the configuration: any class may make it."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        _program(
+            "class Options(dict):\n"
+            "    pass\n"
+            "class Item(BaseModel):\n"
+            "    model_config = Options(alias_generator=to_camel)\n"
+            "    my_field: int = 0\n"
+        ),
+    )
+
+    assert _fields(workspace) == {"myField": ("integer", None, False, "resolved")}
+    assert _open(workspace) is False
+
+
+def test_a_configuration_a_library_function_returns_is_not_read(tmp_path: Path, libraries):
+    """The function's arguments are not the configuration, so nothing says it sets nothing."""
+    program = _program(
+        "class Item(BaseModel):\n    model_config = json.loads('{}')\n    my_field: int = 0\n"
+    )
+    program["main.py"] = "import json\n" + program["main.py"]
+    workspace = _resolved(tmp_path, libraries, program)
+
+    assert _fields(workspace) == {"my_field": ("integer", None, False, "partial")}
+    assert _open(workspace) is True
+
+
 def test_a_wrapper_of_field_with_unpacked_kwargs_is_not_readable(tmp_path: Path, libraries):
     """mealie's `UpdatedAtField` sets the aliases in a dict it hands `Field` as `**kwargs`: the
     names are not read, so the field is `partial`, named by what the rest of the rules give."""
@@ -464,7 +496,7 @@ def test_a_query_model_expands_to_one_param_per_field(tmp_path: Path, libraries)
         ("{input_name_from: [{call: Field, arg: {keyword: alias}}]}", "input_name_from"),
         (
             (
-                "{name_generator: {config_field: model_config, config_call: a.B, arg: {keyword: g},"
+                "{name_generator: {config_field: model_config, arg: {keyword: g},"
                 " functions: [{function: a.f, strategy: kebab, by: x.md}]}}"
             ),
             "strategy",
@@ -473,8 +505,9 @@ def test_a_query_model_expands_to_one_param_per_field(tmp_path: Path, libraries)
         ("{private_prefix: ''}", "private_prefix"),
         ("{defaults: [{call: a.f, default_arg: 0}]}", "defaults"),
         ("{naming: camel}", "serialization.naming"),
-        ("{excluded_when: {keyword: exclude}}", "excluded_when"),
-        ("{open_when: {arg: {keyword: extra}, values: []}}", "open_when"),
+        ("{excluded_when: {arg: {keyword: exclude}}}", "excluded_when"),
+        ("{open_when: {arg: {keyword: extra}, equals: [allow]}}", "open_when"),
+        ("{serializer_names_when: {arg: {keyword: by_alias}, equals: true}}", "serializers"),
         ("{output_fields: [{decorator: computed_field}]}", "output_fields"),
         ("{output_open_when: [{method: __x__, also_input: yes_please}]}", "output_open_when"),
     ],

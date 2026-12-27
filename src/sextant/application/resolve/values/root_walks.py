@@ -63,7 +63,7 @@ def recipe_values(
     its `recipe_arg` read by the call reader (`CALL_READER`), so a
     function value names its body, a class is the class object and a construction its
     instance. A call handed no recipe, or `None`, names the type `parameter` is written to
-    hold under `empty_recipe: parameter_type`, a class object each; `not_readable` where the
+    hold, a class object each; `not_readable` where the
     parameter writes none, or the call's argument may be in an unpacked one. Read once per
     call and parameter for as long as `index` lives; a recipe whose value is read through
     itself is a `cycle`. Read by a walk started inside one root walk: no position asked."""

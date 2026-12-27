@@ -408,21 +408,14 @@ def _expression(entry: Mapping[str, Any], prefix_arg: Any, where: str) -> bool:
 
 
 def _router_named(entry: Mapping[str, Any], where: str) -> str | None:
-    """`router_named: {variable: name}`, the module variable a router argument naming a
-    module is."""
+    """`router_named: <name>`, the module variable a router argument naming a module is."""
     declared = entry.get("router_named")
-    if declared is None:
-        return None
-    variable = declared.get("variable") if isinstance(declared, dict) else None
-    if (
-        set(declared) != {"variable"}
-        or not isinstance(variable, str)
-        or not variable.isidentifier()
-    ):
-        raise CatalogError(
-            f"{where} `{entry['method']}` `router_named` must be `{{variable: name}}`"
-        )
-    return variable
+    if declared is None or (isinstance(declared, str) and declared.isidentifier()):
+        return declared
+    raise CatalogError(
+        f"{where} `{entry['method']}` `router_named` is the name of a module's variable, "
+        f"got {declared!r}"
+    )
 
 
 def _replaces_own(entry: Mapping[str, Any], prefix_arg: Any, where: str) -> bool:

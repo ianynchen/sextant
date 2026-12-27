@@ -28,9 +28,9 @@ matches:
   # `app.conf.beat_schedule` is not read.
   settings_entries:
     - { key: CELERY_BEAT_SCHEDULE, protocol: celery, handler_name: task, schedule: schedule }
-  # RULE: a number as a schedule is an interval in seconds, the same type a timedelta gives
-  number_kind: interval
   kinds:
+    # RULE: a number as a schedule is an interval in seconds, the same type a timedelta gives
+    number: interval
     celery.schedules.crontab: crontab
     celery.schedules.schedule: interval
     datetime.timedelta: interval

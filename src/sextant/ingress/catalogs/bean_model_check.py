@@ -139,7 +139,6 @@ def check_bean_model(raw: dict[str, Any], path: Path) -> None:
 
 _INJECTIONS = ("exact_key", "candidates")
 _NAMES_RECIPE = "names_recipe"
-_EMPTY_RECIPES = ("parameter_type",)
 
 
 def _check_names_recipe(raw: dict[str, Any], where: str) -> None:
@@ -166,10 +165,6 @@ def _check_names_recipe(raw: dict[str, Any], where: str) -> None:
                 f"`recipe_arg` a position, `{{keyword: name}}` or `{{arg: N, keyword: name}}`, "
                 f"got {entry!r}"
             )
-    if raw.get("empty_recipe", _EMPTY_RECIPES[0]) not in _EMPTY_RECIPES:
-        raise CatalogError(
-            f"{where}: `empty_recipe` is one of {list(_EMPTY_RECIPES)}, got {raw['empty_recipe']!r}"
-        )
 
 
 # Spring's rungs (D02 §1c): `candidates` weighs the candidates by them, `exact_key` reads none.
@@ -185,8 +180,8 @@ def _check_injection(raw: dict[str, Any], where: str) -> None:
 
     `names_recipe` (plan 2026-11-08 N5) is the third: the recipe is the value a marker call is
     handed, so the model names those calls (`recipe_calls`: `{owner, method, recipe_arg}`,
-    `recipe_arg` an argument reference) and, optionally, what a call handed none makes the
-    recipe (`empty_recipe: parameter_type`), and declares no `declaring_annotation`."""
+    `recipe_arg` an argument reference; a call handed none makes the parameter's own type the
+    recipe), and declares no `declaring_annotation`."""
     if raw.get("injection") == _NAMES_RECIPE:
         _check_names_recipe(raw, where)
         return

@@ -874,8 +874,8 @@ _HEAD = (
         ),
         (
             _HEAD
-            + "  methods:\n    - { name: get, http_method: GET, url_arg: 0, method_case: upper }\n",
-            "`method_case",
+            + "  methods:\n    - { name: get, url_arg: { arg: 0, keyword: url, case: upper } }\n",
+            "`url_arg",
         ),
         (
             _HEAD

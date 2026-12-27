@@ -6,12 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.marker_keys import (
-    RequiredWhen,
-    check_requirement_keys,
-    references_of,
-    required_when_of,
-)
+from sextant.application.resolve.base.argument_conditions import WrittenAs, condition_of
+from sextant.application.resolve.shapes.marker_keys import check_condition, references_of
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import argument_reference
 from sextant.domain.symbols import ANY_TYPE, LITERAL_TYPES, UNION_TYPE, names_a_type
@@ -27,13 +23,11 @@ _REQUEST_BODY_KEYS = frozenset(
         "excludes",
         "implicit_bindings",
         "marker_calls",
-        "bound_by_calls",
         "embed_arg",
         "name_arg",
         "embed_markers",
         "required_when",
         "default_arg",
-        "annotated_default",
     }
 )
 
@@ -73,15 +67,12 @@ class RequestBody:
     bound_by: frozenset[str]
     implicit_bindings: frozenset[str]
     marker_calls: frozenset[tuple[str, str]]
-    bound_by_calls: frozenset[tuple[str, str]]
     # Argument references of a marker call (`argument_slots.argument_slot`), or None.
     embed_arg: Any
     name_arg: Any
     embed_markers: EmbedMarkers | None
-    required_when: RequiredWhen | None
+    required_when: WrittenAs | None
     default_arg: tuple[Any, ...]
-    # A marker written in `Annotated` takes the parameter's own default.
-    annotated_default: bool
 
 
 def request_body_of(catalog: Catalog) -> RequestBody | None:
@@ -107,15 +98,14 @@ def request_body_of(catalog: Catalog) -> RequestBody | None:
             "`implicit_bindings` belong to `fallback: sole_unbound`, not `sole_unannotated`"
         )
     marker_calls = _calls(declared, "marker_calls", catalog)
-    bound_by_calls = _calls(declared, "bound_by_calls", catalog)
     bound_by: list[str] = []
     implicit: list[str] = []
     if fallback == "sole_unbound":
         bound_by = declared.get("bound_by", [])
-        if not isinstance(bound_by, list) or not (bound_by or bound_by_calls):
+        if not isinstance(bound_by, list) or not (bound_by or marker_calls):
             raise CatalogError(
                 f"loading catalog {catalog.source}: `fallback: sole_unbound` requires a "
-                "non-empty `request_body.bound_by` or `bound_by_calls` list — the word means "
+                "non-empty `request_body.bound_by` or `marker_calls` list — the word means "
                 "'unbound by THESE'"
             )
         implicit = declared.get("implicit_bindings") or []
@@ -125,7 +115,7 @@ def request_body_of(catalog: Catalog) -> RequestBody | None:
                 f"a subset of {sorted(_IMPLICIT_BINDINGS)}, got {implicit!r}"
             )
     embed_markers = _embed_markers(declared, where)
-    check_requirement_keys(declared, where)
+    check_condition(declared, "required_when", where)
     default_arg = references_of(declared["default_arg"]) if "default_arg" in declared else []
     if any(argument_reference(each, spelled=False) is None for each in default_arg):
         raise CatalogError(f"{where} `default_arg` is a reference or a list of them")
@@ -137,20 +127,18 @@ def request_body_of(catalog: Catalog) -> RequestBody | None:
         bound_by=frozenset(map(catalog_symbol, bound_by)),
         implicit_bindings=frozenset(implicit),
         marker_calls=marker_calls,
-        bound_by_calls=bound_by_calls,
         embed_arg=declared.get("embed_arg"),
         name_arg=declared.get("name_arg"),
         embed_markers=embed_markers,
-        required_when=required_when_of(declared),
+        required_when=condition_of(declared.get("required_when")),
         default_arg=tuple(default_arg),
-        annotated_default="annotated_default" in declared,
     )
 
 
 def _calls(declared: dict[str, Any], key: str, catalog: Catalog) -> frozenset[tuple[str, str]]:
-    """`request_body.marker_calls` or `.bound_by_calls` (plan 2026-11-08-python-fastapi-inbound
-    N4), each a dotted `<owner>.<method>`: the calls that make a parameter the body, and the
-    calls that bind it to something else. Empty where the catalog declares none."""
+    """`request_body.marker_calls` (plan 2026-11-08-python-fastapi-inbound N4), each a dotted
+    `<owner>.<method>`: the calls that make a parameter the body. Empty where the catalog
+    declares none."""
     names = declared.get(key, [])
     if not isinstance(names, list) or not all(
         isinstance(name, str) and "." in name for name in names
@@ -278,13 +266,13 @@ def body_parameter(
     binding, the per-type member annotations for `container` — handed in
     rather than looked up so the caller builds them once (GUIDELINES §8.7).
 
-    **A framework that marks with a call** (`marker_calls`, `bound_by_calls`, plan
+    **A framework that marks with a call** (`marker_calls`, plan
     2026-11-08-python-fastapi-inbound N4) is read off `calls`: each parameter's marker call, by
     declared index, as `(owner, method)` — the one its framework reads, chosen by the caller
     (`parameter_rules.read_parameters`), `BOUND` where the parameter is bound for a reason
     of its own (a receiver, markers read differently on two paths), and absent where it carries
     none. A parameter marked with a `marker_calls` call is the body whatever its type; one
-    marked with a `bound_by_calls` call is bound; and the `scalar` implicit binding binds an
+    marked with any other is bound; and the `scalar` implicit binding binds an
     unmarked parameter `scalars` does not call non-scalar (`False`): a scalar is a query
     parameter, and one whose kind is not read is never claimed as the body. Among the marked
     and the unbound together, the body is the sole one; `every`, where handed a list, receives
@@ -356,7 +344,7 @@ def is_scalar(
     is_class: Callable[[str], bool],
 ) -> bool | None:
     """Whether a parameter's type is a scalar on the wire (plan 2026-11-08-python-fastapi-inbound
-    N4, the `scalar` implicit binding and `request_params`' `scalar_only`): its wire projection
+    N4, the `scalar` implicit binding and the `unmarked` entry of `request_params`): its wire projection
     is a scalar, it is a shape-model `known_types` entry whose wire is one, or it is an
     enumeration (written as its value), or a `Literal` form. An object, an array or a map is
     not. A union is a

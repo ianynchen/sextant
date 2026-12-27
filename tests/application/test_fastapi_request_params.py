@@ -593,8 +593,7 @@ def test_rows_on_two_include_paths_each_read_their_own_path_variables(tmp_path: 
             "{ unmarked: true, kind: query, scalar: true,",
             "unmarked",
         ),
-        ("equals_field: builtins.Ellipsis }", "equals_field: Ellipsis }", "required_when"),
-        ("annotated_default: parameter }", "annotated_default: marker }", "annotated_default"),
+        ("equals: builtins.Ellipsis }", "equals: [Ellipsis] }", "required_when"),
         ('replace: { "_": "-" }', 'replace: "-"', "spelling"),
         ("method: Cookie, kind: cookie,", "method: Cookie, kind: option,", "`kind`"),
         ("fastapi.param_functions.Form,", "Form,", "marker_calls"),
@@ -630,14 +629,13 @@ def test_a_malformed_parameter_entry_is_refused(
             ),
             "marker_calls",
         ),
-        ("fastapi.yml", "fallback: sole_unbound", "fallback: sole_unannotated", "bound_by_calls"),
     ],
 )
 def test_the_loader_refuses_call_keys_where_nothing_reads_them(
     tmp_path: Path, catalog: str, written: str, replaced: str, named: str
 ):
-    """`request_body`'s call keys are read only on a `fluent` catalog, and `bound_by_calls`
-    only beside `sole_unbound`: anywhere else they would be read as nothing."""
+    """`request_body`'s call keys are read only on a `fluent` catalog: anywhere else they would
+    be read as nothing."""
     catalogs = tmp_path / "catalogs"
     shutil.copytree(catalogs_dir(), catalogs)
     text = (catalogs / catalog).read_text(encoding="utf-8")

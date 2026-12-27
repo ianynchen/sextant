@@ -26,5 +26,4 @@ recipe_calls:
 
 # `Depends()` handed no recipe (or `None`): the parameter's own type is the recipe
 # (`analyze_param`: `if depends.dependency is None: depends = dataclasses.replace(depends,
-# dependency=type_annotation)`).
-empty_recipe: parameter_type
+# dependency=type_annotation)`), which every `names_recipe` model reads so.

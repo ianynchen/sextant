@@ -2,7 +2,7 @@
 R23-R26).
 
 A settings class is one whose lookup order reaches the config model's `settings_base`. Its
-configuration is the call its `config_field` holds (a `config_call`), merged over its lookup
+configuration is the call its `config_field` holds, merged over its lookup
 order with the class itself winning, as pydantic merges `model_config`. Each field's key is the
 prefix (`prefix_key`) and the first name `name_from` finds: a keyword of the call that made the
 field's class-body value, or the reserved entry `name`, the field's own name. Whether the
@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_conditions import WrittenAs
+from sextant.application.resolve.base.class_names import makes_an_object
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of, type_descriptor
@@ -39,17 +41,6 @@ _DECLARED_NAME = "name"
 # A class body's own method (D00 §5a): a class-body value is written there.
 _CLASS_BODY = "<clinit>("
 _LITERALS = ("string", "number", "boolean")
-
-
-def config_call_forms(dotted: str) -> set[tuple[str, str]]:
-    """The (owner, name) pairs the extractor may write for one catalog call (`a.b.C.<init>`):
-    a class construction, or, for a class called as a function, the module's own call."""
-    owner, _, method = dotted.rpartition(".")
-    module, _, cls = owner.rpartition(".")
-    forms = {(type_descriptor(owner), method)}
-    if method == "<init>" and module:
-        forms.add((type_descriptor(module), cls))
-    return forms
 
 
 @dataclass(frozen=True)
@@ -85,7 +76,6 @@ def settings_keys(
     if not form:
         return {}
     base = type_descriptor(str(form["settings_base"]))
-    calls = {pair for dotted in form["config_call"] for pair in config_call_forms(dotted)}
     file_key = next(
         (
             str(source["from_argument"])
@@ -119,7 +109,7 @@ def settings_keys(
 
     def own_config(cls: str) -> dict[str, Mapping[str, Any]]:
         _, site = made_by(f"{cls}{form['config_field']}.")
-        if site is None or (site.get("owner"), site.get("name")) not in calls:
+        if site is None or not makes_an_object(site, dispatch):
             return {}
         return {
             str(argument["keyword"]): argument
@@ -171,13 +161,12 @@ def _key(
     target_rule = prefix_key["target"]
     target = _literal(config, target_rule["keyword"], target_rule["default"])
     insensitive_rule = form["case_insensitive"]
-    unless = insensitive_rule["unless"]
-    sensitive = _literal(config, unless["keyword"], None)
-    if prefix is None or target is None or (sensitive is None and unless["keyword"] in config):
+    unless = WrittenAs(**insensitive_rule["unless"])
+    named = [argument for keyword, argument in config.items() if keyword.isidentifier()]
+    sensitive = unless.holds(named)
+    if prefix is None or target is None or sensitive is None:
         return unknown
-    insensitive = (
-        bool(insensitive_rule["default"]) if sensitive is None else sensitive != unless["value"]
-    )
+    insensitive = not sensitive if unless.written(named) else insensitive_rule["default"]
     arguments = {
         str(argument["keyword"]): argument
         for argument in (site.get("arguments") or [] if site is not None else [])

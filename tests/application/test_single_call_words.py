@@ -300,7 +300,7 @@ def test_a_channel_via_is_a_list_also_where_one_is_written(
         ({"record_arg": 0, "body_arg": None}, "`record_arg` together with body_arg"),
         ({"path_from_argument_type": {"arg": 0}}, "must name `arg`"),
         ({"direction": "sideways"}, "not one of"),
-        ({"method_case": "lower"}, "declares `method_case: 'lower'`"),
+        ({"method_arg": {"keyword": "m", "case": "lower"}}, "declares `method_arg.case: 'lower'`"),
         ({"address_parts": []}, "non-empty list of argument positions"),
         ({"request_url": {"scheme": "ws"}}, "its catalog no `client_base`"),
     ],

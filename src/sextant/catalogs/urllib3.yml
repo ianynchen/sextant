@@ -45,6 +45,6 @@ matches:
   #   verb; one `request` row cannot say which per verb, and a field dict is not a model, so
   #   it is not declared a body.
   methods:
-    - { name: request, method_arg: { arg: 0, keyword: method }, method_case: upper,
+    - { name: request, method_arg: { arg: 0, keyword: method, case: upper },
         url_arg: { arg: 1, keyword: url },
         body_arg: [{ arg: 2, keyword: body }, { arg: 5, keyword: json }] }

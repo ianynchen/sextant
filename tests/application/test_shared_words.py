@@ -11,6 +11,7 @@ from resolving import derive_endpoint_shapes, derive_endpoints
 from test_shapes import _MODULE, _annotation, _document, _signature, _string, _type, _write
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.argument_conditions import WrittenAs
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.passes.declared_catalogs import declared_catalogs
 from sextant.application.resolve.passes.request_requirements import record_request_requirements
@@ -22,7 +23,6 @@ from sextant.application.resolve.rules.request_params import (
     RequestParams,
     Spelling,
     UnmarkedParam,
-    WrittenAs,
     request_params_of,
 )
 from sextant.application.resolve.rules.request_reads import (
@@ -41,7 +41,6 @@ from sextant.application.resolve.shapes.inbound_routes import (
     verbless_serves_of,
 )
 from sextant.application.resolve.shapes.made_by import made_by_of
-from sextant.application.resolve.shapes.marker_keys import RequiredWhen
 from sextant.application.resolve.shapes.mount_rules import MountRules, mount_rules_of
 from sextant.application.resolve.shapes.pass_through import pass_through_of
 from sextant.application.resolve.shapes.request_body import RequestBody, request_body_of
@@ -329,11 +328,10 @@ def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
         "default_arg": [1, {"keyword": "default"}],
         "flag_arg": 0,
         "optional_when": {"arg": {"keyword": "nargs"}, "equals": -1},
-        "required_when": {"arg": 1, "equals_field": "builtins.Ellipsis"},
-        "annotated_default": "parameter",
+        "required_when": {"arg": 1, "equals": "builtins.Ellipsis"},
         "spelling": {"replace": {"_": "-"}, "unless": {"arg": 2, "equals": False}},
     }
-    unmarked = {"unmarked": True, "kind": "query", "requirement": "required", "scalar_only": True}
+    unmarked = {"unmarked": True, "kind": "query", "requirement": "required"}
 
     assert request_params_of(_written(request_params=[plain, whole, unmarked])) == RequestParams(
         annotated={},
@@ -347,7 +345,6 @@ def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
                 flag_arg=None,
                 optional_when=None,
                 required_when=None,
-                annotated_default=False,
                 spelling=None,
             ),
             ("com/acme/params#", "Header"): CallParam(
@@ -358,12 +355,11 @@ def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
                 default_arg=(1, {"keyword": "default"}),
                 flag_arg=0,
                 optional_when=WrittenAs({"keyword": "nargs"}, -1),
-                required_when=RequiredWhen(1, "builtins#Ellipsis."),
-                annotated_default=True,
+                required_when=WrittenAs(1, "builtins.Ellipsis"),
                 spelling=Spelling({"_": "-"}, WrittenAs(2, False)),
             ),
         },
-        unmarked=UnmarkedParam("query", "required", scalar_only=True),
+        unmarked=UnmarkedParam("query", "required"),
     )
 
 

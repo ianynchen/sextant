@@ -33,7 +33,6 @@ baseline:
   - all_methods
   - also_input
   - and
-  - annotated_default
   - annotation
   - annotation_arg
   - annotation_attrs
@@ -64,7 +63,6 @@ baseline:
   - body_arg
   - booleans
   - bound_by
-  - bound_by_calls
   - by
   - by_name
   - bypassed_by
@@ -100,7 +98,6 @@ baseline:
   - composers
   - composition_separator
   - conditions
-  - config_call
   - config_field
   - config_model
   - configuration_annotation
@@ -168,13 +165,11 @@ baseline:
   - duplicate
   - embed_arg
   - embed_markers
-  - empty_recipe
   - entries
   - entry
   - entry_method
   - environment_reads
   - equals
-  - equals_field
   - except_declared_by
   - exception_roots
   - exchange
@@ -270,7 +265,6 @@ baseline:
   - join
   - json_default_markers
   - key
-  - key_arg
   - key_matching
   - keys
   - keyword
@@ -304,7 +298,6 @@ baseline:
   - method
   - method_annotation
   - method_arg
-  - method_case
   - method_from
   - method_name_call
   - method_names
@@ -473,7 +466,6 @@ baseline:
   - rows
   - rules
   - satisfied_by
-  - scalar_only
   - scanned_by
   - schedule
   - schema_format
@@ -582,8 +574,6 @@ baseline:
     alias:
     - alias
     - all
-    annotated_default:
-    - parameter
     applies_to:
     - jaxrs
     - servlet
@@ -644,8 +634,6 @@ baseline:
     - spring
     duplicate:
     - conflict
-    empty_recipe:
-    - parameter_type
     exchange: []
     fallback:
     - none
@@ -771,15 +759,12 @@ baseline:
     - overridden_dispatch_methods
     - overridden_public_methods
     - public_methods
-    method_case:
-    - upper
     mutation:
     - mutation
     name_arg:
     - all_strings
     namespace_default:
     - reversed_package
-    number_kind: []
     object:
     - receiver
     operation:
@@ -1180,11 +1165,6 @@ approvals:
   approved_by: user
   approved_on: 2026-11-23
   reference: approved by the user 2026-11-22; plan 2026-11-23-python-django-redesign Global Constraints; `django.yml` header (capability 3, a router named by a module-name string)
-- word: variable
-  where: catalog key
-  approved_by: user
-  approved_on: 2026-11-23
-  reference: approved by the user 2026-11-22; plan 2026-11-23-python-django-redesign Global Constraints; the part of `router_named` in `django.yml` that names the module's variable (`urlpatterns`)
 - word: parent_arg
   where: catalog key
   approved_by: user
@@ -1300,11 +1280,6 @@ approvals:
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D9
-- word: number_kind
-  where: 'catalog key'
-  approved_by: user
-  approved_on: 2026-12-21
-  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D9
 - word: crontab
   where: 'catalog value: kinds'
   approved_by: user
@@ -1312,11 +1287,6 @@ approvals:
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
 - word: interval
   where: 'catalog value: kinds'
-  approved_by: user
-  approved_on: 2026-12-21
-  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
-- word: interval
-  where: 'catalog value: number_kind'
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
@@ -1382,7 +1352,6 @@ exemptions:
     binder_key: a configuration key, key template or file pattern of the framework
     binding_method: a method, function, field or attribute name of the framework or the user's code
     bound_by: an annotation, type or class name of the framework or the user's code
-    bound_by_calls: an annotation, type or class name of the framework or the user's code
     by: a library coordinate, catalog id, version or citation
     bytes_payloads: an annotation, type or class name of the framework or the user's code
     call: an annotation, type or class name of the framework or the user's code
@@ -1393,7 +1362,6 @@ exemptions:
     client_stub_supertype: an annotation, type or class name of the framework or the user's code
     close: a separator, placeholder or syntax character
     composition_separator: a separator, placeholder or syntax character
-    config_call: an annotation, type or class name of the framework or the user's code
     config_field: a field name in the framework's settings class
     configuration_annotation: an annotation, type or class name of the framework or the user's code
     connector_attribute: an annotation's or a connector's attribute name
@@ -1423,7 +1391,6 @@ exemptions:
     displayName: prose for a reader
     drop_suffixes: a suffix of the user's class names
     equals: a value the framework defines (a sentinel, a default name, a boolean spelling)
-    equals_field: a value the framework defines (a sentinel, a default name, a boolean spelling)
     except_declared_by: an annotation, type or class name of the framework or the user's code
     exception_roots: an annotation, type or class name of the framework or the user's code
     excluded_by: an annotation, type or class name of the framework or the user's code
@@ -1553,6 +1520,7 @@ exemptions:
     package_field: a field name of the framework's class
     package_before: a module name of the framework (`models`)
     strip_trailing: a separator, placeholder or syntax character
+    router_named: a method, function, field or attribute name of the framework or the user's code
     subtype: an annotation, type or class name of the framework or the user's code
     superseded_by: a library coordinate, catalog id, version or citation
     supertype: an annotation, type or class name of the framework or the user's code
@@ -1568,7 +1536,6 @@ exemptions:
     unless_subtype_of: an annotation, type or class name of the framework or the user's code
     value_annotation: an annotation, type or class name of the framework or the user's code
     values: a value the framework defines (a sentinel, a default name, a boolean spelling)
-    variable: a method, function, field or attribute name of the framework or the user's code
     versions: a library coordinate, catalog id, version or citation
     why: prose for a reader
     wildcard: a separator, placeholder or syntax character

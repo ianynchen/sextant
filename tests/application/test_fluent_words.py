@@ -77,7 +77,7 @@ def test_the_words_of_a_catalog_whose_handlers_parameters_are_read(shipped: dict
         "response_none_types": frozenset({"starlette/responses/Response#"}),
     }
     assert {entry.kind for entry in parameters.entries.values()} == {"query", "header", "cookie"}
-    assert parameters.unmarked.scalar_only is True
+    assert parameters.unmarked.kind == "query"
     assert parameters.body.fallback == "sole_unbound"
     assert [rule.method for rule in mounts.mounts] == ["include_router"] * 2 + ["mount", "host"]
 

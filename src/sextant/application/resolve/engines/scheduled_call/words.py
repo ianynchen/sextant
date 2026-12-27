@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.value_index import NUMBER
 from sextant.application.resolve.shapes.rooting import catalog_symbols
 from sextant.application.resolve.values.rows import argument_reference
 
@@ -42,8 +43,8 @@ class ScheduledCallWords:
     views: frozenset[str]
     # The kind of a schedule by the class it is, keyed `(owner, "<init>")`.
     kinds: Mapping[tuple[str, str], str]
-    # The kind of a number written or read as the schedule.
-    number_kind: str
+    # The kind of a schedule written or read as a literal, by the literal's kind (D00 §5).
+    literal_kinds: Mapping[str, str]
     # Read by `passes/settings_schedules.py`.
     settings_entries: tuple[SettingsEntries, ...] = ()
 
@@ -52,23 +53,23 @@ def words_of(catalog: Catalog) -> ScheduledCallWords:
     matches = catalog.matches
     where = f"loading catalog {catalog.source}:"
     calls, views = matches.get("calls"), matches.get("views")
-    kinds, number_kind = matches.get("kinds"), matches.get("number_kind")
+    kinds = matches.get("kinds")
     if not isinstance(calls, list) or not calls:
         raise CatalogError(f"{where} `calls` must be a non-empty list (D9)")
     if not isinstance(views, list) or not all(isinstance(view, str) for view in views):
         raise CatalogError(f"{where} `views` must be a list of method names, got {views!r}")
     if not isinstance(kinds, dict) or not all(
-        isinstance(call, str) and "." in call and isinstance(kind, str)
-        for call, kind in kinds.items()
+        isinstance(made, str) and ("." in made or made == NUMBER) and isinstance(kind, str)
+        for made, kind in kinds.items()
     ):
-        raise CatalogError(f"{where} `kinds` must map a dotted class to a kind, got {kinds!r}")
-    if not isinstance(number_kind, str):
-        raise CatalogError(f"{where} `number_kind` must be a kind, got {number_kind!r}")
+        raise CatalogError(
+            f"{where} `kinds` must map a dotted class or `{NUMBER}` to a kind, got {kinds!r}"
+        )
     return ScheduledCallWords(
         calls=tuple(_call(catalog, row) for row in calls),
         views=frozenset(views),
-        kinds={_constructor(catalog, call): kind for call, kind in kinds.items()},
-        number_kind=number_kind,
+        kinds={_constructor(catalog, made): kind for made, kind in kinds.items() if "." in made},
+        literal_kinds={made: kind for made, kind in kinds.items() if "." not in made},
         settings_entries=tuple(
             _settings_entries(catalog, row) for row in matches.get("settings_entries", ())
         ),

@@ -181,31 +181,28 @@ matches:
   request_params:
     - { owner: fastapi.param_functions, method: Query, kind: query, name_arg: { keyword: alias },
         requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
-        required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis },
-        annotated_default: parameter }
+        required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis } }
     - { owner: fastapi.param_functions, method: Header, kind: header, name_arg: { keyword: alias },
         requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
-        required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis },
-        annotated_default: parameter,
+        required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis },
         spelling: { replace: { "_": "-" }, unless: { arg: { keyword: convert_underscores }, equals: false } } }
     - { owner: fastapi.param_functions, method: Cookie, kind: cookie, name_arg: { keyword: alias },
         requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
-        required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis },
-        annotated_default: parameter }
+        required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis } }
     - { owner: fastapi.params.Query, method: <init>, kind: query, name_arg: { keyword: alias },
         requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
-        required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis },
-        annotated_default: parameter }
+        required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis } }
     - { owner: fastapi.params.Header, method: <init>, kind: header, name_arg: { keyword: alias },
         requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
-        required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis },
-        annotated_default: parameter,
+        required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis },
         spelling: { replace: { "_": "-" }, unless: { arg: { keyword: convert_underscores }, equals: false } } }
     - { owner: fastapi.params.Cookie, method: <init>, kind: cookie, name_arg: { keyword: alias },
         requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
-        required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis },
-        annotated_default: parameter }
-    - { unmarked: true, kind: query, requirement: required, scalar_only: true }
+        required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis } }
+    # Bound to the path: the address carries the variable, so the entry says nothing more.
+    - { owner: fastapi.param_functions, method: Path }
+    - { owner: fastapi.params.Path, method: <init> }
+    - { unmarked: true, kind: query, requirement: required }
   # THE REQUEST BODY (probe §4; plan N4): a parameter marked `Body`, `Form` or `File`, or one no
   # marker binds whose type is not a scalar and is not a path variable. FastAPI EMBEDS the body
   # (`_should_embed_body_fields`, 0.162.0) where there are several body parameters, or the one
@@ -229,14 +226,7 @@ matches:
                              fastapi.params.Form.<init>, fastapi.params.File.<init>],
                      unless_subtype_of: [pydantic.main.BaseModel] }
     default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }]
-    required_when: { arg: { arg: 0, keyword: default }, equals_field: builtins.Ellipsis }
-    annotated_default: parameter
-    bound_by_calls: [fastapi.param_functions.Query, fastapi.param_functions.Header,
-                     fastapi.param_functions.Cookie, fastapi.param_functions.Path,
-                     fastapi.param_functions.Depends, fastapi.param_functions.Security,
-                     fastapi.params.Query.<init>, fastapi.params.Header.<init>,
-                     fastapi.params.Cookie.<init>, fastapi.params.Path.<init>,
-                     fastapi.params.Depends.<init>, fastapi.params.Security.<init>]
+    required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis }
     implicit_bindings: [path_variable, scalar]
     excludes: [starlette.requests.Request, starlette.requests.HTTPConnection,
                starlette.websockets.WebSocket, starlette.responses.Response,

@@ -402,8 +402,7 @@ its default's), `Parameters.parameter` reads one more path BESIDE the parameter'
 — never before them, so a direct call's argument stays that caller's own path, and with no
 caller it is the only path, the framework's fill being no longer outside the code. The recipe
 is the call's `recipe_arg`, read by the call reader (`recipe_values`, once per call and
-parameter per index); a call handed none, or `None`, is the parameter's written type under
-`empty_recipe: parameter_type`. It is called by the call-of-a-value rules (`_recipe_runs`): a
+parameter per index); a call handed none, or `None`, is the parameter's written type. It is called by the call-of-a-value rules (`_recipe_runs`): a
 class is constructed (R37), a function gives its returns — a generator its yields (D00 §5,
 N10), every yield a first one since the framework runs it as a context manager — and an
 instance its class's `__call__` returns (R29), each return a path step `filled-by` read in the

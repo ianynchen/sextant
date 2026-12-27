@@ -8,7 +8,7 @@ class, so an alias, another name of an import and a type written as text are wha
 gets shorter: a field that gets a type leaves it.
 
 Not seen: a field whose type is a record of a module that owns no word. The fields of that record
-are not asked (`shapes/arguments.py::Written`, `shapes/marker_keys.py::RequiredWhen`).
+are not asked (`shapes/arguments.py::Written`, `base/argument_conditions.py::WrittenAs`).
 """
 
 import importlib
@@ -47,7 +47,6 @@ UNTYPED: dict[str, str] = {
     "rules.request_params.CallParam.flag_arg": ARGUMENT,
     "rules.request_params.CallParam.name_arg": ARGUMENT,
     "rules.request_params.CallParam.required_arg": ARGUMENT,
-    "rules.request_params.WrittenAs.arg": ARGUMENT,
     "shapes.chain_capture_rules.HandlerAnnotation.http_method": CAPTURE,
     "shapes.chain_entries.Root.captures": CAPTURE,
     "shapes.chain_entries.Step.captures": CAPTURE,

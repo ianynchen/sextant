@@ -8,11 +8,8 @@ from itertools import product
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.rules.request_param_calls import (
-    OPTIONAL_VALUE_KINDS,
-    literal,
-    requirement_of_call,
-)
+from sextant.application.resolve.base.beans import recipe_calls
+from sextant.application.resolve.rules.request_param_calls import literal, requirement_of_call
 from sextant.application.resolve.rules.request_params import (
     CallParam,
     Spelling,
@@ -39,7 +36,8 @@ BOUND = ("", "")
 class ParameterRules:
     """What an inbound `fluent` catalog reads off its handlers' parameters (N3, N4): its entries
     matched on a marker call, by `(owner, method)`; its `unmarked` entry; every call it names as
-    a marker (`markers`: the entries', `request_body.marker_calls` and `.bound_by_calls`); and
+    a marker (`markers`: the entries', the path's, `request_body.marker_calls` and the bean
+    models' `recipe_calls`); and
     the markers that claim a parameter for something other than the path (`claims`: the
     entries' and `marker_calls`), which a path variable cannot carry; and its body rule."""
 
@@ -59,11 +57,12 @@ def parameter_rules(catalog: Catalog) -> ParameterRules | None:
         return None
     body = request_body_of(catalog)
     marks_body: frozenset[tuple[str, str]] = frozenset() if body is None else body.marker_calls
-    binds: frozenset[tuple[str, str]] = frozenset() if body is None else body.bound_by_calls
+    # A call that names a recipe binds the parameter to what the recipe gives.
+    recipes = frozenset(recipe_calls(catalog.bean_models).calls)
     return ParameterRules(
         entries=params.calls,
         unmarked=params.unmarked,
-        markers=frozenset(params.calls) | marks_body | binds,
+        markers=frozenset(params.calls) | params.of_path | marks_body | recipes,
         claims=frozenset(params.calls) | marks_body,
         body=body,
     )
@@ -130,7 +129,7 @@ def read_parameters(
       fields, else one row of the entry's kind naming nothing at `unresolved`; with another
       marker, none (the path's `Path`, the body's, a dependency);
     - **unmarked**: a path variable is the address's; else the `unmarked` entry where its type
-      is a scalar (`scalar_only`), optional where it declares a default, at the row's `address`
+      is a scalar, optional where it declares a default, at the row's `address`
       resolution: on a path not read whole, the parameter may name one of its variables, so the
       row is no surer than the path; else nothing here (the body rule reads it).
 
@@ -245,11 +244,7 @@ def _reading(
     marker = annotation or default
     if marker is None:
         unmarked = rules.unmarked
-        if (
-            variable
-            or unmarked is None
-            or (unmarked.scalar_only and route.scalar(parameter["type"]) is not True)
-        ):
+        if variable or unmarked is None or route.scalar(parameter["type"]) is not True:
             return None, None, []
         requirement = (
             "optional" if parameter.get("declares_default") is True else unmarked.requirement
@@ -295,10 +290,9 @@ def parameter_request_row(
       where it is written as anything else), else the parameter's own name, respelled by
       `spelling` (`replace` each `from` with its `to`) unless its `unless` argument is written
       with its value — written with no literal value, the name is not read;
-    - **the requirement**: a marker in `Annotated` of an `annotated_default: parameter` entry
-      takes the parameter's own default, `optional` where it declares one; otherwise, and for
-      a marker that is the default, `request_param_rows`' order with `required_when` before
-      `default_arg`: `required` where that argument is written as the named static field."""
+    - **the requirement**: a marker in `Annotated` leaves the parameter its own default,
+      `optional` where it declares one; otherwise, and for a marker that is the default,
+      `request_param_rows`' order with `required_when` before `default_arg`."""
     arguments = list(marker.site.get("arguments") or [])
     written = arg_at(arguments, entry.name_arg)
     name: str | None
@@ -306,11 +300,7 @@ def parameter_request_row(
         name = literal(written, "string")
     else:
         name = _spelled(str(parameter["name"]), entry.spelling, arguments)
-    if (
-        marker.where == "annotation"
-        and entry.annotated_default
-        and parameter.get("declares_default") is True
-    ):
+    if marker.where == "annotation" and parameter.get("declares_default") is True:
         requirement: str | None = "optional"
     else:
         requirement = requirement_of_call(entry, arguments)
@@ -340,15 +330,10 @@ def _spelled(name: str, spelling: Spelling | None, arguments: list[dict[str, Any
     """A parameter's own name as an entry's `spelling` writes it on the wire (N3)."""
     if spelling is None:
         return name
-    unless = spelling.unless
-    if unless is not None:
-        written = arg_at(arguments, unless.arg)
-        if written is not None:
-            value = written.get("value") if written.get("kind") in OPTIONAL_VALUE_KINDS else None
-            if value is None:
-                return None
-            if type(value) is type(unless.equals) and value == unless.equals:
-                return name
+    if spelling.unless is not None:
+        kept = spelling.unless.holds(arguments)
+        if kept is not False:
+            return name if kept else None
     for old, new in spelling.replace.items():
         name = name.replace(old, new)
     return name

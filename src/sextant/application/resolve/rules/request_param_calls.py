@@ -3,9 +3,9 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sextant.application.resolve.base.argument_conditions import WrittenAs
 from sextant.application.resolve.rules.request_params import ALL_STRINGS, FLAG, CallParam
 from sextant.application.resolve.shapes.arguments import all_string_channels, arg_at
-from sextant.application.resolve.shapes.marker_keys import RequiredWhen
 from sextant.application.resolve.shapes.request_body import RequestBody
 from sextant.application.resolve.values.parameter_markers import Marker
 
@@ -64,31 +64,22 @@ def requirement_of_call(entry: CallParam, arguments: list[dict[str, Any]]) -> st
         return None if stated is None else ("required" if stated else "optional")
     when = entry.optional_when
     if when is not None:
-        written = arg_at(arguments, when.arg)
-        if written is not None:
-            value = written.get("value") if written.get("kind") in OPTIONAL_VALUE_KINDS else None
-            if value is None:
-                return None
-            if type(value) is type(when.equals) and value == when.equals:
-                return "optional"
+        holds = when.holds(arguments)
+        if holds is None:
+            return None
+        if holds:
+            return "optional"
     return (
         _stated_requirement(entry.required_when, entry.default_arg, arguments) or entry.requirement
     )
 
 
 def _stated_requirement(
-    required_when: RequiredWhen | None, default_arg: Sequence[Any], arguments: list[dict[str, Any]]
+    required_when: WrittenAs | None, default_arg: Sequence[Any], arguments: list[dict[str, Any]]
 ) -> str | None:
-    """What a marker call's arguments say: `required` where `required_when`'s is written as its
-    field, else `optional` where any `default_arg` is written, else None."""
-    if required_when is not None:
-        written = arg_at(arguments, required_when.arg)
-        if (
-            written is not None
-            and written.get("kind") == "field"
-            and written.get("symbol") == required_when.field
-        ):
-            return "required"
+    """What a marker call's arguments say: `required` where `required_when` holds, else `optional` where any `default_arg` is written, else None."""
+    if required_when is not None and required_when.holds(arguments):
+        return "required"
     if any(arg_at(arguments, reference) is not None for reference in default_arg):
         return "optional"
     return None
@@ -99,24 +90,16 @@ def body_field_requirement(
 ) -> str:
     """Whether one field of an embedded body is required (FastAPI's `analyze_param`, as for a
     request parameter): unmarked, `optional` where the parameter declares a default; marked in
-    `Annotated` (`request_body.annotated_default: parameter`), the same; otherwise the marker's
+    `Annotated`, which leaves the parameter its own default, the same; otherwise the marker's
     own arguments by `request_body.required_when` and `.default_arg` (`Body(None)` is
     optional, `Body()` and `Body(...)` required)."""
     defaulted = "optional" if parameter.get("declares_default") is True else "required"
     if marker is None:
         return defaulted
-    if (
-        marker.where == "annotation"
-        and body.annotated_default
-        and parameter.get("declares_default") is True
-    ):
+    if marker.where == "annotation" and parameter.get("declares_default") is True:
         return "optional"
     arguments = list(marker.site.get("arguments") or [])
     return _stated_requirement(body.required_when, body.default_arg, arguments) or "required"
-
-
-# The literal kinds (D00 §5) an `optional_when` value is read from.
-OPTIONAL_VALUE_KINDS = frozenset({"string", "number", "boolean"})
 
 
 def literal(argument: Mapping[str, Any] | None, kind: str) -> Any:

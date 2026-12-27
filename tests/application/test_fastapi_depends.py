@@ -171,8 +171,7 @@ def test_alias_dependency_in_another_file_binds_the_receiver(tmp_path: Path, lib
 
 
 def test_empty_depends_constructs_the_parameter_type(tmp_path: Path, libraries):
-    """`Depends()` with nothing: the parameter's type is the recipe (`empty_recipe:
-    parameter_type`), constructed, so its `__init__` runs at the route."""
+    """`Depends()` with nothing: the parameter's type is the recipe, constructed, so its `__init__` runs at the route."""
     workspace = _resolved(
         tmp_path,
         libraries,
@@ -464,7 +463,6 @@ def test_a_recipe_imported_from_another_file_is_the_function_it_names(tmp_path: 
             "method: Security, recipe_arg: { arg: x }",
             "recipe_calls",
         ),
-        ("empty_recipe: parameter_type", "empty_recipe: parameter", "empty_recipe"),
         ("injection: names_recipe", "injection: names_recipes", "injection"),
     ],
 )

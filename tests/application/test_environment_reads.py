@@ -127,11 +127,11 @@ def test_the_shipped_entries_read_as_the_typeshed_symbols():
 @pytest.mark.parametrize(
     "entry",
     [
-        "{ owner: os, method: getenv, by: x.md }",  # no key_arg
-        "{ owner: os, method: getenv, key_arg: first, by: x.md }",  # not a reference
-        "{ owner: os, method: getenv, key_arg: 0, default_arg: -1, by: x.md }",
-        "{ owner: os, method: getenv, key_arg: 0 }",  # no probe
-        "{ owner: os, method: getenv, key_arg: 0, value: 1, by: x.md }",  # unknown key
+        "{ owner: os, method: getenv, by: x.md }",  # no name_arg
+        "{ owner: os, method: getenv, name_arg: first, by: x.md }",  # not a reference
+        "{ owner: os, method: getenv, name_arg: 0, default_arg: -1, by: x.md }",
+        "{ owner: os, method: getenv, name_arg: 0 }",  # no probe
+        "{ owner: os, method: getenv, name_arg: 0, value: 1, by: x.md }",  # unknown key
     ],
 )
 def test_a_malformed_environment_read_is_refused(tmp_path, entry):
@@ -144,6 +144,6 @@ def test_a_malformed_environment_read_is_refused(tmp_path, entry):
 def test_a_call_stated_twice_is_refused(tmp_path):
     from sextant.application.ports.catalogs import CatalogError
 
-    row = "{ owner: os, method: getenv, key_arg: 0, by: x.md }"
+    row = "{ owner: os, method: getenv, name_arg: 0, by: x.md }"
     with pytest.raises(CatalogError, match="twice"):
         _loaded(tmp_path, f"id: invented\nenvironment_reads:\n  - {row}\n  - {row}\n")

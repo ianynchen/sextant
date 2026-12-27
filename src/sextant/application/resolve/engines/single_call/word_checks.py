@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
 from sextant.application.resolve.shapes.arguments import valid_via_arity
+from sextant.application.resolve.shapes.chain_words import VERB_CASES
 from sextant.application.resolve.shapes.client_base_key import (
     CLIENT_IS_RECEIVER,
     ClientBase,
@@ -66,8 +67,8 @@ ADDRESS_PARTS = "address_parts"
 # ruling R10): `upper`, the one case rule measured (requests and httpx upper-case it, probe
 # `requests_httpx_rules.md` "Verb case"). A row reading a text verb with no rule reads it as
 # written.
-METHOD_CASE = "method_case"
-_METHOD_CASES = ("upper",)
+# How the library writes a verb handed over as text, stated inside a `method_arg`.
+CASE = "case"
 
 
 ADDRESS_SEPARATOR = "address_separator"
@@ -99,15 +100,19 @@ def refuse_options_rung(declared: ClientBase | None, catalog: Catalog) -> None:
 
 
 def validate_client_rows(rows: list[dict[str, Any]], catalog: Catalog) -> None:
-    """Refuses a broken `method_case` or `address_parts` before any call site is matched, the
+    """Refuses a broken `method_arg` `case` or `address_parts` before any call site is matched, the
     `validate_methods` discipline: `address_parts` as a non-empty list of argument positions."""
     for row in rows:
         where = f"loading catalog {catalog.source}: `{row['name']}`"
-        case = row.get(METHOD_CASE)
-        if case is not None and (case not in _METHOD_CASES or "method_arg" not in row):
+        method_arg = row.get("method_arg")
+        if (
+            isinstance(method_arg, dict)
+            and CASE in method_arg
+            and method_arg[CASE] not in VERB_CASES
+        ):
             raise CatalogError(
-                f"{where} declares `{METHOD_CASE}: {case!r}`, which is one of "
-                f"{list(_METHOD_CASES)} beside a `method_arg` (D02 §2's single_call style)"
+                f"{where} declares `method_arg.{CASE}: {method_arg[CASE]!r}`, which is one of "
+                f"{list(VERB_CASES)} (D02 §2's single_call style)"
             )
         parts = row.get(ADDRESS_PARTS)
         if parts is not None and not (

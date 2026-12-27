@@ -17,6 +17,11 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
+- **Ten catalog words are gone, and a condition on a call's argument has one form,** `{ arg: <reference>,
+  equals: <value> }`. What they stated is a rule of the code, or an existing word says it: `annotated_default`,
+  `empty_recipe`, `scalar_only`, `config_call`, `bound_by_calls` (removed), `number_kind` (`kinds: { number: ... }`),
+  `method_case` (`case` in `method_arg`), `key_arg` (`name_arg`), `router_named: { variable: x }`
+  (`router_named: x`), `equals_field` (`equals`). A catalog of your own that uses one of them must be changed.
 - **A written number is one fact kind, `number`, in place of `int` and `long`** (fact schema 30): every module
   is read again once, and a rendered argument says `number`. A Python decimal is now read (`10.0`).
 
