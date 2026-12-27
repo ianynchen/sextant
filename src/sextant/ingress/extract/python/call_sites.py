@@ -208,8 +208,6 @@ class CallSites:
                 guards=list(scope.guards) or None,
                 implementation=callee.implementation,
                 read=callee.read or None,
-                narrowed=list(callee.narrowed) if callee.narrowed else None,
-                narrowed_exact=list(callee.narrowed_exact) if callee.narrowed_exact else None,
                 receiver_value=callee.receiver_value,
             )
         )

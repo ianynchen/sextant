@@ -500,6 +500,11 @@ class Walk:
         self, site: Mapping[str, Any], trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...]:
         method, ordinal = str(site["caller"]), int(str(site["ordinal"]))
+        several = site.get("receiver_value")
+        if several is not None:
+            # One of several values: read as the same `merge` read as an argument is.
+            here = (SLOT, method, ordinal, RECEIVER)
+            return self.entry(several, method, here, trail, frames)
         # A receiver read from a static field, or from a field of `this`, is that field
         # (D00 §5's `receiver_field`), resolved as the same field read as an ARGUMENT is: the
         # read's own value id names nothing any other fact joins to.
@@ -516,11 +521,6 @@ class Walk:
             return self.windows.through_parameter(
                 method, int(str(parameter)), ordinal, trail, frames
             )
-        several = site.get("receiver_value")
-        if several is not None:
-            # One of several values: read as the same `merge` read as an argument is.
-            here = (SLOT, method, ordinal, RECEIVER)
-            return self.entry(several, method, here, trail, frames)
         receiver = site.get("receiver")
         if receiver is None:
             return only(trail, unresolved(NOT_READABLE))

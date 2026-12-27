@@ -31,13 +31,6 @@ def narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     return found
 
 
-class _Eliminated(TypeRef):
-    """What is left of a type past an exact-type test that failed (`type(x) is C`, U7): the
-    type, with the classes the test ruled out (`narrowed_exact`)."""
-
-    _exact: tuple[str, ...] = PrivateAttr(default=())
-
-
 def unnarrow(scope: "Scope") -> None:
     """A call on the receiver may write any of its attributes: none stays narrowed."""
     if scope.frame is not None:
@@ -122,6 +115,15 @@ def classes_of_union(typed: TypeRef | None) -> tuple[str, ...] | None:
     return tuple(dict.fromkeys(str(one) for one in found))
 
 
+def one_of(classes: tuple[str, ...] | None) -> CallArgument | None:
+    """An object of one of `classes`, as the value a call is made on (D00 §5
+    `receiver_value`)."""
+    if classes is None:
+        return None
+    objects = [CallArgument(kind="instance", symbol=one) for one in classes]
+    return CallArgument(kind="merge", candidates=objects)
+
+
 class Narrowing:
     """The narrowing the expression and statement readers share. `Names` answers what a name
     targets and whether it is the receiver; `FileState.hierarchy` gives a class's lookup order
@@ -181,9 +183,7 @@ class Narrowing:
         specification's narrowing by elimination): its union, from the test that narrowed it
         or its written annotation, without each member that is a tested class or below one.
         None where it is no union of classes, or where nothing is left. Past an `exact` test
-        (`type(x) is C`, U7) only C itself is left out, and what is left names C
-        (`_Eliminated`, with every class an earlier exact test ruled out), which a subclass
-        of C would put back."""
+        (`type(x) is C`, U7) only C itself is left out."""
         frame = scope.frame
         if frame is None:
             return None
@@ -216,15 +216,7 @@ class Narrowing:
         ]
         if not left or len(left) == len(current.arguments):
             return None
-        joined = union_of(list(left))
-        # An exact test ruled out earlier still names its class: a subclass of it passes that
-        # test false and reaches here too (R29 review).
-        ruled_out = set(getattr(current, "_exact", ())) | (classes if exact else set())
-        if not ruled_out or joined is None:
-            return joined
-        eliminated = _Eliminated(**dict(joined))
-        eliminated._exact = tuple(sorted(ruled_out))
-        return eliminated
+        return union_of(list(left))
 
     def _type_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef, bool] | None:
         """An `isinstance` test, or an exact-type test (`type(x) is C`, `type(x) == C`, U7),

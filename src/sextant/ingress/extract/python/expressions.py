@@ -142,13 +142,7 @@ class Expressions:
         held = self._jobs.names.typed(node.value, base, scope) or hinted(base, scope)
         defining = None if held is None else self._jobs.attributes.member_field(held, node.attr)
         if defining is None:
-            opened = self._jobs.callees.value_read(node, base, scope) or UNKNOWN
-            # The name read on a value of no known class, for a reader that counts reads (D2).
-            return (
-                opened.model_copy(update={"attribute": node.attr})
-                if held is None and opened.kind == "unresolved"
-                else opened
-            )
+            return self._jobs.callees.value_read(node, base, scope) or UNKNOWN
         # A read of the field the class declares (R23), as a JVM GETFIELD names it; its
         # declared type stays the scanner's, for the owner of a call on it.
         field_read = Part(kind="field", symbol=defining[0])
@@ -277,7 +271,6 @@ class Expressions:
     def _compare(self, node: ast.Compare, scope: Scope) -> CallArgument:
         if not isinstance(node.left, ast.Attribute):
             return self._parts(node, scope)
-        texts = _compared_texts(node)
         written = len(self._state.facts)
         left = self.value(node.left, scope)
         at = len(self._state.facts) - 1 if len(self._state.facts) > written else None
@@ -290,21 +283,19 @@ class Expressions:
             and site.result == left.source
             and not site.arguments
         ):
-            # The read's value goes nowhere but into this comparison (D00 §5
-            # `compared_with`, `compared_to`).
-            if texts is not None:
-                self._state.facts[at] = site.model_copy(update={"compared_with": texts})
-                self._state.compared[id(node)] = site.ordinal
-            elif (
-                len(node.ops) == 1
+            # The read's value goes nowhere but into this comparison (D00 §5 `compared_to`).
+            other = _compared_texts(node)
+            if (
+                other is None
+                and len(node.ops) == 1
                 and isinstance(node.ops[0], ast.Eq | ast.NotEq | ast.In | ast.NotIn)
                 and is_dotted(node.comparators[0])
                 and others[0].kind != UNKNOWN.kind
             ):
-                self._state.facts[at] = site.model_copy(
-                    update={"compared_to": CallArgument(**others[0].model_dump())}
-                )
-                self._state.compared[id(node)] = site.ordinal
+                other = CallArgument(**others[0].model_dump())
+            if other is not None:
+                self._state.facts[at] = site.model_copy(update={"compared_to": other})
+                self._state.compared[id(node)] = CallArgument(kind="unresolved", source=site.result)
         return UNKNOWN
 
     def _concat(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
@@ -359,9 +350,10 @@ _READS: dict[type[ast.expr], Callable[[Expressions, Any, Scope], CallArgument]] 
 }
 
 
-def _compared_texts(node: ast.Compare) -> list[str] | None:
-    """The written texts `node` compares its left side with: `x == "A"`, `x != "A"`,
-    `x in ("A", "B")`, `x not in {"A"}`; None for every other comparison."""
+def _compared_texts(node: ast.Compare) -> CallArgument | None:
+    """The written texts `node` compares its left side with, a text (`x == "A"`, `x != "A"`)
+    or an array of them (`x in ("A", "B")`, `x not in {"A"}`); None for every other
+    comparison."""
     if len(node.ops) != 1:
         return None
     other = node.comparators[0]
@@ -373,8 +365,14 @@ def _compared_texts(node: ast.Compare) -> list[str] | None:
         members = other.elts
     else:
         return None
-    texts = [m.value for m in members if isinstance(m, ast.Constant) and isinstance(m.value, str)]
-    return texts if texts and len(texts) == len(members) else None
+    texts = [
+        CallArgument(kind="string", value=m.value)
+        for m in members
+        if isinstance(m, ast.Constant) and isinstance(m.value, str)
+    ]
+    if not texts or len(texts) != len(members):
+        return None
+    return texts[0] if members == [other] else CallArgument(kind="array", elements=texts)
 
 
 def _is_text(node: ast.expr) -> bool:

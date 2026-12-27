@@ -1401,16 +1401,13 @@ tests then the arm's. One value under both arms of one test (`x if c else x`) fo
 holds this key and the other keys of the written-types plan; the version history in
 `domain/version.py` names them.
 
-**`attribute`** (fact schema 29, spec `2026-12-03-python-written-types` §4a D2, OI-594): on an
-`unresolved` argument that is the read `x.m` of a value whose class is not known, the attribute
-name `m` (`{"kind": "unresolved", "attribute": "m"}`). A reader that counts the reads of a
-class-level name `C#m.` counts such an entry as a read of any `m`. Where the class of `x` is
+**A read `x.m`** (spec `2026-12-03-python-written-types` §4a D2, OI-594): where the class of `x` is
 known and a module class has `m` as a member (a `def` or a class-body write), the entry is the
 `field` `C#m.` of the receiver's static class C (the JVM qualifying type; a declared PEP 526
 field keeps the class that declares it), and the reader finds `m` in C's lookup order and every
-override below C. A member that is a `@property` or `cached_property` is read by running its getter, so its read
-keeps the fact it had before (no `field`, no `attribute` where the class is known). Absent on every
-other entry and on every JVM argument.
+override below C. A member that is a `@property` or `cached_property` is read by running its getter,
+so its read is no `field`. Where the class of `x` is not known, the entry is `unresolved` with the
+read's call site as its `source`, and that site names the attribute. Python only.
 
 **`keyword` is the parameter NAME a Python keyword argument gives** (`prefix="/items"`),
 on an entry of `arguments` only, written exactly as the call writes it, whatever the scanner
@@ -1589,58 +1586,36 @@ above:
   `source`), read where the test is, and `when` is what of it makes the test true: `true`
   (the value is true), `false`, `null` (it is `None`), `not_null`. The resolver decides such
   a test where the value is one written literal on the path (D01 `endpoint_existence`).
-  Both absent on every other form of test (`==`, `in`, `and`, `or`, a call), where the scanner
-  names no value, and on the JVM (OI-553); an `isinstance` test has `value` and `classes`.
-- **`compared_with`** (fact schema 26, approved by the user 2026-12-01): on a Python read of
-  an attribute (the call sites of fact schema 18 and 21) whose value is used only as the left
-  side of one `==`, `!=`, `in` or `not in` against written texts (`request.method == "POST"`,
-  `request.method in ("GET", "HEAD")`), the list of those texts. Absent on a read used any
-  other way (stored, returned, passed, a call made on it), on a comparison with anything
-  that is no written text (a name, a call), on a chained comparison, on every other site
-  and on the JVM. The texts are not tied to the operator: a reader learns that the value
-  goes nowhere but into a comparison with them. A fact set of an older vintage has none and
-  is refused and re-extracted.
-- **`compared_to`** (fact schema 28, approved by the user 2026-12-01): on such a read whose
-  one use is a comparison (`==`, `!=`, `in`, `not in`) with ONE value that is a name or a
-  dotted name (`request.method in methods`), that value in the argument grammar, as an
-  argument at that place would name it (a parameter, a captured value, a field). Absent
-  where `compared_with` is written, where the scanner names no value, and on the JVM.
-- **`guards[].compares` and `member`** (fact schema 27, approved by the user 2026-12-01): where
-  a test is ONE comparison of a read with written texts (a read that carries
-  `compared_with`), or its negation by `not`, `compares` is the `ordinal` of that read's call
-  site in the same body, and `member` is whether the test is true where the read's value IS
-  one of the texts (`==`, `in`: true; `!=`, `not in`: false; a `not` in front turns it
-  round). With `holds`, a reader learns the texts a call runs under: `holds == member`
-  allows them, the other case removes them. Both absent on every other test (two parts
-  joined by `and` or `or`; `member` is also written beside `classes`), and on the JVM. Fact schema 28: a read that carries
-  `compared_to` is named the same way; and a test that holds such a comparison as one part
-  of several (`request.method == "POST" and request.body`) carries `compares`, the first
-  such read the scanner meets (another part may compare another read), with NO `member`: the test reads it in a way not decided, and a reader must
-  not take the call for one that runs for every value. A fact set of an older vintage is
-  refused and re-extracted.
+  Both absent on every other form of test (`and`, `or`, a call), where the scanner names no
+  value, and on the JVM (OI-553), but for a comparison and an `isinstance` test (below).
+- **`compared_to`** (fact schema 28, approved by the user 2026-12-01; its written texts since 33,
+  2026-12-26): on a Python read of an attribute (the call sites of fact schema 18 and 21) whose
+  value is used only as the left side of one `==`, `!=`, `in` or `not in`, what it is compared
+  with, in the argument grammar: a `string` (`request.method == "POST"`), an `array` of strings
+  (`request.method in ("GET", "HEAD")`), or the value a name or a dotted name gives
+  (`request.method in methods`), as an argument at that place would name it (a parameter, a
+  captured value, a field). Absent on a read used any other way (stored, returned, passed, a call
+  made on it), on a comparison with anything else (a call) or with a value the scanner does not
+  name, on a chained comparison, on every other site and on the JVM. It is not tied to the
+  operator: a reader learns that the value goes nowhere but into a comparison with it.
+- **A guard whose test compares such a read** (fact schema 33, approved by the user 2026-12-26):
+  where the test is that ONE comparison, or its negation by `not`, `value` is the read's own result
+  (`source`), and `when` is `one_of` where the test is true for a value that is one of
+  `compared_to` (`==`, `in`), else `not_one_of` (`!=`, `not in`; a `not` in front turns it round).
+  With `holds`, a reader learns the texts a call runs under: `one_of` that holds and `not_one_of`
+  that does not allow them, the other two cases remove them. A test that holds such a comparison as
+  one part of several (`request.method == "POST" and request.body`) carries `value`, the first such
+  read the scanner meets (another part may compare another read), with NO `when`: the test reads it
+  in a way not decided, and a reader must not take the call for one that runs for every value.
 - **`guards[].classes`** (fact schema 33, approved by the user 2026-12-26; the role of a Java
   `instanceof`): where a test is ONE `isinstance` of a local name, a parameter or an attribute
   of the receiver, or its negation, the type symbols of the classes it names (`isinstance(x, C)`,
   `(A, B)`, `A | B`). The guard then carries `value`, what the test reads, as an argument at that
-  place would name it, and `member`, whether the test is true where the value IS an object of
-  one of the classes (a `not` in front turns it round); it carries no `when`. With `holds`, a
-  reader learns which classes a value can be of under the test, also where only the resolver
-  knows its class: `holds == member` says one of `classes` or of a class below one, the other
-  case rules those out. Absent on every other test (a part of an `and` or an `or`, an exact-type
+  place would name it, and `when`: `one_of` where the test is true for an object of one of the
+  classes, else `not_one_of` (a `not` in front turns it round). With `holds`, a reader learns
+  which classes a value can be of under the test, also where only the resolver knows its class:
+  one of `classes` or of a class below one, or none of those. Absent on every other test (a part of an `and` or an `or`, an exact-type
   test, a class the scanner does not name), and on the JVM.
-- **`narrowed`** (fact schema 29, U6, ruled by the user 2026-12-07): on a Python call whose
-  receiver an `isinstance` test narrows to several classes (`if isinstance(x, (A, B)):` or
-  `isinstance(x, A | B)`, on a local or on an attribute of the receiver, `self.s`), the type
-  symbols of those classes; the call names no owner, and a reader takes the receiver to be one
-  of them. The narrowing holds where A14's one-class narrowing holds: it ends at a write of the
-  name and where the branches join. Absent where the test names one class (that class is the
-  owner), where no test narrows, and on the JVM.
-- **`narrowed_exact`** (fact schema 29, U7, ruled by the user 2026-12-07): beside `narrowed`, the
-  classes an exact-type test (`type(x) is C`, `type(x) == C`) ruled out of the receiver past the
-  test (after `return`, `raise`, `continue` or `break`, or in the `else`). `narrowed` is then
-  written even where one class is left, and the call names no owner. An object of a subclass of
-  C fails such a test, so a reader puts C back where the facts hold a subclass of C. In the
-  test's own body the receiver is exactly C (the owner). Absent elsewhere and on the JVM.
 - **`awaited`** (fact schema 29, U8, ruled by the user 2026-12-08): `true` on a Python call whose
   result the code reads through `await` (`await c.get(u)`, `(await f()).x()`): the value is
   what awaiting the result gives, read from written signatures (the third argument of the
@@ -1664,7 +1639,11 @@ above:
   object is one of several values (`x = f() if c else g()`, then `x.go()`; `(a or b).go()`; a
   name written in the arms of an `if` or a `try`), the `merge` those values are, as an argument
   at that place names it, each candidate under the tests that chose it. `receiver` still carries
-  a value id, which no call produces there. Absent on every other call, and on the JVM.
+  a value id, which no call produces there. Also where an `isinstance` test leaves the object
+  several classes (`if isinstance(x, (A, B)):`, on a local or on an attribute of the receiver): one
+  `instance` of each class, with no `source`, as the test names the class and not the call that made
+  the object. It ends at a write of the name and where the branches join; a test that leaves one
+  class gives the call that owner. Absent on every other call, and on the JVM.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

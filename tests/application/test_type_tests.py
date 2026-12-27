@@ -185,3 +185,18 @@ def test_a_field_written_again_after_the_test_is_not_what_the_test_read(tmp_path
         "def run(y):\n    y.go()\n"
     )
     assert _TWO in _runs(tmp_path, body)
+
+
+@pytest.mark.parametrize(
+    ("inner", "runs"),
+    [
+        ("x.go() if isinstance(x, One) else None", {_ONE}),
+        ("None if isinstance(x, One) else x.go()", {_TWO}),
+        ("None if isinstance(x, (One, Two)) else x.go()", set()),
+    ],
+)
+def test_a_test_below_one_that_leaves_several_classes_rules_out_too(
+    tmp_path: Path, inner: str, runs: set[str]
+):
+    body = f"def f(x):\n    if isinstance(x, (One, Two)):\n        return {inner}\n"
+    assert _runs(tmp_path, body) == runs

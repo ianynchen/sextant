@@ -13,17 +13,21 @@ from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.version_tests import live_arm
 
 # What makes a test true (`CallGuard.when`), and what makes its negation true.
-_OPPOSITE: dict[GuardWhen, GuardWhen] = {"true": "false", "false": "true"}
+_OPPOSITE: dict[GuardWhen, GuardWhen] = {
+    "true": "false",
+    "false": "true",
+    "one_of": "not_one_of",
+    "not_one_of": "one_of",
+}
 
 
 class _Tested(NamedTuple):
-    """The one value a test reads and what of it makes the test true: `when`, or, for an
-    `isinstance` test, whether it is an object of one of `classes` (`member`)."""
+    """The one value a test reads and what of it makes the test true (`when`), with the
+    `classes` an `isinstance` test names."""
 
     value: CallArgument | None = None
     when: GuardWhen | None = None
     classes: list[str] | None = None
-    member: bool | None = None
 
 
 class Guards:
@@ -75,24 +79,7 @@ class Guards:
                 )
             )
         reads = _reads(test)
-        tested = self._tested(test, scope)
-        operand, member = test, True
-        while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
-            operand, member = operand.operand, not member
-        compares = self._state.compared.get(id(operand))
-        decided = compares is not None
-        if compares is not None and isinstance(operand, ast.Compare):
-            member = member == isinstance(operand.ops[0], ast.Eq | ast.In)
-        else:
-            # A comparison that is one part of the test: the test reads it, not decided.
-            compares = next(
-                (
-                    self._state.compared[id(part)]
-                    for part in ast.walk(test)
-                    if id(part) in self._state.compared
-                ),
-                None,
-            )
+        tested = self._compared(test) or self._tested(test, scope)
         return CallGuard(
             test=ast.unparse(test),
             holds=holds,
@@ -100,10 +87,24 @@ class Guards:
             fields=self._fields(reads, scope),
             value=tested.value,
             when=tested.when,
-            compares=compares,
-            member=member if decided else tested.member,
             classes=tested.classes,
         )
+
+    def _compared(self, test: ast.expr) -> _Tested | None:
+        """The read a comparison in `test` compares (`call_site.compared_to`), and `when` where
+        the test is that comparison or its negation; with no `when` where it is one part of the
+        test, which reads the value in a way not decided. None where it compares no read."""
+        operand: ast.expr = test
+        when: GuardWhen = "one_of"
+        while isinstance(operand, ast.UnaryOp) and isinstance(operand.op, ast.Not):
+            operand, when = operand.operand, _OPPOSITE[when]
+        value = self._state.compared.get(id(operand))
+        if value is not None and isinstance(operand, ast.Compare):
+            is_one = isinstance(operand.ops[0], ast.Eq | ast.In)
+            return _Tested(value, when if is_one else _OPPOSITE[when])
+        parts = (self._state.compared.get(id(part)) for part in ast.walk(test))
+        value = next((one for one in parts if one is not None), None)
+        return None if value is None else _Tested(value)
 
     def _tested(self, test: ast.expr, scope: Scope) -> _Tested:
         """The one value a test reads and what of it makes the test true (`CallGuard.value`,
@@ -131,7 +132,7 @@ class Guards:
         if named is not None:
             value = self._read_again(named[0], scope)
             if value != UNKNOWN:
-                found = _Tested(value, None, named[1], when == "true")
+                found = _Tested(value, "one_of" if when == "true" else "not_one_of", named[1])
         elif is_dotted(operand):
             value = self._read_again(operand, scope)
             if value.kind != UNKNOWN.kind:

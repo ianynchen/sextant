@@ -510,17 +510,13 @@ def test_a_member_read_names_the_receivers_class(tmp_path: Path):
     assert _argument(tree, "app/main#f", "g").symbol == "app/main/Left#m."
 
 
-def test_a_member_read_on_an_unknown_value_names_the_attribute(tmp_path: Path):
+def test_a_member_read_on_an_unknown_value_is_the_result_of_its_read(tmp_path: Path):
     tree = _scan(tmp_path, {"app/main.py": "def g(x): ...\ndef f(x):\n    g(x.handler)\n"})
     argument = _argument(tree, "app/main#f", "g")
-    assert (argument.kind, argument.attribute) == ("unresolved", "handler")
-
-
-def test_an_unresolved_entry_has_no_attribute_by_default(tmp_path: Path):
-    tree = _scan(tmp_path, {"app/main.py": "def g(x): ...\ndef f(x):\n    g(x())\n"})
-    argument = _argument(tree, "app/main#f", "g")
-    assert argument.attribute is None
-    assert "attribute" not in argument.model_dump(exclude_none=True)
+    (read,) = [
+        fact for fact in _sites(tree, "app/main#f") if fact.read and fact.target.name == "handler"
+    ]
+    assert (argument.kind, argument.source) == ("unresolved", read.result)
 
 
 def test_a_property_read_keeps_its_fact(tmp_path: Path):

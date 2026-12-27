@@ -415,9 +415,14 @@ SEXTANT_VERSION = version("sextant")
 #             `receiver_value` (approved by the user 2026-12-26).
 #     33      a guard gains `classes` (approved by the user 2026-12-26): where its test is one
 #             `isinstance` of a name or its negation, the classes the test names, with the
-#             value it reads in `value` and what makes the test true in `member`. A fact set
-#             of the older vintage has none, so a reader would call the method of a class the
-#             test ruled out; it is refused and re-extracted.
+#             value it reads in `value`; and `when` gains `one_of` and `not_one_of`. Six keys
+#             that repeated another go (approved by the user 2026-12-26): a call site's
+#             `narrowed` and `narrowed_exact` are `receiver_value` and `classes`, its
+#             `compared_with` is a text or an array in `compared_to`; a guard's `compares` and
+#             `member` are `value` and `when`; an argument's `attribute` is the name of the
+#             call site its `source` gives. A fact set of the older vintage has the old keys,
+#             so a reader would call the method of a class a test ruled out; it is refused and
+#             re-extracted.
 FACT_SCHEMA_VERSION = 33
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

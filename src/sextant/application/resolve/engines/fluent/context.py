@@ -40,10 +40,10 @@ class RequestFlow:
     reads: Mapping[tuple[str, int], int]
     hands: Mapping[tuple[str, int], tuple[tuple[str, int], ...]]
     calls: Mapping[tuple[str, int], int]
-    # A read whose value is only compared with written texts (`call_site.compared_with`): a
+    # A read whose value is only compared with written texts (`call_site.compared_to`): a
     # doubt on a wrapper's side of the path alone (`any_method_doubted`).
     compared: Mapping[tuple[str, int], int]
-    # Every compared read of the method, by its body and ordinal, with the parameter it is
+    # Every compared read of the method, by its body and result, with the parameter it is
     # made on and the texts it is compared with (`wrapper_methods`).
     texts: Mapping[tuple[str, int], tuple[int, tuple[str, ...]]]
     # The same for a read compared with one value that is no written text

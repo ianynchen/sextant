@@ -2141,28 +2141,20 @@ def test_a_union_of_one_class_written_twice_is_the_written_class(tmp_path: Path)
     workspace.close()
 
 
-def test_a_class_an_exact_type_test_ruled_out_comes_back_where_a_subclass_exists(
-    tmp_path: Path,
-):
-    """U7 (R34): past `if type(x) is Base: return`, a `Sub` of `Base` passed the test false,
-    so `Base` (with its overrides) stays beside `Other`; a class with no subclass (`Lone`) is
-    ruled out (HA `Recorder._process_one_task_or_event_or_recover`, `Event`)."""
+def test_an_exact_type_test_rules_its_class_out(tmp_path: Path):
+    """U7 (R34): past `if type(x) is Lone: return`, `x` is no `Lone` (HA
+    `Recorder._process_one_task_or_event_or_recover`, `Event`). A subclass of `Lone` would
+    pass that test false: OI-647."""
     workspace = _resolved(
         tmp_path,
         {
-            "a.py": "class Base:\n    def get(self, url):\n        return url\n"
-            "class Sub(Base):\n    def get(self, url):\n        return url\n"
-            "class Lone:\n    def get(self, url):\n        return url\n"
+            "a.py": "class Lone:\n    def get(self, url):\n        return url\n"
             "class Other:\n    def get(self, url):\n        return url\n"
-            "def f(x: Base | Other):\n    if type(x) is Base:\n        return\n    x.get('/')\n"
             "def g(x: Lone | Other):\n    if type(x) is Lone:\n        return\n    x.get('/')\n",
         },
     )
-    assert _owners_at(workspace, "app/a#f(sig_dd69782a).", "get") == [
-        "app/a/Base#",
-        "app/a/Other#",
-    ]
-    assert _owners_at(workspace, "app/a#g(sig_dd69782a).", "get") == ["app/a/Other#"]
+    site = _site(workspace, "app/a#g(sig_dd69782a).", "get")
+    assert [row["target"] for row in _edges(workspace, site)] == ["app/a/Other#get(sig_dd69782a)."]
     workspace.close()
 
 

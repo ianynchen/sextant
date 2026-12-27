@@ -328,11 +328,11 @@ def test_a_test_of_one_value_states_the_value_and_when_it_is_true(tmp_path: Path
 
 
 def test_a_test_that_compares_a_read_with_texts_names_the_read(tmp_path: Path):
-    """D00 §5 `guards[].compares` and `member` (fact schema 27, approved 2026-12-01): a test
+    """D00 §5 `guards[].value` and `when` (fact schema 33, approved 2026-12-26): a test
     that is one comparison of a read with written texts, or its negation, names the read's
-    call site and says whether the test is true where the value is one of the texts. The
+    result and says whether the test is true where the value is one of the texts. The
     statements after an arm that always returns carry it with `holds` false. A test of two
-    parts names the read with no `member`. A comparison with a name is named too, and its
+    parts names the read with no `when`. A comparison with a name is named too, and its
     read carries the value (`compared_to`, fact schema 28)."""
     facts = _scan(
         tmp_path,
@@ -351,21 +351,24 @@ def test_a_test_that_compares_a_read_with_texts_names_the_read(tmp_path: Path):
         "    g()\n",
     )
     sites = _sites(facts)
-    reads = {site.ordinal: name for name, site in sites.items()}
+    reads = {site.result: name for name, site in sites.items()}
 
     assert {
-        name: [(reads.get(guard.compares), guard.member, guard.holds) for guard in site.guards]
+        name: [
+            (guard.value and reads.get(guard.value.source), guard.when, guard.holds)
+            for guard in site.guards
+        ]
         for name, site in sites.items()
         if name in "abcdeg" and site.guards
     } == {
-        "a": [("one", True, True)],
-        "b": [("two", False, True)],
-        "c": [("three", False, True)],
+        "a": [("one", "one_of", True)],
+        "b": [("two", "not_one_of", True)],
+        "c": [("three", "not_one_of", True)],
         # One part of two: the test reads it, not decided (fact schema 28).
-        "d": [("three", False, False), ("four", None, True)],
+        "d": [("three", "not_one_of", False), ("four", None, True)],
         # A comparison with a name: the read carries `compared_to`.
-        "e": [("three", False, False), ("five", True, True)],
-        "g": [("three", False, False)],
+        "e": [("three", "not_one_of", False), ("five", "one_of", True)],
+        "g": [("three", "not_one_of", False)],
     }
     assert sites["five"].compared_to == CallArgument(kind="field", symbol="app/m#P.")
 
@@ -573,7 +576,7 @@ def test_an_isinstance_test_names_its_value_and_its_classes(tmp_path: Path):
         name: [
             (
                 g.value and (g.value.kind, g.value.value, g.value.source),
-                g.member,
+                g.when,
                 g.holds,
                 g.classes,
             )
@@ -584,9 +587,9 @@ def test_an_isinstance_test_names_its_value_and_its_classes(tmp_path: Path):
     prefix = (read["a"][0][3] or [""])[0].removesuffix("One#")
     one, two = f"{prefix}One#", f"{prefix}Two#"
     assert read == {
-        "a": [(("parameter", 0, None), True, True, [one])],
-        "b": [(("parameter", 0, None), False, True, [one, two])],
-        "c": [(("unresolved", None, run), True, False, [one, two])],
+        "a": [(("parameter", 0, None), "one_of", True, [one])],
+        "b": [(("parameter", 0, None), "not_one_of", True, [one, two])],
+        "c": [(("unresolved", None, run), "one_of", False, [one, two])],
         "d": [(None, None, True, None)],
         "e": [(None, None, True, None)],
     }

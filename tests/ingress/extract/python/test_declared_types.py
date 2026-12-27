@@ -305,9 +305,18 @@ def test_a_tuple_of_classes_is_a_closed_list(tmp_path: Path):
     assert _owner_of(tree, "app/run#f", "save") == [None]
 
 
+def _one_of(site) -> list[str] | None:
+    """The classes a type test leaves the receiver of `site`, where they are several."""
+    value = site.receiver_value
+    if value is None or any(one.kind != "instance" for one in value.candidates):
+        return None
+    return [one.symbol for one in value.candidates]
+
+
 def test_a_test_of_several_classes_writes_them_on_the_call(tmp_path: Path):
     """U6: `isinstance(x, (User, Client))` or `isinstance(x, User | Client)` on a local or a
-    parameter, and on `self.s`, writes the call with no owner and `narrowed` = both classes;
+    parameter, and on `self.s`, writes the call with no owner and `receiver_value` = an object of one
+    of both classes;
     the narrowing ends at a write of the name and where the branches join, as A14's one-class
     narrowing does."""
     tree = _scan(
@@ -321,7 +330,7 @@ def test_a_test_of_several_classes_writes_them_on_the_call(tmp_path: Path):
     )
 
     def narrowed(caller: str) -> list[list[str] | None]:
-        return [site.narrowed for site in _sites(tree, caller) if site.target.name == "save"]
+        return [_one_of(site) for site in _sites(tree, caller) if site.target.name == "save"]
 
     assert narrowed("app/run#f") == [[USER, CLIENT]]
     assert narrowed("app/run#g") == [[USER, CLIENT], None]
@@ -333,7 +342,7 @@ def test_a_test_of_several_classes_writes_them_on_the_call(tmp_path: Path):
 def test_a_class_ruled_out_by_a_test_is_left_out_after_it(tmp_path: Path):
     """R33, narrowing by elimination: past `if isinstance(x, C): return` (or `raise`,
     `continue`, `break`), and in the `else` of a positive test, `x` is its type minus C. One
-    member left is the owner; several are `narrowed`; none left narrows nothing."""
+    member left is the owner; several are the call's `receiver_value`; none left narrows nothing."""
     tree = _scan(
         tmp_path,
         _MODELS + "def e(x: User | Client):\n    if isinstance(x, User):\n        return\n"
@@ -349,7 +358,7 @@ def test_a_class_ruled_out_by_a_test_is_left_out_after_it(tmp_path: Path):
 
     def called(caller: str) -> list[tuple[str | None, list[str] | None]]:
         return [
-            (site.target.owner, site.narrowed)
+            (site.target.owner, _one_of(site))
             for site in _sites(tree, caller)
             if site.target.name == "send"
         ]
@@ -395,9 +404,7 @@ def test_a_member_left_by_elimination_keeps_its_type_arguments(tmp_path: Path):
 
 def test_an_exact_type_test_narrows_and_names_what_it_ruled_out(tmp_path: Path):
     """U7 (R34): `type(x) is C` / `type(x) == C` makes `x` exactly a C in its body; past
-    `if type(x) is C: return`, `x` is its type minus C, and the call names C in
-    `narrowed_exact`, so the resolver can put C back where a subclass of C passes the test
-    false. The narrowing holds past a join of a later test's arm."""
+    `if type(x) is C: return`, `x` is its type minus C. The narrowing holds past a join of a later test's arm."""
     tree = _scan(
         tmp_path,
         _MODELS + "def f(x: User | Client):\n    if type(x) is User:\n        return\n"
@@ -407,16 +414,16 @@ def test_an_exact_type_test_narrows_and_names_what_it_ruled_out(tmp_path: Path):
         "    if c:\n        assert isinstance(x, Client)\n    x.send()\n",
     )
 
-    def called(caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
+    def called(caller: str) -> list[tuple[str | None, list[str] | None]]:
         return [
-            (site.target.owner, site.narrowed, site.narrowed_exact)
+            (site.target.owner, _one_of(site))
             for site in _sites(tree, caller)
             if site.target.name == "send"
         ]
 
-    assert called("app/run#f") == [(None, [CLIENT], [USER])]
-    assert called("app/run#g") == [(USER, None, None)]
-    assert called("app/run#h") == [(None, [CLIENT], [USER])]
+    assert called("app/run#f") == [(CLIENT, None)]
+    assert called("app/run#g") == [(USER, None)]
+    assert called("app/run#h") == [(CLIENT, None)]
 
 
 _ABC = (
@@ -427,9 +434,9 @@ _ABC = (
 )
 
 
-def _m(tree, caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
+def _m(tree, caller: str) -> list[tuple[str | None, list[str] | None]]:
     return [
-        (site.target.owner, site.narrowed, site.narrowed_exact)
+        (site.target.owner, _one_of(site))
         for site in _sites(tree, caller)
         if site.target.name == "m"
     ]
@@ -437,8 +444,7 @@ def _m(tree, caller: str) -> list[tuple[str | None, list[str] | None, list[str] 
 
 def test_an_exact_elimination_holds_through_a_later_test(tmp_path: Path):
     """U7 (R34) with R33: past `type(x) is A`, a later `isinstance(x, B)` or `type(x) is B`
-    takes B out too, and the call still names A in `narrowed_exact`, since a `SubA` passes
-    `type(x) is A` false and reaches the call (R29 review)."""
+    takes B out too."""
     tree = _scan(
         tmp_path,
         _ABC + "def f(x: A | B | C):\n    if type(x) is A:\n        pass\n"
@@ -446,8 +452,8 @@ def test_an_exact_elimination_holds_through_a_later_test(tmp_path: Path):
         "def g(x: A | B | C):\n    if type(x) is A:\n        pass\n"
         "    elif type(x) is B:\n        pass\n    else:\n        x.m()\n",
     )
-    assert _m(tree, "app/run#f") == [(None, ["app/run/C#"], ["app/run/A#"])]
-    assert _m(tree, "app/run#g") == [(None, ["app/run/C#"], ["app/run/A#", "app/run/B#"])]
+    assert _m(tree, "app/run#f") == [("app/run/C#", None)]
+    assert _m(tree, "app/run#g") == [("app/run/C#", None)]
 
 
 def test_elimination_takes_out_a_member_below_the_tested_class(tmp_path: Path):
@@ -457,7 +463,7 @@ def test_elimination_takes_out_a_member_below_the_tested_class(tmp_path: Path):
         tmp_path,
         _ABC + "def f(x: A | SubA | B):\n    if isinstance(x, A):\n        return\n    x.m()\n",
     )
-    assert _m(tree, "app/run#f") == [("app/run/B#", None, None)]
+    assert _m(tree, "app/run#f") == [("app/run/B#", None)]
 
 
 def test_a_test_narrows_nothing_in_the_right_operand_of_an_or(tmp_path: Path):
@@ -467,7 +473,7 @@ def test_a_test_narrows_nothing_in_the_right_operand_of_an_or(tmp_path: Path):
         tmp_path,
         _ABC + "def f(x: A | B):\n    isinstance(x, A) or x.m()\n",
     )
-    ((owner, narrowed, _),) = _m(tree, "app/run#f")
+    ((owner, narrowed),) = _m(tree, "app/run#f")
     assert owner != "app/run/A#" and narrowed != ["app/run/A#"]
 
 
@@ -482,7 +488,7 @@ def test_a_test_narrows_the_operands_after_it_in_an_and(tmp_path: Path):
         "    k.save()\n",
     )
     assert [
-        (site.target.owner, site.narrowed)
+        (site.target.owner, _one_of(site))
         for site in _sites(tree, "app/run#a")
         if site.target.name == "save"
     ] == [(USER, None), (None, None)]

@@ -45,18 +45,9 @@ SELECT document_id,
        -- D00 §5 (OI-368): the undecided tests the call runs under within its own body, a
        -- JSON list of `{test, holds, reads}`; NULL where it runs under none and on the JVM.
        payload ->> 'guards'                    AS guards,
-       -- D00 §5 (fact schema 26): the texts a read's value is compared with, where that is
-       -- its only use; a JSON list, NULL elsewhere and on the JVM.
-       payload ->> 'compared_with'             AS compared_with,
-       -- Fact schema 28: the one value a read is compared with that is no written text, in
-       -- the argument grammar; NULL elsewhere and on the JVM.
+       -- D00 §5: what a read's value is compared with, where that is its only use, in the
+       -- argument grammar; NULL elsewhere and on the JVM.
        payload ->  'compared_to'               AS compared_to,
-       -- Fact schema 29 (U6): the classes an `isinstance` test narrows the receiver to,
-       -- where they are several; a JSON list, NULL elsewhere and on the JVM.
-       payload ->> 'narrowed'                  AS narrowed,
-       -- Fact schema 29 (U7): the classes an exact-type test ruled out of `narrowed`; a JSON
-       -- list, NULL elsewhere and on the JVM.
-       payload ->> 'narrowed_exact'            AS narrowed_exact,
        -- Fact schema 29 (U8): TRUE where the code reads the call's result through `await`;
        -- NULL elsewhere and on the JVM.
        (payload ->> 'awaited')::BOOLEAN        AS awaited,
@@ -101,10 +92,7 @@ TABLE = Table(
         Column("reaches_return", "BOOLEAN", PLAIN),
         Column("loop_group", "INTEGER", PLAIN),
         Column("guards", "VARCHAR", GRAMMAR),
-        Column("compared_with", "VARCHAR", PLAIN),
         Column("compared_to", "JSON", PLAIN),
-        Column("narrowed", "VARCHAR", PLAIN),
-        Column("narrowed_exact", "VARCHAR", PLAIN),
         Column("awaited", "BOOLEAN", PLAIN),
         Column("read", "BOOLEAN", PLAIN),
         Column("receiver_value", "JSON", GRAMMAR),

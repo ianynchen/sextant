@@ -1,6 +1,5 @@
 """Walks one site's receiver back to the type at each path's end."""
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -129,22 +128,9 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
     reason it is none — `which_object`, since what is done to an object never makes it an
     object of another type — and what the walk read that a binding round can change."""
     name = str(site["name"])
-    narrowed = site.get("narrowed")
-    if narrowed is not None:
-        # An `isinstance` test narrows the receiver to several classes (U6): the call names
-        # those, whatever the receiver is written or given as.
-        tested = list(json.loads(narrowed) if isinstance(narrowed, str) else narrowed)
-        # A class an exact-type test ruled out comes back where it has a subclass, whose
-        # objects fail that test (U7).
-        exact = site.get("narrowed_exact")
-        dispatch = index.dispatch
-        for one in json.loads(exact) if isinstance(exact, str) else exact or ():
-            if dispatch is not None and dispatch.subtypes.get(str(one)) and one not in tested:
-                tested.append(one)
-        members = (tuple((str(one), False) for one in tested), False)
-        return _members(index, site, name, members, "narrowed by an isinstance test to")
     parameter = site.get("receiver_parameter")
-    if parameter is not None and site.get("receiver_field") is None:
+    stated = site.get("receiver_field") is not None or site.get("receiver_value") is not None
+    if parameter is not None and not stated:
         union = context.unions.get((str(site["caller"]), int(str(parameter))))
         if union is not None:
             return _members(index, site, name, union)
@@ -251,7 +237,6 @@ def _members(
     site: Mapping[str, Any],
     name: str,
     union: _Union,
-    how: str = "declared",
 ) -> Walked:
     """A written union's members, one row each (carried item (c)); a `None` member has no
     method, which the detail says. A member that is a class object (`type[X]`) is the class:
@@ -261,7 +246,7 @@ def _members(
     written = " | ".join(f"type[{m}]" if of_class else m for m, of_class in members) + (
         " | None" if nullable else ""
     )
-    detail = f"receiver of {name} is {how} {written}" + (
+    detail = f"receiver of {name} is declared {written}" + (
         f"; None has no {name}, so it is left out" if nullable else ""
     )
     found: list[Found] = []

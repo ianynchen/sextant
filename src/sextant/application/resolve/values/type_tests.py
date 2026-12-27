@@ -53,11 +53,7 @@ class TypeTests:
         def is_receiver(value: Mapping[str, Any]) -> bool:
             if parameter is not None:
                 return value.get("kind") == "parameter" and value.get("value") == parameter
-            return (
-                result is not None
-                and value.get("source") == result
-                and value.get("attribute") is None
-            )
+            return result is not None and value.get("source") == result
 
         return self._left(
             found, [one for one in _typed(site["guards"]) if is_receiver(one.get("value") or {})]
@@ -69,7 +65,7 @@ class TypeTests:
         for test in tests:
             found = (
                 self._of_one(found, test["classes"])
-                if bool(test.get("holds")) == bool(test.get("member"))
+                if bool(test.get("holds")) == (test.get("when") == "one_of")
                 else tuple(one for one in found if True not in self._is_a(one[1], test["classes"]))
             )
         return found

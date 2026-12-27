@@ -76,8 +76,8 @@ class FileState:
     read_once: dict[int, CallArgument] = field(default_factory=dict)
     # The statements of a class body's arm that never runs (`if TYPE_CHECKING:`), by id.
     never_runs: set[int] = field(default_factory=set)
-    # Each comparison whose read carries `compared_with`, to that read's ordinal.
-    compared: dict[int, int] = field(default_factory=dict)
+    # Each comparison whose read carries `compared_to`, to that read's value.
+    compared: dict[int, CallArgument] = field(default_factory=dict)
     # Set while a guard's dotted reads are typed again (`Guards._fields`): reading them
     # writes no call.
     rereading: bool = False

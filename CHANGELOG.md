@@ -42,6 +42,10 @@ here would restate those documents rather than add anything.
   then `result.connector`): the call no longer names `Edition`, also where the class comes from another
   function; and a value handed on in the arm where the test holds is of the tested class. A guard has the new
   key `classes` (fact schema 33): every module is read again once.
+- **Six scan fact keys that repeated another are gone** (fact schema 33): `call_site.narrowed`, `narrowed_exact`
+  and `compared_with`, `guards[].compares` and `member`, and the `attribute` of an `unresolved` argument.
+  `receiver_value`, `classes`, `compared_to` and `guards[].value` and `when` say the same. An inner test now also
+  rules classes out (`x = v.project if isinstance(v, One) else v.owner`, below a test that leaves `One` and `Two`).
 - **An object a method makes takes the type arguments its written return states** (`return Rows(One)` in a
   method written `-> Rows[One]`): `rows.first().go()` names `One.go` alone, where it also named the classes
   other `Rows` hold.

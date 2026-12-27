@@ -21,7 +21,7 @@ from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, 
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.name_sources import CallableType, Target
 from sextant.ingress.extract.python.names import Names, is_builtin_class, is_dotted, split
-from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, unnarrow
+from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, one_of, unnarrow
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
 from sextant.ingress.extract.python.typing_rules import type_symbol
@@ -252,7 +252,7 @@ class Callees:
         `type[X]` runs on the class object, never on an `X`: no owner, and the resolver
         reads the class (ruling R37). `tested` is the type an `isinstance` test gives an
         attribute of the receiver (`self.s`); where a test narrows to several classes, the
-        call names them (`narrowed`, U6)."""
+        call names them (`receiver_value`, U6)."""
         if value.kind == "class" and value.symbol is not None:
             return Callee(target(value.symbol, name), "static")
         if value.kind == "instance" and value.symbol is not None:
@@ -293,16 +293,10 @@ class Callees:
             declared = held
             by_hint = False
         owner = None if by_hint else class_of(declared)
-        narrowed = classes_of_union(tested) if owner is None and tested is declared else None
-        exact = tuple(getattr(tested, "_exact", ())) if tested is declared else ()
-        if exact and not by_hint:
-            # Past an exact-type test the resolver decides whether the class it ruled out
-            # comes back (a subclass of it fails the test): no owner here (U7).
-            owner = None
-            narrowed = classes_of_union(tested) or (
-                (str(class_of(tested)),) if class_of(tested) else None
-            )
-        exact = exact if narrowed else ()
+        several = value if value.kind == "merge" else None
+        if owner is None and tested is declared:
+            # A type test leaves several classes: the object is of one of those.
+            several = one_of(classes_of_union(tested)) or several
         if value.kind == "parameter" and isinstance(value.value, int):
             return Callee(
                 target(owner, name),
@@ -310,8 +304,7 @@ class Callees:
                 None if owner is not None else scope.body.value_id(),
                 receiver_parameter=value.value,
                 typed=declared,
-                narrowed=narrowed,
-                narrowed_exact=exact or None,
+                receiver_value=several,
             )
         receiver = value.source if value.source is not None else scope.body.value_id()
         if value.kind == "field":
@@ -323,8 +316,7 @@ class Callees:
                 receiver_field_kind="instance" if on_self else None,
                 typed=declared,
                 hinted=by_hint,
-                narrowed=narrowed,
-                narrowed_exact=exact or None,
+                receiver_value=several,
             )
         return Callee(
             target(owner, name),
@@ -332,9 +324,7 @@ class Callees:
             receiver,
             typed=declared,
             hinted=by_hint,
-            narrowed=narrowed,
-            narrowed_exact=exact or None,
-            receiver_value=value if value.kind == "merge" else None,
+            receiver_value=several,
         )
 
     def _closed_list_field(self, node: ast.expr, scope: Scope) -> str | None:
