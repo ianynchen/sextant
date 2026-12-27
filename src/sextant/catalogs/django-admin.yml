@@ -31,7 +31,7 @@ matches:
         captures: { url: { arg: 0, keyword: model_or_iterable,
                            class_path: "{label}/{name}", case: lower },
                     handler: { arg: 1, keyword: admin_class,
-                               absent: django.contrib.admin.options.ModelAdmin } } }
+                               absent_value: django.contrib.admin.options.ModelAdmin } } }
     # No admin class written: Django uses `ModelAdmin` (probe: "a registration with no
     # admin class"). One written that is not read as a class below the `supertype` gives the
     # same rows, `partial`.

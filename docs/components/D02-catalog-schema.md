@@ -488,7 +488,7 @@ jar (`by:`):
 | `presence` | `@ConditionalOnMissingBean` / `@ConditionalOnBean`: `missing`, `present`, `type_attrs` (`value` and `type`, one set), `name_attrs`, `annotation_attrs` (a separate criterion), `order_reason` (what a loop holding a `missing` condition says), `present_cycle_reason` (what a loop of `present` conditions alone says) | CP-44 rows 1-3 |
 | `qualifier_meta_annotations` | the annotations that make another annotation a QUALIFIER (JSR-330's `@Qualifier`, Jakarta and javax). Read by the dispatch registration reader: an observer whose event parameter also carries a qualifier is kept with no key (§2m). Declared in `catalogs/bean-models/cdi.yml`, which the two CDI event catalogs name; a non-empty list of names, refused at load otherwise | CDI's observer resolution (stated, not probed: CP-59 bounds it) |
 | `injection` | how the container matches a parameter to a recipe (spec 2026-11-05 di-recipe-hop §2c): `exact_key` — Dagger's key, the qualifier annotation with all its attributes plus the full type with its type arguments, an unqualified parameter matching an unqualified recipe only, no name rung and no primary; or `candidates` — Spring's ladder (`qualifier_annotation`, the only bean of the type, `primary_annotation`, the name). Required on a model that declares `declaring_annotation`. The ladder keys are required for `candidates` only; `exact_key` requires `qualifier_meta_annotations`. Refused at load otherwise | Dagger: measured on a kapt probe (investigation `oi-304-investigation.md` §2); Spring: CP-27 row 15 |
-| `injection: names_recipe` | the third mode (plan 2026-11-08-python-fastapi-inbound N5): a parameter NAMES its recipe, the value a marker call is handed, so there is no key and no candidate. `recipe_calls: [{owner, method, recipe_arg}, …]` names the calls (`owner` dotted, `method` as a call site spells it, `<init>` for a construction) and the argument holding the recipe (a position, `{keyword: name}` or `{arg: N, keyword: name}`); a call handed none, or `None`, makes the parameter's written type the recipe. The value walk reads it at walk time (`Parameters.parameter`, ruling R14): the parameter's markers (`parameter_markers`) name the call — the last in its `Annotated` metadata on each path, else its default's — and the recipe, read by the call reader, is called by the call-of-a-value rules: a function's returns (a generator's yields, D00 §5), a class's construction, an instance's class `__call__` return. That is one more path BESIDE the parameter's callers in the module, never before them (a direct call passing an argument stays its own path), and with no caller the only one. The recipe's own parameters are filled the same way. Declares no `declaring_annotation`; refused at load otherwise. In `catalogs/bean-models/fastapi.yml` (`Depends`, `Security`) | FastAPI 0.162.0 `dependencies/utils.py` (`analyze_param`, `solve_dependencies`) |
+| `injection: names_recipe` | the third mode (plan 2026-11-08-python-fastapi-inbound N5): a parameter NAMES its recipe, the value a marker call is handed, so there is no key and no candidate. `recipe_calls: [{owner, method, arg}, …]` names the calls (`owner` dotted, `method` as a call site spells it, `<init>` for a construction) and the argument holding the recipe (a position, `{keyword: name}` or `{arg: N, keyword: name}`); a call handed none, or `None`, makes the parameter's written type the recipe. The value walk reads it at walk time (`Parameters.parameter`, ruling R14): the parameter's markers (`parameter_markers`) name the call — the last in its `Annotated` metadata on each path, else its default's — and the recipe, read by the call reader, is called by the call-of-a-value rules: a function's returns (a generator's yields, D00 §5), a class's construction, an instance's class `__call__` return. That is one more path BESIDE the parameter's callers in the module, never before them (a direct call passing an argument stays its own path), and with no caller the only one. The recipe's own parameters are filled the same way. Declares no `declaring_annotation`; refused at load otherwise. In `catalogs/bean-models/fastapi.yml` (`Depends`, `Security`) | FastAPI 0.162.0 `dependencies/utils.py` (`analyze_param`, `solve_dependencies`) |
 | `multibinding_annotations` | the annotations that make a recipe add to a collection (`@IntoSet`, `@IntoMap`, `@ElementsIntoSet`). Such a recipe is never a candidate for `T` itself. In `catalogs/bean-models/dagger.yml` | Dagger's multibinding rule (stated) |
 | `injecting_annotations` | the annotations marking a constructor whose parameters the container fills (`javax.inject.Inject`, `jakarta.inject.Inject`). In `catalogs/bean-models/dagger.yml` | JSR-330 (stated) |
 | `interface_registrations` | a list of `{supertypes, annotation, excluded_by, by}`: an interface assignable to a listed supertype, or carrying `annotation` (itself, a meta-annotation, or an interface it extends), and not carrying `excluded_by` itself, is a bean the framework implements at run time (Spring Data repositories) | CP-46 |
@@ -2456,7 +2456,7 @@ the table does not name is no verb: `method` NULL at `unresolved`, never the roo
 refused at load.
 
 **A verb list** (plan 2026-11-08-python-fastapi-inbound N8, `fastapi.yml`'s `api_route`):
-`http_method: { keyword: methods, absent: GET, case: upper }` — an argument reference (`{keyword:
+`http_method: { keyword: methods, absent_value: GET, case: upper }` — an argument reference (`{keyword:
 name}` or `{arg: N, keyword: name}`) beside either or both of two keys — reads the argument as a
 list of verbs. A list or set the code writes gives one row per element, a repeated verb once (an
 enumerable set is exact). A list that is not all string literals (an element that is a
@@ -2464,30 +2464,30 @@ parameter) is read through the value walk: one row per verb it reads, and one ro
 NULL at `unresolved` for what stays unread. A container a module name holds (`methods=VERBS`) is
 not read element by element: the code may change it after the write, and the facts cannot show
 that it does not (they state no index store, `del` or change in another file, and write a tuple
-and a list alike), so it is one row with `method` NULL at `unresolved`. **`absent`** is the verb where the argument is not written or the
+and a list alike), so it is one row with `method` NULL at `unresolved`. **`absent_value`** is the verb where the argument is not written or the
 code writes `None` (the framework's default). **`case: upper`** respells each verb as the
 framework does before it serves it (the only case word). An EMPTY list derives no row and is
 filed as a `refused_registration` open question (reason `no_methods`): FastAPI asserts a route
 has a method. A refused registration whose path was not read is filed too, its path NULL. The
 rendered question says the framework raises when the route is registered, at import, so the
-application does not start. A verb list with any other key, no keyword, an empty `absent` or
+application does not start. A verb list with any other key, no keyword, an empty `absent_value` or
 another `case` is refused at load.
 
-**`matches.response_fallback: { from: handler_return, none_types: [<type>, …] }`** (N9) reads
+**`matches.response: { excludes: [<type>, …] }`** (N9) reads
 the response of an inbound row whose `response` capture writes no argument from the handler
-instead (`from: handler_return`, the one word), FastAPI's rule where `response_model` is not
+instead, FastAPI's rule where `response_model` is not
 written. A capture whose argument is written keeps the capture's rule: the type it names, an
 explicit `None` being no response at `resolved`. From the handler:
-- **Its written return type**: no response where it is a `none_types` type or a subtype of one
+- **Its written return type**: no response where it is an `excludes` type or a subtype of one
   (by the module's type hierarchy; a type whose supertypes were not read is neither); the
   descriptor the type roots at otherwise, which is no response for a type that reaches no wire
   (the `None` type, a generator's iterator) — the `annotation_driven` response rule. A union
-  naming a `none_types` type beside others derives no row and is filed as a
+  naming an `excludes` type beside others derives no row and is filed as a
   `refused_registration` (reason `invalid_response_type`): FastAPI cannot build a response
   field for it. Any other union, and the unknown type (`Any`), name no one type: the response
   is not read.
 - **No return type written**: the one type every value the handler returns is, a construction
-  being an instance of its class. Every value a `none_types` class (or subtype) is no response;
+  being an instance of its class. Every value an `excludes` class (or subtype) is no response;
   such a value beside others, several types, or a value whose type is not read, leave the
   response not read.
 - **The handler not read** reads no response.
@@ -2937,10 +2937,10 @@ no `method` gives a row that serves what `verbless_serves` says. An entry with n
 An entry is `{name?, method?, item?, path?}`, for every catalog that declares `supertype`;
 one with `item` needs `item_segment`, one with `path` needs `item_segment` or `path_suffix`.
 
-**The class a handler that is not written stands for: `captures.handler.absent`** (approved
-2026-11-30, decision 4 of Django admin; `absent` is `method_from`'s word, here on the
+**The class a handler that is not written stands for: `captures.handler.absent_value`** (approved
+2026-11-30, decision 4 of Django admin; `absent_value` is `method_from`'s word, here on the
 handler capture of a catalog that declares `supertype`). `handler: {arg: 1, keyword:
-admin_class, absent: django.contrib.admin.options.ModelAdmin}`: where the call does not
+admin_class, absent_value: django.contrib.admin.options.ModelAdmin}`: where the call does not
 write the argument, the rows are the `dispatch` table of the stated class, every entry a
 row, the handler named where the class's methods were read (they are read where a class of
 the program extends it). Where the argument is written and no path of it is read as a class
@@ -2974,9 +2974,9 @@ gives rows no surer than `partial` (approved 2026-11-29, decision 3): the class 
 which routes a registration gives, and a catalog cannot state that. An empty subclass changes
 nothing. This holds for every catalog whose root's handler is a class (`fluent.class_views._changed_router`).
 
-**An `annotations` entry's `method_from` takes `absent`** (and `case`), as the `http_method`
+**An `annotations` entry's `method_from` takes `absent_value`** (and `case`), as the `http_method`
 capture's list form does: `{fqn: rest_framework.decorators.api_view, method_from: {arg: 0,
-keyword: http_method_names, absent: GET}}`; `@api_view()` serves GET.
+keyword: http_method_names, absent_value: GET}}`; `@api_view()` serves GET.
 
 **A router object in a list** (`urlpatterns = router.urls`; `path('api/',
 include(router.urls))`): for a catalog whose mounts are members of lists (`router_named`), a
@@ -6426,33 +6426,33 @@ a value, one configuration fold per class, each kept for the pass.
 ```yaml
 serialization:
   name_from:                 # the OUTPUT name: the first written on the call
-    - { call: pydantic.fields.Field, arg: { keyword: serialization_alias } }
-    - { call: pydantic.fields.Field, arg: { keyword: alias } }
+    - { fqn: pydantic.fields.Field, arg: { keyword: serialization_alias } }
+    - { fqn: pydantic.fields.Field, arg: { keyword: alias } }
   input_name_from:           # N13: the name a request is read under, the first written
-    - { call: pydantic.fields.Field, arg: { keyword: validation_alias } }
-    - { call: pydantic.fields.Field, arg: { keyword: alias } }
-  alias_priority: { call: pydantic.fields.Field, arg: { keyword: alias_priority }, generator_wins: 1 }
+    - { fqn: pydantic.fields.Field, arg: { keyword: validation_alias } }
+    - { fqn: pydantic.fields.Field, arg: { keyword: alias } }
+  alias_priority: { fqn: pydantic.fields.Field, arg: { keyword: alias_priority }, equals: 1 }
   name_generator:
     config_field: model_config                       # the class-body name holding the config
     arg: { keyword: alias_generator }
     by_name: [{ keyword: populate_by_name }, { keyword: validate_by_name }]
     functions:                                        # each with the probe that read it
-      - { function: pydantic.alias_generators.to_camel, strategy: camel, by: <probe> }
+      - { fqn: pydantic.alias_generators.to_camel, strategy: camel, by: <probe> }
   required: no_default
   defaults:                  # where a call making the value writes a default
-    - { call: pydantic.fields.Field, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
+    - { fqn: pydantic.fields.Field, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
         required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis } }
   private_prefix: "_"
 ```
 
-- **`name_from` with `call`** (beside the `annotation` form): the output name is the first entry
+- **`name_from` with `fqn`**, the call's own name (beside the `annotation` form): the output name is the first entry
   written on the call the value ended at, else the generator's name for the field, else the
   name. **`input_name_from`**: the input name, likewise. **The naming calls in the field's
   `Annotated` metadata** (its `annotation_value`, D00 §5a) are read too, as pydantic merges them
   (`FieldInfo.from_annotated_attribute`, task 9 review M1): the metadata's calls in written
   order, then the value's, each overriding only what it writes (`alias` writing both names); a
-  plain value is the default. A literal `alias_priority` equal to
-  `generator_wins` lets the generator replace both.
+  plain value is the default. A literal `alias_priority` that
+  `equals` the stated number lets the generator replace both.
 - **`name_generator`**: the object the class's `config_field` holds, whatever class makes
   it, merged over its
   written bases in written order, the last base winning, then the class's own (ruling R2,
@@ -6768,7 +6768,7 @@ through the same lookup, so `${a:${b}}` is `b`'s value — a cycle through it st
 escaping rules live here (CP-48 row 10 records Spring's, not modelled); delimiters and one
 separator are what every surveyed placeholder grammar reduces to.
 
-**`sources` may name a file the CODE names — `{from_argument: env_file}`** (plan 3 Task 4, N3).
+**`sources` may name a file the CODE names — `{arg: {keyword: env_file}}`** (plan 3 Task 4, N3).
 The entry is one unprofiled source whose file is the string (or tuple of strings, the later
 overriding the earlier) written as argument `env_file` of a config call whose RESULT a
 `model_config` class-body field holds (`settings_form`, below); its rows are the `default`
@@ -6782,7 +6782,7 @@ file except the two dotenv patterns (`.env`, `.env.*`): `secrets/app.env` is ref
 resolved against the module root (pydantic-settings resolves it against the process working
 directory, so the two agree only where the service runs from its module root). A name written through a
 variable is read by nobody; the field that reads it is `external` and `resolved_peers` names the
-expression in `unresolved_detail`. A file listed in `sources` by `from_argument` is the only
+expression in `unresolved_detail`. A file listed in `sources` by `arg` is the only
 source of a **declaration-only catalog** (§1): `pydantic-settings.yml` has no `style`.
 
 **`sources` may name the MODULES that hold a setting — `{from_module_holding: <word>}`**
@@ -6847,18 +6847,17 @@ N2, R24; one block, in `pydantic-settings.yml`, read by the value walk's setting
 ```yaml
 settings_form:
   config_field: model_config                    # the class-body field holding the configuration
-  settings_base: pydantic_settings.main.BaseSettings   # a settings class has it in its lookup order
-  prefix_key:
-    keyword: env_prefix
-    target: { keyword: env_prefix_target, default: variable, name: [variable, all], alias: [alias, all] }
+  supertype: pydantic_settings.main.BaseSettings   # a settings class has it in its lookup order
+  prefix: { keyword: env_prefix }
+  target: { keyword: env_prefix_target, default: variable, name: [variable, all], alias: [alias, all] }
   name_from: [validation_alias, alias, name]    # first present; `name` is the field's own name
   case_insensitive: { default: true, unless: { arg: { keyword: case_sensitive }, equals: true } }
 ```
 
-A class whose C3 lookup order reaches `settings_base` is a settings class; its configuration is the
+A class whose C3 lookup order reaches `supertype` is a settings class; its configuration is the
 object `config_field` holds, merged over its bases with the class itself winning
 (pydantic's own merge). A field's key is the first name `name_from` finds (a keyword of the call
-that made the field's class-body value, or the reserved entry `name`), with the `prefix_key`
+that made the field's class-body value, or the reserved entry `name`), with the `prefix`
 prefix where `target` says the chosen name takes it (`target.name` lists the values under which
 the declared name is prefixed, `target.alias` those under which an alias is; the default
 `variable` prefixes names only, as the probe measured), upper-cased unless `case_insensitive`
@@ -7164,7 +7163,7 @@ request_params:
       requirement: required, default_arg: [{ arg: 0, keyword: default }, { keyword: default_factory }],
       required_when: { arg: { arg: 0, keyword: default }, equals: builtins.Ellipsis },
       spelling: { replace: { "_": "-" }, unless: { arg: { keyword: convert_underscores }, equals: false } } }
-  - { unmarked: true, kind: query, requirement: required }
+  - { kind: query, requirement: required }
   - { owner: fastapi.param_functions, method: Path }
 ```
 
@@ -7187,7 +7186,7 @@ request_params:
   and kind, or the dotted name of a value the code names (`...` is `builtins.Ellipsis`). A
   marker in `Annotated` takes the parameter's own `=` default, `optional` where it `declares_default`, the marker's
   own arguments deciding otherwise.
-- **The `unmarked` entry**, `{ unmarked: true, kind, requirement }`, at most one:
+- **The entry that names no marker**, `{ kind, requirement }`, at most one:
   a parameter carrying none of the catalog's markers that names no path variable is one row
   of that `kind`, named as written, `optional` where it `declares_default` and the entry's
   `requirement` otherwise — only where its type is a scalar (the

@@ -1,7 +1,7 @@
 """A read of a pydantic-settings field is its configuration key (plan 3 Task 5, N2; rulings
 R23-R26; Review Focus 4).
 
-`settings.payments_url` on a class whose lookup order reaches the catalog's `settings_base`
+`settings.payments_url` on a class whose lookup order reaches the config model's `supertype`
 is the expression `${PREFIX+NAME}`, its class-body default rendered after the model's
 `default_separator` (`${ORDERS_PAYMENTS_URL:-https://payments.example}`). The name rules are
 pydantic-settings' own, measured in `scripts/probes/pydantic_settings_rules.md`: an alias

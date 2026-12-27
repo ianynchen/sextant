@@ -153,16 +153,16 @@ def _check_names_recipe(raw: dict[str, Any], where: str) -> None:
     if not isinstance(calls, list) or not calls:
         raise CatalogError(f"{where}: `injection: names_recipe` needs a non-empty `recipe_calls`")
     for entry in calls:
-        reference = entry.get("recipe_arg") if isinstance(entry, dict) else None
+        reference = entry.get("arg") if isinstance(entry, dict) else None
         if (
             not isinstance(entry, dict)
-            or set(entry) != {"owner", "method", "recipe_arg"}
+            or set(entry) != {"owner", "method", "arg"}
             or not all(isinstance(entry[key], str) and entry[key] for key in ("owner", "method"))
             or not is_argument_reference(reference)
         ):
             raise CatalogError(
-                f"{where}: a `recipe_calls` entry is `{{owner, method, recipe_arg}}`, "
-                f"`recipe_arg` a position, `{{keyword: name}}` or `{{arg: N, keyword: name}}`, "
+                f"{where}: a `recipe_calls` entry is `{{owner, method, arg}}`, "
+                f"`arg` a position, `{{keyword: name}}` or `{{arg: N, keyword: name}}`, "
                 f"got {entry!r}"
             )
 

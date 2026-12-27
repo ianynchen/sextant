@@ -55,8 +55,8 @@ _CALL_KEYS = _MARKER_KEYS | {
     "flag_arg",
     "optional_when",
 }
-# The keys of the one `unmarked` entry (N4).
-_UNMARKED_KEYS = frozenset({"unmarked", "kind", "requirement"})
+# The keys of the one entry that names no marker (N4).
+_UNMARKED_KEYS = frozenset({"kind", "requirement"})
 # `name_arg`'s rule form (D02 §1f, §2): every string the call writes positionally.
 ALL_STRINGS = "all_strings"
 FLAG = "flag"
@@ -172,7 +172,7 @@ def request_params_of(catalog: Catalog) -> RequestParams | None:
     unmarked: list[UnmarkedParam] = []
     of_path: list[tuple[str, str]] = []
     for entry in declared:
-        if not commands and isinstance(entry, dict) and "unmarked" in entry:
+        if not commands and isinstance(entry, dict) and set(entry) == _UNMARKED_KEYS:
             unmarked.append(_unmarked(entry, where))
             continue
         if not commands and isinstance(entry, dict) and set(entry) == {"owner", "method"}:
@@ -183,7 +183,7 @@ def request_params_of(catalog: Catalog) -> RequestParams | None:
             raise CatalogError(f"{where} names `{entry['owner']}.{entry['method']}` twice")
         calls[call] = param
     if len(unmarked) > 1:
-        raise CatalogError(f"{where} declares `unmarked` twice")
+        raise CatalogError(f"{where} declares two entries that name no marker")
     return RequestParams(
         annotated={},
         calls=calls,
@@ -309,16 +309,13 @@ def _spelling(declared: Any, where: str) -> Spelling | None:
 
 
 def _unmarked(entry: Mapping[str, Any], where: str) -> UnmarkedParam:
-    """The `unmarked` entry: `{unmarked: true, kind, requirement}`, `kind` a
+    """The entry that names no marker: `{kind, requirement}`, `kind` a
     request parameter's and `requirement` a call entry's."""
     if (
-        not set(entry) <= _UNMARKED_KEYS
-        or entry.get("unmarked") is not True
-        or entry.get("kind") not in _PARAMETER_KINDS
+        entry.get("kind") not in _PARAMETER_KINDS
         or entry.get("requirement") not in _CALL_REQUIREMENTS
     ):
         raise CatalogError(
-            f"{where} the `unmarked` entry is `{{unmarked: true, kind, requirement}}`, "
-            f"got {entry!r}"
+            f"{where} the entry that names no marker is `{{kind, requirement}}`, got {entry!r}"
         )
     return UnmarkedParam(entry["kind"], entry["requirement"])

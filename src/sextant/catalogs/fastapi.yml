@@ -68,12 +68,12 @@ matches:
     # `methods` (probe §3): `if methods is None: methods = ["GET"]`, then each upper-cased. An
     # empty list is refused (`generate_unique_id` asserts `route.methods`), never GET.
     - { owner: [fastapi.routing.APIRouter, fastapi.applications.FastAPI], method: api_route,
-        captures: { http_method: { keyword: methods, absent: GET, case: upper },
+        captures: { http_method: { keyword: methods, absent_value: GET, case: upper },
                     url: { arg: 0, keyword: path }, response: { keyword: response_model },
                     dependencies: { keyword: dependencies } } }
     # The registration in one call: the function is its second parameter (`endpoint`).
     - { owner: [fastapi.routing.APIRouter, fastapi.applications.FastAPI], method: add_api_route,
-        captures: { http_method: { keyword: methods, absent: GET, case: upper },
+        captures: { http_method: { keyword: methods, absent_value: GET, case: upper },
                     url: { arg: 0, keyword: path }, response: { keyword: response_model },
                     handler: { arg: 1, keyword: endpoint }, dependencies: { keyword: dependencies } } }
   # The decorator a verb method returns, called with the function it registers: the handler is
@@ -85,7 +85,7 @@ matches:
   # THE RESPONSE WHERE `response_model` IS NOT WRITTEN (probe §6, N9). `response_model=None`
   # is no response. Not written, the handler's return annotation is the response, except a
   # `Response` subclass, which is none; with no annotation, the type the handler returns.
-  response_fallback: { from: handler_return, none_types: [starlette.responses.Response] }
+  response: { excludes: [starlette.responses.Response] }
   refuses_unrooted_path: false   # FastAPI keeps a route path as written ("x" is served)
 
   # PREFIXES (probe §1, §2; plan N6, N7; rulings R4, R23). FastAPI joins a prefix and a path by
@@ -202,7 +202,8 @@ matches:
     # Bound to the path: the address carries the variable, so the entry says nothing more.
     - { owner: fastapi.param_functions, method: Path }
     - { owner: fastapi.params.Path, method: <init> }
-    - { unmarked: true, kind: query, requirement: required }
+    # The entry that names no marker: a parameter that carries none.
+    - { kind: query, requirement: required }
   # THE REQUEST BODY (probe §4; plan N4): a parameter marked `Body`, `Form` or `File`, or one no
   # marker binds whose type is not a scalar and is not a path variable. FastAPI EMBEDS the body
   # (`_should_embed_body_fields`, 0.162.0) where there are several body parameters, or the one

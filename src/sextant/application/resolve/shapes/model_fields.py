@@ -15,7 +15,7 @@ field with a class-body value, and one configuration fold per class, each kept f
 - **The output name** is the first `name_from` entry written on the call, else the name the
   model's generator gives, else the field's name. **The input name** is the first
   `input_name_from` entry written, else the generator's, else the name. A literal
-  `alias_priority` equal to `generator_wins` lets the generator replace both (R3).
+  `alias_priority` that `equals` the catalog's lets the generator replace both (R3).
 - **The generator** is the class's configuration (`config_field`) merged over its written bases, the last base winning, then the class's own (R2,
   `model_config.py`). A field takes the first generator set on its way from the model to the
   class declaring it, as pydantic keeps the alias a parent's generator gave an inherited

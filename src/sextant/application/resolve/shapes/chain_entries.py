@@ -390,7 +390,7 @@ _ROOT_ONLY_WORDS = (
     "via_argument_of",
     "continue",
     "path_fallback",
-    "metadata",
+    "metadata_from",
 )
 
 

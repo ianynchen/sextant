@@ -344,7 +344,7 @@ def is_scalar(
     is_class: Callable[[str], bool],
 ) -> bool | None:
     """Whether a parameter's type is a scalar on the wire (plan 2026-11-08-python-fastapi-inbound
-    N4, the `scalar` implicit binding and the `unmarked` entry of `request_params`): its wire projection
+    N4, the `scalar` implicit binding and the entry of `request_params` that names no marker): its wire projection
     is a scalar, it is a shape-model `known_types` entry whose wire is one, or it is an
     enumeration (written as its value), or a `Literal` form. An object, an array or a map is
     not. A union is a

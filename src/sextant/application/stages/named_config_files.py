@@ -3,7 +3,7 @@
 
 Which libraries name a file, which class-body field holds the call, which calls count and which
 argument carries the name are catalog data (`config_model.settings_form` and the
-`from_argument` entry of `config_model.sources`); nothing here names a framework. A file is
+`arg` entry of `config_model.sources`); nothing here names a framework. A file is
 named only when the argument is a string (or a tuple of strings) written in the call itself — a
 name reached through a variable is a value this stage will not guess, so no file is opened (the
 field that reads it says `external`, naming the expression, in the pass that has the call).
@@ -43,7 +43,7 @@ def named_config_files(
     (a later one overrides an earlier one, so the order is the precedence), each once. The walk's
     exclusions all still hold except the dotenv shapes themselves (`matches_beyond_dotenv`)."""
     selected = [
-        (source[FROM_ARGUMENT], form)
+        (source[FROM_ARGUMENT]["keyword"], form)
         for catalog in catalogs
         if (form := catalog.config_model.get("settings_form"))
         and not set(catalog.detect_coordinates).isdisjoint(module.dependency_coordinates)

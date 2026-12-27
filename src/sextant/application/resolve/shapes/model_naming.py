@@ -119,7 +119,7 @@ def _function(dotted: str) -> str:
 def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
     """The call-read naming a `serialization` block declares, None where it declares none, as
     every annotation-read model does (the loader checks each key's form)."""
-    calls = [entry for entry in serialization.get("name_from", []) if "call" in entry]
+    calls = [entry for entry in serialization.get("name_from", []) if "fqn" in entry]
     generator = serialization.get("name_generator") or {}
     if not (
         calls
@@ -136,20 +136,20 @@ def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
     priority = serialization.get("alias_priority")
     hooks = serialization.get("output_open_when", [])
     return Naming(
-        name_from=tuple((_call(entry["call"]), entry["arg"]) for entry in calls),
+        name_from=tuple((_call(entry["fqn"]), entry["arg"]) for entry in calls),
         input_name_from=tuple(
-            (_call(entry["call"]), entry["arg"])
+            (_call(entry["fqn"]), entry["arg"])
             for entry in serialization.get("input_name_from", [])
         ),
         alias_priority=None
         if priority is None
-        else (_call(priority["call"]), priority["arg"], int(priority["generator_wins"])),
+        else (_call(priority["fqn"]), priority["arg"], int(priority["equals"])),
         defaults=tuple(_defaults(entry) for entry in serialization.get("defaults", [])),
         config_field=generator.get("config_field"),
         generator_arg=generator.get("arg"),
         by_name_args=tuple(generator.get("by_name") or []),
         functions={
-            _function(entry["function"]): str(entry["strategy"])
+            _function(entry["fqn"]): str(entry["strategy"])
             for entry in generator.get("functions", [])
         },
         required=serialization.get("required"),
@@ -157,12 +157,10 @@ def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
         excluded_when=condition_of(serialization.get("excluded_when")),
         open_when=condition_of(serialization.get("open_when")),
         output_fields=tuple(
-            (_call(entry["decorator"]), entry.get("name_from"), entry.get("absent_when"))
+            (_call(entry["fqn"]), entry.get("name_from"), entry.get("absent_when"))
             for entry in serialization.get("output_fields", [])
         ),
-        output_open_decorators=frozenset(
-            _call(entry["decorator"]) for entry in hooks if "decorator" in entry
-        ),
+        output_open_decorators=frozenset(_call(entry["fqn"]) for entry in hooks if "fqn" in entry),
         output_open_methods=tuple(
             (
                 str(entry["method"]),
@@ -183,7 +181,7 @@ def _defaults(
     """One `defaults` entry: its call, its default references, and the condition under which the
     call writes none."""
     return (
-        _call(entry["call"]),
+        _call(entry["fqn"]),
         tuple(entry.get("default_arg") or []),
         condition_of(entry.get("required_when")),
     )

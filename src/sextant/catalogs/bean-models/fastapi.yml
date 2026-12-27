@@ -19,10 +19,10 @@ injection: names_recipe
 # use_cache=True, scope=None)` and `Security(dependency=None, *, scopes=None, use_cache=True)`,
 # the functions and the `fastapi.params` classes a module may build them from directly.
 recipe_calls:
-  - { owner: fastapi.param_functions, method: Depends,  recipe_arg: { arg: 0, keyword: dependency } }
-  - { owner: fastapi.param_functions, method: Security, recipe_arg: { arg: 0, keyword: dependency } }
-  - { owner: fastapi.params.Depends,  method: <init>,   recipe_arg: { arg: 0, keyword: dependency } }
-  - { owner: fastapi.params.Security, method: <init>,   recipe_arg: { arg: 0, keyword: dependency } }
+  - { owner: fastapi.param_functions, method: Depends,  arg: { arg: 0, keyword: dependency } }
+  - { owner: fastapi.param_functions, method: Security, arg: { arg: 0, keyword: dependency } }
+  - { owner: fastapi.params.Depends,  method: <init>,   arg: { arg: 0, keyword: dependency } }
+  - { owner: fastapi.params.Security, method: <init>,   arg: { arg: 0, keyword: dependency } }
 
 # `Depends()` handed no recipe (or `None`): the parameter's own type is the recipe
 # (`analyze_param`: `if depends.dependency is None: depends = dataclasses.replace(depends,

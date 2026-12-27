@@ -108,7 +108,7 @@ matches:
     - { fqn: django.views.decorators.http.require_http_methods,
         method_from: { arg: 0, keyword: request_method_list } }
     - { fqn: rest_framework.decorators.api_view,
-        method_from: { arg: 0, keyword: http_method_names, absent: GET, case: upper } }
+        method_from: { arg: 0, keyword: http_method_names, absent_value: GET, case: upper } }
   # THE CLASS VIEW (the servlet catalog's word): a view the value walk reads as a class below
   # `View` (`X.as_view()` is `X`, `returns_receiver` in `value-models/django.yml`) answers by
   # the names of its methods, `dispatch` below.

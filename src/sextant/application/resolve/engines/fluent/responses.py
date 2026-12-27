@@ -84,7 +84,7 @@ def handler_response(
     answering: Judged | None, fallback: ResponseFallback, context: "DeriveContext"
 ) -> Response:
     """The response of a route whose response capture writes nothing (N9), from the handler:
-    - its written return type: none for a `none_types` type or a subtype of one, refused for a
+    - its written return type: none for a `response.excludes` type or a subtype of one, refused for a
       union naming one beside other types, unread for a union or the unknown type (several
       types, or any), and otherwise the descriptor the type roots at (none for a type that
       reaches no wire: `None`, a generator's iterator);
@@ -115,7 +115,7 @@ def handler_response(
         )
     returned = () if context.values is None else context.values.returned.values.get(handler, ())
     typed = [_constructed(handler, entry, context.values) for _, entry in returned]
-    # A returned value of a `none_types` class (a `RedirectResponse`) is no response model, as
+    # A returned value of a `response.excludes` class (a `RedirectResponse`) is no response model, as
     # the annotation of one is: every value one gives no response; some one and some another
     # name no one type.
     none = [
@@ -149,7 +149,7 @@ def _constructed(
 
 
 def _is_none_type(symbol: str, fallback: ResponseFallback) -> bool:
-    """Whether `symbol` is one of the `none_types` or a subtype of one, by the module's type
+    """Whether `symbol` is one of the `response.excludes` or a subtype of one, by the module's type
     hierarchy (a type whose supertypes were not read is neither)."""
     return subtype_of(symbol, fallback.none_types, fallback.ancestors)
 

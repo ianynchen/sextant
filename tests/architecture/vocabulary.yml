@@ -17,7 +17,6 @@
 # carries its reason.
 baseline:
   catalog_keys:
-  - absent
   - absent_value
   - absent_when
   - accessors
@@ -68,7 +67,6 @@ baseline:
   - bypassed_by
   - bytes_arg
   - bytes_payloads
-  - call
   - call_wrappers
   - calls
   - captures
@@ -121,7 +119,6 @@ baseline:
   - custom_condition
   - declared_on
   - declaring_annotation
-  - decorator
   - default
   - default_address
   - default_annotation
@@ -199,14 +196,11 @@ baseline:
   - framework
   - framework_handlers
   - from
-  - from_argument
   - from_document_key
   - from_filename
   - from_receiver
-  - function
   - functions
   - gather
-  - generator_wins
   - getter_prefixes
   - getters
   - grammar
@@ -317,7 +311,6 @@ baseline:
   - negators
   - nest
   - no_repository_bean
-  - none_types
   - not_hand_offs
   - not_null
   - nullability
@@ -389,7 +382,6 @@ baseline:
   - prefix_annotation
   - prefix_arg
   - prefix_from
-  - prefix_key
   - prefix_replaces_own
   - prefixes
   - presence
@@ -416,7 +408,6 @@ baseline:
   - query
   - quote
   - receiver_arg
-  - recipe_arg
   - recipe_calls
   - record_arg
   - record_wrappers
@@ -448,7 +439,6 @@ baseline:
   - resource_annotation
   - response
   - response_arg
-  - response_fallback
   - response_is
   - result_calls
   - result_returns
@@ -489,7 +479,6 @@ baseline:
   - set_by_probe
   - setter
   - setters
-  - settings_base
   - settings_form
   - shape_model
   - skip_path_variables
@@ -540,7 +529,6 @@ baseline:
   - undeclared_steps
   - unless
   - unless_subtype_of
-  - unmarked
   - unread_when
   - unselected_binds
   - unset
@@ -672,7 +660,6 @@ baseline:
     from:
     - annotation_value
     - bean_name
-    - handler_return
     from_module_holding:
     - root_setting
     gather:
@@ -1145,11 +1132,6 @@ approvals:
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §5a (the method column of a task row, approved with A)
-- word: metadata
-  where: catalog key
-  approved_by: user
-  approved_on: 2026-12-21
-  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D3
 - word: element
   where: catalog key
   approved_by: user
@@ -1336,7 +1318,6 @@ exemptions:
   not_vocabulary:
     src/sextant/domain/closed_sets.py::_RANKS: a rank per `Evidence` member, recorded there
   open_value_keys:
-    absent: an HTTP verb, media type or JVM descriptor
     absent_value: the framework's value for an absent attribute (`true`)
     active_keys: a configuration key, key template or file pattern of the framework
     address_separator: a separator, placeholder or syntax character
@@ -1354,7 +1335,6 @@ exemptions:
     bound_by: an annotation, type or class name of the framework or the user's code
     by: a library coordinate, catalog id, version or citation
     bytes_payloads: an annotation, type or class name of the framework or the user's code
-    call: an annotation, type or class name of the framework or the user's code
     calls: an annotation, type or class name of the framework or the user's code
     channel_types: an annotation, type or class name of the framework or the user's code
     class_annotations: an annotation, type or class name of the framework or the user's code
@@ -1374,7 +1354,6 @@ exemptions:
     crud_methods: a method, function, field or attribute name of the framework or the user's code
     custom_condition: an annotation, type or class name of the framework or the user's code
     declaring_annotation: an annotation, type or class name of the framework or the user's code
-    decorator: an annotation, type or class name of the framework or the user's code
     default_annotation: an annotation, type or class name of the framework or the user's code
     default_attr: a method, function, field or attribute name of the framework or the user's code
     default_binder_key: a configuration key, key template or file pattern of the framework
@@ -1405,18 +1384,16 @@ exemptions:
     fqn: an annotation, type or class name of the framework or the user's code
     framework: a library coordinate, catalog id, version or citation
     framework_handlers: an annotation, type or class name of the framework or the user's code
-    from_argument: a keyword argument name of the framework's function
     from_document_key: a configuration key, key template or file pattern of the framework
     from_filename: a configuration key, key template or file pattern of the framework
-    function: an annotation, type or class name of the framework or the user's code
     getter_prefixes: a prefix of the framework's accessor names (`get`, `is`)
     getters: an HTTP verb, media type or JVM descriptor
     group_prefix: a configuration key, key template or file pattern of the framework
-    handler_name: the framework's own key in a setting (`task`)
     handler_annotation: an annotation, type or class name of the framework or the user's code
     handler_descriptor: an HTTP verb, media type or JVM descriptor
     handler_method: a method, function, field or attribute name of the framework or the user's code
     handler_methods: a method name of the framework
+    handler_name: the framework's own key in a setting (`task`)
     having_value: a method, function, field or attribute name of the framework or the user's code
     hint_annotations: an annotation, type or class name of the framework or the user's code
     hint_media: an HTTP verb, media type or JVM descriptor
@@ -1447,7 +1424,6 @@ exemptions:
     needs: a method, function, field or attribute name of the framework or the user's code
     nest: a separator, placeholder or syntax character
     no_repository_bean: an annotation, type or class name of the framework or the user's code
-    none_types: an annotation, type or class name of the framework or the user's code
     not_null: an annotation, type or class name of the framework or the user's code
     nullable: an annotation, type or class name of the framework or the user's code
     open: a separator, placeholder or syntax character
@@ -1506,7 +1482,6 @@ exemptions:
     served_by_annotation: an annotation, type or class name of the framework or the user's code
     service_supertype: an annotation, type or class name of the framework or the user's code
     set_by_probe: a library coordinate, catalog id, version or citation
-    settings_base: an annotation, type or class name of the framework or the user's code
     skip_types: an annotation, type or class name of the framework or the user's code
     status_annotation: an annotation, type or class name of the framework or the user's code
     status_from: an annotation's or a connector's attribute name

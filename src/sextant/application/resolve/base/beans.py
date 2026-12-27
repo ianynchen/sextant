@@ -132,9 +132,7 @@ def recipe_calls(models: Mapping[str, Mapping[str, Any]] | None) -> RecipeCalls:
         if model.get("injection") != NAMES_RECIPE:
             continue
         for entry in model.get("recipe_calls") or []:
-            calls[(type_descriptor(str(entry["owner"])), str(entry["method"]))] = entry[
-                "recipe_arg"
-            ]
+            calls[(type_descriptor(str(entry["owner"])), str(entry["method"]))] = entry["arg"]
     return RecipeCalls(calls=calls)
 
 

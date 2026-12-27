@@ -331,7 +331,7 @@ def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
         "required_when": {"arg": 1, "equals": "builtins.Ellipsis"},
         "spelling": {"replace": {"_": "-"}, "unless": {"arg": 2, "equals": False}},
     }
-    unmarked = {"unmarked": True, "kind": "query", "requirement": "required"}
+    unmarked = {"kind": "query", "requirement": "required"}
 
     assert request_params_of(_written(request_params=[plain, whole, unmarked])) == RequestParams(
         annotated={},
@@ -364,9 +364,11 @@ def test_a_parameter_a_call_marks_is_held_as_the_facts_write_it():
 
 
 def test_two_entries_for_the_parameter_that_nothing_marks_are_refused():
-    unmarked = {"unmarked": True, "kind": "query", "requirement": "required"}
+    unmarked = {"kind": "query", "requirement": "required"}
 
-    with pytest.raises(CatalogError, match="`request_params` declares `unmarked` twice"):
+    with pytest.raises(
+        CatalogError, match="`request_params` declares two entries that name no marker"
+    ):
         request_params_of(_written(request_params=[unmarked, {**unmarked, "kind": "header"}]))
 
 

@@ -1,12 +1,12 @@
 """The configuration key each field of a settings class is read from (plan 3 Task 5, N2; rulings
 R23-R26).
 
-A settings class is one whose lookup order reaches the config model's `settings_base`. Its
+A settings class is one whose lookup order reaches the config model's `supertype`. Its
 configuration is the call its `config_field` holds, merged over its lookup
 order with the class itself winning, as pydantic merges `model_config`. Each field's key is the
-prefix (`prefix_key`) and the first name `name_from` finds: a keyword of the call that made the
+prefix (`prefix`) and the first name `name_from` finds: a keyword of the call that made the
 field's class-body value, or the reserved entry `name`, the field's own name. Whether the
-prefix applies to a name or to an alias is `prefix_key.target`; `case_insensitive` says how
+prefix applies to a name or to an alias is `target`; `case_insensitive` says how
 the key is spelled. Every word is catalog data (`config_model.settings_form`); nothing here
 names a library. The rules copied are measured in `scripts/probes/pydantic_settings_rules.md`.
 
@@ -75,13 +75,9 @@ def settings_keys(
     form = model.get("settings_form")
     if not form:
         return {}
-    base = type_descriptor(str(form["settings_base"]))
+    base = type_descriptor(str(form["supertype"]))
     file_key = next(
-        (
-            str(source["from_argument"])
-            for source in model.get("sources", [])
-            if "from_argument" in source
-        ),
+        (str(source["arg"]["keyword"]) for source in model.get("sources", []) if "arg" in source),
         None,
     )
     sites = {
@@ -156,9 +152,8 @@ def _key(
     if file_key is not None and file_key in config and not _named(config[file_key]):
         file = _expression_text(config[file_key])
     unknown = SettingsKey(None, default, file)
-    prefix_key = form["prefix_key"]
-    prefix = _literal(config, prefix_key["keyword"], "")
-    target_rule = prefix_key["target"]
+    prefix = _literal(config, form["prefix"]["keyword"], "")
+    target_rule = form["target"]
     target = _literal(config, target_rule["keyword"], target_rule["default"])
     insensitive_rule = form["case_insensitive"]
     unless = WrittenAs(**insensitive_rule["unless"])

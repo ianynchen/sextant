@@ -166,7 +166,7 @@ def test_a_member_route_names_its_decorator_as_a_call_site_does(shipped: dict[st
         MemberRoute(
             owners=("rest_framework/decorators#",),
             method="action",
-            method_from={"arg": 0, "keyword": "methods", "absent": "GET", "case": "upper"},
+            method_from={"arg": 0, "keyword": "methods", "absent_value": "GET", "case": "upper"},
             path_from={"arg": 2, "keyword": "url_path"},
             item_from={"arg": 1, "keyword": "detail"},
         ),

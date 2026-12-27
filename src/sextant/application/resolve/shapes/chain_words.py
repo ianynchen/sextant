@@ -105,7 +105,7 @@ NARROWED_BY = "\x00narrowed_by"
 # A chain whose handler, where it is a class below the framework class `matches.supertype` names
 # (`ChainWords.supertype`), answers by the names of its methods (the `jakarta-servlet.yml` word;
 # D02 §2's `fluent` style): the class the framework uses where the handler argument is not
-# written (the capture's `absent`) rides with the chain under this key, None where the catalog
+# written (the capture's `absent_value`) rides with the chain under this key, None where the catalog
 # states none.
 HANDLER_THROUGH = "\x00handler_through"
 # A root whose `url` capture names a class, not a text (`class_path`, approved 2026-11-30):
@@ -162,18 +162,18 @@ WHEN_KEYS = {"arg", "equals"}
 UNRESOLVED_ARGUMENT = MappingProxyType({"kind": "unresolved"})
 
 # A verb read from a LIST the call writes (D02 §2's `fluent` style; plan
-# 2026-11-08-python-fastapi-inbound N8): `http_method: {keyword: methods, absent: GET, case:
-# upper}` reads the argument at the reference as a list of verbs, one row each. `absent` is the
+# 2026-11-08-python-fastapi-inbound N8): `http_method: {keyword: methods, absent_value: GET, case:
+# upper}` reads the argument at the reference as a list of verbs, one row each. `absent_value` is the
 # verb where nothing is written there or the code writes `None` (the framework's default); `case`
 # respells each written verb as the framework does before it serves it. The two keys beside the
 # reference are what makes the mapping a list read rather than a plain argument reference.
-_VERB_LIST_KEYS = frozenset({"absent", "case"})
+_VERB_LIST_KEYS = frozenset({"absent_value", "case"})
 REFERENCE_KEYS = frozenset({"arg", "keyword"})
 # The respellings `case` names.
 VERB_CASES = {"upper": str.upper}
 # A reserved key a list-form capture's argument carries where the call does not write its
 # verbs as literals (a module constant, a parameter element): the engine reads it through the
-# value walk, with the `case` and `absent` it was declared with, `(case, absent)`.
+# value walk, with the `case` and `absent_value` it was declared with, `(case, absent)`.
 VERBS_TO_READ = "\x00verbs_to_read"
 
 
@@ -202,13 +202,16 @@ def respell_verb(verb: str, case: Any) -> str:
 
 def valid_verb_list(value: Mapping[str, Any]) -> bool:
     """Whether a list-form `http_method` capture is well formed: an argument reference beside
-    `absent` (a verb) and `case` (one of `VERB_CASES`), and nothing else."""
+    `absent_value` (a verb) and `case` (one of `VERB_CASES`), and nothing else."""
     reference = {key: value[key] for key in REFERENCE_KEYS if key in value}
     return (
         set(value) <= REFERENCE_KEYS | _VERB_LIST_KEYS
         and "keyword" in reference
         and argument_reference(reference, spelled=True) is not None
-        and ("absent" not in value or (isinstance(value["absent"], str) and value["absent"] != ""))
+        and (
+            "absent_value" not in value
+            or (isinstance(value["absent_value"], str) and value["absent_value"] != "")
+        )
         and ("case" not in value or value["case"] in VERB_CASES)
     )
 
@@ -257,8 +260,8 @@ def root_method(root: dict[str, Any], catalog: Catalog, where: str) -> str:
 def validated_root_metadata(
     root: dict[str, Any], catalog: Catalog, method: str
 ) -> tuple[tuple[str, str], ...]:
-    """A root's `metadata` entries as `(keyword, kind)`, checked."""
-    declared = root.get("metadata", [])
+    """A root's `metadata_from` entries as `(keyword, kind)`, checked."""
+    declared = root.get("metadata_from", [])
     if not isinstance(declared, list) or not all(
         isinstance(entry, dict)
         and set(entry) == {"keyword", "kind"}
@@ -266,7 +269,7 @@ def validated_root_metadata(
         for entry in declared
     ):
         raise CatalogError(
-            f"loading catalog {catalog.source}: root `{method}`'s `metadata` is "
+            f"loading catalog {catalog.source}: root `{method}`'s `metadata_from` is "
             f"`[{{keyword: name, kind: word}}]`, got {declared!r}"
         )
     return tuple((entry["keyword"], entry["kind"]) for entry in declared)

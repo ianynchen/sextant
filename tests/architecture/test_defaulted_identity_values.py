@@ -148,7 +148,7 @@ _FRAMEWORK_DEFAULT_AT_THE_ROOT = {
             "roots",
             method,
             "http_method",
-            "{'keyword': 'methods', 'absent': 'GET', 'case': 'upper'}",
+            "{'keyword': 'methods', 'absent_value': 'GET', 'case': 'upper'}",
         ): (
             "FastAPI's own default for a route that names no methods: `if methods is None: "
             "methods = ['GET']` (`routing.py:_populate_api_route_state`, 0.162.0 R 1072-1074, "
@@ -168,7 +168,7 @@ _FRAMEWORK_DEFAULT_AT_THE_ROOT = {
             "roots",
             method,
             "http_method",
-            "{'keyword': 'methods', 'absent': 'GET', 'case': 'upper'}",
+            "{'keyword': 'methods', 'absent_value': 'GET', 'case': 'upper'}",
         ): (
             "Flask's own default for a rule that names no methods: `methods` absent is GET "
             '(`scripts/probes/flask_rules.md`, "methods absent -> GET"). The list is read off '

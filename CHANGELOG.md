@@ -22,6 +22,11 @@ here would restate those documents rather than add anything.
   `empty_recipe`, `scalar_only`, `config_call`, `bound_by_calls` (removed), `number_kind` (`kinds: { number: ... }`),
   `method_case` (`case` in `method_arg`), `key_arg` (`name_arg`), `router_named: { variable: x }`
   (`router_named: x`), `equals_field` (`equals`). A catalog of your own that uses one of them must be changed.
+- **Thirteen more catalog words are gone: each was a second name for an older one.** `absent` (`absent_value`),
+  `metadata` (`metadata_from`), `settings_base` (`supertype`), `call`, `function` and `decorator` (`fqn`),
+  `generator_wins` (`equals`), `from_argument` and `recipe_arg` (`arg`), `prefix_key` (`prefix`),
+  `response_fallback` with `none_types` (`response: { excludes: [...] }`), `unmarked`
+  (an entry that names no marker). A catalog of your own that uses one of them must be changed.
 - **A written number is one fact kind, `number`, in place of `int` and `long`** (fact schema 30): every module
   is read again once, and a rendered argument says `number`. A Python decimal is now read (`10.0`).
 

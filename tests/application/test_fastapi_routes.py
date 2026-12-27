@@ -701,23 +701,23 @@ def test_a_function_value_called_past_the_path_cap_is_no_route(tmp_path: Path, l
     ("written", "replaced", "named"),
     [
         (
-            "{ keyword: methods, absent: GET, case: upper }",
-            "{ keyword: methods, absent: GET, case: title }",
+            "{ keyword: methods, absent_value: GET, case: upper }",
+            "{ keyword: methods, absent_value: GET, case: title }",
             "http_method",
         ),
         (
-            "{ keyword: methods, absent: GET, case: upper }",
-            "{ keyword: methods, absent: GET, default: GET }",
+            "{ keyword: methods, absent_value: GET, case: upper }",
+            "{ keyword: methods, absent_value: GET, default: GET }",
             "http_method",
         ),
         (
-            "response_fallback: { from: handler_return,",
-            "response_fallback: { from: handler_body,",
-            "response_fallback",
+            "response: { excludes: [starlette",
+            "response: { exclude: [starlette",
+            "`response`",
         ),
     ],
 )
-def test_a_misspelt_verb_list_or_response_fallback_is_refused(
+def test_a_misspelt_verb_list_or_response_is_refused(
     tmp_path: Path, libraries, written: str, replaced: str, named: str
 ):
     """A misspelt key would load and read every route as GET, or every response as unread."""

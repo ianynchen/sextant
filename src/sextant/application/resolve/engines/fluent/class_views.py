@@ -43,7 +43,7 @@ class HandlerRead:
     """The handler argument of one registration, as `class_view` read it."""
 
     captures: dict[str, Any]
-    # The class the catalog states for a handler that is not written (the capture's `absent`).
+    # The class the catalog states for a handler that is not written (the capture's `absent_value`).
     absent: str | None
     # The call that registers it.
     site: Mapping[str, Any]
@@ -69,7 +69,7 @@ def class_view(
     supertype = context.words.chain.supertype
     argument = captures.get("handler")
     # A handler argument that is not written, where the catalog states the class the framework
-    # then uses (the capture's `absent`): the call is the one the `url` was captured at.
+    # then uses (the capture's `absent_value`): the call is the one the `url` was captured at.
     unwritten = argument is None and absent is not None
     placed = captures.get("url") if unwritten else argument
     if not isinstance(placed, dict):
@@ -310,7 +310,7 @@ def _class_rows(
     `changed_by` method (it builds the routes itself). A class read of no row past such a type
     is one row naming no method. A class of no method row whose bypass was not read is that bypass's any-method row,
     `partial`. `stated`: `owner` is the class the catalog names for a handler that is not
-    written (the capture's `absent`), so the table is its own: every entry is a row, the
+    written (the capture's `absent_value`), so the table is its own: every entry is a row, the
     handler named where the class's methods were read, and the class not read leaves no row
     unsure."""
     assert context.words.class_dispatch is not None

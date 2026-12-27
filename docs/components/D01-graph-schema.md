@@ -1187,7 +1187,7 @@ a mount point given the wildcard the framework adds; for a prefix, `mount[].refu
 leading `/`, `trailing_slash`: a prefix ending in `/`, `empty_path`: an empty include prefix
 over a route whose path below it is empty too; for a route, D02 §2's `fluent` style,
 `no_methods`: a verb list written empty, `invalid_response_type`: a response type uniting a
-`response_fallback.none_types` type with others; for a handler parameter, D02 §2k mechanism 4,
+`response.excludes` type with others; for a handler parameter, D02 §2k mechanism 4,
 plan 2026-11-08 N3/N4, `marked_twice`: a marker both in `Annotated` and as the default,
 `path_variable_marked`: a path variable carrying a marker that claims it for something else,
 `path_variable_default`: a path variable with a marker in `Annotated` and a default) — on ONE row per refused

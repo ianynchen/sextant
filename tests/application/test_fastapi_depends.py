@@ -459,8 +459,8 @@ def test_a_recipe_imported_from_another_file_is_the_function_it_names(tmp_path: 
     ("written", "replaced", "named"),
     [
         (
-            "method: Security, recipe_arg: { arg: 0, keyword: dependency }",
-            "method: Security, recipe_arg: { arg: x }",
+            "method: Security, arg: { arg: 0, keyword: dependency }",
+            "method: Security, arg: { arg: x }",
             "recipe_calls",
         ),
         ("injection: names_recipe", "injection: names_recipes", "injection"),

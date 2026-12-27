@@ -589,9 +589,9 @@ def test_rows_on_two_include_paths_each_read_their_own_path_variables(tmp_path: 
     ("written", "replaced", "named"),
     [
         (
-            "{ unmarked: true, kind: query,",
-            "{ unmarked: true, kind: query, scalar: true,",
-            "unmarked",
+            "- { kind: query, requirement",
+            "- { kind: query, scalar: true, requirement",
+            "owner",
         ),
         ("equals: builtins.Ellipsis }", "equals: [Ellipsis] }", "required_when"),
         ('replace: { "_": "-" }', 'replace: "-"', "spelling"),

@@ -492,23 +492,23 @@ def test_a_query_model_expands_to_one_param_per_field(tmp_path: Path, libraries)
 @pytest.mark.parametrize(
     ("serialization", "says"),
     [
-        ("{name_from: [{call: pydantic.fields.Field}]}", "name_from"),
-        ("{input_name_from: [{call: Field, arg: {keyword: alias}}]}", "input_name_from"),
+        ("{name_from: [{fqn: pydantic.fields.Field}]}", "name_from"),
+        ("{input_name_from: [{fqn: Field, arg: {keyword: alias}}]}", "input_name_from"),
         (
             (
                 "{name_generator: {config_field: model_config, arg: {keyword: g},"
-                " functions: [{function: a.f, strategy: kebab, by: x.md}]}}"
+                " functions: [{fqn: a.f, strategy: kebab, by: x.md}]}}"
             ),
             "strategy",
         ),
         ("{required: always}", "required"),
         ("{private_prefix: ''}", "private_prefix"),
-        ("{defaults: [{call: a.f, default_arg: 0}]}", "defaults"),
+        ("{defaults: [{fqn: a.f, default_arg: 0}]}", "defaults"),
         ("{naming: camel}", "serialization.naming"),
         ("{excluded_when: {arg: {keyword: exclude}}}", "excluded_when"),
         ("{open_when: {arg: {keyword: extra}, equals: [allow]}}", "open_when"),
         ("{serializer_names_when: {arg: {keyword: by_alias}, equals: true}}", "serializers"),
-        ("{output_fields: [{decorator: computed_field}]}", "output_fields"),
+        ("{output_fields: [{fqn: computed_field}]}", "output_fields"),
         ("{output_open_when: [{method: __x__, also_input: yes_please}]}", "output_open_when"),
     ],
 )
