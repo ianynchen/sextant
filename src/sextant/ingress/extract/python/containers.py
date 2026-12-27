@@ -7,9 +7,11 @@ from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.calls import STRING, UNPACKED_POSITIONAL
 from sextant.ingress.extract.python.class_objects import TYPE_OF, type_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, part
+from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.narrowing import Narrowing, hold, kept
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
@@ -44,6 +46,8 @@ class Containers:
         names: Names,
         protocols: Protocols,
         stores: Stores,
+        guards: Guards,
+        narrowing: Narrowing,
     ) -> None:
         self._state = state
         self._reading = reading
@@ -51,6 +55,8 @@ class Containers:
         self._names = names
         self._protocols = protocols
         self._stores = stores
+        self._guards = guards
+        self._narrowing = narrowing
 
     def sum(self, parts: list[ast.expr], scope: Scope) -> CallArgument:
         """`a + b` with no text in it. Where one operand is known to be a list (written as
@@ -89,10 +95,16 @@ class Containers:
         self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp, scope: Scope
     ) -> CallArgument:
         """A comprehension runs in the method that holds it (PEP 709). Its own names
-        hold one element at a time, and are gone after it."""
+        hold one element at a time, and are gone after it. What is read past an `if` of it is
+        under that test, as the body of an `if` is."""
         frame = scope.frame
         flow = scope.flow
-        saved = (dict(frame.values), set(frame.local_names)) if frame is not None else None
+        outside = scope.guards
+        saved = (
+            (dict(frame.values), set(frame.local_names), dict(frame.fields))
+            if frame is not None
+            else None
+        )
         # Each `for` is a loop; an `if` that is false takes its next element. A generator
         # expression runs its elements when it is consumed, possibly after this body ended.
         lazy = isinstance(node, ast.GeneratorExp)
@@ -114,9 +126,16 @@ class Containers:
             for condition in generator.ifs:
                 self._reading.value(condition, scope)
                 flow.loop_test(loops[-1])
+                guard = self._guards.guard(condition, True, scope)
+                types = self._narrowing.of(condition, scope)
+                if guard is not None:
+                    scope.guards = (*scope.guards, guard)
+                if frame is not None and types is not None:
+                    hold(types[0], frame)
         written = [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
         made = [(one, self._reading.value(one, scope)) for one in written]
         typed = [self._element_type(one, value, scope) for one, value in made]
+        scope.guards = outside
         if lazy:
             flow.defer(False)
         # An exhausted inner loop takes the outer loop's next element.
@@ -124,7 +143,8 @@ class Containers:
             flow.loop_body_end(loop)
         flow.loop_end(loops[0])
         if frame is not None and saved is not None:
-            frame.values, frame.local_names = saved
+            frame.values, frame.local_names, fields_before = saved
+            frame.fields = kept(frame, fields_before)
         if lazy:
             asynchronous = any(generator.is_async for generator in node.generators)
             if asynchronous or None in typed:

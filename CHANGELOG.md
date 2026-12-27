@@ -52,6 +52,8 @@ here would restate those documents rather than add anything.
   then `result.connector`): the call no longer names `Edition`, also where the class comes from another
   function; and a value handed on in the arm where the test holds is of the tested class. A guard has the new
   key `classes` (fact schema 33): every module is read again once.
+  The `if` of a comprehension does the same (`[x.go() for x in xs if isinstance(x, One)]`), and is a guard of
+  the calls after it.
 - **Five scan fact keys that repeated another are gone** (fact schema 33): `call_site.narrowed` and
   `compared_with`, `guards[].compares` and `member`, and the `attribute` of an `unresolved` argument.
   `receiver_value`, `classes`, `compared_to` and `guards[].value` and `when` say the same. An inner test now also

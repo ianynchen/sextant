@@ -69,13 +69,20 @@ class BodyReader:
         self.stores = Stores(
             state, reading, self.names, self.protocols, self.returns, self.attributes
         )
-        self.containers = Containers(
-            state, reading, self.module_types, self.names, self.protocols, self.stores
-        )
         self.narrowing = Narrowing(
             self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
         )
         self.guards = Guards(state, reading, self.names, self.narrowing)
+        self.containers = Containers(
+            state,
+            reading,
+            self.module_types,
+            self.names,
+            self.protocols,
+            self.stores,
+            self.guards,
+            self.narrowing,
+        )
         self.calls = CallSites(
             state,
             reading,

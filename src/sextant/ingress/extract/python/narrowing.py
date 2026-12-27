@@ -31,6 +31,21 @@ def narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     return found
 
 
+def hold(types: dict[str, TypeRef], frame: Frame) -> list[tuple[str, CallArgument, CallArgument]]:
+    """Give each name a test told the type of (`Narrowing.of`) that type from here on: a local
+    in its value, an attribute of the receiver in `Frame.fields`. Each local's name, its value
+    now and the one it held before."""
+    made: list[tuple[str, CallArgument, CallArgument]] = []
+    for name, typed in types.items():
+        held = frame.values.get(name)
+        if "." in name:
+            frame.fields[name.partition(".")[2]] = typed
+        elif held is not None and held is not RECEIVER:
+            frame.values[name] = narrowed(held, typed)
+            made.append((name, frame.values[name], held))
+    return made
+
+
 class _Eliminated(TypeRef):
     """What is left of a type past an exact-type test that failed (`type(x) is C`, U7): the
     type, with the classes the test ruled out (D00 §5 `narrowed_exact`)."""

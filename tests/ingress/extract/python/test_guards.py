@@ -593,3 +593,22 @@ def test_an_isinstance_test_names_its_value_and_its_classes(tmp_path: Path):
         "d": [(None, None, True, None)],
         "e": [(None, None, True, None)],
     }
+
+
+def test_a_comprehensions_if_guards_what_is_read_past_it(tmp_path: Path):
+    """An `if` of a comprehension is the `if` of the loop it is: the tests after it, the
+    `for`s after it and the element are read only where it holds; what is before it, and
+    what follows the comprehension, is not under it."""
+    facts = _scan(
+        tmp_path,
+        "def f(xs, p, q):\n    [a() for x in xs() if p if b() if q for y in c()]\n    d()\n",
+    )
+
+    p, b, q = ("p", True, ["p"]), ("b()", True, ["b"]), ("q", True, ["q"])
+    named = [f for f in facts if isinstance(f, CallSiteFact) and f.target.name in "abcd"]
+    assert _guards({site.target.name: site for site in named}) == {
+        "a": [p, b, q],
+        "b": [p],
+        "c": [p, b, q],
+        "d": None,
+    }
