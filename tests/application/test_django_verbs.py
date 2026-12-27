@@ -313,6 +313,21 @@ def test_an_unknown_decorator_above_require_post_keeps_the_narrowing_and_asks(
     assert len(_questions(workspace)) == 1
 
 
+def test_a_written_return_does_not_hide_the_decorators_of_a_view(tmp_path: Path, libraries):
+    """weblate's `@login_not_required @require_POST def v(...) -> HttpResponse`: the name has the
+    type of the function, and still answers POST alone."""
+    rows = _view(
+        tmp_path,
+        libraries,
+        "from django.http import HttpRequest, HttpResponse\n"
+        "from django.contrib.auth.decorators import login_not_required\n"
+        "@login_not_required\n@require_POST\n"
+        "def v(request: HttpRequest) -> HttpResponse:\n    return HttpResponse()\n",
+    )
+
+    assert rows == [("POST", None, "/x/", None, "partial")]
+
+
 def test_a_project_wrapper_in_the_registration_is_followed_into(tmp_path: Path, libraries):
     """A wrapper the module defines is followed into its code, as every catalog's handler is
     (design 2026-11-06-reading-decorators §6): its inner `def` calls the function it captured
@@ -763,6 +778,27 @@ def test_a_wrapper_under_one_that_refuses_no_method_still_narrows(tmp_path: Path
         libraries,
         _CORS + "def authorize(f):\n    def inner(request, *a, **k):\n"
         "        if request.method == 'POST' and request.body:\n            request.json = 1\n"
+        "        return f(request, *a, **k)\n    return inner\n"
+        "@cors('GET')\n@authorize\n" + _DEF,
+    )
+
+    assert sorted(((row[0], row[1], row[4]) for row in rows), key=str) == sorted(
+        [("GET", None, "resolved"), (None, "any", "partial")], key=str
+    )
+
+
+@pytest.mark.parametrize("test", ["len(key) != 32", "key is None", "not key", "a"])
+def test_a_test_of_another_value_is_no_test_of_the_method(tmp_path: Path, libraries, test: str):
+    """The second wrapper reads the method first, and hands the request on under a test of
+    another value alone (healthchecks' `if len(api_key) != 32: return error(...)`)."""
+    rows = _view(
+        tmp_path,
+        libraries,
+        _CORS + "from django.http import HttpRequest\n"
+        "def authorize(f):\n    def inner(request: HttpRequest, *a, **k):\n"
+        "        if request.method == 'POST':\n            request.json = 1\n"
+        "        key = request.headers['key']\n"
+        f"        if {test}:\n            return None\n"
         "        return f(request, *a, **k)\n    return inner\n"
         "@cors('GET')\n@authorize\n" + _DEF,
     )

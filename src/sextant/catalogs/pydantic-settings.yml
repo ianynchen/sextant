@@ -28,7 +28,7 @@ config_model:
     # tuple of strings written in the call (the later file overrides the earlier). One unprofiled
     # source, so its rows are the `default` environment. A name written through a variable is
     # read by nobody: the field that reads it is `external`.
-    - { from_argument: env_file }
+    - { arg: { keyword: env_file } }
     # A SETTINGS MODULE (ruling R3 of 2026-11-25, design note approved 2026-11-25; D02 §2i).
     # Each module that holds the setting a catalog names with the word `root_setting`
     # (Django's `ROOT_URLCONF`, `django.yml`) is a source, and its module name is the
@@ -38,9 +38,9 @@ config_model:
     # `key_names: upper_case` (ruled 2026-11-26): Django takes only an upper-case name of
     # the module as a setting (`Settings.__init__`), so a helper name it holds is no key.
     - { from_module_holding: root_setting, key_names: upper_case }
-  # How a settings class is written: the class-body field holding the config call, and the calls
-  # that make it (`SettingsConfigDict(...)`, or a dict display, which the scanner writes as the
-  # `dict(...)` it builds). The same forms `shape-models/pydantic.yml` reads in its own context.
+  # How a settings class is written: the class-body field holding the configuration, whatever
+  # call makes it (`SettingsConfigDict(...)`, or a dict display, which the scanner writes as the
+  # `dict(...)` it builds).
   #
   # Plan 3 Task 5 (N2, R24): which classes are settings classes and which key each field is read
   # from, for the value walk (`resolve/base/settings_fields.py`). The probe's rules ("Environment
@@ -51,15 +51,11 @@ config_model:
   # key unknown (ruling R4).
   settings_form:
     config_field: model_config
-    config_call:
-      - pydantic_settings.main.SettingsConfigDict.<init>
-      - builtins.dict.<init>
-    settings_base: pydantic_settings.main.BaseSettings
-    prefix_key:
-      keyword: env_prefix
-      target: { keyword: env_prefix_target, default: variable, name: [variable, all], alias: [alias, all] }
+    supertype: pydantic_settings.main.BaseSettings
+    prefix: { keyword: env_prefix }
+    target: { keyword: env_prefix_target, default: variable, name: [variable, all], alias: [alias, all] }
     name_from: [validation_alias, alias, name]
-    case_insensitive: { default: true, unless: { keyword: case_sensitive, value: true } }
+    case_insensitive: { default: true, unless: { arg: { keyword: case_sensitive }, equals: true } }
   # python-dotenv expands `${NAME}` and `${NAME:-default}` in every value, quoted or not.
   placeholders:
     open: "${"

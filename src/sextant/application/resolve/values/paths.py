@@ -9,6 +9,8 @@ from typing import Any
 from sextant.application.resolve.base.argument_slots import UNFILLED
 from sextant.application.resolve.base.value_index import (
     GUARDS,
+    LITERAL,
+    SYMBOL,
     UNRESOLVED,
     Answer,
     Reached,
@@ -536,6 +538,18 @@ def through_element(path: Trail, trail: Trail) -> bool:
 
 def only(trail: Trail, answer: Answer) -> tuple[Reached, ...]:
     return ((trail, answer),)
+
+
+def declared_as(type_: str, class_object: bool, arguments: tuple[str, ...]) -> Answer:
+    """The answer a written type gives: an object of `type_`, or that class itself."""
+    return Answer(
+        kind=LITERAL,
+        value=type_,
+        literal_kind=SYMBOL,
+        declared=True,
+        class_object=class_object,
+        arguments=arguments,
+    )
 
 
 def unresolved(reason: str) -> Answer:

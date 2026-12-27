@@ -172,7 +172,7 @@ def root_captures(root: Root, site: dict[str, Any], context: ChainContext) -> di
 
 
 def _root_metadata_entries(root: Root, site: dict[str, Any]) -> tuple[dict[str, Any], ...]:
-    """The entries a root's `metadata` reads off its own call: each written keyword, its
+    """The entries a root's `metadata_from` reads off its own call: each written keyword, its
     argument read by the value walk where the entry is made (`walk`)."""
     entries = []
     for keyword, kind in root.metadata:
@@ -482,7 +482,7 @@ def resolve_captures(declared: Mapping[str, Any], site: dict[str, Any]) -> dict[
 
 
 def listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
-    """The verbs a list-form `http_method` capture reads off `site` (N8): the `absent` verb
+    """The verbs a list-form `http_method` capture reads off `site` (N8): the `absent_value` verb
     where the argument is not written or is `None`; one string argument per element, each
     respelled by `case`, where it is a list or set the code writes (an empty one is an empty
     tuple: no verb at all, which the engine reads as a refusal); and the argument itself where
@@ -490,7 +490,7 @@ def listed_verbs(declared: Mapping[str, Any], site: dict[str, Any]) -> Any:
     reference = {key: declared[key] for key in REFERENCE_KEYS if key in declared}
     argument = arg_at(site["arguments"], reference)
     case = declared.get("case")
-    absent = declared.get("absent")
+    absent = declared.get("absent_value")
     if argument is None or argument.get("kind") == "null":
         return None if absent is None else respell_verb(str(absent), case)
     elements = argument.get("elements")

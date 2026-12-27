@@ -94,7 +94,7 @@ class Unresolved(NamedTuple):
 
 # D02 §2i's source entry naming a file by an argument of the code's call (`stages/
 # named_config_files.py` reads the name), and the one document language such a read produces.
-FROM_ARGUMENT = "from_argument"
+FROM_ARGUMENT = "arg"
 # D02 §2i's source entry naming the modules that hold a setting (ruling R3 of 2026-11-25):
 # no file is matched for it; `resolve/passes/settings_modules.py` reads the modules.
 FROM_MODULE = "from_module_holding"

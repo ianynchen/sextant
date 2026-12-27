@@ -47,15 +47,18 @@ class WrittenAttributes:
         lookup order that does, with what `declared_field_on` answers for its type (None where
         none is declared); None where no class of the module has it (R23: such a read is a
         read of that field)."""
-        found = self._written_on(receiver, name)
+        found = self.written_on(receiver, name)
         return None if found is None else (found[0], self._read_through(found[1], receiver))
 
     def class_attribute(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
         """The field a class has as the attribute `name` of the class `owner` itself, where it
         is a descriptor, with what its `__get__` is written to return for no object
-        (`Order.owner`, where `owner = Link(C)`): never the type a read on an object has. None
-        for any other attribute."""
-        found = self._written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
+        (`Order.owner`, where `owner = Link(C)`): never the type a read on an object has. A
+        property is one whose own object the class gives, which no type is read for. None for
+        any other attribute."""
+        if self.is_property(owner, name) and self._returns.project_shape(owner) is not None:
+            return f"{owner}{name}.", None
+        found = self.written_on(TypeRef(symbol=owner), name) or self._library_field(owner, name)
         if found is not None and found[1] is None:
             made = self._constructed_on(owner, name)
             typed = None if made is None else self._got(made, [known(NONE, nullable=True)], owner)
@@ -75,6 +78,14 @@ class WrittenAttributes:
         ):
             return None
         return found[0], self._got(declared, [known(NONE, nullable=True)], owner)
+
+    def is_property(self, owner: str, name: str) -> bool:
+        """Whether `name` on an object of `owner` is a property: the first class of the lookup
+        order that has the name writes it as one."""
+        order = self._state.hierarchy.order(owner) or [TypeRef(symbol=owner)]
+        shapes = (self._state.hierarchy.shape_of(entry.symbol) for entry in order)
+        writes = next((one for one in shapes if one is not None and name in one.members), None)
+        return writes is not None and name in writes.properties
 
     def _library_field(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
         """The field the library class `owner` has for `name`, with the type its class body
@@ -104,7 +115,7 @@ class WrittenAttributes:
             return made if made is not None and self._is_descriptor(made) else None
         return None
 
-    def _written_on(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
+    def written_on(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
         """The field `member_field` names, with the type written for it, before any read."""
         owner = receiver.symbol
         shape = self._returns.project_shape(owner)
@@ -147,6 +158,19 @@ class WrittenAttributes:
         # A library's `__get__` names library classes: which of them the object is.
         held = [one for one in order if self._returns.project_shape(one.symbol) is None]
         return self._got(declared, held or [receiver], receiver.symbol)
+
+    def library_read(
+        self, owner: str, name: str, typed: TypeRef, receiver: TypeRef
+    ) -> TypeRef | None:
+        """What a read of the attribute `name` of the library class `owner`, written as `typed`,
+        gives on a `receiver`: `typed`, or what the `__get__` it is known to have gives. A
+        property is what its getter gives."""
+        held = class_of(typed)
+        if held is None or self._state.hierarchy.order(held) is None:
+            return typed
+        if self.is_property(owner, name) or not self._is_descriptor(typed):
+            return typed
+        return self._read_through(typed, receiver)
 
     def _got(self, declared: TypeRef, held: list[TypeRef], owner: str) -> TypeRef | None:
         """What `declared`'s `__get__` is written to return for an object of the class `owner`

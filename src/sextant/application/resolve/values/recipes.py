@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
-from sextant.application.resolve.base.beans import PARAMETER_TYPE, RecipeCalls, recipe_calls
+from sextant.application.resolve.base.beans import RecipeCalls, recipe_calls
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     INIT,
@@ -84,12 +84,12 @@ def _read_recipe(
     if slot == UNPACKED_SLOT:
         found.append(((), unresolved(NOT_READABLE)))
     elif slot is None:
-        found.extend(_parameter_type(index, recipes, parameter))
+        found.extend(_parameter_type(index, parameter))
     if slot is not None and slot != UNPACKED_SLOT:
         walk = asker.inside(CALL_READER, shared=RECIPE_READER)
         for path, answer in walk.at(site, slot):
             if answer.kind == ABSENT and answer.null:
-                found.extend((path, one) for _, one in _parameter_type(index, recipes, parameter))
+                found.extend((path, one) for _, one in _parameter_type(index, parameter))
             else:
                 found.append((path, answer))
         cuts = walk.cuts
@@ -97,17 +97,11 @@ def _read_recipe(
     return tuple(found), cuts == 0
 
 
-def _parameter_type(
-    index: ValueIndex, recipes: RecipeCalls, parameter: tuple[str, int] | None
-) -> tuple["Reached", ...]:
-    """`empty_recipe: parameter_type`'s recipe: each class `parameter` is written to hold, as
-    the class object; `not_readable` where the rule is not declared or no class is written."""
+def _parameter_type(index: ValueIndex, parameter: tuple[str, int] | None) -> tuple["Reached", ...]:
+    """The recipe of a call handed none: each class `parameter` is written to hold, as the
+    class object; `not_readable` where no class is written."""
     written = None if parameter is None else index.declared.declared_parameters.get(parameter)
-    classes = (
-        declared_classes(written, index.dispatch)
-        if written is not None and recipes.empty == PARAMETER_TYPE
-        else ()
-    )
+    classes = () if written is None else declared_classes(written, index.dispatch)
     if not classes:
         return (((), unresolved(NOT_READABLE)),)
     return tuple(

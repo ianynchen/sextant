@@ -23,11 +23,13 @@ class Walked:
     walk inside its walk, the reads `suffixes_kept` keeps an upward path on. None where that
     is not known (a path the walk could not hold), and the site is walked again every round.
     `functions` are the bodies, bare, of the function values a `__call__`'s paths ended at
-    (ruling R29), in path order."""
+    (ruling R29), in path order. `of_class` are the owners every path names as the class itself
+    (`Base.go(self)`): the call runs that class's method and no override of it."""
 
     found: tuple[Found, ...]
     depends_on: frozenset[Any] | None
     functions: tuple[str, ...] = ()
+    of_class: frozenset[str] = frozenset()
 
     @property
     def owners(self) -> frozenset[str]:
@@ -35,12 +37,19 @@ class Walked:
 
     @property
     def reached(self) -> frozenset[str]:
-        """What a round counts as newly bound: each owner, and each function body."""
-        return self.owners | frozenset(FUNCTION_MARK + body for body in self.functions)
+        """What a round counts as newly bound: each owner, by whether it is the class itself,
+        and each function body."""
+        return (
+            (self.owners - self.of_class)
+            | frozenset(CLASS_MARK + owner for owner in self.of_class)
+            | frozenset(FUNCTION_MARK + body for body in self.functions)
+        )
 
 
 # What marks a function body among a site's owners when rounds compare what they bound.
 FUNCTION_MARK = "function:"
+# And what marks an owner that is the class itself (`Walked.of_class`).
+CLASS_MARK = "class:"
 
 
 def site_rows_of(

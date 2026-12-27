@@ -801,3 +801,16 @@ def test_a_library_override_of_a_stated_method_stops_the_ancestor_match(tmp_path
     )
 
     assert sunk == [[(None, "external")]]
+
+
+def test_a_call_of_the_view_constructs_no_object_of_the_class(tmp_path: Path, libraries):
+    """`Items.as_view()` stands for `Items` in a route, but it gives a function: calling it
+    with a request runs no constructor of `Items`."""
+    body = _ITEMS + "def one(request):\n    return Items.as_view()(request)\n"
+    workspace = _resolved(tmp_path, libraries, {"urls.py": _HEAD + body + "urlpatterns = []\n"})
+    called = {
+        row["ordinal"]: (row["resolution"], row["target"])
+        for row in workspace.query("call_edges")
+        if "#one(" in row["caller"]
+    }
+    assert called[1] == ("unresolved", None), called

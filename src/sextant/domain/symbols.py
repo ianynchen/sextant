@@ -63,6 +63,13 @@ def bare_descriptor(symbol: str) -> str:
     return symbol.rsplit(" ", 1)[-1]
 
 
+def names_a_package(symbol: str) -> bool:
+    """Whether `symbol`'s module coordinates name a package (D00 §1): the platform's own types
+    are of none. A project with no name has none either, so ask it of a library's symbol."""
+    coordinates = symbol.split(" ")
+    return len(coordinates) > 2 and coordinates[2] != NOT_APPLICABLE
+
+
 def with_descriptor(symbol: str, descriptor: str) -> str:
     """`symbol`'s module coordinates carrying `descriptor` instead of its own —
     `bare_descriptor`'s inverse, for a member of the SAME module.
@@ -157,6 +164,20 @@ def outer_type_of(descriptor: str) -> str:
     body = descriptor.removesuffix("#")
     index = body.find("$")
     return descriptor if index == -1 else body[:index] + "#"
+
+
+def nested_type(descriptor: str) -> tuple[str, str] | None:
+    """The type whose body names the nested type `descriptor`, and the name it gives it: `A$B$C#`
+    is `C` of `A$B#`. None for any other symbol."""
+    if not is_type_descriptor(descriptor):
+        return None
+    outer, nested, inner = descriptor.removesuffix("#").rpartition("$")
+    return (f"{outer}#", inner) if nested else None
+
+
+def root_package(descriptor: str) -> str:
+    """The first segment of a type's path: `app` of `app/a/One#`, `One` of `One#`."""
+    return descriptor.split("/", 1)[0].removesuffix("#")
 
 
 def member_name(descriptor: str) -> str:

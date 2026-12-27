@@ -81,7 +81,13 @@ def _wires(rows: list[dict], catalog_id: str) -> set[tuple[str, str | None, str 
 def _member(symbol: str | None) -> str | None:
     if symbol is None:
         return None
-    return symbol.split("#", 1)[1].split("(", 1)[0]
+    return _uncounted(symbol.split("#", 1)[1].split("(", 1)[0])
+
+
+def _uncounted(member: str) -> str:
+    """`lambda$method$N` for a lambda's body: the counter is javac's own, and the versions
+    differ on it (21 counts per class, 26 and later per method), as `test_asm_scanner.py` says."""
+    return re.sub(r"^((?:\w+\.)?lambda\$\w+)\$\d+$", r"\1$N", member)
 
 
 # The seven annotations Spring Integration ships beside the two the catalog already read,
@@ -196,64 +202,64 @@ def test_amqp_shapes_rows(derived: tuple[set[str], list[dict]]):
             "outbound",
             "dsl.shipments.exchange/dsl.shipments.rk",
             None,
-            "lambda$shipmentsOutboundDslFlow$2",
+            "lambda$shipmentsOutboundDslFlow$N",
             "resolved",
         ),
         (
             "inbound",
             "dsl.orders.queue",
-            "lambda$ordersInboundDslFlow$1",
+            "lambda$ordersInboundDslFlow$N",
             "ordersInboundDslFlow",
             "resolved",
         ),
         (
             "inbound",
             "dsl.named.queue",
-            "lambda$namedChannelDslFlow$3",
+            "lambda$namedChannelDslFlow$N",
             "namedChannelDslFlow",
             "resolved",
         ),
-        ("inbound", "dsl.q1", "lambda$twoQueueDslFlow$1", "twoQueueDslFlow", "resolved"),
-        ("inbound", "dsl.q2", "lambda$twoQueueDslFlow$1", "twoQueueDslFlow", "resolved"),
+        ("inbound", "dsl.q1", "lambda$twoQueueDslFlow$N", "twoQueueDslFlow", "resolved"),
+        ("inbound", "dsl.q2", "lambda$twoQueueDslFlow$N", "twoQueueDslFlow", "resolved"),
         (
             "inbound",
             "variance.literal.queue",
-            "lambda$literalQueueFlow$0",
+            "lambda$literalQueueFlow$N",
             "literalQueueFlow",
             "resolved",
         ),
         (
             "inbound",
             "const.orders.queue",
-            "lambda$constantQueueFlow$1",
+            "lambda$constantQueueFlow$N",
             "constantQueueFlow",
             "resolved",
         ),
         (
             "inbound",
             "${probe.placeholder-queue}",
-            "lambda$placeholderQueueFlow$5",
+            "lambda$placeholderQueueFlow$N",
             "placeholderQueueFlow",
             "resolved",
         ),
         (
             "inbound",
             "${probe.value-queue}",
-            "lambda$valueFieldQueueFlow$3",
+            "lambda$valueFieldQueueFlow$N",
             "valueFieldQueueFlow",
             "resolved",
         ),
         (
             "inbound",
             "${probe.param-queue}",
-            "lambda$valueParameterQueueFlow$4",
+            "lambda$valueParameterQueueFlow$N",
             "valueParameterQueueFlow",
             "resolved",
         ),
         (
             "inbound",
             "${probe.queue}",
-            "lambda$propertiesQueueFlow$6",
+            "lambda$propertiesQueueFlow$N",
             "propertiesQueueFlow",
             "resolved",
         ),
@@ -274,18 +280,18 @@ def test_kafka_shapes_rows(derived: tuple[set[str], list[dict]]):
         (
             "inbound",
             "kafka.orders.topic",
-            "lambda$kafkaInboundFlow$0",
+            "lambda$kafkaInboundFlow$N",
             "kafkaInboundFlow",
             "resolved",
         ),
         (
             "inbound",
             "kafka.orders.retry.topic",
-            "lambda$kafkaInboundFlow$0",
+            "lambda$kafkaInboundFlow$N",
             "kafkaInboundFlow",
             "resolved",
         ),
-        ("outbound", "kafka.shipments.topic", None, "lambda$kafkaOutboundFlow$1", "resolved"),
+        ("outbound", "kafka.shipments.topic", None, "lambda$kafkaOutboundFlow$N", "resolved"),
         ("inbound", "kafka.routed.topic", None, "kafkaRoutedFlow", "resolved"),
         ("inbound", "kafka.channelled.topic", "handleKafkaOrder", "kafkaToChannelFlow", "resolved"),
         # **Converted 2026-10-17** (Task 9, carry-forward (b)): was
@@ -300,7 +306,7 @@ def test_kafka_shapes_rows(derived: tuple[set[str], list[dict]]):
         (
             "inbound",
             "kafka\\.pattern\\..*",
-            "lambda$kafkaPatternFlow$4",
+            "lambda$kafkaPatternFlow$N",
             "kafkaPatternFlow",
             "resolved",
         ),
@@ -591,7 +597,7 @@ def _typed_member(symbol: str | None) -> str | None:
     if symbol is None:
         return None
     owner, member = symbol.split("#", 1)
-    return f"{owner.rsplit('/', 1)[-1]}.{member.split('(', 1)[0]}"
+    return f"{owner.rsplit('/', 1)[-1]}.{_uncounted(member.split('(', 1)[0])}"
 
 
 def _eventbus_row(row: dict) -> tuple:
@@ -791,7 +797,7 @@ def test_eventbus_shapes_rows(eventbus: tuple[list[dict], list[dict]]):
             "vertx-eventbus-chain",
             "inbound",
             "orders.twostep",
-            "OrderBus.lambda$receiveOrdersInTwoSteps$2",
+            "OrderBus.lambda$receiveOrdersInTwoSteps$N",
             "OrderBus.receiveOrdersInTwoSteps",
             "resolved",
             None,

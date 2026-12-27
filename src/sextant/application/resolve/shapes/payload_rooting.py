@@ -177,18 +177,10 @@ def _serialized_model(
     )
     if made is None or made.get("owner") is None:
         return None
-    if rules.serializer_names_when is not None:
-        keyword, value = rules.serializer_names_when
-        written = next(
-            (one for one in made.get("arguments") or [] if one.get("keyword") == keyword), None
-        )
-        # A literal equal to the value, of the value's own kind (`1` is not `True`).
-        if (
-            written is None
-            or written.get("value") != value
-            or (written.get("kind") == "boolean") != isinstance(value, bool)
-        ):
-            return None
+    if rules.serializer_names_when is not None and not rules.serializer_names_when.holds(
+        made.get("arguments") or []
+    ):
+        return None
     # What a serialiser writes is never None, and a Python reference states no format (D00
     # §5b), as the parameter a model is handed by does.
     return {**bare_reference(str(made["owner"])), "nullable": False, "wire_format": None}

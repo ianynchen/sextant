@@ -8,6 +8,7 @@ from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argum
 from sextant.application.resolve.engines.single_call.words import MethodRow
 from sextant.application.resolve.shapes.arguments import arg_at
 from sextant.application.resolve.shapes.call_facts import CallFacts, linked_constructor
+from sextant.application.resolve.shapes.chain_words import respell_verb
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.symbols import (
     bare_descriptor,
@@ -338,20 +339,15 @@ def verb_from_answer(answer: Any, case: Any = None) -> str | None:
     """The verb a walked binding holds at the `method_arg` slot: an `enum` constant the
     walk carried as a `symbol` literal (`org/springframework/http/HttpMethod#POST.` reads
     as `POST`, exactly as `verb_declared_at` reads the same symbol off a call-site argument), or a
-    string literal written as the row's `method_case` says. None for anything else — a verb
+    string literal written as the `method_arg`'s `case` says. None for anything else — a verb
     the walk could not reach stays NULL, as it always has."""
     if answer is None or answer.kind != "literal":
         return None
     if answer.literal_kind == "string":
-        return _cased(str(answer.value), case)
+        return respell_verb(str(answer.value), case)
     if answer.literal_kind != "symbol":
         return None
     return member_name(str(answer.value))
-
-
-def _cased(verb: str, case: Any) -> str:
-    """A verb the code states as text, as the library sends it (`method_case`)."""
-    return verb.upper() if case == "upper" else verb
 
 
 def verb_declared_at(method: MethodRow, arguments: list[dict[str, Any]]) -> str | None:
@@ -371,7 +367,7 @@ def verb_declared_at(method: MethodRow, arguments: list[dict[str, Any]]) -> str 
     arg = arg_at(arguments, method.method_arg)
     if arg is not None and arg.get("kind") == "string" and isinstance(arg.get("value"), str):
         # A verb the code states as text (plan 3 ruling R10), as the library sends it.
-        return _cased(str(arg["value"]), method.method_case)
+        return respell_verb(str(arg["value"]), method.method_case)
     if arg is None or arg.get("kind") != "enum" or not arg.get("symbol"):
         return None
     return member_name(str(arg["symbol"]))

@@ -1,7 +1,8 @@
 """Writes a value to the target a store names.
 
-`self.x = …` and `C.x = …` are `field_write`s. A write to an attribute of another object is
-not written: `field_write` has no key for its receiver.
+`self.x = …`, `C.x = …` and `hub.x = …`, `hub` of a known class of the module, are `field_write`s.
+A write to an attribute of any other object is not written: `field_write` has no key for its
+receiver.
 
 A tuple target takes a `tuple[A, B]` apart by position.
 """
@@ -11,13 +12,17 @@ import ast
 from sextant.domain.facts import CallArgument, FieldWriteFact, TypeRef
 from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.calls import UNPACKED_KEYWORDS, UNPACKED_POSITIONAL
-from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, known_type, part
+from sextant.ingress.extract.python.class_objects import class_of
+from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, known_type, part
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.narrowing import Narrowed
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Keys, Reading
 from sextant.ingress.extract.python.type_refs import LITERAL_CLASSES, TUPLE
 from sextant.ingress.extract.python.typing_rules import type_symbol
+from sextant.ingress.extract.python.written_attributes import WrittenAttributes
+from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 # An element store, as the language makes it (`x[i] = v`).
 _SETITEM = "__setitem__"
@@ -27,12 +32,20 @@ class Stores:
     """Writes each value one file's reading stores."""
 
     def __init__(
-        self, state: FileState, reading: Reading, names: Names, protocols: Protocols
+        self,
+        state: FileState,
+        reading: Reading,
+        names: Names,
+        protocols: Protocols,
+        returns: WrittenReturns,
+        attributes: WrittenAttributes,
     ) -> None:
         self._state = state
         self._reading = reading
         self._names = names
         self._protocols = protocols
+        self._returns = returns
+        self._attributes = attributes
 
     def capture(self, captured: list[tuple[str, CallArgument]], scope: Scope) -> None:
         """Write each name a `match` pattern captured."""
@@ -74,10 +87,15 @@ class Stores:
             if frame is not None and self._names.is_self(target.value, scope):
                 frame.fields.pop(target.attr, None)
             written = self._field_target(target, scope)
+            if written is None:
+                on = self._reading.value(target.value, scope) if evaluate else UNKNOWN
+                written = self._field_of_object(target, on, scope)
+                if isinstance(value, Narrowed):
+                    # `field_write` has no key for the class an `isinstance` test gives: without
+                    # it, the write would hold every class of the value's written type.
+                    value = UNKNOWN
             if written is not None:
                 self.write_field(written, value, scope)
-            elif evaluate:
-                self._reading.value(target.value, scope)
         elif isinstance(target, ast.Subscript):
             if self.entry_added(target, value, scope):
                 return
@@ -96,6 +114,24 @@ class Stores:
             if found.member is None or found.kind == "class":
                 return f"{type_symbol(found)}{target.attr}."
         return None
+
+    def _field_of_object(self, target: ast.Attribute, on: CallArgument, scope: Scope) -> str | None:
+        """The field `hub.reg = v` writes, `on` the value `hub`: the one of its written class,
+        where that is a class of the module, as a JVM `PUTFIELD` on another object names it."""
+        held = self._names.declared(target.value, scope)
+        held = held or self._names.typed(target.value, on, scope) or hinted(on, scope)
+        if (
+            held is None
+            and isinstance(target.value, ast.Attribute)
+            and self._names.is_self(target.value.value, scope)
+        ):
+            held = self._attributes.declared_field_on(
+                TypeRef(symbol=scope.owner), target.value.attr
+            )
+        owner = class_of(held)
+        if owner is None or self._returns.project_shape(owner) is None:
+            return None
+        return f"{owner}{target.attr}."
 
     def write_field(self, written: str, value: CallArgument, scope: Scope) -> None:
         """Write `value` to the field `written`, one `field_write` per arm of a merge."""

@@ -1337,10 +1337,17 @@ def test_a_write_of_a_name_a_star_import_can_replace_says_so(tmp_path: Path):
     }
 
 
+def _written(value: CallArgument) -> object:
+    if value.kind == "array":
+        return [_written(one) for one in value.elements or ()]
+    return value.symbol or value.value
+
+
 def test_a_read_only_compared_with_written_texts_says_which(tmp_path: Path):
-    """D00 §5 `call_site.compared_with` (fact schema 26, approved 2026-12-01): a read of an
+    """D00 §5 `call_site.compared_to` (approved 2026-12-01): a read of an
     attribute whose value is one side of `==`, `!=`, `in` or `not in` against written texts
-    carries those texts. A read used another way, or compared with a name, carries none."""
+    carries those texts, and compared with a name, that name. A read used another way carries
+    nothing."""
     tree = _scan(
         tmp_path,
         {
@@ -1358,15 +1365,15 @@ def test_a_read_only_compared_with_written_texts_says_which(tmp_path: Path):
     )
 
     assert {
-        c.target.name: c.compared_with
+        c.target.name: c.compared_to and _written(c.compared_to)
         for c in _facts(tree, CallSiteFact)
         if c.target.name not in ("lower", "body")
     } == {
-        "one": ["POST"],
-        "two": ["GET"],
+        "one": "POST",
+        "two": "GET",
         "three": ["GET", "HEAD"],
         "four": ["PUT"],
-        "five": None,
+        "five": "app/views#POST.",
         "six": None,
         "seven": None,
     }

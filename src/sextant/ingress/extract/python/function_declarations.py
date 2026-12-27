@@ -90,7 +90,7 @@ class FunctionDeclarations:
         written = None if node.returns is None else own_return_type(node.returns, generic)
         applied = self._calls.apply(callees, made_function, scope, function_type(written))
         self._bodies.bind_nested(node.name, applied, scope)
-        if not nested and holds_decorated_value(
+        if not (nested or stub) and holds_decorated_value(
             node, scope.types.lookup, self._state.context.index
         ):
             # `f = dec(f)` (design 2026-11-06-reading-decorators §3e): the name is a field of

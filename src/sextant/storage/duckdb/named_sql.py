@@ -27,7 +27,7 @@ NAMED_QUERIES = {**FACT_QUERIES, **DERIVED_QUERIES, **SCHEMA.reads}
 # read, never written into.
 _DECODED_COLUMNS = {
     "method_declarations": ("signature", "modifiers"),
-    "call_sites": ("arguments",),
+    "call_sites": ("arguments", "receiver_value", "narrowed_exact"),
 }
 
 

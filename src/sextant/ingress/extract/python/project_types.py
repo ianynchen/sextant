@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from sextant.domain.facts import TypeRef
+from sextant.domain.facts import Parameter, TypeRef
 from sextant.domain.symbols import (
     PY_SIGNATURE,
     is_type_descriptor,
@@ -13,7 +13,12 @@ from sextant.domain.symbols import (
     owner_of,
     without_type_marker,
 )
-from sextant.ingress.extract.python.class_hierarchy import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import (
+    Alias,
+    ClassShape,
+    is_variable,
+    variables,
+)
 from sextant.ingress.extract.python.class_objects import TYPE_OF
 from sextant.ingress.extract.python.constructed_attributes import (
     Construction,
@@ -37,7 +42,7 @@ class ProjectTypes:
 
     It asks the headers through the functions it is given: `header` a module's header,
     `member` where a name of a module is defined, `canonical` the class a symbol is defined as.
-    `files` are the module's files by module path and `plain` the index its headers are bound
+    `parameters` what a module's `def`s are written to take. `files` are the module's files by module path and `plain` the index its headers are bound
     against."""
 
     def __init__(
@@ -45,12 +50,14 @@ class ProjectTypes:
         header: Callable[[str], ModuleHeader | None],
         member: Callable[[str, str], tuple[Target, ...] | None],
         canonical: Callable[[str], str],
+        parameters: Callable[[str], Mapping[str, list[list[Parameter]]]],
         files: Mapping[str, tuple[Path, bool]],
         plain: ModuleIndex,
     ) -> None:
         self.header = header
         self.member = member
         self.canonical = canonical
+        self._parameters = parameters
         self._files = files
         self._plain = plain
 
@@ -62,16 +69,31 @@ class ProjectTypes:
         shape = None if header is None else header.classes.get(named)
         if shape is None or shape.bases is None:
             return shape
-        return replace(
-            shape,
-            bases=tuple(self._typed(base) for base in shape.bases),
-            defaults=tuple(d if d is None else self._typed(d) for d in shape.defaults),
-        )
+        bases = tuple(self._typed(base) for base in shape.bases)
+        # The file's own header reads no other file, so a type variable it imports is known for
+        # one here. `Generic[...]` lists every one, so one it lacks says the class writes none.
+        free = variables(bases)
+        listed = shape.parameters if set(free) <= set(shape.parameters) else tuple(free)
+        defaults = tuple(d if d is None else self._typed(d) for d in shape.defaults)
+        return replace(shape, bases=bases, parameters=listed, defaults=defaults)
 
     def returns(self, descriptor: str) -> TypeRef | None:
         """The return the `def` `descriptor` (a module function or a method, bare) of another
         module file declares, its types by their defining symbols."""
         return self._declared(descriptor, lambda header: header.returns)
+
+    def parameters(self, descriptor: str) -> list[list[Parameter]]:
+        """The parameters of each `def` of another module file that `descriptor` (bare) names,
+        their types by their defining symbols."""
+        owner = owner_of(descriptor)
+        if owner is None:
+            return []
+        named = self.canonical(owner)
+        written = self._parameters(self._module_of(named)).get(named + descriptor[len(owner) :])
+        return [
+            [one.model_copy(update={"type": self._typed(one.type)}) for one in parameters]
+            for parameters in written or ()
+        ]
 
     def field(self, field: str) -> TypeRef | None:
         """The type a class body of another module file declares for an attribute, or its one
@@ -108,7 +130,7 @@ class ProjectTypes:
             and binding.targets[0].module == module
         )
 
-    def alias(self, module: str, name: str) -> TypeRef | None:
+    def alias(self, module: str, name: str) -> Alias | None:
         """The type `module.name` is where that file binds it to a module-level type alias,
         its types by their defining symbols. None for any other name."""
         header = self.header(module)
@@ -116,7 +138,8 @@ class ProjectTypes:
         if written is None:
             return None
         # `written` is the alias already read through once in its own file.
-        return self._typed(written, reading=frozenset({f"{module}/{name}#"}))
+        typed = self._typed(written.typed, reading=frozenset({f"{module}/{name}#"}))
+        return replace(written, typed=typed)
 
     def binds_class(self, module: str, name: str) -> bool:
         """Whether `module` binds `name` to its own class `name` alone, its one binding the
@@ -246,11 +269,12 @@ class ProjectTypes:
                 ]
             )
             return found or written
-        aliased = (
-            None if written.arguments or depth == 0 or symbol in reading else self._aliased(symbol)
-        )
+        aliased = None if depth == 0 or symbol in reading else self._aliased(symbol)
         if aliased is not None:
-            found = self._typed(aliased, depth - 1, reading | {symbol})
+            found = self._typed(aliased.typed, depth - 1, reading | {symbol})
+            if not is_variable(found):
+                given = [self._typed(argument, depth, reading) for argument in written.arguments]
+                found = replace(aliased, typed=found).given(given)
             if written.nullable and not found.nullable:
                 found = found.model_copy(
                     update={"nullable": True, "nullable_resolution": written.nullable_resolution}
@@ -263,7 +287,7 @@ class ProjectTypes:
             return written
         return written.model_copy(update={"symbol": symbol, "arguments": arguments})
 
-    def _aliased(self, symbol: str) -> TypeRef | None:
+    def _aliased(self, symbol: str) -> Alias | None:
         """The type a top-level type symbol of a module file is, where that file binds its
         name to a type alias; None for a class and anything else."""
         named = self._top_level(symbol)

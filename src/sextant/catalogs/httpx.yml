@@ -55,9 +55,9 @@ matches:
         body_arg: [{ keyword: content }, { keyword: files }, { keyword: data }, { keyword: json }] }
     - { name: patch,   http_method: PATCH,   url_arg: { arg: 0, keyword: url },
         body_arg: [{ keyword: content }, { keyword: files }, { keyword: data }, { keyword: json }] }
-    - { name: request, method_arg: { arg: 0, keyword: method }, method_case: upper,
+    - { name: request, method_arg: { arg: 0, keyword: method, case: upper },
         url_arg: { arg: 1, keyword: url },
         body_arg: [{ keyword: content }, { keyword: files }, { keyword: data }, { keyword: json }] }
-    - { name: stream,  method_arg: { arg: 0, keyword: method }, method_case: upper,
+    - { name: stream,  method_arg: { arg: 0, keyword: method, case: upper },
         url_arg: { arg: 1, keyword: url },
         body_arg: [{ keyword: content }, { keyword: files }, { keyword: data }, { keyword: json }] }

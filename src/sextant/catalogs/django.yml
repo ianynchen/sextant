@@ -18,7 +18,7 @@ direction: inbound
 #   setting whose written value names the module whose `router_named` variable Django starts
 #   from.
 # - A router named by a module-name string, `include("pkg.urls")` (capability 3): NEW key
-#   `router_named: { variable: urlpatterns }` on a mount: a router argument that reads as a
+#   `router_named: urlpatterns` on a mount: a router argument that reads as a
 #   string names a module, and the router is that module's variable of the given name.
 # - Verbs from the methods a class defines, `View.as_view()` (capability 5): REUSED
 #   `supertype`, `dispatch: [{ name, method }]` and `bypassed_by: [{ name }]`
@@ -108,7 +108,7 @@ matches:
     - { fqn: django.views.decorators.http.require_http_methods,
         method_from: { arg: 0, keyword: request_method_list } }
     - { fqn: rest_framework.decorators.api_view,
-        method_from: { arg: 0, keyword: http_method_names, absent: GET, case: upper } }
+        method_from: { arg: 0, keyword: http_method_names, absent_value: GET, case: upper } }
   # THE CLASS VIEW (the servlet catalog's word): a view the value walk reads as a class below
   # `View` (`X.as_view()` is `X`, `returns_receiver` in `value-models/django.yml`) answers by
   # the names of its methods, `dispatch` below.
@@ -209,7 +209,7 @@ matches:
     - { owner: django.urls.conf, method: path,
         router_arg: { arg: 1, keyword: view },
         prefix_arg: { arg: 0, keyword: route },
-        router_named: { variable: urlpatterns } }
+        router_named: urlpatterns }
     # `re_path(prefix, include(x))`: the same mount (probe, "`re_path`": "re_path('^rx/',
     # include([path('x/', v)])) serves /rx/x/"). Its prefix is a route expression matched at
     # the start of the remainder ("a re_path prefix and child are matched in turn against the
@@ -219,4 +219,4 @@ matches:
     - { owner: django.urls.conf, method: re_path,
         router_arg: { arg: 1, keyword: view },
         prefix_arg: { arg: 0, keyword: route }, url_is: expression,
-        router_named: { variable: urlpatterns } }
+        router_named: urlpatterns }

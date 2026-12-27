@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from sextant.application.ports.catalogs import CatalogError
-from sextant.ingress.catalogs.argument_checks import is_argument_reference
+from sextant.ingress.catalogs.argument_checks import is_argument_reference, is_condition
 
 # D02 §1b, §2f, §2g: the keys a shape model may hold, the keys its `serialization` block may
 # hold, and N12's generator strategy words and `required` rule (`shapes.model_naming`,
@@ -57,11 +57,11 @@ def check_shape_model(raw: dict[str, Any], path: Path) -> None:
     def call_entry(entry: Any, name: str, extra: frozenset[str] = frozenset()) -> None:
         if not (
             isinstance(entry, dict)
-            and dotted(entry.get("call"))
+            and dotted(entry.get("fqn"))
             and is_argument_reference(entry.get("arg"))
-            and set(entry) <= {"call", "arg"} | extra
+            and set(entry) <= {"fqn", "arg"} | extra
         ):
-            raise CatalogError(f"{where}: `{name}` entry is `{{call, arg}}`, got {entry!r}")
+            raise CatalogError(f"{where}: `{name}` entry is `{{fqn, arg}}`, got {entry!r}")
 
     for entry in serialization.get("name_from") or []:
         if isinstance(entry, dict) and "annotation" in entry:
@@ -71,42 +71,33 @@ def check_shape_model(raw: dict[str, Any], path: Path) -> None:
         call_entry(entry, "serialization.input_name_from")
     if "alias_priority" in serialization:
         priority = serialization["alias_priority"]
-        call_entry(priority, "serialization.alias_priority", frozenset({"generator_wins"}))
-        if not isinstance(priority.get("generator_wins"), int):
-            raise CatalogError(f"{where}: `alias_priority.generator_wins` is an integer")
+        call_entry(priority, "serialization.alias_priority", frozenset({"equals"}))
+        if not isinstance(priority.get("equals"), int):
+            raise CatalogError(f"{where}: `alias_priority.equals` is an integer")
     generator = serialization.get("name_generator")
     if generator is not None:
         functions = generator.get("functions") if isinstance(generator, dict) else None
-        config_calls = generator.get("config_call") if isinstance(generator, dict) else None
         if not (
             isinstance(generator, dict)
-            and set(generator) <= {"config_field", "config_call", "arg", "by_name", "functions"}
+            and set(generator) <= {"config_field", "arg", "by_name", "functions"}
             and isinstance(generator.get("config_field"), str)
-            and (
-                dotted(config_calls)
-                or (
-                    isinstance(config_calls, list)
-                    and bool(config_calls)
-                    and all(dotted(call) for call in config_calls)
-                )
-            )
             and is_argument_reference(generator.get("arg"))
             and all(is_argument_reference(one) for one in generator.get("by_name") or [])
             and isinstance(functions, list)
         ):
             raise CatalogError(
-                f"{where}: `name_generator` is `{{config_field, config_call (one or a list), "
-                f"arg, by_name?, functions}}`, got {generator!r}"
+                f"{where}: `name_generator` is `{{config_field, arg, by_name?, "
+                f"functions}}`, got {generator!r}"
             )
         for entry in functions:
             if not (
                 isinstance(entry, dict)
-                and set(entry) == {"function", "strategy", "by"}
-                and dotted(entry["function"])
+                and set(entry) == {"fqn", "strategy", "by"}
+                and dotted(entry["fqn"])
                 and entry["strategy"] in _GENERATOR_STRATEGIES
             ):
                 raise CatalogError(
-                    f"{where}: `name_generator.functions` entry is `{{function, strategy, by}}` "
+                    f"{where}: `name_generator.functions` entry is `{{fqn, strategy, by}}` "
                     f"with a strategy in {sorted(_GENERATOR_STRATEGIES)}, got {entry!r}"
                 )
             _check_probe(entry["by"], where)
@@ -116,38 +107,24 @@ def check_shape_model(raw: dict[str, Any], path: Path) -> None:
             f"{serialization['required']!r}"
         )
     for entry in serialization.get("defaults") or []:
-        when = entry.get("required_when") if isinstance(entry, dict) else None
         if not (
             isinstance(entry, dict)
-            and set(entry) <= {"call", "default_arg", "required_when"}
-            and dotted(entry.get("call"))
+            and set(entry) <= {"fqn", "default_arg", "required_when"}
+            and dotted(entry.get("fqn"))
             and isinstance(entry.get("default_arg"), list)
             and all(is_argument_reference(one) for one in entry["default_arg"])
-            and (
-                when is None
-                or (
-                    isinstance(when, dict)
-                    and set(when) == {"arg", "equals_field"}
-                    and is_argument_reference(when["arg"])
-                    and dotted(when["equals_field"])
-                )
-            )
+            and ("required_when" not in entry or is_condition(entry["required_when"]))
         ):
             raise CatalogError(
-                f"{where}: `defaults` entry is `{{call, default_arg: [<reference>], "
-                f"required_when?: {{arg, equals_field}}}}`, got {entry!r}"
+                f"{where}: `defaults` entry is `{{fqn, default_arg: [<reference>], "
+                f"required_when?: {{arg, equals}}}}`, got {entry!r}"
             )
-    excluded = serialization.get("excluded_when")
-    if "excluded_when" in serialization and not (
-        isinstance(excluded, dict)
-        and set(excluded) == {"keyword", "value"}
-        and isinstance(excluded["keyword"], str)
-        and excluded["keyword"].isidentifier()
-        and isinstance(excluded["value"], str | int | float | bool)
-    ):
-        raise CatalogError(
-            f"{where}: `excluded_when` is `{{keyword: <name>, value: <literal>}}`, got {excluded!r}"
-        )
+    for key in ("excluded_when", "open_when", "serializer_names_when"):
+        if key in serialization and not is_condition(serialization[key]):
+            raise CatalogError(
+                f"{where}: `{key}` is `{{arg: <reference>, equals: <value>}}`, got "
+                f"{serialization[key]!r}"
+            )
     serializers = serialization.get("serializers")
     if "serializers" in serialization and not (
         isinstance(serializers, list)
@@ -157,37 +134,13 @@ def check_shape_model(raw: dict[str, Any], path: Path) -> None:
         raise CatalogError(
             f"{where}: `serializers` is a non-empty list of method names, got {serializers!r}"
         )
-    names_when = serialization.get("serializer_names_when")
-    if "serializer_names_when" in serialization and not (
-        "serializers" in serialization
-        and isinstance(names_when, dict)
-        and set(names_when) == {"keyword", "value"}
-        and isinstance(names_when["keyword"], str)
-        and names_when["keyword"].isidentifier()
-        and isinstance(names_when["value"], str | int | float | bool)
-    ):
-        raise CatalogError(
-            f"{where}: `serializer_names_when` is `{{keyword: <name>, value: <literal>}}` beside "
-            f"`serializers`, got {names_when!r}"
-        )
-    opened = serialization.get("open_when")
-    if "open_when" in serialization and not (
-        isinstance(opened, dict)
-        and set(opened) == {"arg", "values"}
-        and is_argument_reference(opened["arg"])
-        and isinstance(opened["values"], list)
-        and opened["values"]
-        and all(isinstance(value, str) for value in opened["values"])
-    ):
-        raise CatalogError(
-            f"{where}: `open_when` is `{{arg: <argument>, values: [<literal>, ...]}}`, got "
-            f"{opened!r}"
-        )
+    if "serializer_names_when" in serialization and "serializers" not in serialization:
+        raise CatalogError(f"{where}: `serializer_names_when` stands beside `serializers`")
     for entry in serialization.get("output_fields") or []:
         if not (
             isinstance(entry, dict)
-            and set(entry) <= {"decorator", "name_from", "absent_when"}
-            and dotted(entry.get("decorator"))
+            and set(entry) <= {"fqn", "name_from", "absent_when"}
+            and dotted(entry.get("fqn"))
             and all(
                 is_argument_reference(entry[key])
                 for key in ("name_from", "absent_when")
@@ -195,11 +148,11 @@ def check_shape_model(raw: dict[str, Any], path: Path) -> None:
             )
         ):
             raise CatalogError(
-                f"{where}: `output_fields` entry is `{{decorator, name_from?, absent_when?}}`, "
+                f"{where}: `output_fields` entry is `{{fqn, name_from?, absent_when?}}`, "
                 f"got {entry!r}"
             )
     for entry in serialization.get("output_open_when") or []:
-        decorator = isinstance(entry, dict) and set(entry) == {"decorator"}
+        decorator = isinstance(entry, dict) and set(entry) == {"fqn"}
         method = (
             isinstance(entry, dict)
             and set(entry) <= {"method", "also_input", "except_declared_by"}
@@ -208,9 +161,9 @@ def check_shape_model(raw: dict[str, Any], path: Path) -> None:
             and isinstance(entry.get("also_input", False), bool)
             and ("except_declared_by" not in entry or dotted(entry["except_declared_by"]))
         )
-        if not ((decorator and dotted(entry["decorator"])) or method):
+        if not ((decorator and dotted(entry["fqn"])) or method):
             raise CatalogError(
-                f"{where}: `output_open_when` entry is `{{decorator}}` or `{{method, also_input?, "
+                f"{where}: `output_open_when` entry is `{{fqn}}` or `{{method, also_input?, "
                 f"except_declared_by?}}`, got {entry!r}"
             )
     prefix = serialization.get("private_prefix")

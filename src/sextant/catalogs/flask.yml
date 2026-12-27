@@ -40,7 +40,7 @@ matches:
   # route the program wrote, so only the methods written give a row.
   roots:
     - { owner: [flask.sansio.scaffold.Scaffold, flask.scaffold.Scaffold], method: route,
-        captures: { http_method: { keyword: methods, absent: GET, case: upper }, url: { arg: 0, keyword: rule } } }
+        captures: { http_method: { keyword: methods, absent_value: GET, case: upper }, url: { arg: 0, keyword: rule } } }
     - { owner: [flask.sansio.scaffold.Scaffold, flask.scaffold.Scaffold], method: get,
         captures: { http_method: GET, url: { arg: 0, keyword: rule } } }
     - { owner: [flask.sansio.scaffold.Scaffold, flask.scaffold.Scaffold], method: post,
@@ -52,7 +52,7 @@ matches:
     - { owner: [flask.sansio.scaffold.Scaffold, flask.scaffold.Scaffold], method: delete,
         captures: { http_method: DELETE, url: { arg: 0, keyword: rule } } }
     - { owner: [flask.sansio.app.App, flask.sansio.blueprints.Blueprint, flask.app.Flask, flask.blueprints.Blueprint], method: add_url_rule,
-        captures: { http_method: { keyword: methods, absent: GET, case: upper },
+        captures: { http_method: { keyword: methods, absent_value: GET, case: upper },
                     url: { arg: 0, keyword: rule }, handler: { arg: 2, keyword: view_func } } }
   # The decorator `route` returns, called with the function it registers: the handler is that
   # argument, followed back through every decorator below it (probe: "route(rule, **options) is a
@@ -65,8 +65,7 @@ matches:
   # finished response, so its annotation names no body shape (probe: "a handler returning
   # flask.Response (a subclass of werkzeug Response) or a werkzeug Response is the finished
   # response: make_response returns it unchanged").
-  response_fallback: { from: handler_return,
-                       none_types: [flask.wrappers.Response, werkzeug.wrappers.response.Response] }
+  response: { excludes: [flask.wrappers.Response, werkzeug.wrappers.response.Response] }
   # A rule without a leading `/` raises ValueError at registration, so the program does not
   # start (probe: "a rule without a leading slash raises ValueError"); no row for it.
   refuses_unrooted_path: true

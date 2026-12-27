@@ -6,12 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
-from sextant.application.resolve.shapes.marker_keys import (
-    RequiredWhen,
-    check_requirement_keys,
-    references_of,
-    required_when_of,
-)
+from sextant.application.resolve.base.argument_conditions import WrittenAs, condition_of
+from sextant.application.resolve.shapes.marker_keys import check_condition, references_of
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.application.resolve.values import argument_reference
 
@@ -46,7 +42,7 @@ _ANNOTATED_KEYS = frozenset(
 )
 # The keys only an entry matched on a handler parameter's markers reads (plan
 # 2026-11-08-python-fastapi-inbound N3); a decorator's own entry (click) never writes them.
-_MARKER_KEYS = frozenset({"required_when", "annotated_default", "spelling"})
+_MARKER_KEYS = frozenset({"required_when", "spelling"})
 # The keys an entry naming a call carries.
 _CALL_KEYS = _MARKER_KEYS | {
     "owner",
@@ -59,8 +55,8 @@ _CALL_KEYS = _MARKER_KEYS | {
     "flag_arg",
     "optional_when",
 }
-# The keys of the one `unmarked` entry (N4).
-_UNMARKED_KEYS = frozenset({"unmarked", "kind", "requirement", "scalar_only"})
+# The keys of the one entry that names no marker (N4).
+_UNMARKED_KEYS = frozenset({"kind", "requirement"})
 # `name_arg`'s rule form (D02 §1f, §2): every string the call writes positionally.
 ALL_STRINGS = "all_strings"
 FLAG = "flag"
@@ -103,14 +99,6 @@ class AnnotatedParam:
 
 
 @dataclass(frozen=True)
-class WrittenAs:
-    """`{arg, equals}`: the argument `arg` is written as the literal `equals`."""
-
-    arg: Any
-    equals: str | int | float | bool
-
-
-@dataclass(frozen=True)
 class Spelling:
     """How a parameter's own name is written on the wire: each key of `replace` with its value,
     unless `unless` holds."""
@@ -136,20 +124,17 @@ class CallParam:
     default_arg: tuple[Any, ...]
     flag_arg: Any
     optional_when: WrittenAs | None
-    required_when: RequiredWhen | None
-    # A marker written in `Annotated` takes the parameter's own default.
-    annotated_default: bool
+    required_when: WrittenAs | None
     spelling: Spelling | None
 
 
 @dataclass(frozen=True)
 class UnmarkedParam:
     """The `unmarked` entry (N4): what a parameter carrying none of the catalog's marker calls
-    is."""
+    is, where its type is a scalar. A parameter of any other type is not one value."""
 
     kind: str
     requirement: str
-    scalar_only: bool
 
 
 @dataclass(frozen=True)
@@ -162,6 +147,8 @@ class RequestParams:
     # By the `(owner, method)` of the call.
     calls: Mapping[tuple[str, str], CallParam]
     unmarked: UnmarkedParam | None
+    # The calls that bind a parameter to the path, whose variable the address already carries.
+    of_path: frozenset[tuple[str, str]] = frozenset()
 
 
 def request_params_of(catalog: Catalog) -> RequestParams | None:
@@ -183,17 +170,26 @@ def request_params_of(catalog: Catalog) -> RequestParams | None:
     commands = catalog.root_kind is not None
     calls: dict[tuple[str, str], CallParam] = {}
     unmarked: list[UnmarkedParam] = []
+    of_path: list[tuple[str, str]] = []
     for entry in declared:
-        if not commands and isinstance(entry, dict) and "unmarked" in entry:
+        if not commands and isinstance(entry, dict) and set(entry) == _UNMARKED_KEYS:
             unmarked.append(_unmarked(entry, where))
+            continue
+        if not commands and isinstance(entry, dict) and set(entry) == {"owner", "method"}:
+            of_path.append((catalog_symbol(str(entry["owner"])), str(entry["method"])))
             continue
         call, param = _call(entry, where, commands)
         if call in calls:
             raise CatalogError(f"{where} names `{entry['owner']}.{entry['method']}` twice")
         calls[call] = param
     if len(unmarked) > 1:
-        raise CatalogError(f"{where} declares `unmarked` twice")
-    return RequestParams(annotated={}, calls=calls, unmarked=unmarked[0] if unmarked else None)
+        raise CatalogError(f"{where} declares two entries that name no marker")
+    return RequestParams(
+        annotated={},
+        calls=calls,
+        unmarked=unmarked[0] if unmarked else None,
+        of_path=frozenset(of_path),
+    )
 
 
 def _annotated(entry: Any, where: str) -> tuple[str, AnnotatedParam]:
@@ -277,12 +273,8 @@ def _call(entry: Any, where: str, commands: bool) -> tuple[tuple[str, str], Call
                 f"{where} `{key}` is a position, `{{keyword: name}}` or "
                 f"`{{arg: N, keyword: name}}`, got {entry[key]!r}"
             )
-    when = entry.get("optional_when")
-    if when is not None and not _is_written_as(when):
-        raise CatalogError(
-            f"{where} `optional_when` is `{{arg: <reference>, equals: <literal>}}`, got {when!r}"
-        )
-    check_requirement_keys(entry, where)
+    for key in ("optional_when", "required_when"):
+        check_condition(entry, key, where)
     return (catalog_symbol(str(entry["owner"])), str(entry["method"])), CallParam(
         kind=entry["kind"],
         name_arg=entry["name_arg"],
@@ -290,19 +282,9 @@ def _call(entry: Any, where: str, commands: bool) -> tuple[tuple[str, str], Call
         required_arg=entry.get("required_arg"),
         default_arg=tuple(default_arg),
         flag_arg=entry.get("flag_arg"),
-        optional_when=None if when is None else WrittenAs(**when),
-        required_when=required_when_of(entry),
-        annotated_default="annotated_default" in entry,
+        optional_when=condition_of(entry.get("optional_when")),
+        required_when=condition_of(entry.get("required_when")),
         spelling=_spelling(entry.get("spelling"), where),
-    )
-
-
-def _is_written_as(declared: Any) -> bool:
-    return (
-        isinstance(declared, dict)
-        and set(declared) == {"arg", "equals"}
-        and argument_reference(declared["arg"], spelled=False) is not None
-        and isinstance(declared["equals"], str | int | float | bool)
     )
 
 
@@ -311,35 +293,29 @@ def _spelling(declared: Any, where: str) -> Spelling | None:
     if declared is None:
         return None
     replace = declared.get("replace") if isinstance(declared, dict) else None
-    unless = declared.get("unless") if isinstance(declared, dict) else None
     if not (
         isinstance(declared, dict)
         and set(declared) <= {"replace", "unless"}
         and isinstance(replace, dict)
         and replace
         and all(isinstance(key, str) and isinstance(to, str) for key, to in replace.items())
-        and (unless is None or _is_written_as(unless))
     ):
         raise CatalogError(
-            f"{where} `spelling` is `{{replace: {{<from>: <to>}}, unless?: {{arg: <reference>, "
-            f"equals: <literal>}}}}`, got {declared!r}"
+            f"{where} `spelling` is `{{replace: {{<from>: <to>}}, unless?: <condition>}}`, "
+            f"got {declared!r}"
         )
-    return Spelling(replace=replace, unless=None if unless is None else WrittenAs(**unless))
+    check_condition(declared, "unless", f"{where} `spelling`")
+    return Spelling(replace=replace, unless=condition_of(declared.get("unless")))
 
 
 def _unmarked(entry: Mapping[str, Any], where: str) -> UnmarkedParam:
-    """The `unmarked` entry: `{unmarked: true, kind, requirement, scalar_only?}`, `kind` a
+    """The entry that names no marker: `{kind, requirement}`, `kind` a
     request parameter's and `requirement` a call entry's."""
-    scalar_only = entry.get("scalar_only", False)
     if (
-        not set(entry) <= _UNMARKED_KEYS
-        or entry.get("unmarked") is not True
-        or entry.get("kind") not in _PARAMETER_KINDS
+        entry.get("kind") not in _PARAMETER_KINDS
         or entry.get("requirement") not in _CALL_REQUIREMENTS
-        or not isinstance(scalar_only, bool)
     ):
         raise CatalogError(
-            f"{where} the `unmarked` entry is `{{unmarked: true, kind, requirement, "
-            f"scalar_only?}}`, got {entry!r}"
+            f"{where} the entry that names no marker is `{{kind, requirement}}`, got {entry!r}"
         )
-    return UnmarkedParam(entry["kind"], entry["requirement"], scalar_only)
+    return UnmarkedParam(entry["kind"], entry["requirement"])

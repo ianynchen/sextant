@@ -21,6 +21,7 @@ from sextant.application.resolve.base.written_types import bound_owner
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.bindings import Bindings
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.parameter_markers import (
     MarkersRead,
     markers_of,
@@ -97,6 +98,7 @@ class Parameters:
         self._walk = walk
         self._bindings = bindings
         self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
         self._asker_frames = asker_frames
         self._markers: MarkersRead = walk.index.fold(markers_read)
         self._parameter_values = parameter_values(walk.index.code)
@@ -106,7 +108,12 @@ class Parameters:
         self._recipe_calls = recipe_calls_of(walk.index.code)
 
     def parameter(
-        self, method: str, index: int, trail: Trail, frames: "Frames"
+        self,
+        method: str,
+        index: int,
+        trail: Trail,
+        frames: "Frames",
+        on: frozenset[str] | None = None,
     ) -> tuple[Reached, ...]:
         """A parameter of `method` — the crossing the whole design turns on (§1c).
 
@@ -126,9 +133,17 @@ class Parameters:
         frame answers first**: inside a callee the walk entered through its return, the
         parameter IS the argument at that call — `log(ctx).next()` — and stopping there would
         name a handler that never received this value.
+
+        `on`: the classes the object `method` runs on can be, for a write read on one of them
+        (`BindingWrites.binding_writes`): a caller that calls it on an object of none of them is
+        not followed (`ClassReads.built_as`).
         """
         frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
+            if self._walk.reader.declared_types:
+                # For a class alone: the value `self.u = self.norm(self.u)` holds is what `norm`
+                # makes of the one before, which the same frames would read as a cycle.
+                frames = self._asker_frames.left(frames, method)
             slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
                 rest = self._rest(method, index, frame, trail, frames)
@@ -148,6 +163,9 @@ class Parameters:
             return self._filled_by(method, index, injected.provider, trail, frames)
         if isinstance(injected, Ambiguous):
             return only(trail, unresolved(NON_ENUMERABLE))
+        whole = self._bindings.written_whole(method, index)
+        if whole:
+            return tuple((trail, one) for one in whole)
         # **A parameter that names its recipe is also what the framework's call of it hands
         # over** (plan 2026-11-08 N5, ruling R14): one more path BESIDE the callers in the
         # module, never before them, so a caller passing an argument stays its own path. With
@@ -168,13 +186,16 @@ class Parameters:
                 or only(trail, Answer(kind=UNRESOLVED, reason=EXTERNAL, parameter=(method, index))),
             )
         reached: list[Reached] = []
+        others = folded = False
         for caller, ordinal, argument in callers:
             if len(reached) > terms.PATH_CAP:
-                # The cap bounds the work, not only the answer (R39): past it no more paths
-                # are enumerated, and the parameter is one path, `non_enumerable`.
-                return self._bindings.open_filled(
-                    method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
-                )
+                folded = True
+                if not self._folds(reached):
+                    # The cap bounds the work, not only the answer (R39): past it no more paths
+                    # are enumerated, and the parameter is one path, `non_enumerable`.
+                    return self._bindings.open_filled(
+                        method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
+                    )
             captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
                 method,
                 index,
@@ -186,6 +207,9 @@ class Parameters:
                 # This path already crossed out of `method` through a different call, so
                 # this caller is not on it. Another slot's path holds that caller.
                 continue
+            if on is not None and not self._classes.built_as(merged, method, on):
+                others = True
+                continue
             if argument == UNFILLED:
                 rest = self._rest(method, index, (caller, ordinal), merged, frames)
                 reached.extend(
@@ -196,11 +220,29 @@ class Parameters:
                 continue
             reached.extend(self._walk.resolve((SLOT, caller, ordinal, argument), merged, frames))
         reached.extend(recipe)
-        if len(reached) > terms.PATH_CAP:
+        if others and not reached:
+            # Every call the walk read is made on another object: this one was handed its value
+            # by a call it did not read, so the value is from outside, never nothing (OI-222).
+            return only(trail, unresolved(EXTERNAL))
+        if (folded or len(reached) > terms.PATH_CAP) and not self._folds(reached):
             return self._bindings.open_filled(
                 method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
             )
         return self._bindings.open_filled(method, index, trail, tuple(reached))
+
+    def _folds(self, reached: list[Reached]) -> bool:
+        """Makes `reached`, more paths than are kept, one path for each different answer, and says
+        whether that is what the parameter may be: the reader asks which values, not on which
+        call, and each call's value is known. One that is not leaves the others a guess."""
+        kept: dict[Answer, Trail] = {}
+        for path, answer in reached:
+            kept.setdefault(answer, path)
+        reached[:] = [(path, answer) for answer, path in kept.items()]
+        return (
+            self._walk.reader.declared_types
+            and len(kept) <= terms.PATH_CAP
+            and all(one.kind != UNRESOLVED for one in kept)
+        )
 
     def _rest(
         self, method: str, index: int, call: tuple[str, int], trail: Trail, frames: "Frames"

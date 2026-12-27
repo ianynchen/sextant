@@ -1,6 +1,5 @@
 """Walks one site's receiver back to the type at each path's end."""
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -129,22 +128,9 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
     reason it is none — `which_object`, since what is done to an object never makes it an
     object of another type — and what the walk read that a binding round can change."""
     name = str(site["name"])
-    narrowed = site.get("narrowed")
-    if narrowed is not None:
-        # An `isinstance` test narrows the receiver to several classes (U6): the call names
-        # those, whatever the receiver is written or given as.
-        tested = list(json.loads(narrowed) if isinstance(narrowed, str) else narrowed)
-        # A class an exact-type test ruled out comes back where it has a subclass, whose
-        # objects fail that test (U7).
-        exact = site.get("narrowed_exact")
-        dispatch = index.dispatch
-        for one in json.loads(exact) if isinstance(exact, str) else exact or ():
-            if dispatch is not None and dispatch.subtypes.get(str(one)) and one not in tested:
-                tested.append(one)
-        members = (tuple((str(one), False) for one in tested), False)
-        return _members(index, site, name, members, "narrowed by an isinstance test to")
     parameter = site.get("receiver_parameter")
-    if parameter is not None and site.get("receiver_field") is None:
+    stated = site.get("receiver_field") is not None or site.get("receiver_value") is not None
+    if parameter is not None and not stated:
         union = context.unions.get((str(site["caller"]), int(str(parameter))))
         if union is not None:
             return _members(index, site, name, union)
@@ -155,6 +141,8 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
     depends_on: set[Any] = set()
     handed_on = context.handed_on
     functions: list[str] = []
+    named: set[str] = set()
+    objects: set[str] = set()
     for producer, path in producer_paths(
         index, site, RECEIVER, TYPE, shared=_RECEIVER_READER, reads=depends_on
     ):
@@ -167,21 +155,12 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
             # Calling a class constructs it (ruling R37): the call runs the class's
             # constructor, found by its lookup order, never the instance's `__call__`. A
             # written `type[X]` may hold a subclass too, as `cls()` may (A11).
+            if path.passed():
+                # `Items.as_view()` stands for `Items`, and what it gives is a function.
+                found.append((path_id, None, NOT_READABLE, _passed_detail(name, owner)))
+                continue
             built = _constructors(index, site, owner, virtual=ended.declared)
-            if built:
-                functions.extend(body for body in built if body not in functions)
-            else:
-                found.append(
-                    (
-                        path_id,
-                        None,
-                        NOT_READABLE,
-                        (
-                            f"receiver of {name} is the class {bare_descriptor(owner)} itself: "
-                            "calling it constructs it, and no constructor of it was read"
-                        ),
-                    )
-                )
+            functions.extend(body for body in built if body not in functions)
         elif owner is not None and name in _PROTOCOL and ended is not None and ended.class_object:
             found.append(
                 (
@@ -192,6 +171,9 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
                 )
             )
         elif owner is not None:
+            # A written `type[X]` may hold a subclass, as an object of `X` may be of one.
+            exact = ended is not None and ended.class_object and not ended.declared
+            (named if exact else objects).add(owner)
             if ended is not None and ended.declared:
                 found.append((path_id, owner, None, None, Evidence.DECLARED))
             else:
@@ -225,7 +207,22 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
         for method in through:
             if function_of(method) in handed_on:
                 found.append(_escapes(name, method))
-    return Walked(tuple(dict.fromkeys(found)), frozenset(depends_on), tuple(functions))
+    if not found and not functions:
+        found.append(("", None, NOT_READABLE, _unreached_detail(name)))
+    return Walked(
+        tuple(dict.fromkeys(found)),
+        frozenset(depends_on),
+        tuple(functions),
+        frozenset(named - objects),
+    )
+
+
+def _unreached_detail(name: str) -> str:
+    """Why a call no path reaches binds nothing (`TypeTests`)."""
+    return (
+        f"no object reaches the receiver of {name}: "
+        "the tests before the call rule out each class it can be"
+    )
 
 
 def _absent_detail(name: str, ended: Answer, path: Path) -> str:
@@ -250,7 +247,6 @@ def _members(
     site: Mapping[str, Any],
     name: str,
     union: _Union,
-    how: str = "declared",
 ) -> Walked:
     """A written union's members, one row each (carried item (c)); a `None` member has no
     method, which the detail says. A member that is a class object (`type[X]`) is the class:
@@ -260,7 +256,7 @@ def _members(
     written = " | ".join(f"type[{m}]" if of_class else m for m, of_class in members) + (
         " | None" if nullable else ""
     )
-    detail = f"receiver of {name} is {how} {written}" + (
+    detail = f"receiver of {name} is declared {written}" + (
         f"; None has no {name}, so it is left out" if nullable else ""
     )
     found: list[Found] = []
@@ -269,8 +265,6 @@ def _members(
         if of_class and name == _CALL:
             built = _constructors(index, site, member, virtual=True)
             functions.extend(body for body in built if body not in functions)
-            if not built:
-                found.append(("", None, NOT_READABLE, detail))
         elif of_class and name in _PROTOCOL:
             found.append(("", None, NOT_READABLE, _class_object_detail(name, member)))
         else:
@@ -318,13 +312,24 @@ def _constructors(
 ) -> list[str]:
     """The constructor bodies a call of the class `owner` runs: its `<init>` by lookup
     order, as a construction of it is dispatched; `virtual`, of `owner` or any subclass, as
-    the scanner writes `cls()` and a call of a value written `type[X]` (R37)."""
+    the scanner writes `cls()` and a call of a value written `type[X]` (R37). A class whose
+    constructor no code writes (a data class) or no one read is still constructed: its own
+    `<init>`, as a call of the class by its name is written."""
     dispatch = index.dispatch
-    if dispatch is None:
-        return []
     kind = VIRTUAL if virtual else "special"
     construction = {**site, "owner": owner, "name": "<init>", "invoke_kind": kind}
-    return [bare_descriptor(callee) for callee in dispatch.candidates(construction)]
+    written = [] if dispatch is None else dispatch.candidates(construction)
+    return [bare_descriptor(callee) for callee in written] or [
+        method_descriptor(owner, "<init>", str(site["descriptor"]))
+    ]
+
+
+def _passed_detail(name: str, owner: str) -> str:
+    """Why a call of what a stated call gives for a class constructs no object of it."""
+    return (
+        f"receiver of {name} is what a library call gives for the class {bare_descriptor(owner)}, "
+        "which is not read, not the class itself"
+    )
 
 
 def _class_object_detail(name: str, owner: str) -> str:

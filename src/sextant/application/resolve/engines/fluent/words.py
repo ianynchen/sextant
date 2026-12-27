@@ -52,9 +52,6 @@ from sextant.domain.closed_sets import Direction
 
 _DIRECTIONS = sorted(member.value for member in Direction)
 
-# `response_fallback.from`'s one word: the handler's own return.
-_HANDLER_RETURN = "handler_return"
-
 
 @dataclass(frozen=True)
 class MemberRoute:
@@ -175,7 +172,7 @@ class FluentWords:
     # §4d of design 2026-11-23: the calls that read the request's method, `(owner, name)`, for
     # the any-method rows they may doubt. Empty for a catalog with no such row.
     method_reads: frozenset[tuple[str, str]]
-    # `response_fallback.none_types` (N9): the types that are no response model, where the
+    # `response.excludes` (N9): the types that are no response model, where the
     # response of a chain whose `response` capture writes no argument is read from the handler.
     # None for every catalog not declaring it, whose unwritten response capture reads as
     # unread, as it always has.
@@ -349,25 +346,23 @@ def _validate_url_channel_exclusivity(chain: ChainWords, catalog: Catalog) -> No
 
 
 def _response_none_types(matches: dict[str, Any], catalog: Catalog) -> frozenset[str] | None:
-    """`matches.response_fallback`, checked (D02 §2's `fluent` style): `from: handler_return`
-    and a non-empty `none_types` list of types, and nothing else. None where it is not
-    declared. Anything else is a broken file, never read as absent."""
-    declared = matches.get("response_fallback")
+    """`matches.response`, checked (D02 §2's `fluent` style): a non-empty `excludes` list of
+    types, and nothing else. None where it is not declared. Anything else is a broken file,
+    never read as absent."""
+    declared = matches.get("response")
     if declared is None:
         return None
-    none_types = declared.get("none_types") if isinstance(declared, dict) else None
+    none_types = declared.get("excludes") if isinstance(declared, dict) else None
     if (
         not isinstance(declared, dict)
-        or set(declared) != {"from", "none_types"}
-        or declared["from"] != _HANDLER_RETURN
+        or set(declared) != {"excludes"}
         or not isinstance(none_types, list)
         or not none_types
         or not all(isinstance(each, str) and each for each in none_types)
     ):
         raise CatalogError(
-            f"loading catalog {catalog.source}: `response_fallback` is `{{from: "
-            f"{_HANDLER_RETURN}, none_types: [<type>, ...]}}`, got {declared!r} (D02 §2's "
-            f"`fluent` style)"
+            f"loading catalog {catalog.source}: `response` is `{{excludes: "
+            f"[<type>, ...]}}`, got {declared!r} (D02 §2's `fluent` style)"
         )
     return frozenset(catalog_symbol(each) for each in none_types)
 

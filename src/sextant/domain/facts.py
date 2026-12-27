@@ -514,10 +514,6 @@ class CallArgument(BaseModel):
     # outermost first, in the format of `CallSiteFact.guards`. Absent on a candidate no test
     # chose and on every JVM argument.
     guards: list["CallGuard"] | None = Field(default=None, exclude_if=lambda held: held is None)
-    # Fact schema 29 (D2, OI-594): on an `unresolved` argument that is the read `x.m` of a
-    # value of no known class, the attribute name `m`. Absent on every other entry and on every
-    # JVM argument.
-    attribute: str | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 class CallTarget(BaseModel):
@@ -548,7 +544,7 @@ class CallTarget(BaseModel):
 
 
 # What of its one value makes a test true (`CallGuard.when`).
-GuardWhen = Literal["true", "false", "null", "not_null"]
+GuardWhen = Literal["true", "false", "null", "not_null", "one_of", "not_one_of"]
 
 
 class CallGuard(BaseModel):
@@ -575,16 +571,16 @@ class CallGuard(BaseModel):
     # other form, and where the scanner names no value.
     value: CallArgument | None = Field(default=None, exclude_if=lambda held: held is None)
     when: GuardWhen | None = Field(default=None, exclude_if=lambda held: held is None)
-    # Approved by the user 2026-12-01 (decision 2 of the method test; fact schema 27): where
-    # the test is one comparison of a read with written texts (`compared_with`), or its
-    # negation, the `ordinal` of that read's call site in this body, and whether the test is
-    # true where the read's value IS one of the texts (`==`, `in`) or where it is not (`!=`,
-    # `not in`; a `not` in front turns it round). Both absent on every other form. Fact
-    # schema 28: the read may carry `compared_to` in place of `compared_with`; and a test
-    # that holds such a comparison as one part of several (`and`, `or`) names the first such
-    # read in `compares` with no `member`: the test reads it in a way not decided.
-    compares: int | None = Field(default=None, exclude_if=lambda held: held is None)
-    member: bool | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Fact schema 33 (approved by the user 2026-12-26): where the test compares a read with what
+    # its call site names in `compared_to` (`==`, `in`, `!=`, `not in`), `value` is the read's
+    # own result, and `when` is `one_of` (the value is that one, or one of those) or
+    # `not_one_of`; a comparison that is one part of a longer test (`and`, `or`) has no `when`:
+    # the test reads the value in a way not decided.
+    # Approved by the user 2026-12-26 (fact schema 33): where the test is one `isinstance` of a
+    # name, or its negation, the type symbols of the classes it names; `value` is then the value
+    # it reads, and `when` is `one_of` where the test is true for an object of one of them, else
+    # `not_one_of`. Absent on every other form.
+    classes: list[str] | None = Field(default=None, exclude_if=lambda held: held is None)
 
 
 CallArgument.model_rebuild()
@@ -656,30 +652,33 @@ class CallSiteFact(BaseModel):
     # version test read for a known Python) writes nothing. A body's callers' tests are not
     # here: the resolver follows them over the call graph.
     guards: list[CallGuard] | None = None
-    # Approved by the user 2026-12-01 (the method test in a view body, option A): on a Python
+    # Approved by the user 2026-12-01 (the method test, option A) and 2026-12-26: on a Python
     # read of an attribute whose value is used only as the left side of `==`, `!=`, `in` or
-    # `not in` against written texts, those texts; absent on every other site and on the JVM.
-    compared_with: list[str] | None = None
-    # Approved by the user 2026-12-01 (decision 3 of the method test, option A; fact schema
-    # 28): on such a read compared with ONE value that is no written text (`request.method in
-    # methods`), that value, as an argument at that place would name it. Absent where
-    # `compared_with` is written, where the scanner names no value, and on the JVM.
+    # `not in`, what it is compared with, as an argument at that place would name it: a text,
+    # an `array` of texts, or one other value (`request.method in methods`). Absent on every
+    # other site, where the scanner names no value, and on the JVM.
     compared_to: CallArgument | None = None
-    # Fact schema 29 (U6, 2026-12-07): on a Python call whose receiver an `isinstance` test
-    # narrows to several classes (`isinstance(x, (A, B))`, `isinstance(x, A | B)`), those
-    # classes, as type symbols; the call then names no owner. Absent where the test names one
-    # class (the owner is written), where no test narrows, and on the JVM.
-    narrowed: list[str] | None = None
-    # Fact schema 29 (U7, 2026-12-07): beside `narrowed`, the classes an exact-type test
-    # (`type(x) is C`, `type(x) == C`) ruled out of it past the test (an early exit or the
-    # `else`). An object of a subclass of C fails that test, so a reader puts C back where
-    # C has a subclass. Absent elsewhere and on the JVM.
-    narrowed_exact: list[str] | None = None
     # Fact schema 29 (U8, ruled by the user 2026-12-08): on a Python call whose result the code
     # reads through `await` (`await c.get(u)`), True: the value is what awaiting the result
     # gives, never the awaitable itself. Absent where the result is not awaited there (it may
     # be awaited later, through a name), and on the JVM.
     awaited: bool | None = None
+    # Fact schema 32 (approved by the user 2026-12-23): on a Python site that is an attribute
+    # read (`hub.reg`, with no parentheses), True: the value is what the attribute holds, never
+    # what calling it gives, as a class file's `getfield` is not an `invokevirtual`. Absent on
+    # every call, and on the JVM.
+    read: bool | None = None
+    # Fact schema 32 (approved by the user 2026-12-26): on a Python call whose object is one of
+    # several values (`x = f() if c else g()`, then `x.go()`), that `merge`, as an argument at
+    # that place would name it: `receiver` holds one value id, which no call produces there.
+    # Where a type test leaves the object several classes (`isinstance(x, (A, B))`), an
+    # `instance` of each, with no `source`: the object is made elsewhere.
+    # Absent on every other call, and on the JVM.
+    receiver_value: CallArgument | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Fact schema 29 (U7, 2026-12-07): beside `receiver_value`, the classes an exact-type test
+    # (`type(x) is C`) ruled out of it: an object of a subclass of one fails that test, so a
+    # reader puts the class back where it has a subclass. Absent elsewhere and on the JVM.
+    narrowed_exact: list[str] | None = Field(default=None, exclude_if=lambda held: held is None)
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

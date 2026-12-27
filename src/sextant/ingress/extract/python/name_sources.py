@@ -7,8 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from sextant.domain.facts import CallArgument, TypeRef
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy
+from sextant.domain.facts import CallArgument, Parameter, TypeRef
+from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape, Hierarchy
 
 # What a name of THIS file is, where the file can tell. An imported name has no kind:
 # whether `fastapi.FastAPI` is a class or a function is in a file this scanner does not
@@ -31,8 +31,11 @@ class Target:
     # Set only for a name this file defines.
     kind: Kind | None = None
     # A `type X = ...` statement or a `TypeAlias` assignment: the written type. Of a type
-    # variable, its written default (PEP 696).
+    # variable, its written default (PEP 696). Of a variable, its value where that has the form
+    # of a written type (`imports.writes_a_type`).
     alias_of: ast.expr | None = None
+    # The type parameters a `type X[K, V] = ...` statement declares.
+    type_parameters: tuple[ast.type_param, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,12 @@ class LibraryNames(Protocol):
         one target, or the closed list where the library's branches bind it differently."""
         ...
 
+    def alias(self, target: Target) -> Alias | None:
+        """The type a library name assigned once is a second name for (`Ones = dict[str,
+        One]`), its type variables left open, or the type variable it is; None for a class and
+        any other name."""
+        ...
+
     def variable_type(self, target: Target) -> TypeRef | None:
         """The class a library module's variable `target` is written to hold (`environ:
         _Environ[str]`), or None where the library writes no one class for it."""
@@ -104,6 +113,20 @@ class LibraryNames(Protocol):
 
     def defines_coroutine(self, owner: str, name: str) -> bool:
         """Whether `owner.name` is written `async def` in every definition (U9)."""
+        ...
+
+    def place_types(
+        self,
+        owner: str,
+        name: str,
+        arguments: Sequence[CallArgument],
+        argument_types: Sequence[TypeRef | None],
+        *,
+        receiver: TypeRef,
+        self_type: TypeRef,
+    ) -> list[dict[int, TypeRef]]:
+        """The type written for the parameter each argument of the call fills, by position, for
+        each definition the arguments choose."""
         ...
 
     def construct(
@@ -201,6 +224,10 @@ class ProjectNames(Protocol):
         """The return a `def` of another file of the module declares."""
         ...
 
+    def parameters(self, descriptor: str) -> list[list[Parameter]]:
+        """The parameters of each `def` of another file that `descriptor` names."""
+        ...
+
     def field(self, field: str) -> TypeRef | None:
         """The type a class body of another file of the module declares for an attribute."""
         ...
@@ -215,7 +242,7 @@ class ProjectNames(Protocol):
         the type it is can be named."""
         ...
 
-    def alias(self, module: str, name: str) -> TypeRef | None:
+    def alias(self, module: str, name: str) -> Alias | None:
         """The type `module.name` is, where that file binds it to a module-level type alias
         (`DbSession = Annotated[Session, ...]` is `Session`). None for any other name."""
         ...

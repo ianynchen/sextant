@@ -97,7 +97,10 @@ def test_provisional_entries_die_with_their_back_edges(kind):
     for memo in (graph.walk._memo, graph.walk._suffixes):
         held = getattr(memo, "provisional", {})
         assert not [
-            entry for entries in held.values() for entry in entries if graph.at("H") in entry[2]
+            entry
+            for entries in held.values()
+            for entry in entries
+            if (graph.at("H"), None) in entry[2]
         ]
     graph.ask("P")
     assert graph.computed.count("P") == 2
@@ -121,3 +124,26 @@ def test_a_provisional_answer_is_reused_only_while_its_back_edges_are_pending():
     assert len(computed) == 2
     ask({"X"})
     assert len(computed) == 2
+
+
+@pytest.mark.parametrize("kind", _LAYERS)
+def test_an_answer_of_a_position_entered_again_by_another_call_is_reused(kind):
+    """Each of ten positions asks the next one twice, and the last asks the first again, in the
+    frame of a call. The second time round, every position is entered again by that call: worked
+    out once more, not once more per ask above it (2^10)."""
+    size, computed = 10, []
+    walk = core.Walk(_index(), deps=[])
+
+    def at(number: int) -> tuple[Any, ...]:
+        return (kind, f"P{number}", 0, 0) if kind == terms.SLOT else (kind, f"P{number}", 0)
+
+    def compute(position: Any, trail: Any, frames: Any) -> tuple[Any, ...]:
+        number = int(position[1][1:])
+        computed.append(number)
+        if number == size - 1:
+            return walk.resolve(at(0), (), (("called", ("caller", 0)),))
+        return tuple(one for _ in range(2) for one in walk.resolve(at(number + 1), (), frames))[:1]
+
+    walk._compute = compute  # type: ignore[method-assign]
+    assert [answer.reason for _, answer in walk.resolve(at(0), (), ())] == [CYCLE]
+    assert len(computed) == 2 * size

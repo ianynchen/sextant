@@ -15,9 +15,8 @@ field with a class-body value, and one configuration fold per class, each kept f
 - **The output name** is the first `name_from` entry written on the call, else the name the
   model's generator gives, else the field's name. **The input name** is the first
   `input_name_from` entry written, else the generator's, else the name. A literal
-  `alias_priority` equal to `generator_wins` lets the generator replace both (R3).
-- **The generator** is the class's configuration (`config_field`, made by a `config_call`)
-  merged over its written bases, the last base winning, then the class's own (R2,
+  `alias_priority` that `equals` the catalog's lets the generator replace both (R3).
+- **The generator** is the class's configuration (`config_field`) merged over its written bases, the last base winning, then the class's own (R2,
   `model_config.py`). A field takes the first generator set on its way from the model to the
   class declaring it, as pydantic keeps the alias a parent's generator gave an inherited
   field. A generator no `functions` entry names is not guessed at: the field's names are
@@ -164,7 +163,7 @@ class ModelNames:
                 level = merged(level, literal_of(argument_of(arguments, priority[1])))
             if self.naming.excluded_when is not None:
                 excluded = merged(
-                    excluded, literal_of(argument_of(arguments, self.naming.excluded_when[0]))
+                    excluded, literal_of(argument_of(arguments, self.naming.excluded_when.arg))
                 )
         generated: str | None = name
         if generator is not None and generator != NONE:
@@ -216,7 +215,8 @@ class ModelNames:
             excluded=None
             if excluded is UNREAD
             else (
-                self.naming.excluded_when is not None and excluded == self.naming.excluded_when[1]
+                self.naming.excluded_when is not None
+                and excluded == self.naming.excluded_when.equals
             ),
         )
 
@@ -234,21 +234,17 @@ class ModelNames:
         for site in calls:
             arguments = list(site.get("arguments") or [])
             call = owner_and_name_of(site)
-            for declared, references, when, ellipsis in self.naming.defaults:
+            for declared, references, when in self.naming.defaults:
                 if call != declared:
                     continue
                 written = [argument_of(arguments, one) for one in references]
-                guarded = argument_of(arguments, when) if when is not None else None
+                guarded = argument_of(arguments, when.arg) if when is not None else None
                 if any(
                     one is not None and one.get("kind") == "unresolved" and "source" not in one
                     for one in [*written, guarded]
                 ):
                     state = _NOT_READ_DEFAULT
-                elif (
-                    isinstance(guarded, dict)
-                    and guarded.get("kind") == "field"
-                    and guarded.get("symbol") == ellipsis
-                ):
+                elif when is not None and guarded is not None and when.is_written(guarded):
                     state = _NONE_WRITTEN
                 elif any(one is not None for one in written):
                     state = _WRITTEN
@@ -358,7 +354,7 @@ class ModelNames:
     def _writes_none(self, producer: Any, value: Mapping[str, Any]) -> bool:
         """Whether a class-body value is the one a `defaults` entry's `required_when` names as
         writing no default (`...`), written directly or reached by the walk."""
-        nothing = {ellipsis for *_, ellipsis in self.naming.defaults if ellipsis is not None}
+        nothing = {when.symbol for *_, when in self.naming.defaults if when is not None}
         if value.get("kind") == "field" and value.get("symbol") in nothing:
             return True
         answer = producer.ended_at

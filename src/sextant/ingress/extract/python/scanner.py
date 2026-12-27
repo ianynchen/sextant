@@ -3,7 +3,6 @@ standard library's `ast` and writes the facts the JVM scanner writes, one fact f
 source file. It never imports or runs the code it reads, and it downloads nothing.
 """
 
-import ast
 import hashlib
 import json
 import os
@@ -28,8 +27,9 @@ from sextant.ingress.extract.python.import_roots import import_prefix, module_pa
 from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.libraries import Libraries
 from sextant.ingress.extract.python.library_files import record_files
-from sextant.ingress.extract.python.library_headers import called_types, referenced_types
 from sextant.ingress.extract.python.module_header import header_digest
+from sextant.ingress.extract.python.named_types import called_types, referenced_types
+from sextant.ingress.extract.python.own_sources import content_hash, own_tree, type_file
 from sextant.ingress.extract.python.project import ProjectHeaders
 from sextant.ingress.extract.python.pytest_collection import PytestCollection, imported_tests
 from sextant.ingress.extract.python.structure import file_facts
@@ -165,7 +165,8 @@ class PythonScanner:
                 # A broken link, or a file this process may not read.
                 uncovered.append(f"{relative}: not readable: {failure.strerror or failure}")
                 continue
-            document = _source_document(request, root, relative, content)
+            type_text = type_file(root / relative)
+            document = _source_document(request, root, relative, content_hash(content, type_text))
             target = f"{relative}.jsonl"
             kept = (
                 _kept(previous.get(target), document, inputs, index, request.out_dir / target)
@@ -187,7 +188,8 @@ class PythonScanner:
                 records.append(kept.record)
                 continue
             try:
-                tree = ast.parse(content, filename=relative)
+                package_of = here if is_package else here.rpartition("/")[0]
+                tree = own_tree(content, type_text, relative, package_of)
             except (SyntaxError, ValueError, RecursionError) as failure:
                 uncovered.append(f"{relative}: not readable as Python: {_reason(failure)}")
                 continue
@@ -195,7 +197,9 @@ class PythonScanner:
             index.asked.clear()
             if libraries is not None:
                 libraries.notes = []
-            context = FileContext(here, is_package, index, prefix, document.document_id)
+            context = FileContext(
+                here, is_package, index, prefix, document.document_id, stub=type_text is not None
+            )
             try:
                 read = file_facts(tree, context, len(content.splitlines()) or 1)
             except RecursionError:
@@ -482,8 +486,9 @@ def _bases(facts: list[Fact]) -> set[str]:
     }
 
 
-def _source_document(request: ScanRequest, root: Path, relative: str, content: bytes) -> Document:
-    """The document of the source file `relative` under `root`, which holds `content`."""
+def _source_document(request: ScanRequest, root: Path, relative: str, read: str) -> Document:
+    """The document of the source file `relative` under `root`; `read` is the hash of what is read
+    for it."""
     return Document(
         document_id=hashlib.sha256(relative.encode()).hexdigest(),
         relative_path=relative,
@@ -492,7 +497,7 @@ def _source_document(request: ScanRequest, root: Path, relative: str, content: b
         sextant_version=SEXTANT_VERSION,
         fact_schema_version=FACT_SCHEMA_VERSION,
         scanner_id=_SCANNER_ID,
-        content_hash="sha256:" + hashlib.sha256(content).hexdigest(),
+        content_hash=read,
         origin_entry=str(root),
         origin_tier=OriginTier.DEPENDENCY
         if request.origin is not None

@@ -460,7 +460,7 @@ class YamlCatalogSource:
         """Every entry `value-models/*.yml` declares under `environment_reads` (plan 3 Task 3,
         approved N1): a call that reads a deployment-set key by name, so its value is the
         expression `${KEY}`, or `${KEY:-default}` with a literal default. Each entry is `{owner,
-        method, key_arg, default_arg?, by}`: `key_arg` the argument naming the key, `default_arg`
+        method, name_arg, default_arg?, by}`: `name_arg` the argument naming the key, `default_arg`
         the argument carrying a default (rendered after the key); both an integer or
         `{keyword: name}` / `{arg: N, keyword: name}` as every `*_arg` is. Returned in the
         `returns_arguments` row shape with form `environment_read`, so it rides the same
@@ -787,12 +787,12 @@ KEY_READ = "key_read"
 # `request_body`'s keys that name the CALLS a framework marks a parameter with, and how it
 # embeds a body (plan 2026-11-08 N4, Task 7): read only by the `fluent` engine, which matches
 # a handler's parameters against its markers; an `annotation_driven` catalog reads annotations.
-_BODY_CALL_KEYS = ("marker_calls", "bound_by_calls", "embed_arg", "name_arg", "embed_markers")
+_BODY_CALL_KEYS = ("marker_calls", "embed_arg", "name_arg", "embed_markers")
 
 
 def _check_request_body(raw: dict[str, Any], path: Path) -> None:
-    """`request_body`'s call keys only on a `fluent` catalog, and `bound_by_calls` never beside
-    `fallback: sole_unannotated` (which reads no binding): either would be read as nothing."""
+    """`request_body`'s call keys only on a `fluent` catalog: any other would read them as
+    nothing."""
     body = (raw.get("matches") or {}).get("request_body")
     if not isinstance(body, dict):
         return
@@ -801,9 +801,4 @@ def _check_request_body(raw: dict[str, Any], path: Path) -> None:
         raise CatalogError(
             f"loading catalog {path}: `request_body` keys {misplaced} name the calls a `fluent` "
             f"catalog's handlers carry; a `{raw.get('style')}` catalog reads annotations"
-        )
-    if "bound_by_calls" in body and body.get("fallback") == "sole_unannotated":
-        raise CatalogError(
-            f"loading catalog {path}: `request_body.bound_by_calls` belongs to `fallback: "
-            f"sole_unbound`, not `sole_unannotated`"
         )

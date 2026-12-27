@@ -76,7 +76,7 @@ matches:
   roots:
     - { owner: app.main.App, method: task,
         captures: { http_method: task, url: { keyword: name }, handler: arg0 },
-        metadata: [{ keyword: queue, kind: task_queue }] }
+        metadata_from: [{ keyword: queue, kind: task_queue }] }
   steps:
     - { method: __call__, captures: { handler: arg0 } }
   terminal: [task, __call__]

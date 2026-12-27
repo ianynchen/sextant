@@ -4,7 +4,7 @@ import ast
 from collections.abc import Iterator
 from dataclasses import replace
 
-from sextant.domain.facts import TypeRef
+from sextant.domain.facts import Parameter, TypeRef
 from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
 from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.imports import (
@@ -15,6 +15,7 @@ from sextant.ingress.extract.python.imports import (
 )
 from sextant.ingress.extract.python.module_names import module_level, names, rebound_names
 from sextant.ingress.extract.python.name_sources import Target
+from sextant.ingress.extract.python.signatures import signature
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     SELF,
@@ -198,6 +199,40 @@ def declared_types(
         {key: value for key, value in found.items() if value is not None},
         {key: value for key, value in fields.items() if value is not None},
     )
+
+
+def declared_parameters(
+    body: list[ast.stmt], types: TypeScope, *, is_package: bool
+) -> dict[str, list[list[Parameter]]]:
+    """The parameters of each module-level function and each method of a class of this file, by
+    bare descriptor, the receiver left out: one list for each statement that defines it. One
+    whose decorator gives another value than the function has none."""
+    found: dict[str, list[list[Parameter]]] = {}
+    for path, owner, statements, scope in class_bodies(
+        body, types.here, types, is_package=is_package, index=types.index
+    ):
+        for node in statements:
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or is_setter(node):
+                continue
+            if holds_decorated_value(node, scope.lookup, types.index) and not (
+                path is None and calls_through(node, scope.lookup)
+            ):
+                continue
+            static = any(
+                target == Target(BUILTINS, "staticmethod")
+                for decorator in node.decorator_list
+                for target in scope.lookup(decorator)
+            )
+            name = INIT if path is not None and node.name == "__init__" else node.name
+            written = signature(
+                node,
+                scope.with_type_parameters(node.type_params),
+                skip_first=path is not None and not static,
+            )
+            found.setdefault(method_descriptor(owner, name, PY_SIGNATURE), []).append(
+                written.parameters
+            )
+    return found
 
 
 def _receiver_name(node: ast.FunctionDef | ast.AsyncFunctionDef, scope: TypeScope) -> str | None:

@@ -10,8 +10,9 @@ from sextant.domain.facts import CallArgument, ParameterKind, TypeRef
 from sextant.domain.symbols import ANY_TYPE, TYPE_OF_TYPE, UNION_TYPE, names_a_type
 
 # The typing specification's callable type, in each spelling a file may name it. A function
-# value is one too, written `Callable[R]` with `R` the return its `def` writes (the written
-# parameters are not read: `Callable[..., R]` drops `...`).
+# value is one too, written `Callable[R]` with `R` the return its `def` writes. The last argument
+# is what calling it gives, the ones before it the parameters it lists (`Callable[[A, B], R]`);
+# none where it lists none (`Callable[..., R]`).
 CALLABLE_TYPE = "typing/Callable#"
 CALLABLE_TYPES = frozenset(
     {
@@ -21,11 +22,21 @@ CALLABLE_TYPES = frozenset(
         "_collections_abc/Callable#",
     }
 )
+# The typing specification's `TypedDict`, in each spelling a file may name it: an item read by a
+# written key is what its class writes for that key.
+TYPED_DICTS = frozenset(
+    {"typing/TypedDict#", "typing_extensions/TypedDict#", "mypy_extensions/TypedDict#"}
+)
 # A bound on how deep a written type is matched against an argument's type.
 _DEPTH = 16
 # The awaitables whose awaited value is their last type argument, as `async for` awaits
 # what `__anext__` returns: the scanner's step and the resolver's alike.
-AWAITABLES = frozenset({"typing/Awaitable#", "typing/Coroutine#"})
+COROUTINE = "typing/Coroutine#"
+AWAITABLES = frozenset({"typing/Awaitable#", COROUTINE})
+# What an `async def` that yields is written to return: the call gives it as written, no coroutine.
+ASYNC_ITERATORS = frozenset(
+    {"typing/AsyncGenerator#", "typing/AsyncIterator#", "typing/AsyncIterable#"}
+)
 # What an awaitable's written `__await__` returns: the generator whose return (its third,
 # last argument) is the awaited value (U8, `await`).
 GENERATOR = "typing/Generator#"
@@ -142,6 +153,9 @@ def _no_base(actual: TypeRef, base: str) -> TypeRef | None:
     return None
 
 
+_NONE = "builtins/None#"
+
+
 def solve_type_variables(
     parameters: Sequence[TypeRef | None],
     arguments: Sequence[TypeRef | None],
@@ -155,13 +169,19 @@ def solve_type_variables(
     object (`type[_T]` given `type[C]`), or a callable's return (`Callable[..., _T]` given a
     function written `-> C`). Of a union parameter (`type[_T] | Manager[_T]`), the members the
     argument fits, where they agree. A variable two arguments fill differently is left
-    unfilled."""
-    found: dict[str, TypeRef] = {}
-    clashes: set[str] = set()
-    for written, actual in zip(parameters, arguments, strict=False):
-        if written is not None and actual is not None:
+    unfilled. `None` fills a variable only where no other argument does: what it may be
+    beside that names no class."""
+    filled: dict[str, TypeRef] = {}
+    for none in (True, False):
+        found: dict[str, TypeRef] = {}
+        clashes: set[str] = set()
+        for written, actual in zip(parameters, arguments, strict=False):
+            if written is None or actual is None or (actual.symbol == _NONE) is not none:
+                continue
             _match(written, actual, found, clashes, _DEPTH, as_base)
-    return {name: typed for name, typed in found.items() if name not in clashes}
+        filled |= found
+        filled = {name: typed for name, typed in filled.items() if name not in clashes}
+    return filled
 
 
 def _match(

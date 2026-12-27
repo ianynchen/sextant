@@ -26,6 +26,14 @@ class AskerFrames:
             self.reads.append((FRAME, method, found))
         return found
 
+    def left(self, frames: Frames, method: str) -> Frames:
+        """The frames the walk is in once it goes back out of `method`, entered in one of them, to
+        the call it came through: those the call was made in. Kept, the frames of bodies left
+        behind made `self.held = self.change(self.held)` one path per ORDER of the bodies
+        `change` can run. The frames an object walk was started in stay."""
+        at = max(at for at, (framed, _) in enumerate(frames) if framed == method)
+        return frames[: at if self.base is None else max(at, self.base)]
+
 
 def frame_of(frames: Frames, method: str) -> tuple[str, int] | None:
     for framed, site in reversed(frames):

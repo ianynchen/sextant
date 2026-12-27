@@ -6,7 +6,7 @@ the walk.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from sextant.application.resolve.base.value_index import Reached, Trail, ValueIndex
@@ -64,6 +64,10 @@ class Reader:
     # The call reader (`CALL_READER`, `PRODUCER_CALL`): a function value ends its path
     # naming the function's body. False for every other reader.
     functions: bool = False
+    # The readers of what a call runs: a function under a decorator written to keep it is that
+    # function. False for the readers of a registration (`PRODUCER_CALL`), to which each decorator
+    # says something (`require_POST`).
+    kept_functions: bool = False
     # The producer reader's stop set by site, `(method, ordinal)`: a call that makes an object
     # although its `(owner, name)` names no type (a mount's chain result, design
     # 2026-11-06-reading-decorators §4). Empty for every other reader.
@@ -94,16 +98,18 @@ class Reader:
 # `resolve_positions`, the hand-off reader).
 VALUE_READER = Reader()
 # The call reader: what a CALL of the value runs (`readers.Tests`, `recipes._read_recipe`).
-CALL_READER = Reader(functions=True)
+CALL_READER = Reader(functions=True, kept_functions=True)
 # The object walk of `Objects._objects_walked`: which construction a receiver is.
 OBJECT_WALK = Reader(which_object=True)
 # The producer reader (`producers_of`, `producer_paths`), and its kinds below.
 PRODUCER = Reader(parameters_apart=True)
 PRODUCER_CALL = Reader(parameters_apart=True, functions=True)
 PRODUCER_OBJECT = Reader(parameters_apart=True, which_object=True)
-PRODUCER_CALLED_OBJECT = Reader(parameters_apart=True, functions=True, which_object=True)
+PRODUCER_CALLED_OBJECT = Reader(
+    parameters_apart=True, functions=True, kept_functions=True, which_object=True
+)
 # The type reader (`receiver_paths`): a receiver's TYPE, declared returns read.
-TYPE = Reader(parameters_apart=True, functions=True, which_object=True, declared_types=True)
+TYPE = replace(PRODUCER_CALLED_OBJECT, declared_types=True)
 # The chain reader (`shapes.chains`, `scheduled_chain.schedules`): along receivers.
 CHAIN = Reader(parameters_apart=True, along_receivers=True)
 # The settings schedule reader: the call that made each entry of a dict.

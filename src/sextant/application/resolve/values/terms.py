@@ -137,6 +137,10 @@ READ_LISTS = "lists"
 # two objects (`pair(a.getCron(), b.getCron())` is `(A, B)`).
 OBJECT_OF = "object-of"
 WRITE_OF = "write-of"
+# The classes the object a writing method runs on can be, where its write is read for an own-object
+# read (`BindingWrites.binding_writes`): a call it makes on that object runs their method
+# (`Producers._produced`). It is on the path only inside the writer, never on an answer's.
+RUNS_ON = "runs-on"
 ELEMENT_OF = "element-of"
 # What the label of such a step starts with where the member is an entry of a dict: its key follows.
 ENTRY = "entry "

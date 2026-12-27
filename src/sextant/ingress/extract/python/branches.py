@@ -10,9 +10,9 @@ leave a `try` or a swallowing `with` with.
 import ast
 
 from sextant.domain.facts import CallArgument, CallGuard, TypeRef
-from sextant.ingress.extract.python.frames import RECEIVER, UNKNOWN, LoopJumps, Scope
+from sextant.ingress.extract.python.frames import UNKNOWN, LoopJumps, Scope
 from sextant.ingress.extract.python.merging import join, one_of
-from sextant.ingress.extract.python.narrowing import kept, narrowed, unended
+from sextant.ingress.extract.python.narrowing import hold, kept, unended
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import Reading
 from sextant.ingress.extract.python.scope_nodes import assigned, own_nodes
@@ -83,13 +83,7 @@ class Branches:
             enter(position)
             frame.values = dict(before)
             frame.fields = dict(before_fields)
-            for name, typed in (narrows[position] if narrows else {}).items():
-                held = frame.values.get(name)
-                if "." in name:
-                    frame.fields[name.partition(".")[2]] = typed
-                elif held is not None and held is not RECEIVER:
-                    frame.values[name] = narrowed(held, typed)
-                    typed_names.append((name, frame.values[name], held))
+            typed_names += hold(narrows[position] if narrows else {}, frame)
             self._stores.capture(captured, scope)
             self._reading.read(body, scope)
             points.append(flow.here())

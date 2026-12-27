@@ -21,6 +21,7 @@ from sextant.application.resolve.values.asker_frames import AskerFrames, frame_o
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.identity import CallIdentity
 from sextant.application.resolve.values.outside import OutsideReads
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import (
     combine,
     ends_with_paths,
@@ -61,6 +62,14 @@ def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
     return Kept()
 
 
+def _unseen_kept(index: ValueIndex) -> Kept[tuple[str, int], bool]:
+    """Whether the object a getter is called on arrives from no code the module has
+    (`Objects.unseen_object`), per call of the getter: the walk that says so starts from that
+    call and nothing else, and every path to the read asks it again (weblate's `get_unit`:
+    2,868 walks for one receiver)."""
+    return Kept()
+
+
 def _constructed_below(code: Code) -> dict[str, frozenset[str]]:
     """Every type -> the types in `constructed` that extend it, at any depth: a receiver of
     the type can be a construction of one of them (`Objects._objects`)."""
@@ -80,13 +89,14 @@ class Objects:
     """Reads a field through the object it is read on.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads and
-    starts the object walks inside it (`inside`), the walk's `AskerFrames`, and `OutsideReads`,
-    `BindingWrites` and `CallIdentity`."""
+    starts the object walks inside it (`inside`), the walk's `AskerFrames`, and `OwnObject`,
+    `OutsideReads`, `BindingWrites` and `CallIdentity`."""
 
     def __init__(
         self,
         walk: Walking,
         asker_frames: AskerFrames,
+        own_object: OwnObject,
         outside: OutsideReads,
         writes: BindingWrites,
         identity: CallIdentity,
@@ -97,11 +107,13 @@ class Objects:
         self._writes = writes
         self._identity = identity
         self._asker_frames = asker_frames
+        self._own_object = own_object
         self._outside = outside
         self._index = walk.index
         self._deps = walk.deps
         self._classes = walk.index.code.fold(ClassReads)
         self._built = walk.index.fold(_built_kept)
+        self._unseen = walk.index.fold(_unseen_kept)
         self._constructed = constructed(walk.index.code)
         self._unscanned = unscanned(walk.index)
         self._constructed_below = walk.index.code.fold(_constructed_below)
@@ -164,6 +176,12 @@ class Objects:
         position = _plain_read(self._classes, symbol, reader)
         if len(position) == 2:
             return self._walk.resolve(position, trail, frames)
+        on_path = self._own_object.narrowed(reader, trail, frames)
+        if on_path is not None:
+            position = (BINDING, symbol, on_path)
+        written = self._own_object.written_as(symbol, reader, trail, frames)
+        as_written = () if written is None else (written,)
+        position = (*position, *as_written)
         key = (reader, frame_of(frames, reader))
         self._own_reads.setdefault(key, set()).add(symbol)
         together = self._together.get(key)
@@ -178,7 +196,9 @@ class Objects:
         for named, classes in groups:
             on_object = combine(trail, (Step((OBJECT_OF, *key, ("self",)), named),))
             if on_object is not None:
-                reached.extend(self._walk.resolve((BINDING, symbol, classes), on_object, frames))
+                reached.extend(
+                    self._walk.resolve((BINDING, symbol, classes, *as_written), on_object, frames)
+                )
         return tuple(reached)
 
     def _object_groups(
@@ -221,12 +241,17 @@ class Objects:
         read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
+        return self._unseen.get(read_on, self._deps, self._unseen_walked, read_on)
+
+    def _unseen_walked(self, read_on: tuple[str, int]) -> tuple[bool, bool]:
+        """`unseen_object`'s walk from the getter call `read_on`; a cut one is not kept."""
         site = self._index.calls.sites[read_on]
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
         walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))
         ends = [end for end, _ in ends_with_paths(walk.at(site, RECEIVER), self._index)]
-        return bool(ends) and all(end.caller is None and end.reason == EXTERNAL for end in ends)
+        unseen = all(end.caller is None and end.reason == EXTERNAL for end in ends)
+        return bool(ends) and unseen, walk.cuts == 0
 
     def object_writes(
         self, symbol: str, site: tuple[str, int], trail: Trail, frames: "Frames"
@@ -348,8 +373,12 @@ class Objects:
                     )
                     continue
                 self._walk.depends((READ_CALLED_AT, writer))
-                if writer not in self._index.call_edges.called_at:
-                    # Called by nothing here, so by something outside what was scanned, on
+                if (
+                    self._classes.on_another(writer, symbol)
+                    or writer not in self._index.call_edges.called_at
+                ):
+                    # A write on an object the writer is handed (`hub.reg = v`), which its own
+                    # call does not name. Or called by nothing here, so by something outside what was scanned, on
                     # an object nothing says: what a call on an unplaced object writes.
                     reached.extend(
                         (path, replace(answer, inexact=True))

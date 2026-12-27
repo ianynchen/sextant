@@ -17,7 +17,6 @@
 # carries its reason.
 baseline:
   catalog_keys:
-  - absent
   - absent_value
   - absent_when
   - accessors
@@ -33,7 +32,6 @@ baseline:
   - all_methods
   - also_input
   - and
-  - annotated_default
   - annotation
   - annotation_arg
   - annotation_attrs
@@ -64,13 +62,11 @@ baseline:
   - body_arg
   - booleans
   - bound_by
-  - bound_by_calls
   - by
   - by_name
   - bypassed_by
   - bytes_arg
   - bytes_payloads
-  - call
   - call_wrappers
   - calls
   - captures
@@ -100,7 +96,6 @@ baseline:
   - composers
   - composition_separator
   - conditions
-  - config_call
   - config_field
   - config_model
   - configuration_annotation
@@ -124,7 +119,6 @@ baseline:
   - custom_condition
   - declared_on
   - declaring_annotation
-  - decorator
   - default
   - default_address
   - default_annotation
@@ -168,13 +162,11 @@ baseline:
   - duplicate
   - embed_arg
   - embed_markers
-  - empty_recipe
   - entries
   - entry
   - entry_method
   - environment_reads
   - equals
-  - equals_field
   - except_declared_by
   - exception_roots
   - exchange
@@ -204,14 +196,11 @@ baseline:
   - framework
   - framework_handlers
   - from
-  - from_argument
   - from_document_key
   - from_filename
   - from_receiver
-  - function
   - functions
   - gather
-  - generator_wins
   - getter_prefixes
   - getters
   - grammar
@@ -270,7 +259,6 @@ baseline:
   - join
   - json_default_markers
   - key
-  - key_arg
   - key_matching
   - keys
   - keyword
@@ -304,7 +292,6 @@ baseline:
   - method
   - method_annotation
   - method_arg
-  - method_case
   - method_from
   - method_name_call
   - method_names
@@ -324,7 +311,6 @@ baseline:
   - negators
   - nest
   - no_repository_bean
-  - none_types
   - not_hand_offs
   - not_null
   - nullability
@@ -396,7 +382,6 @@ baseline:
   - prefix_annotation
   - prefix_arg
   - prefix_from
-  - prefix_key
   - prefix_replaces_own
   - prefixes
   - presence
@@ -423,7 +408,6 @@ baseline:
   - query
   - quote
   - receiver_arg
-  - recipe_arg
   - recipe_calls
   - record_arg
   - record_wrappers
@@ -455,7 +439,6 @@ baseline:
   - resource_annotation
   - response
   - response_arg
-  - response_fallback
   - response_is
   - result_calls
   - result_returns
@@ -473,7 +456,6 @@ baseline:
   - rows
   - rules
   - satisfied_by
-  - scalar_only
   - scanned_by
   - schedule
   - schema_format
@@ -497,7 +479,6 @@ baseline:
   - set_by_probe
   - setter
   - setters
-  - settings_base
   - settings_form
   - shape_model
   - skip_path_variables
@@ -548,7 +529,6 @@ baseline:
   - undeclared_steps
   - unless
   - unless_subtype_of
-  - unmarked
   - unread_when
   - unselected_binds
   - unset
@@ -582,8 +562,6 @@ baseline:
     alias:
     - alias
     - all
-    annotated_default:
-    - parameter
     applies_to:
     - jaxrs
     - servlet
@@ -644,8 +622,6 @@ baseline:
     - spring
     duplicate:
     - conflict
-    empty_recipe:
-    - parameter_type
     exchange: []
     fallback:
     - none
@@ -684,7 +660,6 @@ baseline:
     from:
     - annotation_value
     - bean_name
-    - handler_return
     from_module_holding:
     - root_setting
     gather:
@@ -771,15 +746,12 @@ baseline:
     - overridden_dispatch_methods
     - overridden_public_methods
     - public_methods
-    method_case:
-    - upper
     mutation:
     - mutation
     name_arg:
     - all_strings
     namespace_default:
     - reversed_package
-    number_kind: []
     object:
     - receiver
     operation:
@@ -1160,11 +1132,6 @@ approvals:
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §5a (the method column of a task row, approved with A)
-- word: metadata
-  where: catalog key
-  approved_by: user
-  approved_on: 2026-12-21
-  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D3
 - word: element
   where: catalog key
   approved_by: user
@@ -1180,11 +1147,6 @@ approvals:
   approved_by: user
   approved_on: 2026-11-23
   reference: approved by the user 2026-11-22; plan 2026-11-23-python-django-redesign Global Constraints; `django.yml` header (capability 3, a router named by a module-name string)
-- word: variable
-  where: catalog key
-  approved_by: user
-  approved_on: 2026-11-23
-  reference: approved by the user 2026-11-22; plan 2026-11-23-python-django-redesign Global Constraints; the part of `router_named` in `django.yml` that names the module's variable (`urlpatterns`)
 - word: parent_arg
   where: catalog key
   approved_by: user
@@ -1300,11 +1262,6 @@ approvals:
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D9
-- word: number_kind
-  where: 'catalog key'
-  approved_by: user
-  approved_on: 2026-12-21
-  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D9
 - word: crontab
   where: 'catalog value: kinds'
   approved_by: user
@@ -1312,11 +1269,6 @@ approvals:
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
 - word: interval
   where: 'catalog value: kinds'
-  approved_by: user
-  approved_on: 2026-12-21
-  reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
-- word: interval
-  where: 'catalog value: number_kind'
   approved_by: user
   approved_on: 2026-12-21
   reference: docs/superpowers/specs/2026-12-21-python-celery-design.md §6 D6
@@ -1366,7 +1318,6 @@ exemptions:
   not_vocabulary:
     src/sextant/domain/closed_sets.py::_RANKS: a rank per `Evidence` member, recorded there
   open_value_keys:
-    absent: an HTTP verb, media type or JVM descriptor
     absent_value: the framework's value for an absent attribute (`true`)
     active_keys: a configuration key, key template or file pattern of the framework
     address_separator: a separator, placeholder or syntax character
@@ -1382,10 +1333,8 @@ exemptions:
     binder_key: a configuration key, key template or file pattern of the framework
     binding_method: a method, function, field or attribute name of the framework or the user's code
     bound_by: an annotation, type or class name of the framework or the user's code
-    bound_by_calls: an annotation, type or class name of the framework or the user's code
     by: a library coordinate, catalog id, version or citation
     bytes_payloads: an annotation, type or class name of the framework or the user's code
-    call: an annotation, type or class name of the framework or the user's code
     calls: an annotation, type or class name of the framework or the user's code
     channel_types: an annotation, type or class name of the framework or the user's code
     class_annotations: an annotation, type or class name of the framework or the user's code
@@ -1393,7 +1342,6 @@ exemptions:
     client_stub_supertype: an annotation, type or class name of the framework or the user's code
     close: a separator, placeholder or syntax character
     composition_separator: a separator, placeholder or syntax character
-    config_call: an annotation, type or class name of the framework or the user's code
     config_field: a field name in the framework's settings class
     configuration_annotation: an annotation, type or class name of the framework or the user's code
     connector_attribute: an annotation's or a connector's attribute name
@@ -1406,7 +1354,6 @@ exemptions:
     crud_methods: a method, function, field or attribute name of the framework or the user's code
     custom_condition: an annotation, type or class name of the framework or the user's code
     declaring_annotation: an annotation, type or class name of the framework or the user's code
-    decorator: an annotation, type or class name of the framework or the user's code
     default_annotation: an annotation, type or class name of the framework or the user's code
     default_attr: a method, function, field or attribute name of the framework or the user's code
     default_binder_key: a configuration key, key template or file pattern of the framework
@@ -1423,7 +1370,6 @@ exemptions:
     displayName: prose for a reader
     drop_suffixes: a suffix of the user's class names
     equals: a value the framework defines (a sentinel, a default name, a boolean spelling)
-    equals_field: a value the framework defines (a sentinel, a default name, a boolean spelling)
     except_declared_by: an annotation, type or class name of the framework or the user's code
     exception_roots: an annotation, type or class name of the framework or the user's code
     excluded_by: an annotation, type or class name of the framework or the user's code
@@ -1438,18 +1384,16 @@ exemptions:
     fqn: an annotation, type or class name of the framework or the user's code
     framework: a library coordinate, catalog id, version or citation
     framework_handlers: an annotation, type or class name of the framework or the user's code
-    from_argument: a keyword argument name of the framework's function
     from_document_key: a configuration key, key template or file pattern of the framework
     from_filename: a configuration key, key template or file pattern of the framework
-    function: an annotation, type or class name of the framework or the user's code
     getter_prefixes: a prefix of the framework's accessor names (`get`, `is`)
     getters: an HTTP verb, media type or JVM descriptor
     group_prefix: a configuration key, key template or file pattern of the framework
-    handler_name: the framework's own key in a setting (`task`)
     handler_annotation: an annotation, type or class name of the framework or the user's code
     handler_descriptor: an HTTP verb, media type or JVM descriptor
     handler_method: a method, function, field or attribute name of the framework or the user's code
     handler_methods: a method name of the framework
+    handler_name: the framework's own key in a setting (`task`)
     having_value: a method, function, field or attribute name of the framework or the user's code
     hint_annotations: an annotation, type or class name of the framework or the user's code
     hint_media: an HTTP verb, media type or JVM descriptor
@@ -1480,7 +1424,6 @@ exemptions:
     needs: a method, function, field or attribute name of the framework or the user's code
     nest: a separator, placeholder or syntax character
     no_repository_bean: an annotation, type or class name of the framework or the user's code
-    none_types: an annotation, type or class name of the framework or the user's code
     not_null: an annotation, type or class name of the framework or the user's code
     nullable: an annotation, type or class name of the framework or the user's code
     open: a separator, placeholder or syntax character
@@ -1539,7 +1482,6 @@ exemptions:
     served_by_annotation: an annotation, type or class name of the framework or the user's code
     service_supertype: an annotation, type or class name of the framework or the user's code
     set_by_probe: a library coordinate, catalog id, version or citation
-    settings_base: an annotation, type or class name of the framework or the user's code
     skip_types: an annotation, type or class name of the framework or the user's code
     status_annotation: an annotation, type or class name of the framework or the user's code
     status_from: an annotation's or a connector's attribute name
@@ -1553,6 +1495,7 @@ exemptions:
     package_field: a field name of the framework's class
     package_before: a module name of the framework (`models`)
     strip_trailing: a separator, placeholder or syntax character
+    router_named: a method, function, field or attribute name of the framework or the user's code
     subtype: an annotation, type or class name of the framework or the user's code
     superseded_by: a library coordinate, catalog id, version or citation
     supertype: an annotation, type or class name of the framework or the user's code
@@ -1568,7 +1511,6 @@ exemptions:
     unless_subtype_of: an annotation, type or class name of the framework or the user's code
     value_annotation: an annotation, type or class name of the framework or the user's code
     values: a value the framework defines (a sentinel, a default name, a boolean spelling)
-    variable: a method, function, field or attribute name of the framework or the user's code
     versions: a library coordinate, catalog id, version or citation
     why: prose for a reader
     wildcard: a separator, placeholder or syntax character

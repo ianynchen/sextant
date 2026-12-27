@@ -2,26 +2,27 @@
 
 import ast
 import copy
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 
 from sextant.domain.closed_sets import ConstructKind
-from sextant.domain.facts import ParentsUnread, TypeRef
+from sextant.domain.facts import ParentsUnread
 from sextant.ingress.extract.python.class_heads import class_kind, class_shapes, parents
+from sextant.ingress.extract.python.class_hierarchy import Alias
 from sextant.ingress.extract.python.constructed_attributes import constructions
 from sextant.ingress.extract.python.declared_types import declared_types, factory_calls
 from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
 from sextant.ingress.extract.python.module_header import HeaderTypes
 from sextant.ingress.extract.python.module_names import names
 from sextant.ingress.extract.python.name_sources import Target
-from sextant.ingress.extract.python.typing_rules import TypeScope, type_ref, type_symbol
+from sextant.ingress.extract.python.typing_rules import TypeScope, alias_type, type_symbol
 from sextant.ingress.extract.python.version_tests import live_arm
 
 
 def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bool) -> HeaderTypes:
     """What another file's header says (`project.ProjectHeaders`): its class shapes, the
     returns its `def`s declare, the attributes its class bodies declare, the type each
-    module-level type alias is, the function each module-level name is written from
+    module-level type alias (and each type variable) is, the function each module-level name is written from
     (`factory_calls`) and the construction of each class attribute, read as this file's own
     are. An alias bound two ways, or whose type the file does not name, has none."""
     classes = class_shapes(tree.body, module, types.names, types)
@@ -29,15 +30,16 @@ def header_types(tree: ast.Module, module: str, types: TypeScope, is_package: bo
         tree.body, module, types, is_package=is_package, index=types.index
     )
     factories = factory_calls(tree, types)
-    aliases: dict[str, TypeRef] = {}
+    aliases: dict[str, Alias] = {}
     for name, binding in types.names.items():
         if len(binding.targets) != 1:
             continue
         (target,) = binding.targets
-        if target.kind != "type_alias" or target.module != module or target.member != name:
+        if target.module != module or target.member != name:
             continue
-        # By its name, so an alias that names itself is read through once (`typing_rules`).
-        typed = type_ref(ast.Name(id=name), types) if target.alias_of is not None else None
+        if target.kind != "type_variable" and target.alias_of is None:
+            continue
+        typed = alias_type(target, types)
         if typed is not None:
             aliases[name] = typed
     made = constructions(tree.body, module, types, is_package=is_package, index=types.index)
@@ -116,6 +118,7 @@ def header_body_tree(
     index: ModuleIndex,
     here: str,
     whole: frozenset[str] = frozenset(),
+    functions: Mapping[int, ast.stmt] | None = None,
 ) -> tuple[ast.Module, frozenset[str]]:
     """The library module `tree` as a type header reads its classes at `paths` (task 9c
     review C2): with `file_facts`, the reader of a module's own classes, over a copy that
@@ -126,13 +129,17 @@ def header_body_tree(
     module-level names. A version test's arm the read does not run is left out, as
     `file_facts` leaves it. The top-level classes named in `whole` (a module class's lookup
     order holds them), and the classes nested in them it names (`Outer.Inner`), keep their
-    functions' bodies, and the names those bodies use count as used. Nothing of `tree` itself
-    is changed."""
+    functions' bodies, and the names those bodies use count as used. Each module-level function
+    in `functions`, by the identity of its node, is kept as the statement given there, and its
+    name is a used one. Nothing of `tree` itself is changed."""
+    functions = functions or {}
     tops = {path.partition(".")[0] for path in paths}
     used: set[str] = set()
     for node in _scope_statements(tree.body, index, here):
         if isinstance(node, ast.ClassDef) and node.name in tops:
             used |= _class_names_used(node, node.name, whole)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and id(node) in functions:
+            used |= {node.name} | _names_used(functions[id(node)])
     assignments = [
         node
         for node in _scope_statements(tree.body, index, here)
@@ -146,7 +153,7 @@ def header_body_tree(
         if grown == used:
             break
         used = grown
-    body = _kept_statements(tree.body, used, index, here, tops, whole)
+    body = _kept_statements(tree.body, used, index, here, tops, whole, functions)
     return ast.Module(body=body or [ast.Pass()], type_ignores=[]), frozenset(used)
 
 
@@ -176,12 +183,12 @@ def _class_kept(node: ast.ClassDef, path: str, whole: frozenset[str]) -> ast.Cla
     if path in whole:
         return node
     if not any(one.startswith(path + ".") for one in whole):
-        return _without_function_bodies(node)
+        return without_function_bodies(node)
     copied = copy.copy(node)
     copied.body = [
         _class_kept(item, f"{path}.{item.name}", whole)
         if isinstance(item, ast.ClassDef)
-        else _without_function_bodies(item)
+        else without_function_bodies(item)
         for item in node.body
     ]
     return copied
@@ -220,6 +227,7 @@ def _kept_statements(
     here: str,
     tops: set[str],
     whole: frozenset[str],
+    functions: Mapping[int, ast.stmt],
 ) -> list[ast.stmt]:
     kept: list[ast.stmt] = []
     for node in body:
@@ -242,8 +250,10 @@ def _kept_statements(
                     node,
                 )
             )
+        elif id(node) in functions:
+            kept.append(functions[id(node)])
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            stub = _without_function_bodies(node)
+            stub = without_function_bodies(node)
             stub.decorator_list = []
             stub.args = copy.copy(node.args)
             stub.args.defaults = []
@@ -255,10 +265,10 @@ def _kept_statements(
         elif isinstance(node, ast.If):
             live = live_arm(node, index, here)
             if live is not None:
-                kept.extend(_kept_statements(live, used, index, here, tops, whole))
+                kept.extend(_kept_statements(live, used, index, here, tops, whole, functions))
                 continue
-            inner = _kept_statements(node.body, used, index, here, tops, whole)
-            other = _kept_statements(node.orelse, used, index, here, tops, whole)
+            inner = _kept_statements(node.body, used, index, here, tops, whole, functions)
+            other = _kept_statements(node.orelse, used, index, here, tops, whole, functions)
             if inner or other:
                 kept.append(
                     ast.copy_location(
@@ -266,13 +276,15 @@ def _kept_statements(
                     )
                 )
         elif isinstance(node, ast.Try | ast.TryStar):
-            inner = _kept_statements(node.body, used, index, here, tops, whole)
+            inner = _kept_statements(node.body, used, index, here, tops, whole, functions)
             handlers = [
                 ast.copy_location(
                     ast.ExceptHandler(
                         type=handler.type,
                         name=handler.name,
-                        body=_kept_statements(handler.body, used, index, here, tops, whole)
+                        body=_kept_statements(
+                            handler.body, used, index, here, tops, whole, functions
+                        )
                         or [ast.Pass()],
                     ),
                     handler,
@@ -285,9 +297,11 @@ def _kept_statements(
                         type(node)(
                             body=inner or [ast.Pass()],
                             handlers=handlers,
-                            orelse=_kept_statements(node.orelse, used, index, here, tops, whole),
+                            orelse=_kept_statements(
+                                node.orelse, used, index, here, tops, whole, functions
+                            ),
                             finalbody=_kept_statements(
-                                node.finalbody, used, index, here, tops, whole
+                                node.finalbody, used, index, here, tops, whole, functions
                             ),
                         ),
                         node,
@@ -296,7 +310,7 @@ def _kept_statements(
     return kept
 
 
-def _without_function_bodies[N: ast.stmt](node: N) -> N:
+def without_function_bodies[N: ast.stmt](node: N) -> N:
     """A shallow copy of `node` with every function's body, at any depth, written `...`. The
     statements it keeps are `node`'s own, unchanged."""
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -307,7 +321,7 @@ def _without_function_bodies[N: ast.stmt](node: N) -> N:
     for name, value in ast.iter_fields(node):
         if isinstance(value, list) and value and isinstance(value[0], ast.stmt):
             copied = copied or copy.copy(node)
-            setattr(copied, name, [_without_function_bodies(item) for item in value])
+            setattr(copied, name, [without_function_bodies(item) for item in value])
         elif (
             isinstance(value, list)
             and value
@@ -317,7 +331,7 @@ def _without_function_bodies[N: ast.stmt](node: N) -> N:
             parts = []
             for part in value:
                 held = copy.copy(part)
-                held.body = [_without_function_bodies(item) for item in part.body]
+                held.body = [without_function_bodies(item) for item in part.body]
                 parts.append(held)
             setattr(copied, name, parts)
     return copied or node

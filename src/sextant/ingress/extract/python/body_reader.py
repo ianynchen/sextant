@@ -32,6 +32,7 @@ from sextant.ingress.extract.python.guards import Guards
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.names import Names
 from sextant.ingress.extract.python.narrowing import Narrowing
+from sextant.ingress.extract.python.place_types import PlaceTypes
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.statements import StatementJobs, Statements
@@ -65,13 +66,32 @@ class BodyReader:
         )
         self.awaits = Awaits(state, reading, self.returns, self.names, self.callees)
         self.protocols = Protocols(reading, self.names, self.callees, self.awaits)
-        self.stores = Stores(state, reading, self.names, self.protocols)
-        self.containers = Containers(
-            state, reading, self.module_types, self.names, self.protocols, self.stores
+        self.stores = Stores(
+            state, reading, self.names, self.protocols, self.returns, self.attributes
         )
-        self.guards = Guards(state, reading, self.names)
+        self.narrowing = Narrowing(
+            self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
+        )
+        self.guards = Guards(state, reading, self.names, self.narrowing)
+        self.containers = Containers(
+            state,
+            reading,
+            self.module_types,
+            self.names,
+            self.protocols,
+            self.stores,
+            self.guards,
+            self.narrowing,
+        )
         self.calls = CallSites(
-            state, reading, self.returns, self.names, self.callees, self.protocols, self.stores
+            state,
+            reading,
+            self.returns,
+            self.names,
+            self.callees,
+            self.protocols,
+            self.stores,
+            PlaceTypes(state, self.returns, self.attributes),
         )
         self.branches = Branches(reading, self.protocols, self.stores)
         self.imports = BodyImports(state, self.stores)
@@ -83,9 +103,6 @@ class BodyReader:
             state, reading, self.module_types, self.protocols, self.stores, self.calls, self.bodies
         )
         state.hierarchy = Hierarchy(self.declarations.shape_or_none)
-        self.narrowing = Narrowing(
-            self.names.targets, self.names.is_self, lambda symbol: state.hierarchy.order(symbol)
-        )
         self.expressions = Expressions(
             state,
             ExpressionJobs(

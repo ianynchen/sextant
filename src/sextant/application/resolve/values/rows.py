@@ -153,6 +153,17 @@ def slots_of(site: Mapping[str, Any]) -> list[int | str]:
     return slots
 
 
+def made_on_self(row: Mapping[str, Any]) -> bool:
+    """Whether a Python method makes the call `row` on its own object (`self.m()`, `cls.m()`):
+    the facts give a `virtual` call no receiver there."""
+    return (
+        row.get("invoke_kind") == "virtual"
+        and row.get("receiver") is None
+        and row.get("receiver_parameter") is None
+        and row.get("receiver_field") is None
+    )
+
+
 def overload_of(row: Mapping[str, Any]) -> tuple[str, str, str]:
     """A site's call as `configuring` names it: owner, name and descriptor, so one overload
     declared to return its receiver never stands for another."""

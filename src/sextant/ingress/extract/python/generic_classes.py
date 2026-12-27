@@ -9,7 +9,7 @@ import ast
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
-from sextant.ingress.extract.python.class_hierarchy import ClassShape, is_variable
+from sextant.ingress.extract.python.class_hierarchy import ClassShape, is_variable, variables
 from sextant.ingress.extract.python.imports import is_typing
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -44,10 +44,12 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
         [type_parameter_name(p) for p in node.type_params] if node.type_params else None
     )
     bases: list[TypeRef] | None = []
+    protocol = False
     for base in node.bases:
         head = base.value if isinstance(base, ast.Subscript) else base
         targets = generic.lookup(head) if isinstance(head, ast.Name | ast.Attribute) else ()
         if len(targets) == 1 and any(is_typing(targets[0], f) for f in _PARAMETER_FORMS):
+            protocol = protocol or is_typing(targets[0], "Protocol")
             if listed is None and isinstance(base, ast.Subscript):
                 written = base.slice.elts if isinstance(base.slice, ast.Tuple) else [base.slice]
                 found = [type_ref(part, generic) for part in written]
@@ -59,7 +61,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
             continue
         bases.append(named)
     if listed is None:
-        listed = list(dict.fromkeys(_variables(bases or [])))
+        listed = variables(bases or [])
     methods = frozenset(
         n.name for n in body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
     )
@@ -81,7 +83,7 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
     )
     defaults = tuple(_default(name, generic) for name in listed)
     return ClassShape(
-        tuple(listed), held, class_members(body), methods, metaclass, properties, defaults
+        tuple(listed), held, class_members(body), methods, metaclass, properties, defaults, protocol
     )
 
 
@@ -103,12 +105,3 @@ def class_members(body: list[ast.stmt]) -> frozenset[str]:
         elif isinstance(node, ast.Assign):
             names.update(t.id for t in node.targets if isinstance(t, ast.Name))
     return frozenset(names)
-
-
-def _variables(types: list[TypeRef]) -> list[str]:
-    found: list[str] = []
-    for written in types:
-        if is_variable(written):
-            found.append(written.symbol)
-        found += _variables(list(written.arguments))
-    return found

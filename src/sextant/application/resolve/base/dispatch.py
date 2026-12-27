@@ -62,6 +62,7 @@ wrote by hand.
 
 import json
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -73,6 +74,7 @@ from sextant.domain.symbols import (
     member_name,
     method_descriptor,
     method_name,
+    names_a_package,
     owner_of,
 )
 
@@ -85,7 +87,12 @@ VIRTUAL_DISPATCH = frozenset({"virtual", "interface"})
 # the target at face value — see the module docstring.
 # The one invoke kind whose owner the facts may leave to the resolver (D00 §5).
 VIRTUAL = "virtual"
+# A call that names the class whose method runs: no override.
+STATIC = "static"
+SPECIAL = "special"
 DYNAMIC = "dynamic"
+# What a call site's facts name its object by. A call on the method's own object has none.
+_RECEIVERS = ("receiver", "receiver_parameter", "receiver_field")
 # `G-52`: a throw site is call-site-shaped but dispatches to NO method — its target is
 # the thrown exception TYPE and it carries no `name` and no `descriptor` (D00 §5). Every
 # place that builds a method descriptor from a site, or asks dispatch to resolve one, has
@@ -94,7 +101,7 @@ DYNAMIC = "dynamic"
 # nothing, rendered into the document as an arrow labelled `None`.
 THROW = "throw"
 # Names that are never inherited, so an ancestor walk for one is always wrong (JLS 8.8).
-_NOT_INHERITED = frozenset({"<init>", "<clinit>"})
+NOT_INHERITED = frozenset({"<init>", "<clinit>"})
 # Where every class and interface lookup ends (JVMS 5.4.3.3, 5.4.3.4). A wire name of the
 # platform, recorded in the two language-confinement tests.
 JAVA_OBJECT = "java/lang/Object#"
@@ -141,6 +148,8 @@ class Dispatch:
     # The Python classes whose written parents stop early (`SymbolFact.parents_unread`):
     # their C3 order ends where the parent not read would come in.
     parents_unread: frozenset[str] = frozenset()
+    # The files of the module's own code, each as the type its names are members of.
+    own_modules: frozenset[str] = frozenset()
     # The library types known by a `type_header` alone (D00 §5): their parents are read,
     # so C3 places them, and their methods are not, so a lookup ends at one.
     headers: frozenset[str] = frozenset()
@@ -149,6 +158,9 @@ class Dispatch:
     # its parents, as a module class's order is (fix round 2). A header with no body read is
     # absent: what it defines is not known.
     header_names: dict[str, frozenset[str]] = field(default_factory=dict)
+    # The headers of the platform's own types (`Iterator`, `dict`): their methods are read as
+    # signatures, never as code, so a call through one ends there (`candidates`).
+    platform: frozenset[str] = frozenset()
     # A bare type to the names of the methods it declares, every overload one name: `heirs`'
     # question, built once from `declared` with the `Dispatch` rather than by scanning every
     # declared symbol per type per call (GUIDELINES §8.7). Derived, so a `Dispatch` built by
@@ -156,6 +168,15 @@ class Dispatch:
     declared_names: dict[str, set[str]] = field(init=False, repr=False, compare=False)
     # Each type's C3 linearization, worked out once (`_linear`).
     _linears: dict[str, "_Linear | None"] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    # `next_owners`' answers, by the writer's class, the method's name and its descriptor.
+    _nexts: dict[tuple[str, str, str], tuple[str, ...]] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    # `_beside`'s answers.
+    _besides: dict[tuple[str, str, str], tuple[str, ...]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
 
@@ -251,12 +272,12 @@ class Dispatch:
         if self.rules.c3_order and owner not in self.scanned and self._passes(owner, name):
             # A library type known by its header that does not define the function (`CharField`
             # has no `clean`): the lookup goes on up its own order (fix round 2).
-            return self._c3_search(owner, name, descriptor)
+            return self._c3_search((self._linear(owner, set()) or [])[1:], name, descriptor)
         if owner not in self.scanned:
             # Never read this type at all. The genuine third-party boundary: the call IS
             # the terminal, and nothing further is knowable from this workspace.
             return None, owner
-        if not self.rules.c3_order and name in _NOT_INHERITED:
+        if not self.rules.c3_order and name in NOT_INHERITED:
             # A constructor is not inherited (JLS 8.8), so walking ancestors for one
             # could only ever produce a wrong answer. No corpus has yet contained a call
             # that would, which is why this is stated rather than discovered later.
@@ -280,15 +301,14 @@ class Dispatch:
         names = self.header_names.get(type_)
         return names is not None and name not in names
 
-    def _c3_search(self, owner: str, name: str, descriptor: str) -> tuple[str | None, str | None]:
-        """`_search` on the C3 order: the first type that declares the method (a library
-        type whose bodies were read among them), a library type its header says does not
+    def _c3_search(
+        self, order: _Linear, name: str, descriptor: str
+    ) -> tuple[str | None, str | None]:
+        """`_search` on `order`, a part of a C3 order: the first type that declares the method (a
+        library type whose bodies were read among them), a library type its header says does not
         define it read past (`_passes`); else the type the order left the workspace at, None
         where it read every type to `object`."""
-        linear = self._linear(owner, set())
-        if linear is None:
-            return None, None
-        for type_ in linear[1:]:
+        for type_ in order:
             if not isinstance(type_, str):
                 return None, type_[0]
             # A library type whose functions' bodies were read declares them as a module
@@ -321,6 +341,12 @@ class Dispatch:
         end = self._order(owner)[1]
         return None if end == self.root else end
 
+    def in_one_line(self, types: list[str]) -> bool:
+        """Whether one of `types` is a parent of all the others, as one type alone is."""
+        return any(
+            all(one == top or one in self.subtypes.get(top, ()) for one in types) for top in types
+        )
+
     def order_through_headers(self, owner: str) -> tuple[list[str], str | None]:
         """`owner`'s C3 order with the types known by a header placed too (their parents are
         read), `owner` first and the root type left out, and the first type whose parents
@@ -335,6 +361,16 @@ class Dispatch:
                 return order, type_[0]
             order.append(type_)
         return order, None
+
+    def ends_at_value(self, unread: str | None) -> bool:
+        """Whether a lookup order that ends at `unread` ends at a value: a class with a parent
+        written as one (`Base = make()`), or a name of the module's own code that is no class
+        of it (`db.Model`, `db` an object). What the value holds may be a class of the module,
+        so what a call past it runs is not known; past a library's class, the call leaves."""
+        return unread is not None and (
+            unread in self.parents_unread
+            or (unread not in self.scanned and f"{unread.rpartition('/')[0]}#" in self.own_modules)
+        )
 
     def order_past_unread(self, owner: str) -> list[str]:
         """`order_through_headers`'s order continued past each type whose parents were not
@@ -501,11 +537,21 @@ class Dispatch:
             return []
         name, descriptor = str(site["name"]), str(site["descriptor"])
         owner = bare_descriptor(str(site["owner"]))
+        if self._on_next_class(site, owner):
+            return [
+                body
+                for one in self.next_owners(site)
+                for body in self.candidates({**site, "owner": one, "caller": None})
+            ]
         # The DECLARING type, not the named one (F3 §4.2). `Owner#setId` names `Owner`
         # and is declared on `BaseEntity`; asking only about the named owner returned
         # nothing and read as a third-party boundary.
         declaring, _ = self.resolve(owner, name, descriptor)
         if declaring is None:
+            if self.rules.c3_order and owner in self.scanned and site["invoke_kind"] == VIRTUAL:
+                # `self.run()` in a class that takes `run` from a library: a class below it may
+                # write its own.
+                return list(self._beside(owner, name, descriptor))
             return []
         declared_method = method_descriptor(declaring, name, descriptor)
         found = list(self.bodies.get(declared_method, ()))
@@ -526,11 +572,83 @@ class Dispatch:
             found = list(self.default_bodies.get(declared_method, ()))
         if site["invoke_kind"] not in VIRTUAL_DISPATCH:
             return found
+        if owner in self.platform:
+            # Any code can hand out an object of a platform type (`tuple.__iter__` gives an
+            # `Iterator`), so the module's own overrides are no list of what may run. A JVM
+            # platform type has no declaration here, and its call ended above (OI-17).
+            return found
         for subtype in self.subtypes.get(owner, ()):
             for override in self.bodies.get(method_descriptor(subtype, name, descriptor), ()):
                 if override not in found:
                     found.append(override)
+        if self.rules.c3_order:
+            found.extend(one for one in self._beside(owner, name, descriptor) if one not in found)
         return found
+
+    def _on_next_class(self, site: Mapping[str, object], owner: str) -> bool:
+        """Whether `site` is a `super().m()`: a `special` call on the method's own object, naming
+        the first parent of the class that writes it. `Base.m(self)` names the method it runs
+        (`implementation`)."""
+        if (
+            not self.rules.c3_order
+            or site["invoke_kind"] != SPECIAL
+            or site.get("caller") is None
+            or site.get("implementation") is not None
+            or any(site.get(key) is not None for key in _RECEIVERS)
+        ):
+            return False
+        writer = owner_of(bare_descriptor(str(site["caller"])))
+        if writer is None or (writer not in self.scanned and writer not in self.headers):
+            return False
+        parents = self.ancestors.get(writer)
+        return owner == (parents[0][0] if parents else _C3_ROOT)
+
+    def next_owners(self, site: Mapping[str, object]) -> list[str]:
+        """The classes a call runs a method of, by what its facts name: its owner. A `super().m()`
+        runs the next class after the writer's in the order of the object's own class, which is
+        the writer's or one below it: in `class Both(Mixin, Base)`, `Mixin`'s runs `Base`'s."""
+        owner = bare_descriptor(str(site["owner"]))
+        if not self._on_next_class(site, owner):
+            return [owner]
+        writer = str(owner_of(bare_descriptor(str(site["caller"]))))
+        key = (writer, str(site["name"]), str(site["descriptor"]))
+        if key not in self._nexts:
+            named = self._next(writer, writer, *key[1:])
+            found, unread = self.resolve(owner, *key[1:])
+            # The parent the facts name stands for the class it takes the method from.
+            own = owner if named is None or named == (found or unread) else named
+            below = (self._next(one, writer, *key[1:]) for one in self.subtypes.get(writer, ()))
+            others = dict.fromkeys(one for one in below if one is not None and one != named)
+            self._nexts[key] = (own, *others)
+        return list(self._nexts[key])
+
+    def _next(self, type_: str, writer: str, name: str, descriptor: str) -> str | None:
+        """The class `super().name` written in `writer` finds the method on for a `type_`; the
+        one the order left the workspace at where no class before it has the method."""
+        linear = self._linear(type_, set())
+        if linear is None or writer not in linear:
+            return None
+        found, unread = self._c3_search(linear[linear.index(writer) + 1 :], name, descriptor)
+        return found or unread
+
+    def _beside(self, owner: str, name: str, descriptor: str) -> tuple[str, ...]:
+        """The bodies a class below `owner` takes from a parent that is not below it: in `class
+        Both(Mixin, Base)`, a call through `Base` runs `Mixin`'s method on a `Both`. Never a
+        constructor: a class takes its own arguments there, so what `kind: type[Base]` is called
+        with says nothing of what the constructor of a parent beside `Base` is given."""
+        if name in NOT_INHERITED:
+            return ()
+        key = (owner, name, descriptor)
+        if key not in self._besides:
+            below = self.subtypes.get(owner, ())
+            types = (self.resolve(one, name, descriptor)[0] for one in below)
+            declaring = dict.fromkeys(one for one in types if one is not None)
+            self._besides[key] = tuple(
+                body
+                for one in declaring
+                for body in self.bodies.get(method_descriptor(one, name, descriptor), ())
+            )
+        return self._besides[key]
 
 
 def dispatch_of(workspace: Workspace) -> Dispatch:
@@ -539,6 +657,7 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
     capability or reads a catalog. The lookup rule is the module fact's own."""
     ancestors, scanned = ancestry_of(workspace)
     bodies = _bodies_by_descriptor(workspace)
+    headers = [str(row["symbol"]) for row in workspace.query("type_headers")]
     return Dispatch(
         bodies=bodies,
         declared=_declared(workspace),
@@ -550,11 +669,17 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
         parents_unread=frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("parents_unread")
         ),
-        headers=frozenset(
-            bare_descriptor(str(row["symbol"])) for row in workspace.query("type_headers")
-        ),
+        own_modules=_own_modules(workspace),
+        headers=frozenset(bare_descriptor(symbol) for symbol in headers),
+        platform=frozenset(bare_descriptor(s) for s in headers if not names_a_package(s)),
         header_names=_header_names(workspace),
     )
+
+
+def _own_modules(workspace: Workspace) -> frozenset[str]:
+    modules = {str(row["symbol"]) for row in workspace.query("module_types")}
+    own = modules.intersection(str(row["symbol"]) for row in workspace.query("own_types"))
+    return frozenset(bare_descriptor(symbol) for symbol in own)
 
 
 def _header_names(workspace: Workspace) -> dict[str, frozenset[str]]:

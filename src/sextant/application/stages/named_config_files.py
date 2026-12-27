@@ -3,7 +3,7 @@
 
 Which libraries name a file, which class-body field holds the call, which calls count and which
 argument carries the name are catalog data (`config_model.settings_form` and the
-`from_argument` entry of `config_model.sources`); nothing here names a framework. A file is
+`arg` entry of `config_model.sources`); nothing here names a framework. A file is
 named only when the argument is a string (or a tuple of strings) written in the call itself — a
 name reached through a variable is a value this stage will not guess, so no file is opened (the
 field that reads it says `external`, naming the expression, in the pass that has the call).
@@ -18,7 +18,6 @@ from pathlib import Path
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.detector import ModuleModel
-from sextant.application.resolve.base.settings_fields import config_call_forms
 from sextant.application.resolve.rules.config import FROM_ARGUMENT
 from sextant.domain.factfile import read_fact_tree
 from sextant.domain.facts import CallArgument, CallSiteFact, FieldWriteFact
@@ -44,7 +43,7 @@ def named_config_files(
     (a later one overrides an earlier one, so the order is the precedence), each once. The walk's
     exclusions all still hold except the dotenv shapes themselves (`matches_beyond_dotenv`)."""
     selected = [
-        (source[FROM_ARGUMENT], form)
+        (source[FROM_ARGUMENT]["keyword"], form)
         for catalog in catalogs
         if (form := catalog.config_model.get("settings_form"))
         and not set(catalog.detect_coordinates).isdisjoint(module.dependency_coordinates)
@@ -54,7 +53,6 @@ def named_config_files(
     found: list[Path] = []
     for keyword, form in selected:
         field = f"#{form['config_field']}."
-        calls = {pair for dotted in form["config_call"] for pair in config_call_forms(dotted)}
         token = f'"keyword":"{keyword}"'.encode()
         for _, document, facts in read_fact_tree(fact_root, containing=token):
             if document.origin is not None or document.header_only:
@@ -63,7 +61,7 @@ def named_config_files(
             made = {
                 (fact.caller, fact.result if fact.result is not None else fact.receiver): fact
                 for fact in facts
-                if isinstance(fact, CallSiteFact) and (fact.target.owner, fact.target.name) in calls
+                if isinstance(fact, CallSiteFact)
             }
             for fact in facts:
                 if not (isinstance(fact, FieldWriteFact) and fact.field.endswith(field)):

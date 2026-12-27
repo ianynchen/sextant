@@ -37,7 +37,7 @@ def request_flow_of(
     names = {name for _, name in named}
     reads: dict[tuple[str, int], int] = {}
     # A read whose value is only compared with written texts (`request.method == "POST"`,
-    # `call_site.compared_with`), and the parameters a body hands to a value it calls.
+    # `call_site.compared_to`), and the parameters a body hands to a value it calls.
     compared: dict[tuple[str, int], int] = {}
     handed: set[tuple[str, int]] = set()
     texts: dict[tuple[str, int], tuple[int, tuple[str, ...]]] = {}
@@ -59,21 +59,16 @@ def request_flow_of(
                 )
             )
         ):
-            (compared if site.get("compared_with") else reads).setdefault(
-                (method, int(str(on))), ordinal
-            )
-            written = site.get("compared_with")
-            other = site.get("compared_to")
+            held = site.get("compared_to")
+            other = json.loads(held) if isinstance(held, str) else held
+            written = _texts_of(other)
+            (compared if written else reads).setdefault((method, int(str(on))), ordinal)
+            # A test names the read by its result (`guards[].value`).
+            read = (method, _value_id(site.get("result")))
             if written:
-                texts[(method, ordinal)] = (
-                    int(str(on)),
-                    tuple(json.loads(written) if isinstance(written, str) else written),
-                )
+                texts[read] = (int(str(on)), written)
             elif other:
-                valued[(method, ordinal)] = (
-                    int(str(on)),
-                    json.loads(other) if isinstance(other, str) else other,
-                )
+                valued[read] = (int(str(on)), other)
             else:
                 plain.add((method, int(str(on))))
         if site["name"] == "__call__":
@@ -122,6 +117,25 @@ def request_flow_of(
     )
 
 
+# The number of a read with no result, and of a test that names no value: neither is one of the
+# other's, nor the number 0, which the first value of a body has.
+_NO_RESULT, _NO_VALUE = -1, -2
+
+
+def _value_id(held: object, absent: int = _NO_RESULT) -> int:
+    return absent if held is None else int(str(held))
+
+
+def _texts_of(value: Mapping[str, Any] | None) -> tuple[str, ...]:
+    """The written texts `value` (`call_site.compared_to`) is: one, or an array of them; none
+    for any other value."""
+    if value is None:
+        return ()
+    held = value.get("elements") or () if value.get("kind") == "array" else (value,)
+    texts = tuple(str(one.get("value")) for one in held if one.get("kind") == "string")
+    return texts if len(texts) == len(held) else ()
+
+
 def wrapper_methods(
     captures: Mapping[str, Any], context: "DeriveContext"
 ) -> tuple[str, tuple[str, ...]] | None:
@@ -129,7 +143,7 @@ def wrapper_methods(
     for some methods only, and those methods (approved 2026-12-01, decisions 2 and 3 of the
     method test, option A): every call in the wrapper's body that hands its request on (a call
     of a value with the request as an argument) runs under a test of the request's method
-    against written texts (`guards[].compares`, `compared_with`), `if request.method !=
+    against written texts (`guards[].value`, `compared_to`), `if request.method !=
     "POST": return ...; return f(request)`, or against a value the walk reads as written texts
     on the handler's path (`compared_to`: `request.method in methods`, each decorator call's
     own list). A test that holds where the method is one of its texts allows those; one that
@@ -213,10 +227,10 @@ def _let_through(
         positive: list[str] | None = None
         removed: set[str] = set()
         for guard in guards:
-            key = (body, int(guard["compares"])) if "compares" in guard else None
-            read = flow.texts.get(key) if key is not None else None
-            value = flow.named.get(key) if key is not None else None
-            if key is not None and guard.get("member") is None and tested:
+            key = (body, _value_id((guard.get("value") or {}).get("source"), _NO_VALUE))
+            read, value = flow.texts.get(key), flow.named.get(key)
+            when = guard.get("when")
+            if guard.get("value") and when is None and tested:
                 # A test of several parts on this hand-over, in a body that compares the
                 # method: the scanner names one of the parts, so the method may be another.
                 return None
@@ -225,7 +239,7 @@ def _let_through(
             texts = read[1] if read is not None else _compared_texts(body, value, context, path)
             if texts is None:
                 return None
-            if guard["holds"] == guard["member"]:
+            if guard["holds"] == (when == "one_of"):
                 positive = [
                     text for text in (texts if positive is None else positive) if text in texts
                 ]

@@ -18,6 +18,7 @@ import pytest
 from resolving import value_index
 
 from sextant.application.ports.catalogs import Catalog, CatalogSource
+from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
 from sextant.application.resolve import base
 from sextant.application.resolve.base.run import Resolve
@@ -31,6 +32,7 @@ from sextant.application.resolve.values import (
     PRODUCER,
     READ_CALLERS,
     RECEIVER,
+    core,
     producer_paths,
     writes,
 )
@@ -38,6 +40,7 @@ from sextant.application.resolve.values.core import suffixes, suffixes_kept
 from sextant.application.resolve.values.parameter_markers import parameter_values
 from sextant.domain.factfile import write_fact_file
 from sextant.domain.facts import Document, ModuleFact
+from sextant.domain.symbols import bare_descriptor
 from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
 from sextant.ingress.extract.python.scanner import PythonScanner
 from sextant.resources import catalogs_dir
@@ -63,16 +66,38 @@ class _NoCatalogs(CatalogSource):
         return []
 
 
+def _installed(tmp_path: Path, files: dict[str, str]) -> tuple[LibraryRoot, ...]:
+    """The library `shelf`, whose files are the ones of `files` named `site/...`; none
+    without one."""
+    site = tmp_path / "site"
+    listed = [name.removeprefix("site/") for name in files if name.startswith("site/")]
+    if not listed:
+        return ()
+    info = site / "shelf-1.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: shelf\nVersion: 1\n\n", encoding="utf-8"
+    )
+    (info / "RECORD").write_text("".join(f"{name},,\n" for name in listed), encoding="utf-8")
+    return (LibraryRoot(coordinate="shelf", version="1", archive=site),)
+
+
 def _facts(tmp_path: Path, files: dict[str, str]) -> Path:
     source = tmp_path / "src"
     for name, text in files.items():
-        path = source / "app" / name
+        path = tmp_path / name if name.startswith("site/") else source / "app" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    libraries = _installed(tmp_path, files)
     facts = tmp_path / "facts"
     PythonScanner().scan(
         ScanRequest(
-            module_id="shop", coordinates="shop", version="1", classes_dir=source, out_dir=facts
+            module_id="shop",
+            coordinates="shop",
+            version="1",
+            classes_dir=source,
+            out_dir=facts,
+            dependency_archives=libraries,
         )
     )
     module = Document(
@@ -100,6 +125,8 @@ def _facts(tmp_path: Path, files: dict[str, str]) -> Path:
                 source_roots=["src"],
                 output_dirs=["src"],
                 lookup="c3",
+                dependency_coordinates=[one.coordinate for one in libraries],
+                dependency_versions={one.coordinate: one.version for one in libraries},
             )
         ],
     )
@@ -1257,8 +1284,8 @@ def test_a_type_of_x_value_is_the_class_so_syntax_calls_reach_no_instance_method
 
 
 def test_a_module_alias_of_a_class_is_the_class_too(tmp_path: Path):
-    """`Alias = Repo` in a third file: a read of `Alias` takes that write, which names the
-    class, so `Alias[User]` is a type form on that arm too."""
+    """`Alias = Repo` in a third file: `Alias` is the class, so `Alias[User]` is a type form
+    of it."""
     workspace = _resolved(
         tmp_path,
         {
@@ -1273,10 +1300,12 @@ def test_a_module_alias_of_a_class_is_the_class_too(tmp_path: Path):
             ),
         },
     )
-    site = _site(workspace, "app/run#f(sig_dd69782a).", "__getitem__")
-    assert [(row["owner"], row["reason"]) for row in _bound(workspace, site)] == [
-        (None, "not_readable")
-    ]
+    site = _site(workspace, "app/run#f(sig_dd69782a).", "__class_getitem__")
+    assert "app/models/Repo#__class_getitem__(sig_dd69782a)." in {
+        str(row["target"])
+        for row in workspace.query("call_edges")
+        if (row["caller"], row["ordinal"]) == site
+    }
     assert _GETITEM not in {str(row["callee"]) for row in workspace.query("call_edges")}
     workspace.close()
 
@@ -2135,3 +2164,182 @@ def test_a_class_an_exact_type_test_ruled_out_comes_back_where_a_subclass_exists
     ]
     assert _owners_at(workspace, "app/a#g(sig_dd69782a).", "get") == ["app/a/Other#"]
     workspace.close()
+
+
+def test_a_call_no_object_reaches_says_so(tmp_path: Path):
+    """Where the tests before a call rule out each class its receiver can be, no path reaches
+    it: the site has a row that says why it has no target."""
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": "class One:\n    def go(self): ...\n"
+            "def make():\n    return One()\n"
+            "def f():\n    one = make()\n    if isinstance(one, One):\n        return\n"
+            "    one.go()\n",
+        },
+    )
+    sites = {
+        (row["caller"], row["ordinal"])
+        for row in workspace.query("call_sites")
+        if row["name"] == "go"
+    }
+    assert [
+        (row["owner"], row["resolution"], row["reason"], row["detail"])
+        for row in workspace.query("bound_receivers")
+        if (row["caller"], row["ordinal"]) in sites
+    ] == [
+        (
+            None,
+            "unresolved",
+            "not_readable",
+            (
+                "no object reaches the receiver of go: "
+                "the tests before the call rule out each class it can be"
+            ),
+        )
+    ]
+    workspace.close()
+
+
+_PLATFORM = """
+from collections.abc import Iterator
+class One:
+    def go(self): ...
+class Two:
+    def go(self): ...
+class Feed(Iterator[Two]):
+    def __next__(self) -> Two:
+        return Two()
+class Sized(dict[str, One]):
+    def __setitem__(self, key: str, value: One) -> None: ...
+ONES: tuple[One, ...] = (One(), One())
+def loop():
+    for one in ONES:
+        one.go()
+def fill(held: dict[str, One]):
+    held["a"] = One()
+def own(feed: Feed):
+    next_one = feed.__next__()
+    next_one.go()
+"""
+
+
+@pytest.mark.parametrize(
+    ("caller", "name", "callees"),
+    [
+        # `tuple.__iter__` makes the iterator, so the module's one iterator is not what runs.
+        ("loop", "__next__", [None]),
+        ("loop", "go", ["app/a/One#go"]),
+        ("fill", "__setitem__", ["builtins/dict#__setitem__"]),
+        # A call through the module's own class still runs its method.
+        ("own", "__next__", ["app/a/Feed#__next__"]),
+        ("own", "go", ["app/a/Two#go"]),
+    ],
+)
+def test_a_call_through_a_platform_type_does_not_list_the_modules_overrides(
+    tmp_path: Path, caller: str, name: str, callees: list[str | None]
+):
+    """The platform's types are read as signatures, never as code, so which class made the
+    object is not known: the call ends at the type it names, as it does on the JVM (OI-17)."""
+    workspace = _resolved(tmp_path, {"a.py": _PLATFORM})
+    edges = _edges(workspace, _site(workspace, f"app/a#{caller}(sig_dd69782a).", name))
+    workspace.close()
+    assert [
+        None if row["callee"] is None else bare_descriptor(str(row["callee"])).split("(")[0]
+        for row in edges
+    ] == callees
+    assert {str(row["resolution"]) for row in edges} == {"resolved"}
+
+
+_NAMED_CLASS = {
+    "a.py": """
+class Base:
+    def __init__(self): ...
+    def go(self): ...
+    @classmethod
+    def make(cls): ...
+class Sub(Base):
+    def __init__(self): ...
+    def go(self): ...
+    @classmethod
+    def make(cls): ...
+""",
+    "b.py": """
+from app.a import Base, Sub
+class Mine(Base):
+    def __init__(self):
+        Base.__init__(self)
+    def go(self):
+        Base.go(self)
+def named():
+    Base.make()
+def held():
+    kept = Base
+    kept.make()
+def given(kind: type[Base]):
+    kind.make()
+def either(held):
+    held.go()
+def calls():
+    either(Base)
+    either(Base())
+""",
+}
+
+
+@pytest.mark.parametrize(
+    ("caller", "name", "callees"),
+    [
+        ("Mine#<init>", "<init>", ["Base#<init>"]),
+        ("Mine#go", "go", ["Base#go"]),
+        ("#named", "make", ["Base#make"]),
+        ("#held", "make", ["Base#make"]),
+        # A `type[Base]` can be any class below it, and an object of `Base` too.
+        ("#given", "make", ["Base#make", "Sub#make"]),
+        ("#either", "go", ["Base#go", "Sub#go", "Mine#go"]),
+    ],
+)
+def test_a_method_called_on_a_named_class_runs_that_classs_own(
+    tmp_path: Path, caller: str, name: str, callees: list[str]
+):
+    """`Base.go(self)` names the class whose `go` runs, as a static call does: no override."""
+    workspace = _resolved(tmp_path, _NAMED_CLASS)
+    prefix = "app/b" if caller.startswith("#") else "app/b/"
+    edges = _edges(workspace, _site(workspace, f"{prefix}{caller}(sig_dd69782a).", name))
+    workspace.close()
+    found = [bare_descriptor(str(row["callee"])).split("(")[0].split("/")[-1] for row in edges]
+    assert sorted(found) == sorted(callees)
+    # A method that hands `self` to its parent's calls it as `super()` does.
+    kind = "special" if caller.startswith("Mine") else "virtual"
+    assert {row["invoke_kind"] for row in edges} == {kind}
+
+
+def test_an_attribute_changed_by_a_method_many_classes_write_is_read_once_per_class(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """`self.held = self.change(self.held)`, `change` written in six classes below: the body of
+    `change` is left where its parameter is the argument at the call, so what was changed before
+    is read once for each class, not once for each order of them (34,125 computes)."""
+    computes = [0]
+    compute = core.Walk._compute
+
+    def counted(self, position, trail, frames):  # type: ignore[no-untyped-def]
+        computes[0] += 1
+        return compute(self, position, trail, frames)
+
+    monkeypatch.setattr(core.Walk, "_compute", counted)
+    change = "    def change(self, held):\n        return held\n"
+    hub = (
+        "class One:\n    def go(self): ...\n"
+        "class Hub:\n    def __init__(self, held=None):\n        self.held = held\n"
+        "    def save(self):\n        self.held = self.change(self.held)\n        self.held.go()\n"
+        f"{change}"
+    )
+    below = "".join(f"class Low{one}(Hub):\n{change}" for one in range(6))
+    files = {"a.py": f"{hub}{below}def run():\n    Hub(One()).save()\n"}
+    workspace = _resolved(tmp_path, files)
+    site = _site(workspace, "app/a/Hub#save(sig_dd69782a).", "go")
+    targets = {str(row["target"]).split("#")[0] for row in _edges(workspace, site)}
+    workspace.close()
+    assert targets == {"app/a/One"}
+    assert computes[0] < 200

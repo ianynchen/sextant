@@ -12,6 +12,7 @@ import pytest
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
+from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import read_fact_tree
 from sextant.domain.facts import (
     CallArgument,
@@ -663,6 +664,39 @@ def test_a_reexport_is_followed_into_an_installed_distribution_not_declared(tmp_
     )
 
 
+def test_a_library_asked_first_for_a_second_name_still_reads_what_it_imports(tmp_path: Path):
+    """`Item`'s parent comes from a distribution the project does not declare. The first question
+    is whether `Item` is a second name for a type: the names of its file are bound then, and the
+    parent is still read, so the class `Item` inherits `size` from is known."""
+    site = tmp_path / "site"
+    shelf = _install(
+        site,
+        "shelf",
+        "1.0",
+        {
+            "shelf/py.typed": "",
+            "shelf/__init__.py": ("from mixins import Sized\nclass Item(Sized): ...\nBox = Item\n"),
+        },
+    )
+    _install(
+        site,
+        "mixins",
+        "1.0",
+        {
+            "mixins/py.typed": "",
+            "mixins/__init__.py": "from .sized import Sized\n",
+            "mixins/sized.py": "class Sized:\n    size: int\n",
+        },
+    )
+    libraries = Libraries((shelf,), typeshed_dir())
+
+    second = libraries.alias(Target("shelf", "Box"))
+
+    assert second is not None and second.typed.symbol == "shelf/Item#"
+    found = libraries.attribute_type(second.typed, "size")
+    assert found is not None and found[0] == "mixins/sized/Sized#"
+
+
 def test_an_unpacked_argument_list_leaves_the_closed_list(tmp_path: Path):
     """`*args` and `**options` make the arguments' number and names unknown, so the
     overloads the count would choose between are all left."""
@@ -1015,7 +1049,13 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
     # some names by `sys.version_info`, which is read for the Python running the scan, so the
     # set has a part per Python: 3.12 takes `TypeVar`/`deprecated` from `typing_extensions`,
     # and only 3.14's stubs reach the coroutine and generator classes.
+    # `ReadableBuffer: TypeAlias = Buffer` is `Buffer`, which `bytes`' written methods take.
+    # The modules are those whose functions the read bodies' functions call or are given to
+    # (`@overload`).
     common = {
+        "typing#",
+        "typing_extensions#",
+        "_collections_abc/Buffer#",
         "_collections_abc/dict_items#",
         "_collections_abc/dict_keys#",
         "_collections_abc/dict_values#",
@@ -1081,6 +1121,10 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
             "warnings/deprecated#",
         },
         (3, 14): {
+            # What a listed callable takes (`__annotate__: Callable[[Format], ...]`).
+            "annotationlib/Format#",
+            "enum/IntEnum#",
+            "enum/ReprEnum#",
             "types/CoroutineType#",
             "types/GeneratorType#",
             "typing/Awaitable#",
@@ -1096,7 +1140,11 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         pytest.fail(f"record this closure for Python {python}: typeshed reads it by version")
     extra = {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols
     assert extra == common | by_python[python]
-    assert all(fact.methods is None for fact in whole[1] if isinstance(fact, TypeHeaderFact))
+    assert all(
+        fact.methods is None
+        for fact in whole[1]
+        if isinstance(fact, TypeHeaderFact) and fact.construct_kind != ConstructKind.MODULE
+    )
     bodies = {
         bare_descriptor(fact.symbol): fact.methods
         for fact in statements[1]
@@ -1290,6 +1338,32 @@ def test_int_enum_and_int_flag_headers_follow_the_running_python(tmp_path: Path)
         "enum/IntFlag#": ["builtins/int#", "enum/ReprEnum#", "enum/Flag#"],
     }
     assert not [line for line in report.uncovered if line.startswith("enum.")]
+
+
+@pytest.mark.parametrize(
+    "bases", ["Base[Fan]", "Other, Base[Fan]", "Base[list[Fan]]", "Base['Fan']", "Base[Fan | None]"]
+)
+def test_a_type_argument_of_a_written_base_gets_a_header(tmp_path: Path, bases: str):
+    """`class Mine(Base[Fan])` names `Fan` as `def f(x: Fan)` does."""
+    models = _install(
+        tmp_path / "site",
+        "models",
+        "1.0",
+        {
+            "models/py.typed": "",
+            "models/__init__.py": "from .model import *\n",
+            "models/model.py": "class Info: ...\nclass Fan(Info):\n    speed: int = 0\n",
+        },
+    )
+    text = (
+        "from typing import Generic, TypeVar\nfrom models import Fan\nT = TypeVar('T')\n"
+        "class Other: ...\nclass Base(Generic[T]):\n    info: T\n"
+        f"class Mine({bases}): ...\n"
+    )
+
+    _, tree = _scan(tmp_path, {"app/m.py": text}, (models,))
+
+    assert {"models/model/Fan#", "models/model/Info#"} <= _library_symbols(tree).keys()
 
 
 def test_a_library_class_whose_bases_are_not_all_read_gets_no_header(tmp_path: Path):

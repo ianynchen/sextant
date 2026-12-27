@@ -20,7 +20,7 @@ from sextant.domain.symbols import (
     names_a_type,
     without_type_marker,
 )
-from sextant.domain.type_solving import solve_type_variables
+from sextant.domain.type_solving import CALLABLE_TYPES, solve_type_variables
 from sextant.ingress.extract.python.calls import CALL, INIT, UNPACKED_POSITIONAL, Callee
 from sextant.ingress.extract.python.class_hierarchy import (
     ClassShape,
@@ -74,6 +74,16 @@ class WrittenReturns:
         if callee.target.name == INIT and callee.invoke_kind == "virtual" and owner is not None:
             # A class object called: an instance of its class (a subclass's, maybe).
             return TypeRef(symbol=owner)
+        written = callee.typed
+        if (
+            callee.target.name == CALL
+            and written is not None
+            and written.symbol in CALLABLE_TYPES
+            and written.arguments
+        ):
+            # A value written `Callable[..., R]`: calling it gives `R`.
+            given = _call_gives(CallableType(None, written.arguments[-1]), arguments, scope, types)
+            return TypeRef(symbol=given) if isinstance(given, str) else given
         if owner is None and callee.target.name == CALL and callee.receiver is not None:
             called = scope.body.callables.get(callee.receiver)
             given = None if called is None else _call_gives(called, arguments, scope, types)

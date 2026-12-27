@@ -29,6 +29,8 @@ from dataclasses import dataclass, field, replace
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
+from sextant.domain.type_solving import CALLABLE_TYPES
+from sextant.ingress.extract.python.class_hierarchy import Alias, is_variable
 from sextant.ingress.extract.python.imports import ModuleIndex, is_typing, resolve
 from sextant.ingress.extract.python.name_sources import Binding, Target
 from sextant.ingress.extract.python.type_refs import (
@@ -322,27 +324,54 @@ def _read(
         return _subscript(node, scope, depth, reading)
     if isinstance(node, ast.Name | ast.Attribute):
         targets = scope.lookup(node)
-        if len(targets) == 1:
-            return _named(targets[0], scope, depth, reading)
-        return (
-            union_of([_named(target, scope, depth, reading) for target in targets])
-            if targets
-            else None
-        )
+        found = [_bare(_named(target, scope, depth, reading)) for target in targets]
+        return found[0] if len(found) == 1 else union_of(found) if found else None
     return None
+
+
+def _bare(named: Alias | None) -> TypeRef | None:
+    """The type a name written with no arguments is: a type variable is written as one, and one
+    left open in an alias is `Any` (`Alias.given`)."""
+    if named is None or is_variable(named.typed):
+        return None if named is None else named.typed
+    return named.given([])
+
+
+def is_annotated(written: ast.expr | None, scope: TypeScope) -> bool:
+    """Whether `written` is `Annotated[X, ...]`."""
+    return isinstance(written, ast.Subscript) and any(
+        is_typing(target, "Annotated") for target in scope.lookup(written.value)
+    )
+
+
+def alias_type(target: Target, scope: TypeScope) -> Alias | None:
+    """The type the alias or type variable `target` of this scope's file is, its own type
+    variables left open for the arguments a use of it writes."""
+    return _named(target, scope, _DEPTH, frozenset())
 
 
 def _named(
     target: Target, scope: TypeScope, depth: int, reading: frozenset[Target]
-) -> TypeRef | None:
+) -> Alias | None:
+    found = _written_as(target, scope, depth, reading)
+    return Alias(found) if isinstance(found, TypeRef) else found
+
+
+def _written_as(
+    target: Target, scope: TypeScope, depth: int, reading: frozenset[Target]
+) -> TypeRef | Alias | None:
     if target.kind == "type_variable" and target.member is not None:
         return TypeRef(symbol=target.member.rpartition(".")[2])
-    if target.kind == "type_alias" and target.alias_of is not None:
+    if target.kind in ("type_alias", "variable") and target.alias_of is not None:
         if target in reading:
+            if target.kind == "variable":
+                return None
             # An alias that names itself on the path (`X = list[X]`) is written as the code
             # writes it, its name: reading it again repeats it without end.
             return known(type_symbol(target))
-        return _read(target.alias_of, scope, depth - 1, reading | {target})
+        inside = scope.with_type_parameters(list(target.type_parameters))
+        typed = _read(target.alias_of, inside, depth - 1, reading | {target})
+        return None if typed is None else Alias(typed, _declared(target.type_parameters))
     if target.kind in ("variable", "function", "new_class"):
         return None
     headers = scope.index.headers
@@ -377,6 +406,11 @@ def _named(
         return known(scope.self_type) if scope.self_type is not None else None
     if target.module == BUILTINS and target.member == "None":
         return known(NONE, nullable=True)
+    libraries = scope.index.libraries
+    if target.kind is None and libraries is not None and not scope.index.owns(target.module):
+        second = libraries.alias(target)
+        if second is not None:
+            return second
     return known(type_symbol(target))
 
 
@@ -415,6 +449,20 @@ def _subscripted(
     base = _named(target, scope, depth, reading)
     if base is None:
         return None
+    if base.typed.symbol in CALLABLE_TYPES and not base.typed.arguments:
+        # `Callable[[P], R]`: its parameters, then what calling it gives; `R` alone where the
+        # parameters are not listed (`...`, a `ParamSpec`).
+        listed = written[0].elts if len(written) == 2 and isinstance(written[0], ast.List) else []
+        taken = [_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY) for p in listed]
+        gives = _read(written[-1], scope, depth - 1, reading)
+        if gives is None:
+            return base.given([*taken, TypeRef(symbol=ANY)] if taken else [])
+        return base.given([*taken, gives])
+    if base.parameters is not None:
+        # Each argument has its own parameter, a list of types or `...` one too (`X[A, ..., B]`).
+        return base.given(
+            [_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY) for p in written]
+        )
     arguments = [
         _read(part, scope, depth - 1, reading)
         for part in written
@@ -423,8 +471,19 @@ def _subscripted(
     # An argument the file does not name drops every argument, as an erased type does:
     # a partial list would put a known type at the wrong position.
     if any(argument is None for argument in arguments):
-        return base
-    return base.model_copy(update={"arguments": arguments})
+        return base.given([])
+    return base.given([argument for argument in arguments if argument is not None])
+
+
+def _declared(written: tuple[ast.type_param, ...]) -> tuple[str, ...] | None:
+    """The type parameters a type statement declares, in order: None where it declares none, and
+    empty where one takes any number of types (`type X[*Ts] = ...`), so no argument has a known
+    place."""
+    if not written:
+        return None
+    if any(isinstance(one, ast.TypeVarTuple) for one in written):
+        return ()
+    return tuple(type_parameter_name(one) for one in written)
 
 
 def alternatives(node: ast.expr) -> list[ast.expr]:

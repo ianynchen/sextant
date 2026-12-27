@@ -5,12 +5,14 @@ Users(list[User])`): `substitute` and `Hierarchy`, the typing specification's ru
 generic classes, read by the scanner to type what a library method returns (OI-324).
 """
 
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass
 
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
+from sextant.domain.type_solving import CALLABLE_TYPES
 from sextant.ingress.extract.python.type_refs import (
+    ANY,
     NONE,
     TUPLE,
     UNION,
@@ -41,10 +43,44 @@ class ClassShape:
     properties: frozenset[str] = frozenset()
     # The written default of each of `parameters` (PEP 696), None where it writes none.
     defaults: tuple[TypeRef | None, ...] = ()
+    # Whether the statement writes `Protocol` as a base: any class with its methods fits it.
+    protocol: bool = False
 
 
 def is_variable(written: TypeRef) -> bool:
     return not names_a_type(written.symbol)
+
+
+def variables(types: Iterable[TypeRef]) -> list[str]:
+    """The type variables `types` name, each once, in the order they appear."""
+    found: list[str] = []
+    for written in types:
+        found += [written.symbol] if is_variable(written) else variables(written.arguments)
+    return list(dict.fromkeys(found))
+
+
+@dataclass(frozen=True)
+class Alias:
+    """The type `typed` a name is written to be. `parameters` are the type variables its own
+    statement declares, in order (`type Pair[K, V] = dict[V, K]`), None where it declares none
+    (`Lists = list[T]`, a class)."""
+
+    typed: TypeRef
+    parameters: tuple[str, ...] | None = None
+
+    def given(self, arguments: list[TypeRef]) -> TypeRef:
+        """The type where the name is written with `arguments`: they fill the declared
+        parameters, else the type variables in the order they appear (`Lists[One]`), and one
+        with no argument is `Any` (the typing specification's generic aliases). A type with no
+        variable that writes no arguments either (`Store = dict`) takes them itself."""
+        free = variables([self.typed])
+        if not free:
+            plain = arguments and self.parameters is None and not self.typed.arguments
+            return self.typed.model_copy(update={"arguments": arguments}) if plain else self.typed
+        listed = free if self.parameters is None else self.parameters
+        unknown = {name: TypeRef(symbol=ANY) for name in free}
+        given = dict(zip(listed, arguments, strict=False))
+        return substitute(self.typed, unknown | given) or self.typed
 
 
 def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | None:
@@ -73,6 +109,11 @@ def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | No
     if not written.arguments:
         return written
     arguments = [substitute(argument, mapping) for argument in written.arguments]
+    if written.symbol in CALLABLE_TYPES:
+        # Of its parameters and what calling it gives, one left unfilled says nothing of the
+        # others. A callable that lists no parameters is what it gives alone.
+        listed = len(arguments) > 1
+        arguments = [one or TypeRef(symbol=ANY) if listed else one for one in arguments]
     if any(argument is None for argument in arguments):
         return written.model_copy(update={"arguments": []})
     if all(new is old for new, old in zip(arguments, written.arguments, strict=True)):

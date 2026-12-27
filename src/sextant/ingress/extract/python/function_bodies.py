@@ -20,6 +20,11 @@ from sextant.ingress.extract.python.imports import bind_names, is_typing
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.name_sources import Binding
 from sextant.ingress.extract.python.names import Names, reference
+from sextant.ingress.extract.python.place_types import (
+    expect,
+    listed_parameters,
+    takes_a_type,
+)
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reachability import falls_through, is_stub_body
 from sextant.ingress.extract.python.reading import FileState, Reading
@@ -81,6 +86,10 @@ class FunctionBodies:
             frame=frame,
             super_owner=scope.super_owner if receiver_taken else None,
         )
+        returned = None if node.returns is None else type_ref(node.returns, types)
+        for one in own_nodes(node.body) if returned is not None else ():
+            if isinstance(one, ast.Return) and one.value is not None and takes_a_type(one.value):
+                expect(one.value, returned, self._state.expected)
         self._reading.read(node.body, inner)
         if frame.generator:
             self.write_return(UNKNOWN, inner)
@@ -278,10 +287,10 @@ class FunctionBodies:
         for argument, default in zip(
             positional[len(positional) - len(written.defaults) :], written.defaults, strict=True
         ):
-            defaults[argument.arg] = self._reading.value(default, scope)
+            defaults[argument.arg] = self._default(argument, default, scope)
         for keyword, given in zip(written.kwonlyargs, written.kw_defaults, strict=True):
             if given is not None:
-                defaults[keyword.arg] = self._reading.value(given, scope)
+                defaults[keyword.arg] = self._default(keyword, given, scope)
         annotated: dict[str, CallArgument] = {}
         everyone = [*positional, written.vararg, *written.kwonlyargs, written.kwarg]
         for parameter in everyone:
@@ -290,6 +299,11 @@ class FunctionBodies:
                 if value is not None:
                     annotated[parameter.arg] = value
         return ParameterValues(defaults, annotated)
+
+    def _default(self, argument: ast.arg, default: ast.expr, scope: Scope) -> CallArgument:
+        if argument.annotation is not None and takes_a_type(default):
+            expect(default, type_ref(argument.annotation, scope.types), self._state.expected)
+        return self._reading.value(default, scope)
 
     def annotation_value(self, annotation: ast.expr, scope: Scope) -> CallArgument | None:
         """An annotation's value where it is not a plain type (N2): an `Annotated[...]` is the
@@ -333,17 +347,27 @@ class FunctionBodies:
         scope.body.lambdas += 1
         descriptor = method_descriptor(scope.owner, name, PY_SIGNATURE)
         self.method_known(descriptor, scope.owner, name)
+        # The types its place gives its parameters, which a `lambda` cannot write (`place_types`).
+        listed = listed_parameters(self._state.expected.get(id(node)))
+        placed = {
+            argument.arg: typed
+            for argument, typed in zip(
+                [*node.args.posonlyargs, *node.args.args], listed, strict=False
+            )
+            if names_a_type(typed.symbol) and typed.symbol != ANY
+        }
         self._state.symbol(
             descriptor,
             ConstructKind.METHOD,
             scope.owner,
             node.lineno,
             node.end_lineno or node.lineno,
-            signature=signature(node, scope.types, skip_first=False, values=values),
+            signature=signature(node, scope.types, skip_first=False, values=values, placed=placed),
             modifiers={"abstract": False, "static": True, "varargs": node.args.vararg is not None},
         )
         made = self.closure(node, descriptor, scope)
         frame = self._frame(node.args, [], scope, scope.types, name, receiver_taken=False)
+        frame.declared.update(placed)
         self._hold_captured(node, frame)
         inner = Scope(
             owner=scope.owner,

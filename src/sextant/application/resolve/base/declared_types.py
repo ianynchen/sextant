@@ -22,9 +22,22 @@ from sextant.domain.symbols import (
 
 # A descriptor's method (`written_types.TypeReads.plain_attribute`).
 GET = "__get__"
+_NONE = "builtins/None#"
 # The written types that name a callable (D00 §5a), which a descriptor's constructor takes
 # where it wraps a function (task 9c re-review N1).
 _CALLABLES = frozenset({"typing/Callable#", "collections/abc/Callable#"})
+# What a parameter that gathers arguments holds them in, by its kind (D00 §5a).
+_GATHERING = {"var_positional": "builtins/tuple#", "var_keyword": "builtins/dict#"}
+_UNPACK = "typing/Unpack#"
+
+
+def holds_no_none(written: object) -> bool:
+    """Whether `written` is a type that holds no `None` (not `X | None`, which the scanner
+    writes as `X` marked `nullable`)."""
+    if not isinstance(written, Mapping) or written.get("nullable"):
+        return False
+    held = written.get("arguments") or [] if written.get("symbol") == UNION_TYPE else [written]
+    return all(one.get("symbol") != _NONE for one in held if isinstance(one, Mapping))
 
 
 def implementations[R: Mapping[str, Any]](rows: Sequence[R]) -> list[R]:
@@ -44,6 +57,28 @@ def _abstract(row: Mapping[str, Any]) -> bool:
     return isinstance(modifiers, dict) and bool(modifiers.get("abstract"))
 
 
+def own_overloads(
+    workspace: Workspace,
+) -> dict[tuple[str, str], tuple[tuple[tuple[Any, ...], Mapping[str, Any] | None], ...]]:
+    """Each function's `@overload` stubs the module writes, `(owner, name)`, in order, each
+    `(parameters, returns)` as `header_overloads` holds a library's."""
+    found: dict[tuple[str, str], list[tuple[tuple[Any, ...], Mapping[str, Any] | None]]] = {}
+    for row in workspace.query("method_declarations"):
+        bare = bare_descriptor(str(row["symbol"]))
+        owner = owner_of(bare)
+        if owner is None or not _abstract(row):
+            continue
+        signature = row["signature"]
+        signature = json.loads(signature) if isinstance(signature, str) else signature
+        found.setdefault((owner, method_name(bare)), []).append(
+            (
+                tuple(_parameter_entries(row)),
+                signature.get("returns") if isinstance(signature, dict) else None,
+            )
+        )
+    return {key: tuple(stubs) for key, stubs in found.items() if len(stubs) > 1}
+
+
 def written_parameter_types[R: Mapping[str, Any]](
     rows: Sequence[R],
 ) -> dict[tuple[str, int], Mapping[str, Any]]:
@@ -52,7 +87,7 @@ def written_parameter_types[R: Mapping[str, Any]](
     nothing fills), it is the union of what its `@overload` stubs write for the parameter of
     the same name (ruling R30): a keyword-only parameter at a stub's position 0 is not the
     implementation's position 0. A stub that writes no class (`Any`, a type variable) adds
-    nothing."""
+    nothing. A parameter that gathers arguments is what holds them (`_gathered`)."""
     stubs: dict[str, list[Mapping[str, Any]]] = {}
     for row in rows:
         if _abstract(row):
@@ -65,9 +100,26 @@ def written_parameter_types[R: Mapping[str, Any]](
             if not _abstract(row) and symbol in stubs and _writes_no_class(held):
                 union = _stubs_union(stubs[symbol], entry.get("name"))
                 held = held if union is None else union
+            held = _gathered(entry.get("kind"), held)
             if isinstance(held, dict):
                 found[(symbol, position)] = held
     return found
+
+
+def _gathered(kind: Any, held: Any) -> Any:
+    """The type of the value a parameter of `kind` holds, `held` its written type: the fact of
+    `*many: One` writes what each argument is, and `many` is a tuple of `One`; `**named: One` is
+    a dict of `One` by name, and `**named: Unpack[Options]` an `Options`."""
+    container = _GATHERING.get(str(kind))
+    if container is None:
+        return held
+    each = [held] if isinstance(held, dict) else []
+    if kind == "var_keyword":
+        if each and held.get("symbol") == _UNPACK and held.get("arguments"):
+            return held["arguments"][0]
+        each = [{"symbol": "builtins/str#"}, *each] if each else []
+    # Never `None`: a call that gives none leaves it empty.
+    return {"symbol": container, "arguments": each, "nullable": False}
 
 
 def _parameter_entries(row: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -134,6 +186,19 @@ def generic_bases(workspace: Workspace) -> dict[str, tuple[Mapping[str, Any], ..
         if bases:
             found[bare_descriptor(str(row["symbol"]))] = tuple(bases)
     return found
+
+
+def _given_an_object(
+    stubs: Sequence[tuple[tuple[Any, ...], Mapping[str, Any] | None]],
+) -> Mapping[str, Any] | None:
+    """What the overloads `stubs` of a `__get__` are written to return for an object, where all
+    of them that take one agree."""
+    held: list[Mapping[str, Any] | None] = []
+    for parameters, returns in stubs:
+        instance = (parameters[0].get("type") or {}) if parameters else {}
+        if instance.get("symbol") != _NONE and returns not in held:
+            held.append(returns)
+    return held[0] if len(held) == 1 else None
 
 
 def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
@@ -231,11 +296,15 @@ def descriptor_tables(workspace: Workspace) -> dict[str, Any]:
                 entry.get("returns"),
                 [one.get("type") for one in entry.get("parameters") or []],
             )
+    listed_gets = {**overloads, **own_overloads(workspace)} if conflicting & callables else {}
+    for owner in conflicting:
+        # A decorator's object is read on an object of the class it decorates a function of,
+        # as a `property` is: the overload for no object (`Hub.one`) is not the one that runs.
+        gets[owner] = (
+            _given_an_object(listed_gets.get((owner, GET), ())) if owner in callables else None
+        )
     return {
-        "descriptors": {
-            owner: (None if owner in conflicting else written, owner in callables)
-            for owner, written in gets.items()
-        },
+        "descriptors": {owner: (written, owner in callables) for owner, written in gets.items()},
         "module_types": frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("module_types")
         ),

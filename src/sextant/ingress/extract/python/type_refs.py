@@ -29,6 +29,16 @@ def known(symbol: str, *, nullable: bool = False) -> TypeRef:
     return TypeRef(symbol=symbol, nullable=nullable, nullable_resolution=NULLABILITY_RESOLVED)
 
 
+def constant_type(node: ast.Constant) -> TypeRef | None:
+    """The class of a literal the code writes; None for `...`."""
+    if node.value is None:
+        return TypeRef(symbol=NONE, nullable=True)
+    literal = type(node.value)
+    if literal in (str, int, float, bool, bytes, complex):
+        return TypeRef(symbol=f"{BUILTINS}/{literal.__name__}#")
+    return None
+
+
 def one_class(types: list[TypeRef]) -> list[TypeRef]:
     """`types` with those of one class that differ in their type arguments as that class alone
     (`dict[str, str]` and `dict` are a `dict`): what a call on any of them names. A union and a

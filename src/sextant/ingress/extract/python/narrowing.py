@@ -31,11 +31,31 @@ def narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     return found
 
 
+def hold(types: dict[str, TypeRef], frame: Frame) -> list[tuple[str, CallArgument, CallArgument]]:
+    """Give each name a test told the type of (`Narrowing.of`) that type from here on: a local
+    in its value, an attribute of the receiver in `Frame.fields`. Each local's name, its value
+    now and the one it held before."""
+    made: list[tuple[str, CallArgument, CallArgument]] = []
+    for name, typed in types.items():
+        held = frame.values.get(name)
+        if "." in name:
+            frame.fields[name.partition(".")[2]] = typed
+        elif held is not None and held is not RECEIVER:
+            frame.values[name] = narrowed(held, typed)
+            made.append((name, frame.values[name], held))
+    return made
+
+
 class _Eliminated(TypeRef):
     """What is left of a type past an exact-type test that failed (`type(x) is C`, U7): the
-    type, with the classes the test ruled out (`narrowed_exact`)."""
+    type, with the classes the test ruled out (D00 §5 `narrowed_exact`)."""
 
     _exact: tuple[str, ...] = PrivateAttr(default=())
+
+
+def ruled_out_exactly(typed: TypeRef | None) -> tuple[str, ...]:
+    """The classes an exact-type test ruled out of `typed`."""
+    return typed._exact if isinstance(typed, _Eliminated) else ()
 
 
 def unnarrow(scope: "Scope") -> None:
@@ -120,6 +140,15 @@ def classes_of_union(typed: TypeRef | None) -> tuple[str, ...] | None:
     if len(found) < 2 or any(one is None for one in found):
         return None
     return tuple(dict.fromkeys(str(one) for one in found))
+
+
+def one_of(classes: tuple[str, ...] | None) -> CallArgument | None:
+    """An object of one of `classes`, as the value a call is made on (D00 §5
+    `receiver_value`)."""
+    if classes is None:
+        return None
+    objects = [CallArgument(kind="instance", symbol=one) for one in classes]
+    return CallArgument(kind="merge", candidates=objects)
 
 
 class Narrowing:
@@ -217,9 +246,9 @@ class Narrowing:
         if not left or len(left) == len(current.arguments):
             return None
         joined = union_of(list(left))
-        # An exact test ruled out earlier still names its class: a subclass of it passes that
-        # test false and reaches here too (R29 review).
-        ruled_out = set(getattr(current, "_exact", ())) | (classes if exact else set())
+        # A class an earlier exact test ruled out is still named: an object of a subclass of it
+        # fails that test and reaches here too.
+        ruled_out = {*ruled_out_exactly(current), *(classes if exact else ())}
         if not ruled_out or joined is None:
             return joined
         eliminated = _Eliminated(**dict(joined))
@@ -263,6 +292,16 @@ class Narrowing:
         if frame is None or name not in frame.local_names or name not in frame.values:
             return None
         return name
+
+    def tested_classes(self, test: ast.expr, scope: Scope) -> tuple[ast.expr, list[str]] | None:
+        """The name one `isinstance` test reads and the classes it names (`CallGuard.classes`);
+        None for any other expression."""
+        found = self._isinstance_test(test, scope) if scope.frame is not None else None
+        if found is None or not isinstance(test, ast.Call):
+            return None
+        typed = found[1]
+        named = typed.arguments if typed.symbol == UNION else [typed]
+        return test.args[0], [str(one.symbol) for one in named]
 
     def _isinstance_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef] | None:
         """`isinstance(x, C)` on a local `x`, as `(x, C)`, or on an attribute of the receiver,

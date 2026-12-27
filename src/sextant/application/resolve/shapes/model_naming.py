@@ -5,6 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from sextant.application.resolve.base.argument_conditions import WrittenAs, condition_of
 from sextant.application.resolve.shapes.rooting import catalog_symbol
 from sextant.domain.closed_sets import Resolution
 
@@ -65,15 +66,14 @@ class Naming:
     """A shape model's call-read naming (module docstring), every dotted name converted.
 
     `name_from`/`input_name_from` are `(call, argument reference)` in written order; `defaults`
-    `(call, default references, required_when reference, equals field symbol)`; `functions` a
+    `(call, default references, required_when)`; `functions` a
     generator function's field symbol to its strategy word."""
 
     name_from: tuple[tuple[tuple[str, str], Any], ...]
     input_name_from: tuple[tuple[tuple[str, str], Any], ...]
     alias_priority: tuple[tuple[str, str], Any, int] | None
-    defaults: tuple[tuple[tuple[str, str], tuple[Any, ...], Any, str | None], ...]
+    defaults: tuple[tuple[tuple[str, str], tuple[Any, ...], WrittenAs | None], ...]
     config_field: str | None
-    config_calls: frozenset[tuple[str, str]]
     generator_arg: Any
     by_name_args: tuple[Any, ...]
     functions: Mapping[str, str]
@@ -81,11 +81,10 @@ class Naming:
     private_prefix: str | None
     # `excluded_when` (task 9 review M4, ruled 2026-11-09): the argument of a naming call, and
     # the literal it is written as, that drops the field from output. None where not declared.
-    excluded_when: tuple[Any, Any] | None = None
-    # `open_when` (task 9c, approved 2026-11-09): the configuration argument, and the literals
-    # it may be written as, that let a model take keys no field declares. None where not
-    # declared.
-    open_when: tuple[Any, frozenset[str]] | None = None
+    excluded_when: WrittenAs | None = None
+    # `open_when` (task 9c, approved 2026-11-09): the configuration argument, and the literal it
+    # is written as, that let a model take keys no field declares. None where not declared.
+    open_when: WrittenAs | None = None
     # `output_fields`: each decorator whose method is a field written on output and never read,
     # with the argument naming it and the one whose presence lets it be left out.
     output_fields: tuple[tuple[tuple[str, str], Any, Any], ...] = ()
@@ -120,7 +119,7 @@ def _function(dotted: str) -> str:
 def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
     """The call-read naming a `serialization` block declares, None where it declares none, as
     every annotation-read model does (the loader checks each key's form)."""
-    calls = [entry for entry in serialization.get("name_from", []) if "call" in entry]
+    calls = [entry for entry in serialization.get("name_from", []) if "fqn" in entry]
     generator = serialization.get("name_generator") or {}
     if not (
         calls
@@ -135,46 +134,33 @@ def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
     ):
         return None
     priority = serialization.get("alias_priority")
-    excluded = serialization.get("excluded_when")
-    opened = serialization.get("open_when")
-    config_calls = generator.get("config_call", [])
     hooks = serialization.get("output_open_when", [])
     return Naming(
-        name_from=tuple((_call(entry["call"]), entry["arg"]) for entry in calls),
+        name_from=tuple((_call(entry["fqn"]), entry["arg"]) for entry in calls),
         input_name_from=tuple(
-            (_call(entry["call"]), entry["arg"])
+            (_call(entry["fqn"]), entry["arg"])
             for entry in serialization.get("input_name_from", [])
         ),
         alias_priority=None
         if priority is None
-        else (_call(priority["call"]), priority["arg"], int(priority["generator_wins"])),
+        else (_call(priority["fqn"]), priority["arg"], int(priority["equals"])),
         defaults=tuple(_defaults(entry) for entry in serialization.get("defaults", [])),
         config_field=generator.get("config_field"),
-        config_calls=frozenset(
-            _call(call)
-            for call in ([config_calls] if isinstance(config_calls, str) else config_calls)
-        ),
         generator_arg=generator.get("arg"),
         by_name_args=tuple(generator.get("by_name") or []),
         functions={
-            _function(entry["function"]): str(entry["strategy"])
+            _function(entry["fqn"]): str(entry["strategy"])
             for entry in generator.get("functions", [])
         },
         required=serialization.get("required"),
         private_prefix=serialization.get("private_prefix"),
-        excluded_when=None
-        if excluded is None
-        else ({"keyword": excluded["keyword"]}, excluded["value"]),
-        open_when=None
-        if opened is None
-        else (opened["arg"], frozenset(str(value) for value in opened["values"])),
+        excluded_when=condition_of(serialization.get("excluded_when")),
+        open_when=condition_of(serialization.get("open_when")),
         output_fields=tuple(
-            (_call(entry["decorator"]), entry.get("name_from"), entry.get("absent_when"))
+            (_call(entry["fqn"]), entry.get("name_from"), entry.get("absent_when"))
             for entry in serialization.get("output_fields", [])
         ),
-        output_open_decorators=frozenset(
-            _call(entry["decorator"]) for entry in hooks if "decorator" in entry
-        ),
+        output_open_decorators=frozenset(_call(entry["fqn"]) for entry in hooks if "fqn" in entry),
         output_open_methods=tuple(
             (
                 str(entry["method"]),
@@ -189,15 +175,15 @@ def naming_of(serialization: Mapping[str, Any]) -> Naming | None:
     )
 
 
-def _defaults(entry: Mapping[str, Any]) -> tuple[tuple[str, str], tuple[Any, ...], Any, str | None]:
-    """One `defaults` entry: its call, its default references, and its `required_when`
-    reference with the field symbol that makes the call write none."""
-    when = entry.get("required_when") or {}
+def _defaults(
+    entry: Mapping[str, Any],
+) -> tuple[tuple[str, str], tuple[Any, ...], WrittenAs | None]:
+    """One `defaults` entry: its call, its default references, and the condition under which the
+    call writes none."""
     return (
-        _call(entry["call"]),
+        _call(entry["fqn"]),
         tuple(entry.get("default_arg") or []),
-        when.get("arg"),
-        _function(str(when["equals_field"])) if when else None,
+        condition_of(entry.get("required_when")),
     )
 
 

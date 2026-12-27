@@ -509,7 +509,6 @@ that the code reads as the root everywhere.
 | Root | Inherited by | Why |
 |---|---|---|
 | `domain/facts.py::CallArgument` | `ingress/extract/python/frames.py::Part` → `ingress/extract/python/narrowing.py::Narrowed` | `Part` is a value whose type the scanner knows though no call produced it; `Narrowed` is a value inside a branch an `isinstance` test chose. Both are written as the `CallArgument` they are, so every fact reads as before. |
-| `domain/facts.py::TypeRef` | `ingress/extract/python/narrowing.py::_Eliminated` | A type past a failed exact-type test, with the classes the test ruled out; it is the `TypeRef` it was. |
 | `domain/enrichment.py::_ClaimBase` | `ComponentClaim`, `SectionClaim`, `DiagramClaim`, `VerdictClaim` | What every claim carries, whatever it says. |
 
 `tests/architecture/test_inheritance.py` enforces this: every other base is listed in its

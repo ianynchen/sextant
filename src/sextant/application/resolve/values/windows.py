@@ -8,6 +8,7 @@ from typing import Any
 from sextant.application.resolve.base.value_index import (
     LITERAL,
     SYMBOL,
+    UNRESOLVED,
     Kept,
     Reached,
     Step,
@@ -164,7 +165,7 @@ class Windows:
         reached: list[Reached] = []
         windows = self.window(method, held, after, used_at)
         for steps, gathered in windows:
-            if len(reached) > terms.PATH_CAP:
+            if len(reached) > terms.PATH_CAP and not self._folds(reached, trail):
                 # The cap counts the WHOLE path (review 3 re-review, m-B): each window keeps
                 # under it, but the windows of the frames a path crosses multiply. Past it, one
                 # answer, the parts unknown, the reason stated — and no more enumerated.
@@ -191,9 +192,19 @@ class Windows:
                     for path, answer in self._walk.resolve(position, crossed, frames)
                 )
             )
-        if len(reached) > terms.PATH_CAP:
+        if len(reached) > terms.PATH_CAP and not self._folds(reached, trail):
             return ((trail, unresolved(NON_ENUMERABLE)),)
         return tuple(reached)
+
+    def _folds(self, reached: list[Reached], trail: Trail) -> bool:
+        """Makes `reached`, more paths than are kept, one for each different answer, and says
+        whether that is what the value may be: few enough are left and each is known. For the
+        reader that asks which classes a value can be, as a parameter's many callers are
+        (`Parameters._folds`); no path says any more which call it came through."""
+        if not self._walk.reader.declared_types:
+            return False
+        reached[:] = [(trail, answer) for answer in dict.fromkeys(one for _, one in reached)]
+        return len(reached) <= terms.PATH_CAP and all(a.kind != UNRESOLVED for _, a in reached)
 
     def _identities_past(
         self, reason: str, position: Position, trail: Trail, frames: "Frames"

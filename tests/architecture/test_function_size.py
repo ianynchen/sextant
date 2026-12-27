@@ -31,7 +31,6 @@ FUNCTIONS: dict[str, int] = {
     "src/sextant/application/resolve/shapes/mount_rules.py::_rule": 108,
     "src/sextant/application/resolve/engines/fluent/parameters.py::row_parameters": 105,
     "src/sextant/application/resolve/values/stated.py::StatedValues._stated_on_ancestor": 104,
-    "src/sextant/ingress/extract/python/library_headers.py::LibraryHeaders._class_bodies": 102,
 }
 
 

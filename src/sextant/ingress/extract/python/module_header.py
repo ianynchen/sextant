@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sextant.domain.facts import TypeRef
-from sextant.ingress.extract.python.class_hierarchy import ClassShape
+from sextant.ingress.extract.python.class_hierarchy import Alias, ClassShape
 from sextant.ingress.extract.python.constructed_attributes import Construction
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
@@ -25,6 +25,7 @@ from sextant.ingress.extract.python.imports import (
     tested_star_bases,
 )
 from sextant.ingress.extract.python.name_sources import Binding, Target
+from sextant.ingress.extract.python.own_sources import own_tree, type_file
 from sextant.ingress.extract.python.typing_rules import TypeScope
 from sextant.ingress.extract.python.version_tests import every_statement
 
@@ -35,7 +36,7 @@ HeaderTypes = tuple[
     dict[str, ClassShape],
     dict[str, TypeRef],
     dict[str, TypeRef],
-    dict[str, TypeRef],
+    dict[str, Alias],
     dict[str, tuple[Target, ...]],
     dict[str, Construction],
 ]
@@ -52,7 +53,7 @@ class ModuleHeader:
     digest: str
     # The type each module-level type alias is (`DbSession = Annotated[Session, ...]`,
     # `X: TypeAlias = ...`, `type X = ...`), by name, read in the file's own scope.
-    aliases: dict[str, TypeRef]
+    aliases: dict[str, Alias]
     # The function each module-level name is written from, where every write to it in the
     # file is a call of a named function (ruling R17), by name, as the file binds it.
     factories: dict[str, tuple[Target, ...]]
@@ -158,6 +159,19 @@ def _strip(body: list[ast.stmt]) -> None:
     body[:] = kept
 
 
+def read_module(
+    module: str, path: Path, is_package: bool, plain: ModuleIndex
+) -> tuple[ast.Module, TypeScope] | None:
+    """A module file's tree and the names it is read against; None where it does not parse."""
+    try:
+        package = module if is_package else module.rpartition("/")[0]
+        tree = own_tree(path.read_bytes(), type_file(path), str(path), package)
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        return None
+    names = bind_names(tree.body, module, is_package=is_package, index=plain)
+    return tree, TypeScope(names=names, here=module, index=plain)
+
+
 def read_header(
     module: str,
     path: Path,
@@ -165,12 +179,10 @@ def read_header(
     plain: ModuleIndex,
     read: Callable[[ast.Module, str, TypeScope, bool], HeaderTypes],
 ) -> ModuleHeader | None:
-    try:
-        tree = ast.parse(path.read_bytes(), filename=str(path))
-    except (OSError, SyntaxError, ValueError, RecursionError):
+    found = read_module(module, path, is_package, plain)
+    if found is None:
         return None
-    names = bind_names(tree.body, module, is_package=is_package, index=plain)
-    types = TypeScope(names=names, here=module, index=plain)
+    tree, types = found
     classes, returns, fields, aliases, factories, constructed = read(
         tree, module, types, is_package
     )
@@ -186,7 +198,7 @@ def read_header(
         for alias in node.names
     )
     return ModuleHeader(
-        names,
+        types.names,
         classes,
         returns,
         fields,

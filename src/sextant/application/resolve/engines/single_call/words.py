@@ -10,6 +10,7 @@ from sextant.application.resolve.engines.single_call.word_checks import (
     ADDRESS_ARG_2,
     ADDRESS_PARTS,
     ADDRESS_SEPARATOR,
+    CASE,
     CHANNEL_VIA,
     CLASS_ARG,
     DEFAULT_ADDRESS,
@@ -17,7 +18,6 @@ from sextant.application.resolve.engines.single_call.word_checks import (
     IDENTITY,
     LAMBDA_ARG,
     LAMBDA_STEPS,
-    METHOD_CASE,
     address_separator_of,
     channel_via_entries,
     refuse_options_rung,
@@ -102,7 +102,7 @@ class MethodRow:
     http_method: str | None
     # The position of a verb the call hands over.
     method_arg: Any
-    # `upper`: how the library writes a verb handed over as text (`word_checks.METHOD_CASE`).
+    # `upper`: how the library writes a verb handed over as text (`method_arg`'s `case`).
     method_case: str | None
     # The destination: a URL, split into peer and path (CP-2), or a channel, an opaque name
     # kept whole. One at most.
@@ -216,6 +216,10 @@ def words_of(catalog: Catalog) -> SingleCallWords:
 def _method_row(row: dict[str, Any], client_base: ClientBase | None, catalog: Catalog) -> MethodRow:
     http_method = row.get("http_method")
     parts = row.get(ADDRESS_PARTS)
+    method_arg, method_case = row.get("method_arg"), None
+    if isinstance(method_arg, dict):
+        method_case = method_arg.get(CASE)
+        method_arg = {key: value for key, value in method_arg.items() if key != CASE}
     return MethodRow(
         name=str(row["name"]),
         arity=row.get("arity"),
@@ -223,8 +227,8 @@ def _method_row(row: dict[str, Any], client_base: ClientBase | None, catalog: Ca
         direction=row.get("direction", catalog.direction),
         verbless="http_method" not in row and "method_arg" not in row,
         http_method=None if http_method is None else str(http_method),
-        method_arg=row.get("method_arg"),
-        method_case=row.get(METHOD_CASE),
+        method_arg=method_arg,
+        method_case=method_case,
         url_arg=written_at(row, "url_arg"),
         channel_arg=written_at(row, "channel_arg"),
         channel_via=(

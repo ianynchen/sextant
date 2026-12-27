@@ -18,9 +18,11 @@ control-flow fields are read by a later part of this scanner.
 
 import ast
 from dataclasses import replace
+from functools import cache
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import (
+    AnnotationFact,
     CallArgument,
     FieldWriteFact,
     Signature,
@@ -39,7 +41,7 @@ from sextant.ingress.extract.python.class_heads import (
 )
 from sextant.ingress.extract.python.class_hierarchy import ClassShape, Hierarchy, completed
 from sextant.ingress.extract.python.constructed_attributes import constructed, constructions
-from sextant.ingress.extract.python.declared_types import declared_types
+from sextant.ingress.extract.python.declared_types import declared_parameters, declared_types
 from sextant.ingress.extract.python.frames import Scope
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.imports import bind_names
@@ -50,6 +52,7 @@ from sextant.ingress.extract.python.name_sources import ProjectNames, Target
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.type_overlay import checker_only
 from sextant.ingress.extract.python.type_refs import BUILTINS
 from sextant.ingress.extract.python.typing_rules import (
     TypeScope,
@@ -113,6 +116,9 @@ class Declarations:
             types,
             is_package=self._state.context.is_package,
             index=self._state.context.index,
+        )
+        self._state.own_parameters = cache(
+            lambda: declared_parameters(tree.body, types, is_package=self._state.context.is_package)
         )
         libraries = self._state.context.index.libraries
         self._state.hierarchy = Hierarchy(
@@ -201,7 +207,9 @@ class Declarations:
             )
             for parent in written
         ]
-        callees = self._calls.decorators(node, scope)
+        # A class only a type checker sees (a type file's) runs no decorator.
+        marks = checker_only(node)
+        callees = [] if marks else self._calls.decorators(node, scope)
         # The bases and the class keywords are read where the class is defined.
         for written_base in node.bases:
             self._protocols.type_form(written_base, scope)
@@ -232,6 +240,15 @@ class Declarations:
                 # What the metaclass is handed beside the namespace (task 9c review C1).
                 keywords=keywords or None,
             )
+        )
+        self._state.facts.extend(
+            AnnotationFact(
+                document_id=self._state.context.document_id,
+                target=self._state.full(owner),
+                use=mark,
+                retention="source",
+            )
+            for mark in marks
         )
         class_names = bind_names(
             node.body,

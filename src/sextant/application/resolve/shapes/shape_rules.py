@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
+from sextant.application.resolve.base.argument_conditions import WrittenAs, condition_of
 from sextant.application.resolve.base.conditions import AnnotationArg, parse_condition
 from sextant.application.resolve.shapes.model_naming import Naming, naming_of
 from sextant.application.resolve.shapes.rooting import catalog_symbol
@@ -49,10 +50,10 @@ class Rules:
     scope_annotations: dict[str, bool]
     # The methods that serialise a model (`order.model_dump()`, plan 3 N4): an argument that
     # is such a call carries its RECEIVER's shape — only where the call writes
-    # `serializer_names_when`'s keyword as its value (`by_alias=True`), since otherwise it
+    # `serializer_names_when`'s argument as its value (`by_alias=True`), since otherwise it
     # writes the fields' own names, not the shape's wire names. Empty for a model naming none.
     serializers: tuple[str, ...] = ()
-    serializer_names_when: tuple[str, Any] | None = None
+    serializer_names_when: WrittenAs | None = None
 
 
 def rules_of(catalog: Catalog) -> Rules:
@@ -105,14 +106,7 @@ def rules_of(catalog: Catalog) -> Rules:
             for entry in nullability.get("scope", [])
         },
         serializers=tuple(str(name) for name in serialization.get("serializers", [])),
-        serializer_names_when=(
-            None
-            if serialization.get("serializer_names_when") is None
-            else (
-                str(serialization["serializer_names_when"]["keyword"]),
-                serialization["serializer_names_when"]["value"],
-            )
-        ),
+        serializer_names_when=condition_of(serialization.get("serializer_names_when")),
     )
 
 

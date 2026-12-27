@@ -17,11 +17,14 @@ from sextant.application.resolve.base.value_index import (
     Trail,
 )
 from sextant.application.resolve.base.written_types import AWAIT
+from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.elements import enumerated
 from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import combine, only, unresolved
-from sextant.application.resolve.values.returns import Returns, constructed_through
+from sextant.application.resolve.values.possible_classes import PossibleClasses
+from sextant.application.resolve.values.returns import Returns
 from sextant.application.resolve.values.rows import overload_of
 from sextant.application.resolve.values.stated import StatedValues
 from sextant.application.resolve.values.statements import StatedReturns
@@ -47,7 +50,8 @@ class Producers:
     """Reads the call that produced a value id.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads, and
-    `Windows`, `Returns`, `CallIdentity`, `StatedValues` and `Decided`."""
+    `Windows`, `Returns`, `CallIdentity`, `StatedValues`, `Decided` and
+    `OwnObject`."""
 
     def __init__(
         self,
@@ -57,6 +61,7 @@ class Producers:
         identity: CallIdentity,
         stated: StatedValues,
         decided: Decided,
+        own_object: OwnObject,
     ) -> None:
         self._walk = walk
         self._windows = windows
@@ -64,7 +69,10 @@ class Producers:
         self._identity = identity
         self._stated = stated
         self._decided = decided
+        self._own_object = own_object
         self._index = walk.index
+        self._classes = walk.index.code.fold(ClassReads)
+        self._possible = walk.index.code.fold(PossibleClasses)
         self._statements = walk.index.code.fold(StatedReturns)
 
     def value(self, method: str, value: int, trail: Trail, frames: "Frames") -> tuple[Reached, ...]:
@@ -98,10 +106,10 @@ class Producers:
         )
 
     def _read_before_body(
-        self, made: tuple[str, int], trail: Trail, frames: "Frames"
+        self, made: tuple[str, int], value: int, trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...] | None:
-        """What the call at `made` hands back where its callee's body is not what says it.
-        None where the body does."""
+        """What the call at `made`, whose result is `value`, hands back where its callee's body
+        is not what says it. None where the body does."""
         row = self._index.calls.sites.get(made)
         if row is None:
             return None
@@ -121,11 +129,36 @@ class Producers:
             or row.get("owner") is None
             or not self._walk.reader.functions
         ):
-            return None
+            return self._attribute_read(made, value, trail, frames)
         owner = str(row["owner"])
         return only(
-            trail, Answer(kind=LITERAL, value=owner, literal_kind=SYMBOL, class_object=True)
+            trail,
+            Answer(
+                kind=LITERAL,
+                value=owner,
+                literal_kind=SYMBOL,
+                class_object=True,
+                arguments=self._returns.written.form_arguments(made, row, trail, frames),
+            ),
         )
+
+    def _run_here(
+        self, method: str, value: int, trail: Trail, frames: "Frames"
+    ) -> list[tuple[int, str, Mapping[str, Any] | None, tuple[str, ...]]]:
+        """Each call `method` makes for `value`: `(ordinal, callee, its row, the type arguments of
+        the object it is made on)`. Where the path says which classes the object `method` runs on
+        can be (`OwnObject`), a call on that object runs no other class's override; nor does a
+        call on an object whose type arguments that class does not have (`PossibleClasses`)."""
+        on = self._own_object.narrowed(method, trail, frames)
+        found: list[tuple[int, str, Mapping[str, Any] | None, tuple[str, ...]]] = []
+        for ordinal, callee in self._index.edges.returns.get((method, value), ()):
+            row = self._index.calls.sites.get((method, ordinal))
+            if on is not None and row is not None and not self._classes.run_by(row, callee, on):
+                continue
+            given = self._returns.written.arguments_of((method, ordinal), row, trail, frames)
+            if row is None or self._possible.runs(callee, str(row["owner"]), given):
+                found.append((ordinal, callee, row, given))
+        return found
 
     def _produced(
         self, method: str, value: int, trail: Trail, frames: "Frames"
@@ -155,19 +188,13 @@ class Producers:
                 return self._along(stopped, trail, frames)
         reached: list[Reached] = []
         if producers:
-            first = self._read_before_body((method, min(producers)), trail, frames)
+            first = self._read_before_body((method, min(producers)), value, trail, frames)
             if first is not None:
                 return first
-        for ordinal, callee in self._index.edges.returns.get((method, value), ()):
-            row = self._index.calls.sites.get((method, ordinal))
-            selfish = (
-                () if row is None else self._returns.self_answers(row, callee, row.get("owner"))
-            )
-            if selfish:
-                step = Step((RETURN_OF, method, value), f"{callee} returns Self")
-                merged = combine(trail, (step,))
-                if merged is not None:
-                    reached.extend((merged, answer) for answer in selfish)
+        for ordinal, callee, row, given in self._run_here(method, value, trail, frames):
+            selfish = self._returns.itself((method, value), row, callee, trail, given)
+            if selfish is not None:
+                reached.extend(selfish)
                 continue
             for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
@@ -184,6 +211,7 @@ class Producers:
                             ),
                             (method, ordinal),
                             callee,
+                            arguments=given,
                         )
                     )
         if reached:
@@ -343,7 +371,7 @@ class Producers:
             and row.get("invoke_kind") == "virtual"
             and row.get("owner") is not None
         ):
-            return constructed_through(self._index, str(row["owner"]), trail)
+            return self._returns.constructs(site, row, trail, frames)
         # **A call whose owner the facts left to the resolver returns what the method its
         # receiver's type runs returns**, on each path the receiver is read by.
         if row is not None and row.get("owner") is None and row.get("invoke_kind") != DYNAMIC:
@@ -352,9 +380,9 @@ class Producers:
         # 2), for the type reader: a `Protocol` or abstract method, whose declaration is the
         # only answer the code gives.
         if row is not None and row.get("owner") is not None:
-            declared = self._returns.declared_answers(row, str(row["owner"]), None)
+            declared = self._returns.written.result(site, row, trail, frames)
             if declared:
-                return tuple((trail, answer) for answer in declared)
+                return declared
         # Nothing identifies it. Whether its BODY was read is what separates the two
         # reasons, and `call_edges` is the table that says so — it writes a row per site
         # with a NULL callee at the third-party boundary. MEASURED on `mall-admin`: 1,411
@@ -363,6 +391,19 @@ class Producers:
         if self._unidentified(site) == NOT_READABLE:
             return only(trail, unresolved(NOT_READABLE))
         return only(trail, replace(unresolved(EXTERNAL), made_by=site))
+
+    def _attribute_read(
+        self, site: tuple[str, int], value: int, trail: Trail, frames: "Frames"
+    ) -> tuple[Reached, ...] | None:
+        """For the type reader, the type of the attribute that `site`, a read, names
+        (`AttributeTypes`), asked before what a method of that name returns: a read runs none but
+        a getter. None for a call, and where nothing says what the attribute holds."""
+        row = self._index.calls.sites.get(site)
+        if row is None or not row.get("read") or not self._walk.reader.declared_types:
+            return None
+        if row.get("owner") is None:
+            return self._returns.bound_returns(site, row, value, trail, frames)
+        return self._returns.attribute(site, row, value, trail, frames)
 
     def _unidentified(self, site: tuple[str, int]) -> str:
         """Why the value a call nothing identifies gives is not known: `not_readable` where

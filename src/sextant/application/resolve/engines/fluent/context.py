@@ -40,10 +40,10 @@ class RequestFlow:
     reads: Mapping[tuple[str, int], int]
     hands: Mapping[tuple[str, int], tuple[tuple[str, int], ...]]
     calls: Mapping[tuple[str, int], int]
-    # A read whose value is only compared with written texts (`call_site.compared_with`): a
+    # A read whose value is only compared with written texts (`call_site.compared_to`): a
     # doubt on a wrapper's side of the path alone (`any_method_doubted`).
     compared: Mapping[tuple[str, int], int]
-    # Every compared read of the method, by its body and ordinal, with the parameter it is
+    # Every compared read of the method, by its body and result, with the parameter it is
     # made on and the texts it is compared with (`wrapper_methods`).
     texts: Mapping[tuple[str, int], tuple[int, tuple[str, ...]]]
     # The same for a read compared with one value that is no written text
@@ -122,7 +122,7 @@ class DeriveContext:
     # The root call of the end being derived (`ChainEnd.root`), for a `client_base` whose client
     # is that call's receiver (`client_arg: receiver`, Vert.x spec §3d). None otherwise.
     root: Mapping[str, Any] | None = None
-    # `matches.response_fallback` (N9): where an inbound chain's `response` capture writes no
+    # `matches.response` (N9): where an inbound chain's `response` capture writes no
     # argument, the response is read from the handler. None for every catalog not declaring
     # it, whose unwritten response capture reads as unread, as it always has.
     response_fallback: "ResponseFallback | None" = None
@@ -245,8 +245,8 @@ REFUSED_RESPONSE = Response(None, False)
 
 @dataclass(frozen=True)
 class ResponseFallback:
-    """`matches.response_fallback` (N9): the response of a route whose response capture writes
-    nothing is read from the handler's return (`from: handler_return`). `none_types` are the
+    """`matches.response` (N9): the response of a route whose response capture writes
+    nothing is read from the handler's return. `none_types` are the
     types that are no response model, each with its subtypes; `ancestors` the module's type
     hierarchy they are looked up in, and `returns` each method's declared return type."""
 

@@ -61,13 +61,15 @@ class Callee:
     # `typed` is what a function of this file declares it returns (`Body.declared`), not
     # the receiver's own written type: it gives the call no owner.
     hinted: bool = False
+    # An attribute read, with no parentheses (D00 §5 `read`).
+    read: bool = False
     # The body a `dynamic` site makes (D00 §5 `implementation`): a function with captures.
     implementation: str | None = None
-    # The classes an `isinstance` test narrows the receiver to, where they are several (D00
-    # §5 `narrowed`, U6): the call names no owner.
-    narrowed: tuple[str, ...] | None = None
-    # Beside `narrowed`, the classes an exact-type test ruled out of it (D00 §5, U7).
-    narrowed_exact: tuple[str, ...] | None = None
+    # The several values the receiver is one of (D00 §5 `receiver_value`), an object of each
+    # class where a type test leaves several (U6): the call names no owner.
+    receiver_value: CallArgument | None = None
+    # Beside it, the classes an exact-type test ruled out (D00 §5 `narrowed_exact`, U7).
+    narrowed_exact: tuple[str, ...] = ()
 
 
 def target(owner: str | None, name: str) -> CallTarget:

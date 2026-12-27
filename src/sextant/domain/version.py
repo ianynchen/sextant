@@ -405,6 +405,26 @@ SEXTANT_VERSION = version("sextant")
 #             entry, and a new entry stored in it later is a write of the name (ruled
 #             2026-12-22 by the user), where the value was `unresolved` and the store a
 #             `__setitem__` call. Every module's facts are read again once.
-FACT_SCHEMA_VERSION = 31
+#     32      a Python call site gains `read` (approved by the user 2026-12-23): true where the
+#             site is an attribute read (`hub.reg`), absent on a call (`hub.reg()`), which had
+#             the same fact. A read is written on every value the facts name, where it was
+#             written on a parameter alone, and a read of a property on the method's own object
+#             is a site of its getter. In the same version a Python callable's type lists its
+#             parameters before its result, and a `lambda` has the parameter types of its place.
+#             A Python call whose object is one of several values names them in
+#             `receiver_value` (approved by the user 2026-12-26).
+#     33      a guard gains `classes` (approved by the user 2026-12-26): where its test is one
+#             `isinstance` of a name or its negation, the classes the test names, with the
+#             value it reads in `value`; and `when` gains `one_of` and `not_one_of`. Five keys
+#             that repeated another go (approved by the user 2026-12-26): a call site's
+#             `narrowed` is `receiver_value`, its
+#             `compared_with` is a text or an array in `compared_to`; a guard's `compares` and
+#             `member` are `value` and `when`; an argument's `attribute` is the name of the
+#             call site its `source` gives. A library module's header lists the functions the
+#             code calls (approved by the user 2026-12-26), and a library class's facts hold the
+#             names its functions set on the object. A fact set of the older vintage has the old keys,
+#             so a reader would call the method of a class a test ruled out; it is refused and
+#             re-extracted.
+FACT_SCHEMA_VERSION = 33
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

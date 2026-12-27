@@ -1,5 +1,7 @@
 """`LibraryHeaders` writes the `type_header` facts of the library types a module refers to.
 
+- **Functions (approved by the user 2026-12-26):** a module's header lists the functions of the
+  module that the scanned facts or a read library body call, as a class's lists its methods.
 - **Headers, as on the JVM (ruled A, 2026-11-06):** what is written of a library is one
   `type_header` (D00 §5) per library type the module refers to, then transitively up its
   bases, each with its `origin` (the distribution, or `typeshed@<commit>/<stub
@@ -8,7 +10,8 @@
 """
 
 import ast
-from collections.abc import Iterable, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sextant.domain.closed_sets import ConstructKind
@@ -31,33 +34,42 @@ from sextant.domain.symbols import (
     PY_SIGNATURE,
     PYTHON_SCHEME,
     bare_descriptor,
-    field_type,
-    is_type_descriptor,
+    member_name,
     member_type,
     method_descriptor,
+    method_name,
     owner_of,
     without_type_marker,
 )
+from sextant.ingress.extract.python.built_returns import built_class
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
 from sextant.ingress.extract.python.class_hierarchy import completed
-from sextant.ingress.extract.python.headers import class_header, header_body_tree, single_classes
-from sextant.ingress.extract.python.library_core import LibraryCore
+from sextant.ingress.extract.python.headers import (
+    class_header,
+    header_body_tree,
+    single_classes,
+    without_function_bodies,
+)
+from sextant.ingress.extract.python.library_core import LibraryCore, reading_inside
 from sextant.ingress.extract.python.library_files import LibraryFiles, Provider
-from sextant.ingress.extract.python.library_tables import Table
+from sextant.ingress.extract.python.library_members import member_symbols
+from sextant.ingress.extract.python.library_tables import Table, statements_of
 from sextant.ingress.extract.python.name_sources import Target
+from sextant.ingress.extract.python.named_types import written_symbols
 from sextant.ingress.extract.python.structure import file_facts
-from sextant.ingress.extract.python.typing_rules import type_symbol
+from sextant.ingress.extract.python.type_overlay import checker_only
+from sextant.ingress.extract.python.typing_rules import type_symbol, written_type
 
 _PACKAGE_MANAGER = "pypi"
 # Python's root type: every class has it and no base list writes it, so it gets no header,
 # as the JVM's root type gets none (D00 §5 `type_header`).
 _C3_ROOT = "builtins/object#"
-_CHECKER_ONLY = "typing/type_check_only#"
 # The kinds of library declaration a header is written for: a type (a Python module is a
 # type, ruling R4), never a member.
 _TYPE_KINDS = frozenset(
     {ConstructKind.CLASS, ConstructKind.PROTOCOL, ConstructKind.ENUM, ConstructKind.MODULE}
 )
+_FUNCTIONS = (ConstructKind.METHOD, ConstructKind.CONSTRUCTOR)
 
 
 @dataclass(frozen=True)
@@ -76,23 +88,18 @@ class _Declared:
     annotations: tuple[AnnotationUse, ...] = ()
 
 
-def _checker_only(statement: ast.ClassDef) -> tuple[AnnotationUse, ...]:
-    """The mark of a class only a type checker sees, which no program can name."""
-    marked = any(ast.unparse(d).endswith("type_check_only") for d in statement.decorator_list)
-    return (AnnotationUse(annotation=_CHECKER_ONLY),) if marked else ()
-
-
 @dataclass(frozen=True)
 class _Bodies:
     """One library module's class bodies, read for their type headers (`LibraryHeaders.
     _class_bodies`): the facts, each class's functions and class-statement keywords by class
-    symbol, and the classes the bodies call or declare a field to hold (each may get a
-    header)."""
+    symbol, the classes the class bodies call or declare a field to hold (each may get a header),
+    and what the functions' bodies and decorators call, a class or a function."""
 
     facts: list[Fact]
     methods: dict[str, list[HeaderMethod]]
     keywords: dict[str, list[CallArgument] | None]
     called: list[str]
+    run: list[str]
 
 
 class _WholeModule:
@@ -101,6 +108,29 @@ class _WholeModule:
 
 
 WHOLE_MODULE = _WholeModule()
+
+
+def _below_stubs(facts: Sequence[Fact]) -> frozenset[int]:
+    """The functions written below `@overload` stubs of the same name, by identity: a type
+    checker reads the stubs alone, so they say no type of a call."""
+    stubbed: set[str] = set()
+    hidden: set[int] = set()
+    for fact in facts:
+        if not isinstance(fact, SymbolFact) or fact.construct_kind not in _FUNCTIONS:
+            continue
+        if (fact.modifiers or {}).get("abstract"):
+            stubbed.add(fact.symbol)
+        elif fact.symbol in stubbed:
+            hidden.add(id(fact))
+    return frozenset(hidden)
+
+
+def _header_method(name: str, fact: SymbolFact) -> HeaderMethod:
+    if fact.signature is None:
+        return HeaderMethod(name=name)
+    return HeaderMethod(
+        name=name, returns=fact.signature.returns, parameters=fact.signature.parameters
+    )
 
 
 class LibraryHeaders:
@@ -133,7 +163,7 @@ class LibraryHeaders:
 
         `called` are the classes a static call may name (`called_types`): each gets a header
         where a library declares that class, and is no unlocated type where none does, since
-        the call may name a function.
+        the call may name a function, which its module's header then lists.
 
         `extended` are the bases the module's own classes write: each library class in a
         module class's lookup order (one of them, or up their bases) has its functions' bodies
@@ -147,15 +177,35 @@ class LibraryHeaders:
         seen.update(queue)
         # Only a member the library's own file defines as a class: deciding it reads the
         # class statements of one parsed file, where a declaration reads the whole module.
-        maybe = sorted(symbol for symbol in set(called) - seen if self._core.names_a_class(symbol))
-        seen.update(maybe)
-        queue += maybe
-        maybe_types = set(maybe)
+        maybe_types: set[str] = set()
+        # The functions the calls name, by module.
+        functions: dict[str, set[str]] = {}
+
+        def ask(symbols: Iterable[str], run: bool = True) -> None:
+            for symbol in symbols:
+                if symbol in seen:
+                    continue
+                if self._core.names_a_class(symbol):
+                    seen.add(symbol)
+                    maybe_types.add(symbol)
+                    queue.append(symbol)
+                elif (
+                    run and (target := self._files.target_of(symbol)) is not None and target.member
+                ):
+                    functions.setdefault(target.module, set()).add(target.member)
+                    module = type_symbol(Target(target.module))
+                    if module not in seen:
+                        seen.add(module)
+                        queue.append(module)
+
+        ask(sorted(set(called)))
         # Each library module's class bodies, read once (task 9c review C2): the facts, and
         # per class its functions and its class-statement keywords.
         bodies: dict[str, _Bodies] = {}
         read_paths: dict[str, set[str]] = {}
-        while queue:
+        grown = True
+        while queue or grown:
+            grown = False
             while queue:
                 symbol = queue.pop(0)
                 found = self._declaration(symbol)
@@ -180,23 +230,32 @@ class LibraryHeaders:
             # A class a read body calls gets a header, as one a module's call names does. A
             # module read before for other classes is read again with every class it holds now
             # (a class queued later, `typing.Iterator` after `typing.Iterable`, has its body).
-            wanted: dict[str, list[str]] = {}
+            wanted: dict[str, list[str]] = {module: [] for module in functions}
             for declared, _provider in declared_types:
                 if declared.body is not None:
                     wanted.setdefault(declared.body[0], []).append(declared.body[1])
             for module, paths in wanted.items():
-                if module in bodies and set(paths) <= read_paths[module]:
+                names = functions.get(module, set())
+                if module in bodies and names | set(paths) <= read_paths[module]:
                     continue
-                read_paths[module] = set(paths)
+                read_paths[module] = names | set(paths)
                 whole = [path for path in paths if type_symbol(Target(module, path)) in in_order]
-                read = self._class_bodies(module, paths, document_id, whole)
+                read = self._class_bodies(module, paths, document_id, whole, frozenset(names))
                 bodies[module] = read
-                for symbol in read.called:
-                    if symbol not in seen and self._core.names_a_class(symbol):
-                        seen.add(symbol)
-                        maybe_types.add(symbol)
-                        queue.append(symbol)
+                grown = True
+                ask(read.called, run=False)
+                ask(read.run)
+        return self._written(declared_types, bodies, document_id), unlocated, not_read
+
+    def _written(
+        self,
+        declared_types: Sequence[tuple[_Declared, Provider]],
+        bodies: Mapping[str, _Bodies],
+        document_id: str,
+    ) -> list[Fact]:
+        """A `type_header` for each of `declared_types`, then the facts of the `bodies` read."""
         facts: list[Fact] = []
+        listed = {owner: found for read in bodies.values() for owner, found in read.methods.items()}
         for declared, provider in declared_types:
             body = None if declared.body is None else bodies.get(declared.body[0])
             owner = None if declared.body is None else type_symbol(Target(*declared.body))
@@ -211,7 +270,9 @@ class LibraryHeaders:
                     annotations=list(declared.annotations),
                     origin=provider.origin,
                     version=provider.version,
-                    methods=None if body is None or owner is None else body.methods.get(owner, []),
+                    methods=listed.get(
+                        bare_descriptor(declared.symbol), None if body is None else []
+                    ),
                     keywords=None if body is None or owner is None else body.keywords.get(owner),
                     type_parameters=parameters,
                     supertype=supertype,
@@ -220,7 +281,7 @@ class LibraryHeaders:
             )
         for module_bodies in bodies.values():
             facts.extend(module_bodies.facts)
-        return facts, unlocated, not_read
+        return facts
 
     def _generics(
         self, declared: _Declared
@@ -313,7 +374,7 @@ class LibraryHeaders:
             [prefix + parent for parent in written[1:]],
             parents_unread,
             (source.module, target.member),
-            _checker_only(chain[-1]),
+            checker_only(chain[-1]),
         )
 
     @staticmethod
@@ -341,7 +402,12 @@ class LibraryHeaders:
         return found
 
     def _class_bodies(
-        self, module: str, paths: list[str], document_id: str, whole: Sequence[str] = ()
+        self,
+        module: str,
+        paths: list[str],
+        document_id: str,
+        whole: Sequence[str] = (),
+        functions: frozenset[str] = frozenset(),
     ) -> "_Bodies":
         """The bodies of `module`'s classes at `paths`, read by the scanner's own reader
         (`file_facts`) over the module with every function body left out and only the
@@ -351,7 +417,8 @@ class LibraryHeaders:
         class's functions with their return types, and its class-statement keywords. No class
         symbol. The classes at `whole` keep their functions' bodies, read as a module class's:
         every method `symbol` (nested functions and lambdas among them) and the call sites,
-        returns and field writes of those bodies. The others' methods stay unread."""
+        returns and field writes of those bodies. The others' methods stay unread. The module's own
+        `functions` are read as a class's methods are."""
         table = self._core.table(module)
         assert table is not None
         source = table.source
@@ -360,7 +427,9 @@ class LibraryHeaders:
         full = frozenset(whole)
         read_owners = {type_symbol(Target(here, path)) for path in full}
         module_type = type_symbol(Target(here))
-        tree, names = header_body_tree(table.tree, paths, self._core.index, here, full)
+        tree, names = header_body_tree(
+            table.tree, paths, self._core.index, here, full, self._called(table, functions)
+        )
         context = FileContext(
             here,
             source.is_package,
@@ -369,19 +438,16 @@ class LibraryHeaders:
             document_id,
             stub=source.types is not None or source.path.suffix == ".pyi",
         )
-        recording, self._core.recording = self._core.recording, False
-        inside, self._core.inside = self._core.inside, True
-        try:
+        with reading_inside(self._core):
             read = file_facts(tree, context, 1)
-        finally:
-            self._core.recording = recording
-            self._core.inside = inside
         bodies = {method_descriptor(owner, CLINIT, PY_SIGNATURE) for owner in owners}
         module_body = method_descriptor(module_type, CLINIT, PY_SIGNATURE)
         kept: list[Fact] = []
         methods: dict[str, list[HeaderMethod]] = {}
+        hidden = _below_stubs(read.facts)
         keywords: dict[str, list[CallArgument] | None] = {}
         called: list[str] = []
+        run: list[str] = []
         for fact in read.facts:
             if isinstance(fact, SymbolFact):
                 bare = bare_descriptor(fact.symbol)
@@ -394,36 +460,26 @@ class LibraryHeaders:
                     or (holder in owners and fact.construct_kind == ConstructKind.FIELD)
                 ):
                     kept.append(fact)
-                    if holder in owners and fact.signature and fact.signature.returns:
+                    if holder in owners and fact.signature:
                         # The class a field is declared to hold gets a header, as a class
                         # the body calls does: a read of the field names it (ruling R28).
-                        declared: set[str] = set()
-                        _type_symbols(fact.signature.returns, declared)
-                        called.extend(sorted(declared))
-                elif holder in owners and fact.construct_kind in (
-                    ConstructKind.METHOD,
-                    ConstructKind.CONSTRUCTOR,
+                        called.extend(written_symbols(fact.signature.returns))
+                elif fact.construct_kind in _FUNCTIONS and (
+                    holder in owners or (holder == module_type and method_name(bare) in functions)
                 ):
-                    name = bare[len(holder) :].split("(")[0]
+                    name = method_name(bare)
                     if holder in read_owners:
                         kept.append(fact)
                         # A nested function or a lambda (`dispatch$inner`, `lambda$dispatch$0`)
                         # is no function of the class.
                         if "$" in name and CLINIT not in name:
                             continue
-                    if fact.signature is not None and fact.signature.returns is not None:
+                    if fact.signature is not None:
                         # The class a function is written to return gets a header, as a
                         # declared field's does (R28): a call of it names it (`Iterator`, U1).
-                        returned: set[str] = set()
-                        _type_symbols(fact.signature.returns, returned)
-                        called.extend(sorted(returned))
-                    methods.setdefault(holder, []).append(
-                        HeaderMethod(
-                            name=name,
-                            returns=None if fact.signature is None else fact.signature.returns,
-                            parameters=[] if fact.signature is None else fact.signature.parameters,
-                        )
-                    )
+                        called.extend(written_symbols(fact.signature.returns))
+                    if id(fact) not in hidden:
+                        methods.setdefault(holder, []).append(_header_method(name, fact))
                 elif (
                     holder == module_type
                     and fact.construct_kind == ConstructKind.FIELD
@@ -450,13 +506,61 @@ class LibraryHeaders:
                     if fact.invoke_kind == "static" and target.owner and target.name:
                         candidate = member_type(target.owner, target.name)
                         if candidate is not None:
-                            called.append(candidate)
+                            (called if caller in bodies else run).append(candidate)
             elif (
                 isinstance(fact, MethodReturnFact)
                 and owner_of(bare_descriptor(fact.method)) in read_owners
             ):
                 kept.append(fact)
-        return _Bodies(kept, methods, keywords, list(dict.fromkeys(called)))
+        kept.extend(self._members(table, paths, document_id, kept, methods))
+        return _Bodies(kept, methods, keywords, list(dict.fromkeys(called)), run)
+
+    @staticmethod
+    def _members(
+        table: Table,
+        paths: list[str],
+        document_id: str,
+        kept: Iterable[Fact],
+        methods: Mapping[str, list[HeaderMethod]],
+    ) -> list[Fact]:
+        """What the classes at `paths` hold that no fact of `kept` and no method says
+        (`library_members.py`)."""
+        known: dict[str, set[str]] = defaultdict(set)
+        for fact in kept:
+            if isinstance(fact, SymbolFact):
+                bare = bare_descriptor(fact.symbol)
+                known[owner_of(bare) or ""].add(member_name(bare))
+        for owner, listed in methods.items():
+            known[owner].update(method.name for method in listed)
+        found: list[Fact] = []
+        for path in paths:
+            chain = None if table.classes is None else table.classes[0].get(path)
+            if chain is None:
+                continue
+            owner = type_symbol(Target(table.source.module, path))
+            body = statements_of(chain[-1].body, table.versions)
+            prefix = _prefix(table.source.provider)
+            found.extend(member_symbols(body, owner, prefix, document_id, known[owner]))
+        return found
+
+    def _called(self, table: Table, names: frozenset[str]) -> Mapping[int, ast.stmt]:
+        """Each function of the module that `names` names, by the identity of its node, without
+        its body. One that writes no return says the class its body builds (`built_class`), as
+        the read of a call of it does."""
+        found: dict[int, ast.stmt] = {}
+        for node in statements_of(table.tree.body, table.versions):
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or (
+                node.name not in names
+            ):
+                continue
+            stub = without_function_bodies(node)
+            if node.returns is None and (built := built_class(node)) is not None:
+                with reading_inside(self._core):
+                    made = written_type(built, self._core.scope(table))
+                if self._core.names_a_class(made.symbol):
+                    stub.returns = built
+            found[id(node)] = stub
+        return found
 
     def _module_symbols(self, table: Table) -> dict[str, SymbolFact]:
         module = table.source.module
@@ -481,75 +585,6 @@ class LibraryHeaders:
 
 
 # -- the types the module refers to -------------------------------------------------------
-
-
-def referenced_types(facts: Iterable[Fact]) -> set[str]:
-    """Every type symbol, bare, that the module's own facts name: a call's owner, a class
-    or an instance argument, a written base, a parameter or return type and its type
-    arguments. The JVM scanner reads the same from a class file's constant pool."""
-    found: set[str] = set()
-    for fact in facts:
-        if isinstance(fact, SymbolFact):
-            for parent in [fact.superclass, *fact.interfaces]:
-                if parent is not None:
-                    found.add(parent)
-            if fact.signature is not None:
-                for parameter in fact.signature.parameters:
-                    _type_symbols(parameter.type, found)
-                    if parameter.erased_symbol is not None:
-                        found.add(parameter.erased_symbol)
-                if fact.signature.returns is not None:
-                    _type_symbols(fact.signature.returns, found)
-            for type_parameter in fact.type_parameters:
-                for bound in type_parameter.bounds:
-                    _type_symbols(bound, found)
-        elif isinstance(fact, CallSiteFact):
-            if fact.target.owner is not None:
-                found.add(fact.target.owner)
-            for argument in fact.arguments:
-                _argument_symbols(argument, found)
-        elif isinstance(fact, MethodReturnFact | FieldWriteFact) and fact.value is not None:
-            _argument_symbols(fact.value, found)
-    return {bare for bare in map(bare_descriptor, found) if is_type_descriptor(bare)}
-
-
-def called_types(facts: Iterable[Fact]) -> set[str]:
-    """The class each static call of the module's own facts may name: `fastapi/applications#`
-    called `FastAPI` names `fastapi/applications/FastAPI#` where that is a class (ruling R17).
-    A file writes the call on the module, as it cannot see what the name is, and calling a
-    class constructs it: the class gets a header so the resolver can read the construction.
-    So does the class a module name a call is made on may hold (`TemplateView.as_view()`,
-    written on the field `django/views/generic/base#TemplateView.`), so the resolver can bind
-    the call to it."""
-    found: set[str] = set()
-    for fact in facts:
-        if not isinstance(fact, CallSiteFact):
-            continue
-        named = None
-        if (
-            fact.invoke_kind == "static"
-            and fact.target.owner is not None
-            and fact.target.name is not None
-        ):
-            named = member_type(fact.target.owner, fact.target.name)
-        elif fact.receiver_field is not None:
-            named = field_type(fact.receiver_field)
-        if named is not None:
-            found.add(bare_descriptor(named))
-    return found
-
-
-def _type_symbols(written: TypeRef, into: set[str]) -> None:
-    into.add(written.symbol)
-    for argument in written.arguments:
-        _type_symbols(argument, into)
-
-
-def _argument_symbols(argument: CallArgument, into: set[str]) -> None:
-    if argument.kind in ("class", "instance") and argument.symbol is not None:
-        into.add(argument.symbol)
-    for nested in [*(argument.candidates or []), *(argument.elements or [])]:
-        _argument_symbols(nested, into)
 
 
 def _prefix(provider: Provider) -> str:

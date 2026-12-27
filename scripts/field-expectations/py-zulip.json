@@ -11,7 +11,7 @@
       "http": 648
     },
     "outbound": {
-      "http": 30
+      "http": 33
     }
   },
   "routes": {
@@ -667,6 +667,7 @@
     ],
     "outbound": [
       "(unresolved) (unresolved)",
+      "(unresolved) (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
@@ -683,6 +684,8 @@
       "GET <host>&checksum={}",
       "GET <host>.original",
       "HEAD (unresolved)",
+      "POST ${VIDEO_ZOOM_API_URL}/v2/users//meetings",
+      "POST ${VIDEO_ZOOM_API_URL}/v2/users/hamlet@zulip.com/meetings",
       "POST ${VIDEO_ZOOM_API_URL}/v2/users/{}/meetings",
       "POST (unresolved)",
       "POST (unresolved)",

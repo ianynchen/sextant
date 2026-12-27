@@ -14,14 +14,20 @@ import ast
 from dataclasses import replace
 
 from sextant.domain.facts import CallArgument, TypeRef
-from sextant.domain.symbols import member_name
+from sextant.domain.symbols import PY_SIGNATURE, member_name, method_descriptor
 from sextant.ingress.extract.python.calls import CALL, INIT, STRING, Callee, target
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_object_held, class_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, known_type
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.name_sources import CallableType, Target
 from sextant.ingress.extract.python.names import Names, is_builtin_class, is_dotted, split
-from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, unnarrow
+from sextant.ingress.extract.python.narrowing import (
+    Narrowed,
+    classes_of_union,
+    one_of,
+    ruled_out_exactly,
+    unnarrow,
+)
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
 from sextant.ingress.extract.python.typing_rules import type_symbol
@@ -198,11 +204,46 @@ class Callees:
         """`super().m()` from a method: `special` on the class's first written parent, as
         the JVM's `super.m()` names the direct superclass. The `super()` call itself is
         the receiver, as `aload_0` is, and is not written."""
-        method = INIT if name == "__init__" else name
         if scope.super_owner is not None:
-            itself = None if scope.owner is None else TypeRef(symbol=scope.owner)
-            return Callee(target(scope.super_owner, method), "special", typed=itself)
+            return self._parents(scope.super_owner, name, scope)
+        method = INIT if name == "__init__" else name
         return Callee(target(None, method), "virtual", scope.body.value_id())
+
+    def of_named_parent(self, node: ast.Call, scope: Scope) -> Callee | None:
+        """`Base.m(self, …)` in a method of a class below `Base`: the call `super().m(…)` is,
+        naming its class, with the method's own object as the receiver and no argument. It runs
+        `Base`'s method on every object, which `implementation` says; `super()` runs the next
+        class's (`Dispatch.next_owners`)."""
+        func, given = node.func, node.args[0] if node.args else None
+        if (
+            not isinstance(func, ast.Attribute)
+            or not isinstance(given, ast.Name)
+            or not is_dotted(func.value)
+            or not self._names.is_self(given, scope)
+            or self._names.class_receiver(given, scope)
+        ):
+            return None
+        parent = self._names.class_named(func.value, scope)
+        if parent is None or parent not in self._parents_of(scope.owner):
+            return None
+        unnarrow(scope)
+        callee = self._parents(parent, func.attr, scope)
+        runs = method_descriptor(parent, str(callee.target.name), PY_SIGNATURE)
+        return replace(callee, implementation=runs)
+
+    def _parents_of(self, owner: str) -> frozenset[str]:
+        """The classes above `owner`; its written parents where one of them is not read."""
+        order = self._state.hierarchy.order(owner)
+        if order is None:
+            shape = self._state.hierarchy.shape_of(owner)
+            order = [] if shape is None else [*(shape.bases or ())]
+        return frozenset(entry.symbol for entry in order) - {owner}
+
+    def _parents(self, parent: str, name: str, scope: Scope) -> Callee:
+        """A call of `parent`'s method on the method's own object."""
+        method = INIT if name == "__init__" else name
+        itself = None if scope.owner is None else TypeRef(symbol=scope.owner)
+        return Callee(target(parent, method), "special", typed=itself)
 
     def on_value(
         self,
@@ -221,7 +262,7 @@ class Callees:
         `type[X]` runs on the class object, never on an `X`: no owner, and the resolver
         reads the class (ruling R37). `tested` is the type an `isinstance` test gives an
         attribute of the receiver (`self.s`); where a test narrows to several classes, the
-        call names them (`narrowed`, U6)."""
+        call names them (`receiver_value`, U6)."""
         if value.kind == "class" and value.symbol is not None:
             return Callee(target(value.symbol, name), "static")
         if value.kind == "instance" and value.symbol is not None:
@@ -262,16 +303,16 @@ class Callees:
             declared = held
             by_hint = False
         owner = None if by_hint else class_of(declared)
-        narrowed = classes_of_union(tested) if owner is None and tested is declared else None
-        exact = tuple(getattr(tested, "_exact", ())) if tested is declared else ()
-        if exact and not by_hint:
-            # Past an exact-type test the resolver decides whether the class it ruled out
-            # comes back (a subclass of it fails the test): no owner here (U7).
-            owner = None
-            narrowed = classes_of_union(tested) or (
-                (str(class_of(tested)),) if class_of(tested) else None
-            )
-        exact = exact if narrowed else ()
+        several = value if value.kind == "merge" else None
+        exact = ruled_out_exactly(tested) if tested is declared and not by_hint else ()
+        left = classes_of_union(tested)
+        if exact and owner is not None:
+            # The resolver says whether the class an exact-type test ruled out comes back (a
+            # subclass of it fails the test), so one class left is no owner here (U7).
+            left, owner = (owner,), None
+        if owner is None and tested is declared:
+            # A type test leaves several classes: the object is of one of those.
+            several = one_of(left) or several
         if value.kind == "parameter" and isinstance(value.value, int):
             return Callee(
                 target(owner, name),
@@ -279,8 +320,8 @@ class Callees:
                 None if owner is not None else scope.body.value_id(),
                 receiver_parameter=value.value,
                 typed=declared,
-                narrowed=narrowed,
-                narrowed_exact=exact or None,
+                receiver_value=several,
+                narrowed_exact=exact,
             )
         receiver = value.source if value.source is not None else scope.body.value_id()
         if value.kind == "field":
@@ -292,8 +333,8 @@ class Callees:
                 receiver_field_kind="instance" if on_self else None,
                 typed=declared,
                 hinted=by_hint,
-                narrowed=narrowed,
-                narrowed_exact=exact or None,
+                receiver_value=several,
+                narrowed_exact=exact,
             )
         return Callee(
             target(owner, name),
@@ -301,8 +342,8 @@ class Callees:
             receiver,
             typed=declared,
             hinted=by_hint,
-            narrowed=narrowed,
-            narrowed_exact=exact or None,
+            receiver_value=several,
+            narrowed_exact=exact,
         )
 
     def _closed_list_field(self, node: ast.expr, scope: Scope) -> str | None:
@@ -368,7 +409,10 @@ class Callees:
                 found = libraries.attribute_type(defining_entry, node.attr)
         if found is None:
             return None
-        return self._getter(node, scope, *found, declared=held)
+        defining, typed = found
+        if typed is not None:
+            typed = self._attributes.library_read(defining, node.attr, typed, held)
+        return self._getter(node, scope, defining, typed, declared=held)
 
     def _class_attribute_read(
         self, node: ast.Attribute, owner: ast.Name | ast.Attribute, scope: Scope
@@ -419,29 +463,55 @@ class Callees:
         callee = self.on_value(
             self._reading.value(node.value, scope), node.attr, scope, declared=declared
         )
-        made = self._reading.invoke(replace(callee, target=target(defining, node.attr)), [], scope)
+        read = replace(callee, target=target(defining, node.attr), read=True)
+        made = self._reading.invoke(read, [], scope)
         if made.source is not None and typed is not None:
             scope.body.returned[made.source] = typed
         return made
 
-    def parameter_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
-        """`request.method` where `request` is a parameter whose class is not known (approved
-        2026-11-23, spec 2026-11-23-python-django-redesign §2 item 13): the read
-        `attribute_read` writes for a known class, a call named as the attribute on the value,
-        with no owner and no arguments; the resolver names the owner where it can, as it does
-        for a method call on such a value. A parameter whose written class neither declares the
-        attribute (R23's field) nor has its type written (`attribute_read`) gets the same
-        call, which the resolver binds to that class. The value read is the call's result,
-        of no known type, so a call made on it has that read as its receiver
-        (`request.GET.get('q')`). None where no call is written."""
-        if self._state.rereading or not isinstance(node.value, ast.Name) or scope.frame is None:
+    def value_read(
+        self, node: ast.Attribute, base: CallArgument, scope: Scope
+    ) -> CallArgument | None:
+        """`request.method`, `hub.reg.name`: an attribute read on the value `base`, whose class or
+        whose attribute's type this file does not know (approved 2026-11-23, spec
+        2026-11-23-python-django-redesign §2 item 13, for a parameter; 2026-12-23 for every value):
+        the read `attribute_read` writes for a known class, a site named as the attribute, marked
+        `read`, with no arguments; the resolver names the owner where the facts leave it out. The
+        value read is the site's result, so a call made on it has that read as its receiver. None
+        where the facts do not name `base`, or it is a class, whose attribute is a name."""
+        if self._state.rereading or (
+            base.source is None and base.kind not in ("parameter", "field", "instance")
+        ):
             return None
         if self._names.targets(node.value, scope) is not None:
             return None
-        held = self._names.local(node.value.id, scope.frame)
-        if held is not None and held.kind == "parameter":
-            return self._reading.invoke(self.on_value(held, node.attr, scope), [], scope)
-        return None
+        on_self = isinstance(node.value, ast.Attribute) and self._names.is_self(
+            node.value.value, scope
+        )
+        callee = self.on_value(base, node.attr, scope, on_self=on_self)
+        return self._reading.invoke(replace(callee, read=True), [], scope)
+
+    def super_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
+        """`super().prop`: the read `own_property` writes, on the class `super().m()` names.
+        None for a read of any other value, and where that class is not known."""
+        if self._state.rereading or scope.super_owner is None or not _is_super(node.value, scope):
+            return None
+        return self._reading.invoke(replace(self._super(node.attr, scope), read=True), [], scope)
+
+    def own_property(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
+        """`self.prop`, `prop` a property of the class or of a parent: the read runs its getter,
+        a site of the class's own method, as a call `self.prop()` would be. None for any other
+        attribute, and for a read on `cls`, which runs no getter."""
+        if (
+            self._state.rereading
+            or scope.owner is None
+            or not isinstance(node.value, ast.Name)
+            or self._names.class_receiver(node.value, scope)
+            or not self._attributes.is_property(scope.owner, node.attr)
+        ):
+            return None
+        getter = Callee(target(scope.owner, node.attr), "virtual", read=True)
+        return self._reading.invoke(getter, [], scope)
 
 
 def _field_of(target: Target) -> str | None:

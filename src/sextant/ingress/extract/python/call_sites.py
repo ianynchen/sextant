@@ -28,9 +28,12 @@ from sextant.ingress.extract.python.class_objects import class_object_form
 from sextant.ingress.extract.python.frames import UNKNOWN, Scope, callable_type, known_type
 from sextant.ingress.extract.python.name_sources import CallableType
 from sextant.ingress.extract.python.names import Names
+from sextant.ingress.extract.python.place_types import PlaceTypes, expect, takes_a_type
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.stores import Stores
+from sextant.ingress.extract.python.type_refs import constant_type
+from sextant.ingress.extract.python.typing_rules import type_ref
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
@@ -57,6 +60,7 @@ class CallSites:
         callees: Callees,
         protocols: Protocols,
         stores: Stores,
+        places: PlaceTypes,
     ) -> None:
         self._state = state
         self._reading = reading
@@ -65,6 +69,7 @@ class CallSites:
         self._callees = callees
         self._protocols = protocols
         self._stores = stores
+        self._places = places
 
     def decorators(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef, scope: Scope
@@ -104,53 +109,73 @@ class CallSites:
             # Calling a `NewType` hands its argument back (the typing specification): no call
             # runs that the facts could name, and the value is the argument.
             return self._reading.value(node.args[0], scope)
-        callee = self._callees.callee(node.func, scope)
-        positional = []
-        types: list[TypeRef | None] = []
+        on_self = self._callees.of_named_parent(node, scope)
+        callee = on_self or self._callees.callee(node.func, scope)
+        written = node.args if on_self is None else node.args[1:]
+        given = [*written, *(keyword.value for keyword in node.keywords)]
+        names = [*(None for _ in written), *(k.arg or _UNPACKED for k in node.keywords)]
+        # A `lambda` is read after the other arguments: what they are fills the type variables
+        # its place is written with (`map(lambda user: ..., users)`).
+        late = [isinstance(one, ast.Lambda) and takes_a_type(one) for one in given]
+        arguments = [
+            CallArgument(kind="lambda" if after else "unresolved", keyword=name)
+            for after, name in zip(late, names, strict=True)
+        ]
+        types: list[TypeRef | None] = [None] * len(given)
         type_at = _TYPE_ARGUMENTS.get((str(callee.target.owner), str(callee.target.name)))
-        for position, argument in enumerate(node.args):
-            if position == type_at:
-                positional.append(self._protocols.type_form(argument, scope))
-                types.append(class_object_form(argument, scope))
+        for position in sorted(range(len(given)), key=lambda at: late[at]):
+            argument = given[position]
+            if takes_a_type(argument):
+                places = self._places.of_arguments(node, callee, arguments, types, scope)
+                expect(argument, places.get(position), self._state.expected)
+            if position == type_at and position < len(written):
+                value = self._protocols.type_form(argument, scope)
+                typed = class_object_form(argument, scope)
             elif isinstance(argument, ast.Starred):
                 # Unpacked into the positional arguments (D00 §5 `keyword: "*"`): how many it
                 # fills, and so where every later one lands, is not known. A name keeps its
                 # `field` or its `parameter` (which value is unpacked, ruling R9); anything
                 # else is `unresolved`.
                 unpacked = self._reading.value(argument.value, scope)
-                positional.append(
-                    (unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN).model_copy(
-                        update={"keyword": UNPACKED_POSITIONAL}
-                    )
-                )
-                types.append(None)
+                value = unpacked if unpacked.kind in ("field", "parameter") else UNKNOWN
+                value, typed = value.model_copy(update={"keyword": UNPACKED_POSITIONAL}), None
             else:
-                positional.append(self._reading.value(argument, scope))
-                types.append(self._names.typed(argument, positional[-1], scope))
-        keywords = []
-        for keyword in node.keywords:
-            keywords.append((keyword.arg, self._reading.value(keyword.value, scope)))
-            types.append(self._names.typed(keyword.value, keywords[-1][1], scope))
-        return self.invoke(
+                value = self._reading.value(argument, scope)
+                typed = self._argument_type(argument, value, scope)
+            # Written as ruling R27 states: the positional ones in order, then each keyword one
+            # with its name in `keyword` (`**` for a mapping unpacked into them). The resolver
+            # binds them to the callee's parameters, by one calling rule for every call
+            # (`argument_slots.parameter_slots`).
+            name = names[position]
+            arguments[position] = (
+                value if name is None else value.model_copy(update={"keyword": name})
+            )
+            types[position] = typed
+        result = self.invoke(
             callee,
-            self._arguments(positional, keywords),
+            arguments,
             scope,
             unpacked=any(isinstance(a, ast.Starred) for a in node.args),
             types=types,
         )
+        self._made_with_type_arguments(node.func, result, scope)
+        return result
 
-    def _arguments(
-        self,
-        positional: list[CallArgument],
-        keywords: list[tuple[str | None, CallArgument]],
-    ) -> list[CallArgument]:
-        """The arguments as written (ruling R27): the positional ones in order, then each
-        keyword one with its name in `keyword` (`**` for a mapping unpacked into them). The
-        resolver binds them to the callee's parameters, by one calling rule for every call
-        (`argument_slots.parameter_slots`)."""
-        return positional + [
-            value.model_copy(update={"keyword": name or _UNPACKED}) for name, value in keywords
-        ]
+    def _made_with_type_arguments(self, func: ast.expr, result: CallArgument, scope: Scope) -> None:
+        """`Box[One](...)` gives a `Box[One]`, whatever its constructor's arguments are."""
+        if not isinstance(func, ast.Subscript) or result.source is None:
+            return
+        owner = self._names.generic_class(func.value, scope)
+        written = None if owner is None else type_ref(func, scope.types)
+        if written is not None and written.symbol == owner:
+            scope.body.returned[result.source] = written
+
+    def _argument_type(self, node: ast.expr, value: CallArgument, scope: Scope) -> TypeRef | None:
+        """The type of an argument: a literal's own class (`None` in `next(xs, None)`), else
+        what the scanner knows of the value."""
+        if isinstance(node, ast.Constant):
+            return constant_type(node)
+        return self._names.typed(node, value, scope)
 
     def invoke(
         self,
@@ -182,8 +207,9 @@ class CallSites:
                 arguments=arguments,
                 guards=list(scope.guards) or None,
                 implementation=callee.implementation,
-                narrowed=list(callee.narrowed) if callee.narrowed else None,
-                narrowed_exact=list(callee.narrowed_exact) if callee.narrowed_exact else None,
+                read=callee.read or None,
+                receiver_value=callee.receiver_value,
+                narrowed_exact=list(callee.narrowed_exact) or None,
             )
         )
         scope.body.ordinal += 1
@@ -207,6 +233,9 @@ class CallSites:
             made = libraries.construct(str(callee.target.owner), arguments, types or [])
             if made is not None:
                 scope.body.returned[callee.receiver] = made
+                if made.symbol != str(callee.target.owner):
+                    # `__new__` is written to give another class: this makes no such instance.
+                    return CallArgument(kind="unresolved", source=callee.receiver)
         if callee.receiver is not None:
             return CallArgument(kind="instance", symbol=callee.target.owner, source=callee.receiver)
         return UNKNOWN

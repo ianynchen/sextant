@@ -215,10 +215,10 @@ def environment_read(entry: Any, path: Path) -> dict[str, Any]:
     where = f"loading value model {path}: an `environment_reads` entry"
     if not isinstance(entry, dict):
         raise CatalogError(f"{where} is a mapping, got {entry!r}")
-    key = entry.get("key_arg")
+    key = entry.get("name_arg")
     default = entry.get("default_arg")
     if (
-        set(entry) - {"owner", "method", "key_arg", "default_arg", "by"}
+        set(entry) - {"owner", "method", "name_arg", "default_arg", "by"}
         or not isinstance(entry.get("owner"), str)
         or not isinstance(entry.get("method"), str)
         or not str(entry["method"]).isidentifier()
@@ -227,7 +227,7 @@ def environment_read(entry: Any, path: Path) -> dict[str, Any]:
         or (default is not None and not is_argument_reference(default))
     ):
         raise CatalogError(
-            f"{where} is `{{owner, method, key_arg, default_arg?, by}}` with each `*_arg` an "
+            f"{where} is `{{owner, method, name_arg, default_arg?, by}}` with each `*_arg` an "
             f"integer or `{{keyword: name}}`, got {entry!r}"
         )
     return {

@@ -146,6 +146,10 @@ rows, none picked.
   symbol of the body it reaches, spelled so a walk joins it straight to that method's own
   rows and takes the next hop. Both spellings on one row is OI-4 answered rather than
   risked.
+- **`target IS NULL`, `unresolved`: what the call runs is not known.** Also where the
+  owner's lookup order ends at a value the code gives as a parent (`class User(Base)`,
+  `Base = make()`) and no class before it has the method: the value may hold a class of the
+  module, so the call is no boundary.
 - **`callee IS NULL` is the third-party boundary, and it is the answer.** The workspace
   read no body, so the call IS the terminal. The row is still written, because "this call
   leaves the module here" and "this method makes no calls" are different answers and a
@@ -1183,7 +1187,7 @@ a mount point given the wildcard the framework adds; for a prefix, `mount[].refu
 leading `/`, `trailing_slash`: a prefix ending in `/`, `empty_path`: an empty include prefix
 over a route whose path below it is empty too; for a route, D02 §2's `fluent` style,
 `no_methods`: a verb list written empty, `invalid_response_type`: a response type uniting a
-`response_fallback.none_types` type with others; for a handler parameter, D02 §2k mechanism 4,
+`response.excludes` type with others; for a handler parameter, D02 §2k mechanism 4,
 plan 2026-11-08 N3/N4, `marked_twice`: a marker both in `Annotated` and as the default,
 `path_variable_marked`: a path variable carrying a marker that claims it for something else,
 `path_variable_default`: a path variable with a marker in `Annotated` and a default) — on ONE row per refused

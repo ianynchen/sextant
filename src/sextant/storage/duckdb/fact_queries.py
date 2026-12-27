@@ -25,11 +25,8 @@ FACT_QUERIES = {
                signature -> 'annotation_value' AS annotation_value,
                coalesce((modifiers ->> 'not_required')::BOOLEAN, false) AS not_required,
                coalesce((modifiers ->> 'never_runs')::BOOLEAN, false) AS never_runs
-        FROM symbols AS f
-        WHERE construct_kind = 'field' AND NOT EXISTS (
-            SELECT 1 FROM symbols AS m
-            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
-        )
+        FROM symbols
+        WHERE construct_kind = 'field' AND NOT coalesce(enclosing LIKE '%).', false)
         ORDER BY document_id, seq
     """,
     # The attributes a Python method declares (`self.client: HttpClient = ...`): the
@@ -37,11 +34,8 @@ FACT_QUERIES = {
     # resolver's, for the owner of a call (A7).
     "method_fields": """
         SELECT symbol, signature -> 'returns' AS returns
-        FROM symbols AS f
-        WHERE construct_kind = 'field' AND EXISTS (
-            SELECT 1 FROM symbols AS m
-            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
-        )
+        FROM symbols
+        WHERE construct_kind = 'field' AND enclosing LIKE '%).'
         ORDER BY document_id, seq
     """,
     # The declared types the facts call enumerations. A reference to an
@@ -471,6 +465,16 @@ FACT_QUERIES = {
     # module is not a class attribute's, so no descriptor's `__get__` runs (task 9c re-review N1).
     "module_types": """
         SELECT symbol FROM symbols WHERE construct_kind = 'module' ORDER BY symbol
+    """,
+    # Every Python `Protocol`, the module's own and each library's read by its type header: a
+    # class is an object of one by the methods it has, with no parent written.
+    "protocols": """
+        SELECT symbol FROM symbols WHERE construct_kind = 'protocol'
+        UNION
+        SELECT payload ->> 'symbol' AS symbol FROM raw_facts
+        WHERE kind = 'type_header' AND (payload ->> 'construct_kind') = 'protocol'
+          AND document_id IN (SELECT document_id FROM selected_documents)
+        ORDER BY symbol
     """,
     # Each class statement's keyword arguments (fact schema 12, task 9c review C1): a module
     # class's off its `symbol` fact, a library class's off its type header.

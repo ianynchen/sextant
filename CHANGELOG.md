@@ -17,6 +17,16 @@ here would restate those documents rather than add anything.
 
 ### Changed
 
+- **Ten catalog words are gone, and a condition on a call's argument has one form,** `{ arg: <reference>,
+  equals: <value> }`. What they stated is a rule of the code, or an existing word says it: `annotated_default`,
+  `empty_recipe`, `scalar_only`, `config_call`, `bound_by_calls` (removed), `number_kind` (`kinds: { number: ... }`),
+  `method_case` (`case` in `method_arg`), `key_arg` (`name_arg`), `router_named: { variable: x }`
+  (`router_named: x`), `equals_field` (`equals`). A catalog of your own that uses one of them must be changed.
+- **Thirteen more catalog words are gone: each was a second name for an older one.** `absent` (`absent_value`),
+  `metadata` (`metadata_from`), `settings_base` (`supertype`), `call`, `function` and `decorator` (`fqn`),
+  `generator_wins` (`equals`), `from_argument` and `recipe_arg` (`arg`), `prefix_key` (`prefix`),
+  `response_fallback` with `none_types` (`response: { excludes: [...] }`), `unmarked`
+  (an entry that names no marker). A catalog of your own that uses one of them must be changed.
 - **A written number is one fact kind, `number`, in place of `int` and `long`** (fact schema 30): every module
   is read again once, and a rendered argument says `number`. A Python decimal is now read (`10.0`).
 
@@ -28,6 +38,47 @@ here would restate those documents rather than add anything.
   value from a `with` block, a `next(...)` or a type parameter's default, an attribute read on a class
   (`Order.objects`, `Config.client`), also of a class in another file, and a task below a second decorator,
   which has its name and handler.
+- **A Python call on an attribute names its method** (`order.customer.name()`, `self.coordinator.data.get(...)`):
+  the attribute's type is its written type, else what the code writes to it, for the class of the object it is
+  read on. The read of an attribute is itself a call site, marked `read` (fact schema 32): every module is read
+  again once.
+- **A Python lambda's parameter has the type of the place that takes the lambda.** With
+  `value_fn: Callable[[Data], str]`, the call in `value_fn=lambda data: data.go()` names `Data.go`. A second
+  name of a callable type (`Made = Callable[[T], R]`, `Made[Two, One]`) now gives `One`; it gave `Two`.
+- **A Python call on one of several values names the method of each** (`x = find(n) if n else Speaker()`,
+  then `x.play()`; `(a or b).go()`). The call site has the new key `receiver_value`, which holds the values
+  (fact schema 32).
+- **A Python `isinstance` test tells the class of the value past it** (`if isinstance(result, Edition): return`,
+  then `result.connector`): the call no longer names `Edition`, also where the class comes from another
+  function; and a value handed on in the arm where the test holds is of the tested class. A guard has the new
+  key `classes` (fact schema 33): every module is read again once.
+  The `if` of a comprehension does the same (`[x.go() for x in xs if isinstance(x, One)]`), and is a guard of
+  the calls after it.
+- **Five scan fact keys that repeated another are gone** (fact schema 33): `call_site.narrowed` and
+  `compared_with`, `guards[].compares` and `member`, and the `attribute` of an `unresolved` argument.
+  `receiver_value`, `classes`, `compared_to` and `guards[].value` and `when` say the same. An inner test now also
+  rules classes out (`x = v.project if isinstance(v, One) else v.owner`, below a test that leaves `One` and `Two`).
+- **The result of a library function keeps its type** (`def get_log(): return logging.getLogger("a")`, then
+  `get_log().info("x")`; also through an attribute or an import). The header of a library module lists the
+  functions the code calls, with what they give (fact schema 33).
+- **A Python target on a library class names a member that the class has, or there is no target**
+  (`field.target_field` on a `Field`, which has none). A library class's names now include the ones its
+  functions set on the object. Of several possible classes, only those that have the name are targets.
+- **An object a method makes takes the type arguments its written return states** (`return Rows(One)` in a
+  method written `-> Rows[One]`): `rows.first().go()` names `One.go` alone, where it also named the classes
+  other `Rows` hold.
+- **A method held in a name is that method also where a parent of its class was not read**
+  (`m = tool.run`, then `m(1)`, with `class Tool(ABC)`): the call named the class `run` returns.
+  So is a method a decorator is written to keep (`@override`, `@final`), which hid each plain `run` beside it.
+- **A value of a class the written type excludes no longer names a call** (`def move(old: dict[str, Any])`
+  handed the `dict | str` a JSON reader is written to give): `old["a"]` names `dict.__getitem__` alone, for a
+  parameter and for an attribute, as for a written return before.
+- **An item read with a text key gives no text on a `str`** (`load(k)["a"]["b"]` for a JSON type
+  `dict[str, J] | list[J] | str`): the second read named `str.__getitem__` alone. Where no overload
+  of a method takes the literals the call writes, the method gives nothing.
+- **A Python call `Box[One](...)` of a data class names its constructor**, as `Box(...)` does, and its object
+  holds a `One`. Also a class with no written constructor that is handed on and then called. The call of what
+  `View.as_view()` gives (`Items.as_view()(request)`) no longer names the constructor of `Items`.
 - **Python Celery periodic tasks in settings are read.** Each entry of `CELERY_BEAT_SCHEDULE` is one
   `scheduled_work` row with its task and kind, and the schedule each settings module gives it, read as the
   schedule of `add_periodic_task(...)` is. `app.conf.beat_schedule` is not read.
@@ -190,6 +241,12 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A Python call past a parent the code gives as a value names no target.** With `Base = make()` and
+  `class User(Base)`, `user.go()` said `User.go`, `resolved`, though no class read has `go`: it is now
+  `unresolved`, since the value may hold a class of the module.
+- **A Python call lists only the methods it can run.** `for x in xs` no longer goes to the module's one own
+  iterator class, `Base.__init__(self)` no longer to every subclass's constructor, and a base class's method no
+  longer takes what another subclass gives. Home Assistant is analysed in 10 minutes, before in 23.
 - **Python: a list or a dict that `from .base import *` gives a module, and that module changes, is no longer
   shown with its old value.** After the import, `MIDDLEWARE.remove("…")` left the list of `base.py` in
   `resolved_config`; the setting is now not read.

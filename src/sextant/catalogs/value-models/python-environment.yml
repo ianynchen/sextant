@@ -14,38 +14,38 @@ displayName: Reads of the process environment, which a deployment sets
 # `env.prefixed(p)` the key read is `p + name`: not stated here.
 
 environment_reads:
-  - { owner: os, method: getenv, key_arg: { arg: 0, keyword: key },
+  - { owner: os, method: getenv, name_arg: { arg: 0, keyword: key },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environment_reads.md }
-  - { owner: os._Environ, method: __getitem__, key_arg: 0, by: scripts/probes/environment_reads.md }
-  - { owner: os._Environ, method: get, key_arg: { arg: 0, keyword: key },
+  - { owner: os._Environ, method: __getitem__, name_arg: 0, by: scripts/probes/environment_reads.md }
+  - { owner: os._Environ, method: get, name_arg: { arg: 0, keyword: key },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environment_reads.md }
-  - { owner: os._Environ, method: setdefault, key_arg: { arg: 0, keyword: key },
+  - { owner: os._Environ, method: setdefault, name_arg: { arg: 0, keyword: key },
       default_arg: { arg: 1, keyword: value }, by: scripts/probes/environment_reads.md }
-  - { owner: environs.Env, method: __call__, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: __call__, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.Env, method: str, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: str, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.Env, method: bool, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: bool, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.Env, method: int, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: int, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.Env, method: float, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: float, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.Env, method: list, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: list, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.Env, method: json, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.Env, method: json, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: __call__, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: __call__, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: str, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: str, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: bool, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: bool, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: int, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: int, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: float, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: float, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: list, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: list, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }
-  - { owner: environs.FileAwareEnv, method: json, key_arg: { arg: 0, keyword: name },
+  - { owner: environs.FileAwareEnv, method: json, name_arg: { arg: 0, keyword: name },
       default_arg: { arg: 1, keyword: default }, by: scripts/probes/environs_reads.md }

@@ -11,9 +11,11 @@ from sextant.domain.symbols import (
     disambiguator_of,
     member_name,
     method_descriptor,
+    nested_type,
     owner_of,
     parameter_types,
     returned_type,
+    root_package,
     short_class_name,
     simple_name,
     type_descriptor,
@@ -258,3 +260,24 @@ def test_with_method_name_keeps_the_owner_the_arguments_and_the_coordinates():
         == "sextant-python pypi shop 1 app/run/C#m(sig_1)."
     )
     assert with_method_name("app/run#f(sig_1).", "<clinit>") == "app/run#<clinit>(sig_1)."
+
+
+@pytest.mark.parametrize(
+    ("descriptor", "package"),
+    [("app/a/One#", "app"), ("app/One#", "app"), ("One#", "One")],
+)
+def test_the_root_package_is_the_first_segment(descriptor: str, package: str):
+    assert root_package(descriptor) == package
+
+
+@pytest.mark.parametrize(
+    ("symbol", "found"),
+    [
+        ("app/A$B$C#", ("app/A$B#", "C")),
+        ("app/A$B#", ("app/A#", "B")),
+        ("app/A#", None),
+        ("app/A$B#held.", None),
+    ],
+)
+def test_a_nested_type_is_named_by_the_type_around_it(symbol: str, found: tuple[str, str] | None):
+    assert nested_type(symbol) == found

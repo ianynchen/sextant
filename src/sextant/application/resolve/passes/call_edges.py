@@ -82,10 +82,18 @@ from dataclasses import dataclass
 
 from sextant.application.ports.catalogs import Catalog
 from sextant.application.ports.workspace import Workspace
-from sextant.application.resolve.base.dispatch import DYNAMIC, THROW, VIRTUAL, Dispatch, dispatch_of
+from sextant.application.resolve.base.dispatch import (
+    DYNAMIC,
+    STATIC,
+    THROW,
+    VIRTUAL,
+    Dispatch,
+    dispatch_of,
+)
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.named_targets import (
     NamedTargets,
+    ends_unknown,
     named_targets,
     runs_nothing,
 )
@@ -110,6 +118,7 @@ def record_call_edges(
     workspace: Workspace,
     catalogs: Sequence[Catalog] = (),
     functions: Mapping[tuple[str, int], FunctionCalls] | None = None,
+    of_class: Mapping[tuple[str, int], frozenset[str]] | None = None,
 ) -> None:
     """Derives `call_edges` — one row per (call site, candidate callee) — and
     replaces the table whole.
@@ -129,6 +138,8 @@ def record_call_edges(
     function bodies receiver binding found its receiver to be. Each is an edge to that body,
     looked up exactly, by the rule a JVM lambda body is (`_edge`): calling a function runs
     it. None where binding found none, which is every JVM module.
+
+    `of_class`: the owners a call is made on as the class itself (`as_made_on`).
     """
     workspace.derive("call_edges_reset")
     dispatch = dispatch_of(workspace)
@@ -153,7 +164,7 @@ def record_call_edges(
     # A call the facts leave without an owner (D00 §5) is read with the owner each path of
     # its receiver was bound to (`resolve/passes/receiver_binding.py`), one edge per owner: the
     # sites as each of their owners makes them. Empty on every JVM module.
-    bound = _bound_owners(workspace)
+    bound = _bound_owners(workspace, of_class or {})
     names = named_targets(workspace)
     called = functions or {}
     # Built as they are written: Home Assistant has 595,429 of these rows (1.5GB in one list).
@@ -168,20 +179,32 @@ def record_call_edges(
     _record_resolution(workspace, dispatch, (one for site in sites for one in _owned(site, bound)))
 
 
-# A bound site's owners, in the order `bound_receivers` lists them, and the site's tier.
-_Bound = dict[tuple[str, int], tuple[tuple[str, ...], str]]
+def as_made_on(site: Mapping[str, object], owner: str, of_class: bool) -> dict[str, object]:
+    """The call `site` as its bound `owner` makes it. On the class itself (`Base.go(self)`,
+    `Base` imported) it is the `static` call the scanner writes where it sees the class: that
+    class's method, no override."""
+    made = {**site, "owner": owner}
+    return {**made, "invoke_kind": STATIC} if of_class else made
 
 
-def _bound_owners(workspace: Workspace) -> _Bound:
+# A bound site's owners, in the order `bound_receivers` lists them, each with whether the call
+# is made on the class itself, and the site's tier.
+_Bound = dict[tuple[str, int], tuple[tuple[tuple[str, bool], ...], str]]
+
+
+def _bound_owners(
+    workspace: Workspace, of_class: Mapping[tuple[str, int], frozenset[str]]
+) -> _Bound:
     """Each bound call site's distinct owners, first-seen order (NFR-1), with the
     resolution its binding rows carry."""
-    owners: dict[tuple[str, int], dict[str, None]] = {}
+    owners: dict[tuple[str, int], dict[tuple[str, bool], None]] = {}
     tiers: dict[tuple[str, int], str] = {}
     for row in workspace.query("bound_receivers"):
         if row["owner"] is None:
             continue
         key = (str(row["caller"]), int(str(row["ordinal"])))
-        owners.setdefault(key, {})[str(row["owner"])] = None
+        owner = str(row["owner"])
+        owners.setdefault(key, {})[(owner, owner in of_class.get(key, ()))] = None
         tiers[key] = str(row["resolution"])
     return {key: (tuple(found), tiers[key]) for key, found in owners.items()}
 
@@ -197,7 +220,7 @@ def _owned(site: dict[str, object], bound: _Bound) -> list[dict[str, object]]:
     if not _unowned(site):
         return [site]
     owners, _ = bound.get((str(site["caller"]), int(str(site["ordinal"]))), ((), ""))
-    return [{**site, "owner": owner} for owner in owners]
+    return [as_made_on(site, owner, named) for owner, named in owners]
 
 
 def _site_rows(
@@ -215,32 +238,50 @@ def _site_rows(
     owner does not have (`named_targets.py`); such an owner among several is left out."""
     key = (str(site["caller"]), int(str(site["ordinal"])))
     if not _unowned(site):
-        if runs_nothing(names, site):
+        rows = _rows_for(site, names, rules)
+        if not rows and str(site["invoke_kind"]) != DYNAMIC:
             return [_not_known(site, rules)]
-        return _with_wrapped(site, key, _rows_for(site, names, rules), names, rules, called)
+        return _with_wrapped(site, key, rows, names, rules, called)
     _, tier = bound.get(key, ((), str(Resolution.UNRESOLVED)))
     function = (called or {}).get(key)
     if function is not None:
         # The site's tier counts the function bodies too (`receiver_ends.tier`).
         tier = function.tier
-    owned = [one for one in _owned(site, bound) if not runs_nothing(names, one)]
-    if not owned and function is None:
+    made = [(one, _rows_for(one, names, rules)) for one in _owned(site, bound)]
+    if any(ends_unknown(names, one) for one, _ in made):
+        tier = str(Resolution.PARTIAL)
+    # A class that has the name stands before one that may set it (`NamedTargets.may_have`). Where
+    # none of several unrelated classes has it and part of the object is not known, that part does.
+    has_it = [
+        (one, found)
+        for one, found in made
+        if found and not names.may_have(bare_descriptor(str(one["owner"])), str(one["name"]))
+    ]
+    if not has_it and (
+        tier != str(Resolution.PARTIAL)
+        or names.dispatch.in_one_line([bare_descriptor(str(one["owner"])) for one, _ in made])
+    ):
+        has_it = made
+    rows = [row for _, found in has_it for row in found]
+    if not rows and function is None:
         return [_not_known(site, rules)]
-    rows = [row for one in owned for row in _rows_for(one, names, rules)]
     for body in function.bodies if function is not None else ():
-        # Exactly the body the value names, as a lambda body is looked up (`_edge`); the row
-        # keeps the site's own invoke kind, since the body runs at this call.
+        # Exactly the body the value names, as a lambda body is looked up (`_edge`).
         lambda_site = {**site, "invoke_kind": DYNAMIC, "implementation": body}
-        rows.extend(
-            {**row, "invoke_kind": str(site["invoke_kind"])}
-            for row in _rows_for(lambda_site, names, rules)
-        )
+        rows.extend(_rows_for(lambda_site, names, rules))
     if tier == str(Resolution.PARTIAL):
         resolution = Resolution.PARTIAL
     else:
         resolution = Resolution.NARROWED if len(rows) > 1 else Resolution.RESOLVED
+    # The row keeps the kind the facts give the call, whatever object it is made on.
     return [
-        {**row, "resolution": str(resolution), "evidence": str(Evidence.SYNTAX)} for row in rows
+        {
+            **row,
+            "invoke_kind": str(site["invoke_kind"]),
+            "resolution": str(resolution),
+            "evidence": str(Evidence.SYNTAX),
+        }
+        for row in rows
     ]
 
 
@@ -359,7 +400,7 @@ def _record_resolution(
             "name": name,
             "descriptor": descriptor,
             "declaring_class": declaring,
-            **_reason_and_detail(owner, name, declaring, unread),
+            **_reason_and_detail(owner, name, declaring, unread, dispatch.ends_at_value(unread)),
         }
         for (owner, name, descriptor), (declaring, unread) in sorted(asked.items())
     ]
@@ -373,7 +414,11 @@ def _type_name(descriptor: str) -> str:
 
 
 def _reason_and_detail(
-    owner: str, name: str, declaring: str | None, unread: str | None
+    owner: str,
+    name: str,
+    declaring: str | None,
+    unread: str | None,
+    at_value: bool,
 ) -> dict[str, str | None]:
     """The `reason` and `detail` of one lookup. A found body has neither. A type the
     search could not read means the answer is outside the scanned code: `external`.
@@ -387,6 +432,9 @@ def _reason_and_detail(
             "reason": NOT_READABLE,
             "detail": f"no declaration of {name}(..) in {owner_name} or its scanned ancestors",
         }
+    if at_value:
+        detail = f"the parents of {owner_name} end at a value, not a class: {_type_name(unread)}"
+        return {"reason": EXTERNAL, "detail": detail}
     if unread == owner:
         return {"reason": EXTERNAL, "detail": f"{owner_name} is not in the scanned code"}
     return {
@@ -404,28 +452,27 @@ def _rows_for(
     """One call site's rows, in candidate order (NFR-1).
 
     Every site produces at least one row except a `dynamic` one naming no
-    implementation — see the module docstring. A site whose callee's body was
+    implementation — see the module docstring — and a call of a method no class it can be
+    made on has. A site whose callee's body was
     never read produces exactly one, with a NULL `callee`: that is the boundary,
     and it is what a walk stops at.
     """
-    target, callees = _edge(site, names)
+    reached = _edges(site, names)
     # A THROW whose type could not be read still gets its row. The alternative is the
     # silent absence `test_every_other_call_site_contributes_at_least_one_edge` exists
     # against — the site was extracted, and dropping it here would lose an exit that the
     # fact stream recorded. MEASURED: 5 of 39 throw sites on the fixture, all rethrows,
     # whose type lives in the try-catch table this extractor does not read.
-    if target is None and str(site["invoke_kind"]) != THROW:
-        return []
     # D01 §3: the tier describes the SITE, not the candidate. NO candidate is
     # `resolved` and not `unresolved` — the compiler named that target exactly,
     # and what is unknown is its BODY, which `callee IS NULL` says on its own.
     # Calling it unresolved would claim we do not know what is called, which is
     # a different and false statement about every third-party call in the
     # module.
-    resolution = Resolution.NARROWED if len(callees) > 1 else Resolution.RESOLVED
-    # A single NULL where no body was read: the row is still written, because
-    # the boundary is the terminal a reader wants to see named.
-    reached: list[str | None] = list(callees) or [None]
+    resolution = Resolution.NARROWED if len(reached) > 1 else Resolution.RESOLVED
+    if ends_unknown(names, site):
+        # A method of a parent not read may run in place of these.
+        resolution = Resolution.PARTIAL
     return [
         {
             "caller": str(site["caller"]),
@@ -441,35 +488,51 @@ def _rows_for(
             # rediscover which rows are terminals.
             **classify(rules, target, callee, str(site["invoke_kind"])),
         }
-        for callee in reached
+        for target, callee in reached
     ]
 
 
-def _edge(site: dict[str, object], names: NamedTargets) -> tuple[str | None, list[str]]:
-    """The bare descriptor this edge names, and the bodies it reaches.
+def _edges(site: dict[str, object], names: NamedTargets) -> list[tuple[str | None, str | None]]:
+    """Each bare descriptor this site names, with a body it reaches; None in place of the body
+    where none was read: the boundary is the terminal a reader wants to see named.
 
-    `(None, [])` means the site names nothing an edge could be drawn to, which
-    is exactly one shape: an `invokedynamic` whose bootstrap creates no body.
+    Empty where the site names nothing an edge could be drawn to: an `invokedynamic` whose
+    bootstrap creates no body, and a call of a method no class it can be made on has, or only
+    a parent not read can have.
     """
+    dispatch = names.dispatch
     if str(site["invoke_kind"]) == DYNAMIC:
         implementation = site["implementation"]
         if implementation is None:
-            return None, []
+            return []
         # Looked up EXACTLY, with no override walk: a lambda body is a
         # synthetic private method of the class that declares it, so nothing
         # can override it and a subtype's same-named body is a candidate the
         # JVM cannot reach here.
-        return str(implementation), list(names.dispatch.bodies.get(str(implementation), ()))
+        body = str(implementation)
+        lambdas: list[str | None] = [*dispatch.bodies.get(body, ())]
+        return [(body, callee) for callee in lambdas or [None]]
     if str(site["invoke_kind"]) == THROW:
         # The TYPE is the target, whole. No candidates: a throw reaches no body, and an
         # empty candidate list is the honest answer rather than a lookup that cannot run.
         # `owner` is itself NULL for a rethrow whose type the try-catch table holds, and
         # that stays NULL rather than becoming the string "None".
-        owner = site["owner"]
-        return (None if owner is None else str(owner)), []
-    owner, name = str(site["owner"]), str(site["name"])
-    target = method_descriptor(names.owner_of(owner, name) or owner, name, str(site["descriptor"]))
-    return target, names.dispatch.candidates(site)
+        return [(None if site["owner"] is None else str(site["owner"]), None)]
+    name, descriptor = str(site["name"]), str(site["descriptor"])
+    edges: list[tuple[str | None, str | None]] = []
+    for owner in dispatch.next_owners(site):
+        # Each class is asked for on its own: with no caller, no class comes after it.
+        made: dict[str, object] = {**site, "owner": owner, "caller": None}
+        callees = dispatch.candidates(made)
+        if runs_nothing(names, made) or names.not_known(owner, name):
+            # The method is one of a class below: that class names it.
+            edges.extend((bare_descriptor(callee), callee) for callee in callees)
+            continue
+        target = method_descriptor(names.owner_of(owner, name), name, descriptor)
+        if not callees or dispatch.resolve(owner, name, descriptor)[0] is None:
+            edges.append((target, None))
+        edges.extend((target, callee) for callee in callees)
+    return edges
 
 
 PASS = Pass(

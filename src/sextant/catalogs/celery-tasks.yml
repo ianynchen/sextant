@@ -25,10 +25,10 @@ matches:
   roots:
     - { owner: celery.app.base.Celery, method: task,
         captures: { http_method: task, url: { keyword: name }, handler: arg0 },
-        metadata: [{ keyword: queue, kind: task_queue }] }
+        metadata_from: [{ keyword: queue, kind: task_queue }] }
     - { owner: [celery.app, celery], method: shared_task,
         captures: { http_method: task, url: { keyword: name }, handler: arg0 },
-        metadata: [{ keyword: queue, kind: task_queue }] }
+        metadata_from: [{ keyword: queue, kind: task_queue }] }
   steps:
     - { method: __call__, captures: { handler: arg0 } }
   # The last terminal reached wins: the root for `@app.task`, `__call__` for `@app.task(...)`.

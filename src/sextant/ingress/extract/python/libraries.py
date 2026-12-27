@@ -29,7 +29,12 @@ from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.facts import CallArgument, Fact, TypeRef
-from sextant.ingress.extract.python.class_hierarchy import PYTHON_OBJECT, ClassShape, Hierarchy
+from sextant.ingress.extract.python.class_hierarchy import (
+    PYTHON_OBJECT,
+    Alias,
+    ClassShape,
+    Hierarchy,
+)
 from sextant.ingress.extract.python.generic_classes import class_shape
 from sextant.ingress.extract.python.imports import ModuleIndex, bind_names
 from sextant.ingress.extract.python.library_attributes import LibraryAttributes
@@ -47,7 +52,13 @@ from sextant.ingress.extract.python.library_tables import (
 )
 from sextant.ingress.extract.python.name_sources import Binding, Returned, Target
 from sextant.ingress.extract.python.type_overlay import with_types
-from sextant.ingress.extract.python.typing_rules import TypeScope, type_symbol
+from sextant.ingress.extract.python.type_refs import UNION
+from sextant.ingress.extract.python.typing_rules import (
+    TypeScope,
+    alias_type,
+    is_annotated,
+    type_symbol,
+)
 from sextant.ingress.extract.python.version_tests import VersionTests, version_tests
 
 
@@ -87,6 +98,8 @@ class Libraries:
         # lookup orders they give.
         self._shapes: dict[str, ClassShape | None] = {}
         self.hierarchy = Hierarchy(self.shape_of)
+        # The type each library name assigned once is a second name for (`alias`).
+        self._aliases: dict[Target, Alias | None] = {}
         self._overloads = LibraryOverloads(self)
         self._calls = LibraryCalls(self, self._files, self._overloads)
         self._attributes = LibraryAttributes(self, self._files)
@@ -195,6 +208,20 @@ class Libraries:
     ) -> TypeRef | None:
         return self._calls.construct(owner, arguments, argument_types)
 
+    def place_types(
+        self,
+        owner: str,
+        name: str,
+        arguments: Sequence[CallArgument],
+        argument_types: Sequence[TypeRef | None],
+        *,
+        receiver: TypeRef,
+        self_type: TypeRef,
+    ) -> list[dict[int, TypeRef]]:
+        return self._calls.place_types(
+            owner, name, arguments, argument_types, receiver=receiver, self_type=self_type
+        )
+
     def shape_of(self, symbol: str) -> ClassShape | None:
         """A library class's type parameters, written bases and members; None for a name
         that is not a library class."""
@@ -222,6 +249,53 @@ class Libraries:
         extended: Iterable[str] = (),
     ) -> tuple[list[Fact], int, list[str]]:
         return self._headers.headers(referenced, own, document_id, called, extended)
+
+    def assigned(self, target: Target) -> tuple[ast.expr, TypeScope] | None:
+        """What a library name assigned once to a type names (`OpenTextMode = ...`), with
+        the names of its module; None where it is not one such name."""
+        if target.member is None or "." in target.member:
+            return None
+        defined = self.defining(target.module, target.member, set())
+        if len(defined) != 1 or defined[0].member is None:
+            return None
+        table = self.table(defined[0].module)
+        if table is None:
+            return None
+        values = table.values.get(defined[0].member, [])
+        entries = table.names.get(defined[0].member, ())
+        if len(values) != 1 or entries != (("own", "variable"),):
+            return None
+        return values[0], self.scope(table)
+
+    def alias(self, target: Target) -> Alias | None:
+        top = target.module.partition("/")[0]
+        if not self.inside and top not in self._files.declared and top not in self._files.stdlib:
+            return None
+        if target not in self._aliases:
+            # None while it is read: an alias that names itself keeps its name.
+            self._aliases[target] = None
+            self._aliases[target] = self._second_name(target)
+        return self._aliases[target]
+
+    def _second_name(self, target: Target) -> Alias | None:
+        assigned = self.assigned(target)
+        scope = None if assigned is None else assigned[1]
+        bound = None if scope is None else scope.names.get(str(target.member))
+        if scope is None or bound is None or len(bound.targets) != 1:
+            return None
+        inside, self.inside = self.inside, True
+        try:
+            named = alias_type(bound.targets[0], scope)
+        finally:
+            self.inside = inside
+        if (
+            named is not None
+            and named.typed.symbol != UNION
+            and is_annotated(bound.targets[0].alias_of, scope)
+        ):
+            # `UUID4 = Annotated[UUID, UuidVersion(4)]`: the name says more than the type does.
+            return None
+        return named
 
     # -- reading -------------------------------------------------------------------------
 
@@ -297,9 +371,15 @@ class Libraries:
     def scope(self, table: Table) -> TypeScope:
         if table.scope is None:
             source = table.source
-            names: dict[str, Binding] = bind_names(
-                table.tree.body, source.module, is_package=source.is_package, index=self.index
-            )
+            # The names are bound once, whoever asks first: they may lead into any installed
+            # distribution.
+            inside, self.inside = self.inside, True
+            try:
+                names: dict[str, Binding] = bind_names(
+                    table.tree.body, source.module, is_package=source.is_package, index=self.index
+                )
+            finally:
+                self.inside = inside
             table.scope = TypeScope(names=names, here=source.module, index=self.index)
         return table.scope
 

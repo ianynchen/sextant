@@ -47,7 +47,7 @@ def validate_captures(method: str, captures: Mapping[str, Any], catalog: Catalog
     no error at all, silently discarding the url capture at derive time —
     mutation-proven against a real okhttp-shaped probe)."""
     for field, value in captures.items():
-        # N8's list form: a reference beside `absent` and `case`, each checked, because a
+        # N8's list form: a reference beside `absent_value` and `case`, each checked, because a
         # misspelt one would load and read every row as GET.
         if field == "http_method" and is_verb_list(value) and not valid_verb_list(value):
             raise CatalogError(
@@ -321,20 +321,22 @@ def with_handler_through(
     """`captures` of an entry that captures a handler, marked with `HANDLER_THROUGH` in a
     catalog that declares `supertype` beside `dispatch` (the servlet catalog's word): a handler
     value that is a class below it is read by the catalog's `dispatch` table. A handler capture
-    `{arg, keyword, absent: <class>}` names the class the framework uses where the argument is
+    `{arg, keyword, absent_value: <class>}` names the class the framework uses where the argument is
     not written, which the key holds (None where the catalog states none); the reference stays
     the capture. Unchanged where the catalog declares none (`through`, which `chain_entries`
     reads)."""
     if not through or "handler" not in captures:
         return captures
     handler, absent = captures["handler"], None
-    if isinstance(handler, Mapping) and "absent" in handler:
-        if not isinstance(handler["absent"], str):
+    if isinstance(handler, Mapping) and "absent_value" in handler:
+        if not isinstance(handler["absent_value"], str):
             raise CatalogError(
-                f"loading catalog {catalog.source}: {where} `handler.absent` is one class name"
+                f"loading catalog {catalog.source}: {where} `handler.absent_value` is one class name"
             )
-        (absent,) = catalog_symbols(handler["absent"], f"{catalog.source}: {where} handler.absent")
-        handler = {key: value for key, value in handler.items() if key != "absent"}
+        (absent,) = catalog_symbols(
+            handler["absent_value"], f"{catalog.source}: {where} handler.absent_value"
+        )
+        handler = {key: value for key, value in handler.items() if key != "absent_value"}
     return {**captures, "handler": handler, HANDLER_THROUGH: absent}
 
 

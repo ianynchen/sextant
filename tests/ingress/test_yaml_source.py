@@ -904,7 +904,7 @@ def test_a_group_less_jvm_coordinate_is_still_refused(tmp_path: Path):
 _DECLARATION = (
     "id: settings-lib\ndetect:\n  coordinates: [settings-lib]\n"
     "measured:\n  - { artifact: settings-lib, versions: ['1'], identity: reported, by: p.md }\n"
-    "config_model:\n  sources:\n    - { from_argument: env_file }\n"
+    "config_model:\n  sources:\n    - { arg: { keyword: env_file } }\n"
 )
 
 
@@ -916,7 +916,7 @@ def test_a_catalog_may_declare_a_model_and_no_style_or_matches(tmp_path: Path):
 
     assert (catalog.id, catalog.style, catalog.matches) == ("settings-lib", "", {})
     assert catalog.detect_coordinates == ("settings-lib",)
-    assert catalog.config_model == {"sources": [{"from_argument": "env_file"}]}
+    assert catalog.config_model == {"sources": [{"arg": {"keyword": "env_file"}}]}
 
 
 @pytest.mark.parametrize(

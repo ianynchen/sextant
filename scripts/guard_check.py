@@ -4800,8 +4800,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/core.py",
-                find='            field = site.get("receiver_field")\n',
-                replace="            field = None  # guard disabled by scripts/guard_check.py\n",
+                find='        field = site.get("receiver_field")\n',
+                replace="        field = None  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -4928,11 +4928,11 @@ GUARDS: dict[str, Guard] = {
                 path="sextant/application/resolve/values/parameters.py",
                 find="        frame = self._asker_frames.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
-                "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
+                "            if self._walk.reader.declared_types:\n",
                 replace="        frame = None if method in self._walk.reader.stop_at_parameters_of else "
                 "self._asker_frames.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
-                "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
+                "            if self._walk.reader.declared_types:\n",
             ),
         ),
     ),
@@ -9444,7 +9444,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_CALL_EDGES,
-                find="        if implementation is None:\n            return None, []\n",
+                find="        if implementation is None:\n            return []\n",
                 replace="",
             ),
         ),
@@ -9460,8 +9460,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_CALL_EDGES,
-                find="    reached: list[str | None] = list(callees) or [None]",
-                replace="    reached: list[str | None] = list(callees)  # guard disabled",
+                find="        if not callees or dispatch.resolve(owner, name, descriptor)[0] is None:",
+                replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
     ),
@@ -11580,14 +11580,14 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="            if len(reached) > terms.PATH_CAP:\n"
+                find="            if len(reached) > terms.PATH_CAP and not self._folds(reached, trail):\n"
                 "                # The cap counts the WHOLE path",
                 replace="            if False:  # guard disabled\n"
                 "                # The cap counts the WHOLE path",
             ),
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        if len(reached) > terms.PATH_CAP:\n"
+                find="        if len(reached) > terms.PATH_CAP and not self._folds(reached, trail):\n"
                 "            return ((trail, unresolved(NON_ENUMERABLE)),)\n"
                 "        return tuple(reached)\n",
                 replace="        return tuple(reached)  # guard disabled\n",

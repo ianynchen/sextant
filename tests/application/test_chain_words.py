@@ -139,7 +139,7 @@ def test_what_holds_for_a_handler_is_read_once_for_the_chains_that_carry_it():
         "annotations": [{"fqn": "com.acme.only_post", "method": ["POST"]}],
         "supertype": "com.acme.View",
     }
-    handler = {"arg": 1, "keyword": "view", "absent": "com.acme.Default"}
+    handler = {"arg": 1, "keyword": "view", "absent_value": "com.acme.Default"}
     handling = {**ROUTE, "captures": {"url": "arg0", "handler": handler}}
 
     words = chain_words(_written(roots=[handling], **stated))

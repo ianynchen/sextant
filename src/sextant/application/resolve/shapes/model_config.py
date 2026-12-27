@@ -3,13 +3,13 @@
 from dataclasses import dataclass, replace
 from typing import Any
 
+from sextant.application.resolve.base.class_names import makes_an_object
 from sextant.application.resolve.base.value_index import ValueIndex
 from sextant.application.resolve.shapes.model_class_facts import (
     UNREAD,
     ClassFacts,
     argument_of,
     literal_of,
-    owner_and_name_of,
     written_closure_of,
 )
 from sextant.application.resolve.shapes.model_naming import Naming
@@ -18,7 +18,7 @@ from sextant.application.resolve.values import (
     held_at_end,
     producer_paths,
 )
-from sextant.application.resolve.values.parameter_markers import call_ended_at
+from sextant.application.resolve.values.parameter_markers import call_ended_at, constructions
 
 # The reader's key in the index's shared upward paths (`producer_paths(..., shared=)`): one per
 # stop set, since a path's end depends on it.
@@ -119,11 +119,11 @@ class ModelConfig:
                 self.index,
                 held_at_end(writer, value),
                 0,
-                replace(PRODUCER, declared=self.naming.config_calls),
+                replace(PRODUCER, declared=constructions(self.index)),
                 shared=_CONFIG_READER,
             ):
                 site = call_ended_at(self.index, producer)
-                if owner_and_name_of(site) not in self.naming.config_calls or site is None:
+                if site is None or not makes_an_object(site, self.index.dispatch):
                     readings.append(_Config(NOT_READ, None, UNREAD))
                     continue
                 readings.append(self._config_call(list(site.get("arguments") or [])))
@@ -154,9 +154,12 @@ class ModelConfig:
                 by_name = True
         opened: Any = None
         if self.naming.open_when is not None:
-            reference, values = self.naming.open_when
-            literal = literal_of(argument_of(arguments, reference))
-            opened = literal if literal is None or literal is UNREAD else literal in values
+            literal = literal_of(argument_of(arguments, self.naming.open_when.arg))
+            opened = (
+                literal
+                if literal is None or literal is UNREAD
+                else literal == self.naming.open_when.equals
+            )
         return _Config(generator, by_name, opened)
 
     def opened(self, model: str) -> bool:
