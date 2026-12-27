@@ -12,6 +12,7 @@ import pytest
 
 from sextant.application.ports.detector import LibraryRoot
 from sextant.application.ports.scanner import ScanRequest
+from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.factfile import read_fact_tree
 from sextant.domain.facts import (
     CallArgument,
@@ -1049,7 +1050,11 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
     # set has a part per Python: 3.12 takes `TypeVar`/`deprecated` from `typing_extensions`,
     # and only 3.14's stubs reach the coroutine and generator classes.
     # `ReadableBuffer: TypeAlias = Buffer` is `Buffer`, which `bytes`' written methods take.
+    # The modules are those whose functions the read bodies' functions call or are given to
+    # (`@overload`).
     common = {
+        "typing#",
+        "typing_extensions#",
         "_collections_abc/Buffer#",
         "_collections_abc/dict_items#",
         "_collections_abc/dict_keys#",
@@ -1135,7 +1140,11 @@ def test_type_headers_from_class_statements_equal_a_whole_module_read(tmp_path: 
         pytest.fail(f"record this closure for Python {python}: typeshed reads it by version")
     extra = {bare_descriptor(fact.symbol) for fact in kept} - whole_symbols
     assert extra == common | by_python[python]
-    assert all(fact.methods is None for fact in whole[1] if isinstance(fact, TypeHeaderFact))
+    assert all(
+        fact.methods is None
+        for fact in whole[1]
+        if isinstance(fact, TypeHeaderFact) and fact.construct_kind != ConstructKind.MODULE
+    )
     bodies = {
         bare_descriptor(fact.symbol): fact.methods
         for fact in statements[1]

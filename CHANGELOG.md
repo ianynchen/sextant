@@ -46,6 +46,12 @@ here would restate those documents rather than add anything.
   and `compared_with`, `guards[].compares` and `member`, and the `attribute` of an `unresolved` argument.
   `receiver_value`, `classes`, `compared_to` and `guards[].value` and `when` say the same. An inner test now also
   rules classes out (`x = v.project if isinstance(v, One) else v.owner`, below a test that leaves `One` and `Two`).
+- **The result of a library function keeps its type** (`def get_log(): return logging.getLogger("a")`, then
+  `get_log().info("x")`; also through an attribute or an import). The header of a library module lists the
+  functions the code calls, with what they give (fact schema 33).
+- **A Python target on a library class names a member that the class has, or there is no target**
+  (`field.target_field` on a `Field`, which has none). A library class's names now include the ones its
+  functions set on the object. Of several possible classes, only those that have the name are targets.
 - **An object a method makes takes the type arguments its written return states** (`return Rows(One)` in a
   method written `-> Rows[One]`): `rows.first().go()` names `One.go` alone, where it also named the classes
   other `Rows` hold.

@@ -180,7 +180,9 @@ class Returns:
                     (path, answer if answer.kind == UNRESOLVED else unresolved(NOT_READABLE))
                 )
                 continue
-            held = self._attributes.answers(row, owner, path, frames, answer.arguments)
+            held = self._attributes.answers(
+                row, owner, path, frames, answer.arguments, answer.class_object
+            )
             if held is not None:
                 reached.extend(
                     self._with_getters(
@@ -292,8 +294,14 @@ class Returns:
         frames: "Frames",
     ) -> tuple[Reached, ...] | None:
         """What the attribute read `row` gives on the class its facts name (`AttributeTypes`), and
-        on each class below it that runs a getter there."""
+        on each class below it that runs a getter there. Where a descriptor gives the class another
+        value than an object, the receiver's own paths say which of the two is read."""
         given, owner = self._types.receiver_arguments(row), str(row["owner"])
+        if self._attributes.differs_on_class(row, owner, given) and any(
+            answer.class_object
+            for _, answer in self._walk.resolve((SLOT, *site, RECEIVER), trail, frames)
+        ):
+            return self.bound_returns(site, row, value, trail, frames)
         held = self._attributes.answers(row, owner, trail, frames, given)
         if held is None:
             return None

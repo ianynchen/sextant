@@ -2,25 +2,20 @@
 
 - A type file states classes only a type checker sees (`@type_check_only`, `request.POST` as an
   `_ImmutableQueryDict`): the target is the real class it stands for.
-- A method that a library type does not have and a class below it does (`order.watchers.live()`,
-  where `live` is a method of one manager of the project): the object is of a class below, so a
-  target on the library type names a method that does not exist. It is none. With no class below
-  that has it, the name may be an attribute the library sets on its objects
-  (`response.status_code`), which a type header does not list: the target stays, except on a
-  call, which reads no attribute (D00 §5 `read`), and beside another class the value may be of
-  whose name a class below has (`AbstractBaseUser | AnonymousUser`, `nick` a field of the
-  project's `User`): the name is the project's.
 - A Python class every member of which was read, and that has no such member
-  (`description.value_fn`, `value_fn` a field of a class below `Description`): the line never
-  runs on an object of it. No target rather than a wrong one. A library's class is one only for
-  `x[key]`: Python looks for the method of an item on the class, never on the object, so what
-  the library sets on its objects does not count.
+  (`description.value_fn`, `value_fn` a field of a class below `Description`;
+  `order.watchers.live()`, where `live` is a method of one manager of the project): the line
+  never runs on an object of it. No target rather than a wrong one. A library's class is one as
+  a class of the module is: its header lists its functions, and its facts the names its body
+  writes and its methods set on the object (D00 §5 `type_header`). A class of the module below a
+  library's is not one: the library may write names on it when the program runs.
 - A class with a parent the code gives as a value (`Base = make()`) may have a method no class
   read has, and that method may be one of the module's own: what the call runs is not known.
   Below a library class the code names, the call leaves the module, and its target stays.
 """
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from sextant.application.ports.workspace import Workspace
@@ -30,6 +25,9 @@ from sextant.domain.symbols import bare_descriptor, member_name, nested_type, ow
 
 # What answers a read of a name no class of the order has.
 _ANSWERS_ANY_NAME = frozenset({"__getattr__", "__getattribute__"})
+# What a library class that sets names worked out when the program runs has
+# (`library_members.ANY_NAME`).
+_SETS_ANY_NAME = "__dict__"
 # What `x[key]` runs: a method of the class, which nothing else stands for (`for` without an
 # `__iter__` runs `__getitem__`).
 _ITEM_METHODS = frozenset({"__getitem__", "__setitem__", "__delitem__"})
@@ -45,10 +43,7 @@ class NamedTargets:
     _lacking: dict[tuple[str, str], bool] = field(default_factory=dict, compare=False, repr=False)
 
     def lacks(self, owner: str, name: str) -> bool:
-        """Whether `owner` is a class whose every member was read and `name` is none of them. A
-        library's own class is one only for an item's method: it may set an attribute on its
-        objects that its header does not list, where the platform's type files state every
-        one."""
+        """Whether `owner` is a class whose every member was read and `name` is none of them."""
         if not self.dispatch.rules.attributes_by_name:
             return False
         if name.startswith(("<", "__")) and name not in _ITEM_METHODS:
@@ -66,52 +61,66 @@ class NamedTargets:
         if unread is not None:
             return False
         item = name in _ITEM_METHODS
-        for one in order:
-            if one in dispatch.scanned:
-                names = self.attributes.get(one, frozenset()) | dispatch.declared_names.get(
-                    one, set()
-                )
-            elif (item or one in dispatch.platform) and one in dispatch.header_names:
-                names = dispatch.header_names[one]
-            else:
-                return False
-            if name in names or (not item and _ANSWERS_ANY_NAME & names):
-                return False
-        return True
-
-    def owner_of(self, owner: str, name: str, called: bool = False) -> str | None:
-        """The class a target of a call of `name` on `owner` names; None where no class of
-        its lookup order has it and `name` is `called`, not read, or a class below it has
-        it, or it is a method of a class of the module that shares a parent with it (Django
-        makes a relation's manager from the project's). `owner`
-        itself for a type of the module, one whose order was not all read, and a method the
-        language calls (`__iter__`, which another may stand for)."""
-        dispatch = self.dispatch
-        if owner in self.checker_only and not name.startswith("<"):
-            running = self._running(owner, name)
-            if running is not None:
-                return running
-        if owner not in dispatch.header_names or name.startswith(("<", "__")):
-            return owner
-        order, unread = dispatch.order_through_headers(owner)
-        if any(name in dispatch.header_names.get(one, ()) for one in order):
-            return owner
-        read = unread is None and all(one in dispatch.header_names for one in order)
-        any_name = any(_ANSWERS_ANY_NAME & dispatch.header_names.get(one, set()) for one in order)
-        if not read or any_name:
-            return owner
-        if called:
-            return None
-        if any(self._writes(one, name) for one in dispatch.subtypes.get(owner, ())):
-            return None
-        beside = {
-            one
-            for parent in order[1:]
-            for one in dispatch.scanned.intersection(dispatch.subtypes.get(parent, ()))
-        }
-        return (
-            None if any(name in dispatch.declared_names.get(one, ()) for one in beside) else owner
+        may_add = not item and self._parent_may_add(owner, order)
+        if any(
+            one not in dispatch.scanned and (one not in dispatch.header_names or may_add)
+            for one in order
+        ):
+            return False
+        names = frozenset().union(*map(self._names, order))
+        if name in names or (not item and _ANSWERS_ANY_NAME & names):
+            return False
+        if item or not self._sets_any(order):
+            return True
+        # What the class sets may be `name`, unless that is the name of a class below it.
+        return any(
+            name in self._names(one)
+            for below in dispatch.subtypes.get(owner, ())
+            for one in dispatch.order_through_headers(below)[0]
         )
+
+    def _parent_may_add(self, owner: str, order: Sequence[str]) -> bool:
+        """Whether a library parent of `owner`, a class of the module, may write names on it when
+        the program runs (`link("Page", back="book")`); the platform's classes write none."""
+        dispatch = self.dispatch
+        return owner in dispatch.scanned and not dispatch.platform.issuperset(
+            one for one in order if one not in dispatch.scanned
+        )
+
+    def _sets_any(self, order: Sequence[str]) -> bool:
+        # The platform's type files state the name of `type` itself, which sets nothing.
+        return any(
+            _SETS_ANY_NAME in self.attributes.get(one, ()) and one not in self.dispatch.platform
+            for one in order
+        )
+
+    def may_have(self, owner: str, name: str) -> bool:
+        """Whether `owner` has `name` only as one it, or a library parent of it, may set when the
+        program runs: every class of its order was read, and none states the name."""
+        if not self.dispatch.rules.attributes_by_name or name.startswith(("<", "__")):
+            return False
+        order, unread = self.dispatch.order_through_headers(owner)
+        names = frozenset().union(*map(self._names, order))
+        return (
+            unread is None
+            and name not in names
+            and not _ANSWERS_ANY_NAME & names
+            and (self._sets_any(order) or self._parent_may_add(owner, order))
+        )
+
+    def _names(self, owner: str) -> frozenset[str]:
+        """Every name the class `owner` itself has."""
+        return (
+            self.attributes.get(owner, frozenset())
+            | self.dispatch.declared_names.get(owner, frozenset())
+            | self.dispatch.header_names.get(owner, frozenset())
+        )
+
+    def owner_of(self, owner: str, name: str) -> str:
+        """The class a target of a call or read of `name` on `owner` names."""
+        if owner in self.checker_only and not name.startswith("<"):
+            return self._running(owner, name) or owner
+        return owner
 
     def not_known(self, owner: str, name: str) -> bool:
         """Whether `owner`'s lookup order ends at a value (`Dispatch.ends_at_value`), and no
@@ -142,18 +151,6 @@ class NamedTargets:
     def _writes(self, owner: str, name: str) -> bool:
         return name in self.dispatch.declared_names.get(owner, ()) or name in self.attributes.get(
             owner, ()
-        )
-
-    def stated(self, owner: str, name: str) -> bool:
-        """Whether `name` on `owner` is more than an attribute the library may set: a class of
-        `owner`'s order has it, or not every class of the order was read."""
-        dispatch = self.dispatch
-        if owner not in dispatch.header_names or name.startswith(("<", "__")):
-            return True
-        order, unread = dispatch.order_through_headers(owner)
-        return unread is not None or any(
-            name in dispatch.header_names.get(one, (name,)) or self._writes(one, name)
-            for one in order
         )
 
 
@@ -192,7 +189,7 @@ def runs_nothing(names: NamedTargets, site: dict[str, object]) -> bool:
     if site["invoke_kind"] not in (VIRTUAL, SPECIAL) or site["owner"] is None:
         return False
     owner, name = bare_descriptor(str(site["owner"])), str(site["name"])
-    return names.owner_of(owner, name, not site.get("read")) is None or names.lacks(owner, name)
+    return names.lacks(owner, name)
 
 
 def ends_unknown(names: NamedTargets, site: dict[str, object]) -> bool:

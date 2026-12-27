@@ -524,16 +524,16 @@ class TypeReads:
         return not names_one_of(mapped, (*parameters, *self.class_parameters.get(owner, ())))
 
     def descriptor_of(self, held: str) -> tuple[Mapping[str, Any] | None, bool] | None:
-        """The `__get__` of `held`'s nearest ancestor declaring one (`held` first), None where
-        none does."""
+        """The `__get__` of the first class of `held`'s lookup order declaring one (`held` first),
+        None where none does."""
         declaring = self._declares_get(held)
         return None if declaring is None else self.descriptors[declaring]
 
     def object_read(
-        self, held: str, arguments: tuple[str, ...], reader: str
+        self, held: str, arguments: tuple[str, ...], reader: str, on_class: bool = False
     ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
         """The classes a read of an attribute declared `held` gives on an object of the class
-        `reader`: what `held`'s `__get__` overloads (its type header's) state for one, the first
+        `reader`, or on that class itself (`on_class`), which has no `instance`: what `held`'s `__get__` overloads (its type header's) state for one, the first
         whose `instance` a `reader` is, its type variables filled by `held`'s type `arguments`
         (Python's lookup: `Link[C, C]` read on an `Order` is a `C`). Empty where which one runs
         is not known, or it names no class."""
@@ -545,9 +545,13 @@ class TypeReads:
         for parameters, returns in self.header_overloads.get((declaring, GET), ()):
             instance = (parameters[0].get("type") or {}) if parameters else {}
             symbol = instance.get("symbol")
-            if symbol == _NONE:
+            if symbol == _NONE and not on_class:
                 continue
-            if symbol not in (_ANY, dispatch.root, *order):
+            if symbol not in (
+                (_NONE, _ANY, dispatch.root) if on_class else (_ANY, dispatch.root, *order)
+            ):
+                if on_class:
+                    continue
                 if unread is not None or not is_type_descriptor(str(symbol)):
                     return ()
                 continue
@@ -558,7 +562,8 @@ class TypeReads:
     def _declares_get(self, held: str) -> str | None:
         dispatch = self._dispatch
         seen: set[str] = set()
-        pending = [held]
+        # The lookup order first, then what is above a class it ends at.
+        pending = [held] if dispatch is None else [held, *dispatch.order_through_headers(held)[0]]
         while pending:
             current = pending.pop(0)
             if current in seen:

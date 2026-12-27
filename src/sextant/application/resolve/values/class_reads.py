@@ -5,6 +5,7 @@ from typing import Any
 
 from sextant.application.resolve.base.dispatch import NOT_INHERITED, Dispatch
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code, Trail, object_of
+from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.paths import Path
 from sextant.application.resolve.values.rows import (
     defining_body,
@@ -27,6 +28,7 @@ class ClassReads:
         self._edges = code.edges
         self._declared = code.declared
         self._writes = code.writes
+        self._header_methods = code.fold(TypeReads).header_methods
         # Each function and method of a `c3` module by the name it binds, `(owner, name)` -> bare
         # descriptors: what the call reader answers a read of that name with where nothing else
         # writes it (`Bindings.binding`). Empty for a JVM module, whose names a `def` binds none.
@@ -107,6 +109,26 @@ class ClassReads:
             ):
                 return False
         return True
+
+    def class_body_writes(
+        self, field: str
+    ) -> tuple[
+        tuple[tuple[str | None, Mapping[str, Any]], ...], tuple[tuple[str, Mapping[str, Any]], ...]
+    ]:
+        """The constant and the call-result writes of `field` its own class's body makes."""
+        body = f"{owner_of(field)}{CLASS_BODY}"
+        return (
+            tuple(
+                one
+                for one in self._writes.constants.get(field, ())
+                if one[0] is not None and bare_descriptor(one[0]).startswith(body)
+            ),
+            tuple(
+                one
+                for one in self._writes.produced.get(field, ())
+                if bare_descriptor(one[0]).startswith(body)
+            ),
+        )
 
     def defined_only(self, written_ones: list[str]) -> bool:
         """Whether each of the fields `written_ones` is a `def` with a decorator and nothing
@@ -344,8 +366,9 @@ class ClassReads:
     def declaring(self, symbol: str) -> tuple[tuple[str, str | None], ...]:
         """The fields whose written type a read of `symbol` has, each with the class it is read
         on: for its class and each subtype, the first in its lookup order that writes one
-        (`objects: Mine` on `Site` replaces `objects: Manager` of its parent). A decorated name's type (`f = dec(f)`, U4) answers its
-        call (`declared_answers`), not a read of it: a `@property` reads its getter. `symbol` alone
+        (`objects: Mine` on `Site` replaces `objects: Manager` of its parent). A decorated name's
+        type (`f = dec(f)`, U4), in the module's own class or a library's, answers its call
+        (`declared_answers`), not a read of it: a `@property` reads its getter. `symbol` alone
         where no class is read."""
         cached = self._declaring.get(symbol)
         if cached is not None:
@@ -354,9 +377,10 @@ class ClassReads:
         name = symbol[len(owner or "") :]
 
         def declares(type_: str) -> bool:
-            decorated = () if dispatch is None else dispatch.declared_names.get(type_, ())
-            return type_ + name in self._declared.declared_fields and (
-                name.removesuffix(".") not in decorated
+            own = () if dispatch is None else dispatch.declared_names.get(type_, ())
+            read = name.removesuffix(".")
+            return type_ + name in self._declared.declared_fields and not (
+                read in own or (type_, read) in self._header_methods
             )
 
         found: tuple[tuple[str, str | None], ...] = ((symbol, owner),)

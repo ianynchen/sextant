@@ -183,12 +183,13 @@ class Bindings:
         if (
             self._types.descriptors
             and owner_of(bare_descriptor(symbol)) not in self._types.module_types
-            and (
-                self._classes.class_body_only(written_ones)
-                or any(self._declares_descriptor(one) for one in written_ones)
-            )
         ):
-            reached = _through_descriptors(self._index, self._types, written_ones, reached)
+            if self._classes.class_body_only(written_ones) or any(
+                self._declares_descriptor(one) for one in written_ones
+            ):
+                reached = _through_descriptors(self._index, self._types, written_ones, reached)
+            else:
+                reached = self._found_on_class(written_ones, reached, trail, frames)
         if declared:
             # For the owner of a call the written type IS the type (ruled 2026-12-02): it
             # replaces a write by code nothing scanned too, as a written return does, and
@@ -351,6 +352,36 @@ class Bindings:
         return tuple(
             declared_as(member, of_class, given)
             for member, of_class, given in self._types.declared_classes_of(written)
+        )
+
+    def _found_on_class(
+        self, written_ones: list[str], reached: list[Reached], trail: Trail, frames: "Frames"
+    ) -> list[Reached]:
+        """`reached`, for an attribute that a class body and a method both write: an object the
+        class body writes is found on the class, so its `__get__` runs (`_through_descriptors`);
+        one a method writes is read as itself."""
+        if not any(self._is_descriptor(answer) for _, answer in reached):
+            return reached
+        on_class: set[object] = set()
+        for one in written_ones:
+            constants, produced = self._classes.class_body_writes(one)
+            found = self._writes.binding_writes((), constants, produced, one, trail, frames)
+            on_class.update(answer.value for _, answer in found if self._is_descriptor(answer))
+        return [
+            each
+            for path, answer in reached
+            for each in (
+                _through_descriptors(self._index, self._types, written_ones, [(path, answer)])
+                if answer.value in on_class
+                else [(path, answer)]
+            )
+        ]
+
+    def _is_descriptor(self, answer: Answer) -> bool:
+        return (
+            answer.literal_kind == SYMBOL
+            and not answer.class_object
+            and self._types.descriptor_of(str(answer.value)) is not None
         )
 
     def _declares_descriptor(self, field: str) -> bool:

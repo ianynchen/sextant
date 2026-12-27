@@ -420,7 +420,9 @@ SEXTANT_VERSION = version("sextant")
 #             `narrowed` and `narrowed_exact` are `receiver_value` and `classes`, its
 #             `compared_with` is a text or an array in `compared_to`; a guard's `compares` and
 #             `member` are `value` and `when`; an argument's `attribute` is the name of the
-#             call site its `source` gives. A fact set of the older vintage has the old keys,
+#             call site its `source` gives. A library module's header lists the functions the
+#             code calls (approved by the user 2026-12-26), and a library class's facts hold the
+#             names its functions set on the object. A fact set of the older vintage has the old keys,
 #             so a reader would call the method of a class a test ruled out; it is refused and
 #             re-extracted.
 FACT_SCHEMA_VERSION = 33

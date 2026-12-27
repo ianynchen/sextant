@@ -1154,13 +1154,15 @@ def test_a_class_an_attribute_holds_is_the_owner_of_a_call_on_it(tmp_path: Path,
         ("x.nick", []),
         ("x.name", ["shelf/Base#", "shelf/Guest#"]),
         ("x.set_by_the_library", ["shelf/Base#", "shelf/Guest#"]),
+        ("x.set_by_nothing", []),
     ],
 )
 def test_a_field_of_a_class_below_is_no_member_of_the_library_class(
     tmp_path: Path, read: str, owners: list[str]
 ):
     library = (
-        "class Base:\n    name: str\nclass Guest:\n    name: str\n    def out(self): ...\n"
+        "class Base:\n    name: str\n    def fill(self):\n        self.set_by_the_library = 1\n"
+        "class Guest:\n    name: str\n    def out(self):\n        self.set_by_the_library = 1\n"
         "Either = Base | Guest\n"
     )
     use = (

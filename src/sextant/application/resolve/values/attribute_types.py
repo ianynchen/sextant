@@ -48,11 +48,12 @@ class AttributeTypes:
         path: Trail,
         frames: "Frames",
         arguments: tuple[str, ...] = (),
+        on_class: bool = False,
     ) -> tuple[Reached, ...] | None:
         """What the attribute the read `row` names holds on an `owner`, whose type arguments
-        are `arguments`, on each class whose objects hold a value there; None where `row` is a
-        call, where every such class runs a getter, and where nothing in the code says what the
-        attribute holds."""
+        are `arguments`, or on that class itself (`on_class`), on each class whose objects hold a
+        value there; None where `row` is a call, where every such class runs a getter, and where
+        nothing in the code says what the attribute holds."""
         if not self._walk.reader.declared_types or not row.get("read"):
             return None
         getters, on = self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))
@@ -74,6 +75,7 @@ class AttributeTypes:
             bool(assigning) and not self._classes.class_body_only(assigning),
             (owner, arguments),
             on,
+            on_class,
         )
         if declared:
             # A class that writes the attribute with no written type above it holds its own value.
@@ -97,6 +99,16 @@ class AttributeTypes:
             return reached
         assigned = self.assigned(symbol, fields, arguments)
         return tuple((path, one) for one in assigned) or None
+
+    def differs_on_class(
+        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...]
+    ) -> bool:
+        """Whether the attribute the read `row` names is written to give the class `owner` itself
+        another value than an object of it (a descriptor's `__get__` for no object)."""
+        symbol, read_on = member_field(owner, str(row["name"])), (owner, arguments)
+        return self.declared(symbol, False, read_on) != self.declared(
+            symbol, False, read_on, on_class=True
+        )
 
     def got(
         self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...] = ()
@@ -152,6 +164,7 @@ class AttributeTypes:
         on_instance: bool = False,
         read_on: tuple[str, tuple[str, ...]] | None = None,
         own: frozenset[str] | None = None,
+        on_class: bool = False,
     ) -> tuple[Answer, ...]:
         """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
         type reader: each declaration's class, or each class of its union. None where the reader is
@@ -163,13 +176,14 @@ class AttributeTypes:
         else every class is held to `plain_attribute`. `read_on`: the class of the object read
         and its type arguments, which fill the type its class declares; a subclass is then one
         more class only where it declares the attribute again. `own`: the classes the method's
-        own object can be, where they are known; each other class's declaration is left out."""
+        own object can be, where they are known; each other class's declaration is left out.
+        `on_class`: read on the class itself."""
         if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
-        key = (symbol, on_instance, read_on, own)
+        key = (symbol, on_instance, read_on, own, on_class)
         held = self._typed.get(key)
         if held is None:
-            held = self._typed[key] = self._written(symbol, on_instance, read_on, own)
+            held = self._typed[key] = self._written(*key)
         return held
 
     def _written(
@@ -178,6 +192,7 @@ class AttributeTypes:
         on_instance: bool,
         read_on: tuple[str, tuple[str, ...]] | None,
         own: frozenset[str] | None,
+        on_class: bool,
     ) -> tuple[Answer, ...]:
         """`declared`, worked out."""
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
@@ -195,7 +210,7 @@ class AttributeTypes:
             if written is None:
                 continue
             held = self._types.declared_classes_of(written)
-            given = [self._read_on_object(reader, *member) for member in held]
+            given = [self._read_on_object(reader, on_class, *member) for member in held]
             # A class object read off an attribute is the class: its own `__get__` runs only
             # for an object of it; and what a `__get__` gives is the value, read no further.
             if not held or not all(
@@ -272,13 +287,19 @@ class AttributeTypes:
         return same[0] if len(same) == 1 and not self._types.leaves_open(same[0]) else None
 
     def _read_on_object(
-        self, reader: str | None, held: str, of_class: bool, arguments: tuple[str, ...]
+        self,
+        reader: str | None,
+        on_class: bool,
+        held: str,
+        of_class: bool,
+        arguments: tuple[str, ...],
     ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
-        """What a field declared `held` gives an object of the class `reader` where `held` is a
+        """What a field declared `held` gives an object of the class `reader` (`on_class`: that
+        class) where `held` is a
         descriptor whose overloads state it (`TypeReads.object_read`); empty for any other."""
         if of_class or reader is None:
             return ()
-        return self._types.object_read(held, arguments, reader)
+        return self._types.object_read(held, arguments, reader, on_class)
 
     def assigned(
         self,

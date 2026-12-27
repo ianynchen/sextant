@@ -250,9 +250,19 @@ def _site_rows(
     made = [(one, _rows_for(one, names, rules)) for one in _owned(site, bound)]
     if any(ends_unknown(names, one) for one, _ in made):
         tier = str(Resolution.PARTIAL)
-    elif any(not found for _, found in made):
-        made = [(one, found) for one, found in made if _states(one, names)]
-    rows = [row for _, found in made for row in found]
+    # A class that has the name stands before one that may set it (`NamedTargets.may_have`). Where
+    # none of several unrelated classes has it and part of the object is not known, that part does.
+    has_it = [
+        (one, found)
+        for one, found in made
+        if found and not names.may_have(bare_descriptor(str(one["owner"])), str(one["name"]))
+    ]
+    if not has_it and (
+        tier != str(Resolution.PARTIAL)
+        or names.dispatch.in_one_line([bare_descriptor(str(one["owner"])) for one, _ in made])
+    ):
+        has_it = made
+    rows = [row for _, found in has_it for row in found]
     if not rows and function is None:
         return [_not_known(site, rules)]
     for body in function.bodies if function is not None else ():
@@ -273,10 +283,6 @@ def _site_rows(
         }
         for row in rows
     ]
-
-
-def _states(site: dict[str, object], names: NamedTargets) -> bool:
-    return names.stated(bare_descriptor(str(site["owner"])), str(site["name"]))
 
 
 def _not_known(site: dict[str, object], rules: TerminalRules) -> dict[str, object]:
@@ -522,7 +528,7 @@ def _edges(site: dict[str, object], names: NamedTargets) -> list[tuple[str | Non
             # The method is one of a class below: that class names it.
             edges.extend((bare_descriptor(callee), callee) for callee in callees)
             continue
-        target = method_descriptor(names.owner_of(owner, name) or owner, name, descriptor)
+        target = method_descriptor(names.owner_of(owner, name), name, descriptor)
         if not callees or dispatch.resolve(owner, name, descriptor)[0] is None:
             edges.append((target, None))
         edges.extend((target, callee) for callee in callees)

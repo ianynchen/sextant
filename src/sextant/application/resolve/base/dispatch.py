@@ -341,6 +341,12 @@ class Dispatch:
         end = self._order(owner)[1]
         return None if end == self.root else end
 
+    def in_one_line(self, types: list[str]) -> bool:
+        """Whether one of `types` is a parent of all the others, as one type alone is."""
+        return any(
+            all(one == top or one in self.subtypes.get(top, ()) for one in types) for top in types
+        )
+
     def order_through_headers(self, owner: str) -> tuple[list[str], str | None]:
         """`owner`'s C3 order with the types known by a header placed too (their parents are
         read), `owner` first and the root type left out, and the first type whose parents

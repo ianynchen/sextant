@@ -64,7 +64,7 @@ class Getters:
 
     def _run(self, type_: str, name: str) -> str | None:
         assert self._dispatch is not None
-        for each in self._dispatch.lookup_order(type_):
+        for each in self._dispatch.order_through_headers(type_)[0]:
             getter = self._functions.get((each, name))
             if getter is not None:
                 return getter
