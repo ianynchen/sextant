@@ -26,6 +26,9 @@ _NONE = "builtins/None#"
 # The written types that name a callable (D00 §5a), which a descriptor's constructor takes
 # where it wraps a function (task 9c re-review N1).
 _CALLABLES = frozenset({"typing/Callable#", "collections/abc/Callable#"})
+# What a parameter that gathers arguments holds them in, by its kind (D00 §5a).
+_GATHERING = {"var_positional": "builtins/tuple#", "var_keyword": "builtins/dict#"}
+_UNPACK = "typing/Unpack#"
 
 
 def holds_no_none(written: object) -> bool:
@@ -84,7 +87,7 @@ def written_parameter_types[R: Mapping[str, Any]](
     nothing fills), it is the union of what its `@overload` stubs write for the parameter of
     the same name (ruling R30): a keyword-only parameter at a stub's position 0 is not the
     implementation's position 0. A stub that writes no class (`Any`, a type variable) adds
-    nothing."""
+    nothing. A parameter that gathers arguments is what holds them (`_gathered`)."""
     stubs: dict[str, list[Mapping[str, Any]]] = {}
     for row in rows:
         if _abstract(row):
@@ -97,9 +100,26 @@ def written_parameter_types[R: Mapping[str, Any]](
             if not _abstract(row) and symbol in stubs and _writes_no_class(held):
                 union = _stubs_union(stubs[symbol], entry.get("name"))
                 held = held if union is None else union
+            held = _gathered(entry.get("kind"), held)
             if isinstance(held, dict):
                 found[(symbol, position)] = held
     return found
+
+
+def _gathered(kind: Any, held: Any) -> Any:
+    """The type of the value a parameter of `kind` holds, `held` its written type: the fact of
+    `*many: One` writes what each argument is, and `many` is a tuple of `One`; `**named: One` is
+    a dict of `One` by name, and `**named: Unpack[Options]` an `Options`."""
+    container = _GATHERING.get(str(kind))
+    if container is None:
+        return held
+    each = [held] if isinstance(held, dict) else []
+    if kind == "var_keyword":
+        if each and held.get("symbol") == _UNPACK and held.get("arguments"):
+            return held["arguments"][0]
+        each = [{"symbol": "builtins/str#"}, *each] if each else []
+    # Never `None`: a call that gives none leaves it empty.
+    return {"symbol": container, "arguments": each, "nullable": False}
 
 
 def _parameter_entries(row: Mapping[str, Any]) -> list[Mapping[str, Any]]:

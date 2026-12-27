@@ -239,8 +239,9 @@ class Bindings:
         importing it reads it as a field, which nothing writes because the `def` is the binding
         (`from deps import get_db`, then `Depends(get_db)`). One answer per function of the
         name, as a `lambda` entry names its body. A `def` with a decorator, one of
-        `written_ones`, is what the decorator gives, else the function where the decorator is
-        written to keep it. Empty where the name holds anything but functions."""
+        `written_ones`, is what the decorator gives, else, for a reader of what a call runs,
+        the function where the decorator is written to keep it. Empty where the name holds
+        anything but functions."""
         functions, beyond = self._classes.bound_functions(symbol)
         if any(self._getters.runs(one) for one in functions) or not (
             self._classes.defined_only(written_ones) if written_ones else functions
@@ -257,7 +258,10 @@ class Bindings:
             if owner_of(field) not in self._types.module_types:
                 read = _through_descriptors(self._index, self._types, [field], read)
             known = all(answer.kind != UNRESOLVED for _, answer in read)
-            reached.extend(read if known or not self._kept.keeps(field, function) else (itself,))
+            kept = (
+                not known and self._walk.reader.kept_functions and self._kept.keeps(field, function)
+            )
+            reached.extend((itself,) if kept else read)
         if beyond:
             reached.append((trail, unresolved(EXTERNAL)))
         return self._identity.distinct(reached)

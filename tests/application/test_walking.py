@@ -74,6 +74,7 @@ def test_a_default_reader_is_the_value_walk():
     assert reader.counting is None
     assert reader.read_sites == frozenset()
     assert reader.functions is False
+    assert reader.kept_functions is False
     assert reader.declared_sites == frozenset()
     assert reader.declared_types is False
     assert isinstance(Reader(declared={("a", "b")}).declared, frozenset)
@@ -97,19 +98,29 @@ def test_every_set_option_is_held_as_a_frozenset():
 def test_each_reader_kind_has_the_flags_its_callers_passed():
     """One constant per combination of flags the callers passed (measured on 89d58ddc): each
     flag it sets, and every other at its default."""
-    flags = ("parameters_apart", "functions", "which_object", "declared_types", "along_receivers")
+    flags = (
+        "parameters_apart",
+        "functions",
+        "kept_functions",
+        "which_object",
+        "declared_types",
+        "along_receivers",
+    )
     expected = {
         "VALUE_READER": (VALUE_READER, set()),
-        "CALL_READER": (CALL_READER, {"functions"}),
+        "CALL_READER": (CALL_READER, {"functions", "kept_functions"}),
         "OBJECT_WALK": (OBJECT_WALK, {"which_object"}),
         "PRODUCER": (PRODUCER, {"parameters_apart"}),
         "PRODUCER_CALL": (PRODUCER_CALL, {"parameters_apart", "functions"}),
         "PRODUCER_OBJECT": (PRODUCER_OBJECT, {"parameters_apart", "which_object"}),
         "PRODUCER_CALLED_OBJECT": (
             PRODUCER_CALLED_OBJECT,
-            {"parameters_apart", "functions", "which_object"},
+            {"parameters_apart", "functions", "kept_functions", "which_object"},
         ),
-        "TYPE": (TYPE, {"parameters_apart", "functions", "which_object", "declared_types"}),
+        "TYPE": (
+            TYPE,
+            {"parameters_apart", "functions", "kept_functions", "which_object", "declared_types"},
+        ),
         "CHAIN": (CHAIN, {"parameters_apart", "along_receivers"}),
     }
 

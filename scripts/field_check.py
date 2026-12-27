@@ -593,8 +593,10 @@ def _first_diagram_parses(html_text: str) -> bool:
     source = html.unescape(match.group(1))
     # The text of a sequence message is read to the end of its line, no identifier: a `$`
     # there parses (`egress/render/diagrams.py::_emit`, verified in a browser). A nested
-    # Python function's name (`outer$inner`) is such a text.
+    # Python function's name (`outer$inner`) is such a text. So is a participant's own name
+    # after `as`, and the label of an `alt` or `else` (parsed by mermaid 11, 2026-12-27).
     source = re.sub(r"(->>\S+): .*", r"\1", source)
+    source = re.sub(r"(?m)^(\s*(?:participant \S+ as|alt|else)) .*", r"\1", source)
     without_quoted_spans = _BACKTICK_SPAN.sub("", source)
     return "$" not in without_quoted_spans
 

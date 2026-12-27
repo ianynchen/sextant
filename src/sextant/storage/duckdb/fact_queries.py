@@ -25,11 +25,8 @@ FACT_QUERIES = {
                signature -> 'annotation_value' AS annotation_value,
                coalesce((modifiers ->> 'not_required')::BOOLEAN, false) AS not_required,
                coalesce((modifiers ->> 'never_runs')::BOOLEAN, false) AS never_runs
-        FROM symbols AS f
-        WHERE construct_kind = 'field' AND NOT EXISTS (
-            SELECT 1 FROM symbols AS m
-            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
-        )
+        FROM symbols
+        WHERE construct_kind = 'field' AND NOT coalesce(enclosing LIKE '%).', false)
         ORDER BY document_id, seq
     """,
     # The attributes a Python method declares (`self.client: HttpClient = ...`): the
@@ -37,11 +34,8 @@ FACT_QUERIES = {
     # resolver's, for the owner of a call (A7).
     "method_fields": """
         SELECT symbol, signature -> 'returns' AS returns
-        FROM symbols AS f
-        WHERE construct_kind = 'field' AND EXISTS (
-            SELECT 1 FROM symbols AS m
-            WHERE m.symbol = f.enclosing AND m.construct_kind IN ('method', 'constructor')
-        )
+        FROM symbols
+        WHERE construct_kind = 'field' AND enclosing LIKE '%).'
         ORDER BY document_id, seq
     """,
     # The declared types the facts call enumerations. A reference to an

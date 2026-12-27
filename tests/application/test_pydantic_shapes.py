@@ -1458,3 +1458,30 @@ def test_an_attribute_a_method_declares_is_no_field(tmp_path: Path, libraries):
     )
 
     assert set(_fields(workspace)) == {"name"}
+
+
+@pytest.mark.parametrize("held", ["Headers", "UploadFile"])
+def test_what_a_library_method_sets_on_its_object_is_no_field_of_a_payload(
+    tmp_path: Path, libraries, held: str
+):
+    """`Headers.__init__` sets `self._list`, `UploadFile.__init__` sets `self.filename`: neither
+    is written in the class body, so the shape has no field and is not described."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "main.py": _HEAD
+            + f"from starlette.datastructures import {held}\n"
+            + "class Item(BaseModel):\n"
+            + "    model_config = ConfigDict(arbitrary_types_allowed=True)\n"
+            + f"    held: {held}\n"
+            + "@router.post('/x')\ndef handler(item: Item) -> Item:\n"
+            + f"    {held}().anything\n"
+            + "    return item\n"
+        },
+    )
+    shape = f"starlette/datastructures/{held}#"
+    (row,) = [row for row in workspace.query("shapes") if row["shape_id"] == shape]
+    assert row["open"]
+    assert [r["wire_name"] for r in workspace.query("shape_fields") if r["shape_id"] == shape] == []
+    workspace.close()

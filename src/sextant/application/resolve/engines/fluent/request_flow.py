@@ -64,7 +64,7 @@ def request_flow_of(
             written = _texts_of(other)
             (compared if written else reads).setdefault((method, int(str(on))), ordinal)
             # A test names the read by its result (`guards[].value`).
-            read = (method, int(str(site.get("result") or 0)))
+            read = (method, _value_id(site.get("result")))
             if written:
                 texts[read] = (int(str(on)), written)
             elif other:
@@ -115,6 +115,15 @@ def request_flow_of(
         valued,
         frozenset(plain),
     )
+
+
+# The number of a read with no result, and of a test that names no value: neither is one of the
+# other's, nor the number 0, which the first value of a body has.
+_NO_RESULT, _NO_VALUE = -1, -2
+
+
+def _value_id(held: object, absent: int = _NO_RESULT) -> int:
+    return absent if held is None else int(str(held))
 
 
 def _texts_of(value: Mapping[str, Any] | None) -> tuple[str, ...]:
@@ -218,7 +227,7 @@ def _let_through(
         positive: list[str] | None = None
         removed: set[str] = set()
         for guard in guards:
-            key = (body, int((guard.get("value") or {}).get("source") or 0))
+            key = (body, _value_id((guard.get("value") or {}).get("source"), _NO_VALUE))
             read, value = flow.texts.get(key), flow.named.get(key)
             when = guard.get("when")
             if guard.get("value") and when is None and tested:

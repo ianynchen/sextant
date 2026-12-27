@@ -102,10 +102,10 @@
       "POST (unresolved)",
       "POST (unresolved)",
       "POST (unresolved)",
-      "POST (unresolved)",
-      "POST (unresolved)",
+      "POST /api/1.0/tasks",
       "POST /api/report",
       "POST /subscribe",
+      "POST /v1/messages",
       "POST /v2/rooms/{}/messages",
       "POST https://${DATADOG_HOST:-api.datadoghq.com}/api/v1/events"
     ]

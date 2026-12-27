@@ -452,3 +452,61 @@ def test_a_typed_dict_is_no_text_and_may_be_a_dict(tmp_path: Path, other: str, e
     use = "from app.b import load\ndef f(k):\n    load(k)['top']\n"
     owners = _owners(tmp_path, hub, use, "__getitem__")[0]
     assert [one.rstrip("#").split("/")[-1] for one in owners] == expected
+
+
+_TUPLE, _DICT = "builtins/tuple#", "builtins/dict#"
+_INNER = "app/c#outer$inner(sig_dd69782a)."
+
+
+@pytest.mark.parametrize("called", ["", "outer(One())\n", "outer(*others)\n"])
+@pytest.mark.parametrize(
+    ("body", "name", "owners"),
+    [
+        ("many.count(1)", "count", [_TUPLE]),
+        ("many[0].go()", "go", [_ONE]),
+        ("for x in many:\n            x.go()", "go", [_ONE]),
+        ("for x in many:\n            x.go()", "__iter__", [_TUPLE]),
+        ("named.items()", "items", [_DICT]),
+        ("named['a'].go()", "go", [_TWO]),
+    ],
+)
+def test_a_nested_function_reads_a_parameter_that_gathers_arguments_as_what_holds_them(
+    tmp_path: Path, body: str, name: str, owners: list[str], called: str
+):
+    """`def outer(*many: One)`: `many` is a tuple of `One` in `inner` too, never a `One`."""
+    use = (
+        f"{_USE}others = []\ndef outer(*many: One, **named: Two):\n"
+        f"    def inner():\n        {body}\n    return inner\n{called}"
+    )
+    assert _owners(tmp_path, "", use, name, _INNER)[0] == owners
+
+
+@pytest.mark.parametrize(("name", "owners"), [("count", [_TUPLE]), ("go", [_ONE])])
+def test_an_attribute_given_the_gathered_arguments_is_a_tuple(
+    tmp_path: Path, name: str, owners: list[str]
+):
+    hub = (
+        "class Hub:\n    def __init__(self, *many: One):\n        self.many = many\n"
+        "    def run(self):\n        self.many.count(1)\n        self.many[0].go()\n"
+        # A library class is read where a file names it.
+        "def other(pair: tuple[int, int]): ...\n"
+    )
+    assert _owners(tmp_path, hub, "", name, "app/b/Hub#run(sig_dd69782a).")[0] == owners
+
+
+@pytest.mark.parametrize(
+    ("star", "owners"),
+    [
+        ("**named: Unpack[Options]", ["app/c/Options#"]),
+        ("**named: Any", [_DICT]),
+        ("**named", [_DICT]),
+    ],
+)
+def test_a_nested_function_reads_keyword_arguments_as_their_written_class(
+    tmp_path: Path, star: str, owners: list[str]
+):
+    use = (
+        "from typing import Any, TypedDict, Unpack\nclass Options(TypedDict):\n    a: int\n"
+        f"def outer({star}):\n    def inner():\n        named.items()\n    return inner\n"
+    )
+    assert _owners(tmp_path, "", use, "items", _INNER)[0] == owners
