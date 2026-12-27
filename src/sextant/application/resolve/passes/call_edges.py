@@ -93,6 +93,7 @@ from sextant.application.resolve.base.dispatch import (
 from sextant.application.resolve.base.effective_calls import effective_call_sites
 from sextant.application.resolve.base.named_targets import (
     NamedTargets,
+    ends_unknown,
     named_targets,
     runs_nothing,
 )
@@ -247,7 +248,9 @@ def _site_rows(
         # The site's tier counts the function bodies too (`receiver_ends.tier`).
         tier = function.tier
     made = [(one, _rows_for(one, names, rules)) for one in _owned(site, bound)]
-    if any(not found for _, found in made):
+    if any(ends_unknown(names, one) for one, _ in made):
+        tier = str(Resolution.PARTIAL)
+    elif any(not found for _, found in made):
         made = [(one, found) for one, found in made if _states(one, names)]
     rows = [row for _, found in made for row in found]
     if not rows and function is None:
@@ -391,7 +394,7 @@ def _record_resolution(
             "name": name,
             "descriptor": descriptor,
             "declaring_class": declaring,
-            **_reason_and_detail(owner, name, declaring, unread),
+            **_reason_and_detail(owner, name, declaring, unread, dispatch.ends_at_value(unread)),
         }
         for (owner, name, descriptor), (declaring, unread) in sorted(asked.items())
     ]
@@ -405,7 +408,11 @@ def _type_name(descriptor: str) -> str:
 
 
 def _reason_and_detail(
-    owner: str, name: str, declaring: str | None, unread: str | None
+    owner: str,
+    name: str,
+    declaring: str | None,
+    unread: str | None,
+    at_value: bool,
 ) -> dict[str, str | None]:
     """The `reason` and `detail` of one lookup. A found body has neither. A type the
     search could not read means the answer is outside the scanned code: `external`.
@@ -419,6 +426,9 @@ def _reason_and_detail(
             "reason": NOT_READABLE,
             "detail": f"no declaration of {name}(..) in {owner_name} or its scanned ancestors",
         }
+    if at_value:
+        detail = f"the parents of {owner_name} end at a value, not a class: {_type_name(unread)}"
+        return {"reason": EXTERNAL, "detail": detail}
     if unread == owner:
         return {"reason": EXTERNAL, "detail": f"{owner_name} is not in the scanned code"}
     return {
@@ -454,6 +464,9 @@ def _rows_for(
     # a different and false statement about every third-party call in the
     # module.
     resolution = Resolution.NARROWED if len(reached) > 1 else Resolution.RESOLVED
+    if ends_unknown(names, site):
+        # A method of a parent not read may run in place of these.
+        resolution = Resolution.PARTIAL
     return [
         {
             "caller": str(site["caller"]),
@@ -478,7 +491,8 @@ def _edges(site: dict[str, object], names: NamedTargets) -> list[tuple[str | Non
     where none was read: the boundary is the terminal a reader wants to see named.
 
     Empty where the site names nothing an edge could be drawn to: an `invokedynamic` whose
-    bootstrap creates no body, and a call of a method no class it can be made on has.
+    bootstrap creates no body, and a call of a method no class it can be made on has, or only
+    a parent not read can have.
     """
     dispatch = names.dispatch
     if str(site["invoke_kind"]) == DYNAMIC:
@@ -504,7 +518,7 @@ def _edges(site: dict[str, object], names: NamedTargets) -> list[tuple[str | Non
         # Each class is asked for on its own: with no caller, no class comes after it.
         made: dict[str, object] = {**site, "owner": owner, "caller": None}
         callees = dispatch.candidates(made)
-        if runs_nothing(names, made):
+        if runs_nothing(names, made) or names.not_known(owner, name):
             # The method is one of a class below: that class names it.
             edges.extend((bare_descriptor(callee), callee) for callee in callees)
             continue

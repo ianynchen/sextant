@@ -219,6 +219,9 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A Python call past a parent the code gives as a value names no target.** With `Base = make()` and
+  `class User(Base)`, `user.go()` said `User.go`, `resolved`, though no class read has `go`: it is now
+  `unresolved`, since the value may hold a class of the module.
 - **A Python call lists only the methods it can run.** `for x in xs` no longer goes to the module's one own
   iterator class, `Base.__init__(self)` no longer to every subclass's constructor, and a base class's method no
   longer takes what another subclass gives. Home Assistant is analysed in 10 minutes, before in 23.

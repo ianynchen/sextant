@@ -148,6 +148,8 @@ class Dispatch:
     # The Python classes whose written parents stop early (`SymbolFact.parents_unread`):
     # their C3 order ends where the parent not read would come in.
     parents_unread: frozenset[str] = frozenset()
+    # The files of the module's own code, each as the type its names are members of.
+    own_modules: frozenset[str] = frozenset()
     # The library types known by a `type_header` alone (D00 §5): their parents are read,
     # so C3 places them, and their methods are not, so a lookup ends at one.
     headers: frozenset[str] = frozenset()
@@ -353,6 +355,16 @@ class Dispatch:
                 return order, type_[0]
             order.append(type_)
         return order, None
+
+    def ends_at_value(self, unread: str | None) -> bool:
+        """Whether a lookup order that ends at `unread` ends at a value: a class with a parent
+        written as one (`Base = make()`), or a name of the module's own code that is no class
+        of it (`db.Model`, `db` an object). What the value holds may be a class of the module,
+        so what a call past it runs is not known; past a library's class, the call leaves."""
+        return unread is not None and (
+            unread in self.parents_unread
+            or (unread not in self.scanned and f"{unread.rpartition('/')[0]}#" in self.own_modules)
+        )
 
     def order_past_unread(self, owner: str) -> list[str]:
         """`order_through_headers`'s order continued past each type whose parents were not
@@ -649,10 +661,17 @@ def dispatch_of(workspace: Workspace) -> Dispatch:
         parents_unread=frozenset(
             bare_descriptor(str(row["symbol"])) for row in workspace.query("parents_unread")
         ),
+        own_modules=_own_modules(workspace),
         headers=frozenset(bare_descriptor(symbol) for symbol in headers),
         platform=frozenset(bare_descriptor(s) for s in headers if not names_a_package(s)),
         header_names=_header_names(workspace),
     )
+
+
+def _own_modules(workspace: Workspace) -> frozenset[str]:
+    modules = {str(row["symbol"]) for row in workspace.query("module_types")}
+    own = modules.intersection(str(row["symbol"]) for row in workspace.query("own_types"))
+    return frozenset(bare_descriptor(symbol) for symbol in own)
 
 
 def _header_names(workspace: Workspace) -> dict[str, frozenset[str]]:

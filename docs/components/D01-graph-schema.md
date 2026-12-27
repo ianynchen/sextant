@@ -146,6 +146,10 @@ rows, none picked.
   symbol of the body it reaches, spelled so a walk joins it straight to that method's own
   rows and takes the next hop. Both spellings on one row is OI-4 answered rather than
   risked.
+- **`target IS NULL`, `unresolved`: what the call runs is not known.** Also where the
+  owner's lookup order ends at a value the code gives as a parent (`class User(Base)`,
+  `Base = make()`) and no class before it has the method: the value may hold a class of the
+  module, so the call is no boundary.
 - **`callee IS NULL` is the third-party boundary, and it is the answer.** The workspace
   read no body, so the call IS the terminal. The row is still written, because "this call
   leaves the module here" and "this method makes no calls" are different answers and a

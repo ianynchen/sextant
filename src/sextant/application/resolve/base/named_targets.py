@@ -15,6 +15,9 @@
   runs on an object of it. No target rather than a wrong one. A library's class is one only for
   `x[key]`: Python looks for the method of an item on the class, never on the object, so what
   the library sets on its objects does not count.
+- A class with a parent the code gives as a value (`Base = make()`) may have a method no class
+  read has, and that method may be one of the module's own: what the call runs is not known.
+  Below a library class the code names, the call leaves the module, and its target stays.
 """
 
 from collections import defaultdict
@@ -110,6 +113,19 @@ class NamedTargets:
             None if any(name in dispatch.declared_names.get(one, ()) for one in beside) else owner
         )
 
+    def not_known(self, owner: str, name: str) -> bool:
+        """Whether `owner`'s lookup order ends at a value (`Dispatch.ends_at_value`), and no
+        class before that end has `name` or answers for any name."""
+        dispatch = self.dispatch
+        if name.startswith(("<", "__")) and name not in _ITEM_METHODS:
+            return False
+        order, unread = dispatch.order_through_headers(owner)
+        return dispatch.ends_at_value(unread) and not any(
+            wanted in dispatch.header_names.get(one, ()) or self._writes(one, wanted)
+            for one in order
+            for wanted in (name, *_ANSWERS_ANY_NAME)
+        )
+
     def _running(self, owner: str, name: str) -> str | None:
         """The class a program makes in place of `owner`, a class only a type checker sees: the
         first real one of its order that has `name`, itself or by a parent."""
@@ -177,3 +193,12 @@ def runs_nothing(names: NamedTargets, site: dict[str, object]) -> bool:
         return False
     owner, name = bare_descriptor(str(site["owner"])), str(site["name"])
     return names.owner_of(owner, name, not site.get("read")) is None or names.lacks(owner, name)
+
+
+def ends_unknown(names: NamedTargets, site: dict[str, object]) -> bool:
+    """Whether `site` may run a method of a parent the code gives as a value."""
+    if site["invoke_kind"] not in (VIRTUAL, SPECIAL) or site["owner"] is None:
+        return False
+    return any(
+        names.not_known(owner, str(site["name"])) for owner in names.dispatch.next_owners(site)
+    )
