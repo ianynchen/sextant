@@ -516,6 +516,28 @@ def test_a_call_that_hands_self_to_a_parents_method_is_on_the_methods_own_object
     assert _owners(tmp_path, _NAMED_PARENT, "", "go", caller) == ([_ONE], {"resolved"})
 
 
+@pytest.mark.parametrize(
+    ("call", "owners"),
+    [
+        ("Hub.go(self)", ["app/b/Hub#"]),
+        ("Hub.go(self, 1)", ["app/b/Hub#"]),
+        ("super().go()", ["app/b/Beside#", "app/b/Hub#"]),
+    ],
+)
+def test_a_parent_named_by_its_class_runs_its_own_method_whatever_stands_beside_it(
+    tmp_path: Path, call: str, owners: list[str]
+):
+    """In a `Both`, `super().go()` of `Child` runs `Beside`'s method; `Hub.go(self)` runs `Hub`'s
+    on every object, also where `Hub` is the first parent, as `super()` names it."""
+    hub = (
+        "class Hub:\n    def go(self, at=0): ...\n"
+        f"class Child(Hub):\n    def go(self, at=0):\n        {call}\n"
+        "class Beside(Hub):\n    def go(self, at=0): ...\n"
+        "class Both(Child, Beside): ...\n"
+    )
+    assert _owners(tmp_path, hub, "", "go", "app/b/Child#go(sig_dd69782a).")[0] == owners
+
+
 _NARROWED = """
 from app.a import One
 class Told:
@@ -1198,3 +1220,28 @@ def test_a_written_item_type_is_the_type_whatever_value_is_given(tmp_path: Path)
     )
     use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.one('a').go()\n"
     assert _owners(tmp_path, hub, use, "go")[0] == [_ONE]
+
+
+@pytest.mark.parametrize(
+    ("body", "owner"),
+    [
+        ("Of[One](One()).held.go()", _ONE),
+        ("Of[One](load()).held.go()", _ONE),
+        ("of = Of[One](load())\n    of.held.go()", _ONE),
+        ("Of[Two](load()).held.go()", _TWO),
+    ],
+)
+def test_an_object_made_with_type_arguments_holds_what_they_say(
+    tmp_path: Path, body: str, owner: str
+):
+    """`held` is assigned a parameter written `T`: another object's `Two` is not this one's. A
+    method's result on the same object is read so already (`Of[One](x).get()`)."""
+    hub = (
+        "from typing import Generic, TypeVar\nT = TypeVar('T')\n"
+        "class Of(Generic[T]):\n    def __init__(self, held: T):\n        self.held = held\n"
+    )
+    use = (
+        "from app.a import One, Two\nfrom app.b import Of\nfrom lib import load\n"
+        f"def f():\n    {body}\ndef other():\n    Of(One()).held\n    Of(Two()).held\n"
+    )
+    assert _owners(tmp_path, hub, use, "go") == ([owner], {"resolved"})

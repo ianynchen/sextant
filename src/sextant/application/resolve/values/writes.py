@@ -484,9 +484,18 @@ class BindingWrites:
                 continue
             other = {**first, "holds": not first["holds"]}
             if key not in undecided:
-                if self._decided.ran_kept({GUARDS: json.dumps([other])}, by, trail, frames):
-                    # A caller of the method makes the test go the other way (`Reg()` beside
-                    # `Reg(Low)`, `if kind: self.kind = kind`): the plain write is read there.
+                other_way = self._decided.ran_kept({GUARDS: json.dumps([other])}, by, trail, frames)
+                # A caller of the method makes the test go the other way (`Reg()` beside
+                # `Reg(Low)`, `if kind: self.kind = kind`): the plain write is read there, a class
+                # attribute only where the object made is of a class that finds it (`finding`).
+                if by == writer or by is None:
+                    read_there = bool(other_way)
+                else:
+                    finding = self._classes.finding(symbol)
+                    read_there = any(
+                        self._classes.built_as(path, by, finding) for path, _ in other_way
+                    )
+                if read_there:
                     opened = True
                     continue
                 return None, False  # replaced on every path: the plain write is read on none

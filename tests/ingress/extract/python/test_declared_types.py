@@ -404,7 +404,9 @@ def test_a_member_left_by_elimination_keeps_its_type_arguments(tmp_path: Path):
 
 def test_an_exact_type_test_narrows_and_names_what_it_ruled_out(tmp_path: Path):
     """U7 (R34): `type(x) is C` / `type(x) == C` makes `x` exactly a C in its body; past
-    `if type(x) is C: return`, `x` is its type minus C. The narrowing holds past a join of a later test's arm."""
+    `if type(x) is C: return`, `x` is its type minus C, and the call names C in
+    `narrowed_exact`, so the resolver can put C back where a subclass of C passes the test
+    false. The narrowing holds past a join of a later test's arm."""
     tree = _scan(
         tmp_path,
         _MODELS + "def f(x: User | Client):\n    if type(x) is User:\n        return\n"
@@ -414,16 +416,16 @@ def test_an_exact_type_test_narrows_and_names_what_it_ruled_out(tmp_path: Path):
         "    if c:\n        assert isinstance(x, Client)\n    x.send()\n",
     )
 
-    def called(caller: str) -> list[tuple[str | None, list[str] | None]]:
+    def called(caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
         return [
-            (site.target.owner, _one_of(site))
+            (site.target.owner, _one_of(site), site.narrowed_exact)
             for site in _sites(tree, caller)
             if site.target.name == "send"
         ]
 
-    assert called("app/run#f") == [(CLIENT, None)]
-    assert called("app/run#g") == [(USER, None)]
-    assert called("app/run#h") == [(CLIENT, None)]
+    assert called("app/run#f") == [(None, [CLIENT], [USER])]
+    assert called("app/run#g") == [(USER, None, None)]
+    assert called("app/run#h") == [(None, [CLIENT], [USER])]
 
 
 _ABC = (
@@ -442,9 +444,18 @@ def _m(tree, caller: str) -> list[tuple[str | None, list[str] | None]]:
     ]
 
 
+def _exact(tree, caller: str) -> list[tuple[str | None, list[str] | None, list[str] | None]]:
+    return [
+        (site.target.owner, _one_of(site), site.narrowed_exact)
+        for site in _sites(tree, caller)
+        if site.target.name == "m"
+    ]
+
+
 def test_an_exact_elimination_holds_through_a_later_test(tmp_path: Path):
     """U7 (R34) with R33: past `type(x) is A`, a later `isinstance(x, B)` or `type(x) is B`
-    takes B out too."""
+    takes B out too, and the call still names A in `narrowed_exact`, since a `SubA` passes
+    `type(x) is A` false and reaches the call (R29 review)."""
     tree = _scan(
         tmp_path,
         _ABC + "def f(x: A | B | C):\n    if type(x) is A:\n        pass\n"
@@ -452,8 +463,8 @@ def test_an_exact_elimination_holds_through_a_later_test(tmp_path: Path):
         "def g(x: A | B | C):\n    if type(x) is A:\n        pass\n"
         "    elif type(x) is B:\n        pass\n    else:\n        x.m()\n",
     )
-    assert _m(tree, "app/run#f") == [("app/run/C#", None)]
-    assert _m(tree, "app/run#g") == [("app/run/C#", None)]
+    assert _exact(tree, "app/run#f") == [(None, ["app/run/C#"], ["app/run/A#"])]
+    assert _exact(tree, "app/run#g") == [(None, ["app/run/C#"], ["app/run/A#", "app/run/B#"])]
 
 
 def test_elimination_takes_out_a_member_below_the_tested_class(tmp_path: Path):

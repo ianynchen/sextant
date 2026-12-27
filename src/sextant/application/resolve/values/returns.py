@@ -296,7 +296,8 @@ class Returns:
         """What the attribute read `row` gives on the class its facts name (`AttributeTypes`), and
         on each class below it that runs a getter there. Where a descriptor gives the class another
         value than an object, the receiver's own paths say which of the two is read."""
-        given, owner = self._types.receiver_arguments(row), str(row["owner"])
+        given = self.written.arguments_of(site, row, trail, frames)
+        owner = str(row["owner"])
         if self._attributes.differs_on_class(row, owner, given) and any(
             answer.class_object
             for _, answer in self._walk.resolve((SLOT, *site, RECEIVER), trail, frames)

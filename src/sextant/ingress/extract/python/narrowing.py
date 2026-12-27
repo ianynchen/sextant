@@ -31,6 +31,18 @@ def narrowed(value: CallArgument, typed: TypeRef) -> CallArgument:
     return found
 
 
+class _Eliminated(TypeRef):
+    """What is left of a type past an exact-type test that failed (`type(x) is C`, U7): the
+    type, with the classes the test ruled out (D00 §5 `narrowed_exact`)."""
+
+    _exact: tuple[str, ...] = PrivateAttr(default=())
+
+
+def ruled_out_exactly(typed: TypeRef | None) -> tuple[str, ...]:
+    """The classes an exact-type test ruled out of `typed`."""
+    return typed._exact if isinstance(typed, _Eliminated) else ()
+
+
 def unnarrow(scope: "Scope") -> None:
     """A call on the receiver may write any of its attributes: none stays narrowed."""
     if scope.frame is not None:
@@ -183,7 +195,9 @@ class Narrowing:
         specification's narrowing by elimination): its union, from the test that narrowed it
         or its written annotation, without each member that is a tested class or below one.
         None where it is no union of classes, or where nothing is left. Past an `exact` test
-        (`type(x) is C`, U7) only C itself is left out."""
+        (`type(x) is C`, U7) only C itself is left out, and what is left names C
+        (`_Eliminated`, with every class an earlier exact test ruled out), which a subclass
+        of C would put back."""
         frame = scope.frame
         if frame is None:
             return None
@@ -216,7 +230,15 @@ class Narrowing:
         ]
         if not left or len(left) == len(current.arguments):
             return None
-        return union_of(list(left))
+        joined = union_of(list(left))
+        # A class an earlier exact test ruled out is still named: an object of a subclass of it
+        # fails that test and reaches here too.
+        ruled_out = {*ruled_out_exactly(current), *(classes if exact else ())}
+        if not ruled_out or joined is None:
+            return joined
+        eliminated = _Eliminated(**dict(joined))
+        eliminated._exact = tuple(sorted(ruled_out))
+        return eliminated
 
     def _type_test(self, test: ast.expr, scope: Scope) -> tuple[str, TypeRef, bool] | None:
         """An `isinstance` test, or an exact-type test (`type(x) is C`, `type(x) == C`, U7),

@@ -89,7 +89,7 @@ functions that give `Any`.
 
 The number of calls where the two name different classes is the same in each project.
 
-On Home Assistant (compared with the state before the six keys went): 2,822 calls and reads found,
+On Home Assistant (compared with the state before the six keys went (five in the end: `narrowed_exact` is back)): 2,822 calls and reads found,
 237 lost; 0.3 % more instructions; peak memory 13.66 to 14.07 GB, 3.1 % more, over the 2 % target.
 
 ## Known limits

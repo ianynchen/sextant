@@ -68,6 +68,8 @@ class Callee:
     # The several values the receiver is one of (D00 §5 `receiver_value`), an object of each
     # class where a type test leaves several (U6): the call names no owner.
     receiver_value: CallArgument | None = None
+    # Beside it, the classes an exact-type test ruled out (D00 §5 `narrowed_exact`, U7).
+    narrowed_exact: tuple[str, ...] = ()
 
 
 def target(owner: str | None, name: str) -> CallTarget:

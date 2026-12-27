@@ -52,8 +52,8 @@ here would restate those documents rather than add anything.
   then `result.connector`): the call no longer names `Edition`, also where the class comes from another
   function; and a value handed on in the arm where the test holds is of the tested class. A guard has the new
   key `classes` (fact schema 33): every module is read again once.
-- **Six scan fact keys that repeated another are gone** (fact schema 33): `call_site.narrowed`, `narrowed_exact`
-  and `compared_with`, `guards[].compares` and `member`, and the `attribute` of an `unresolved` argument.
+- **Five scan fact keys that repeated another are gone** (fact schema 33): `call_site.narrowed` and
+  `compared_with`, `guards[].compares` and `member`, and the `attribute` of an `unresolved` argument.
   `receiver_value`, `classes`, `compared_to` and `guards[].value` and `when` say the same. An inner test now also
   rules classes out (`x = v.project if isinstance(v, One) else v.owner`, below a test that leaves `One` and `Two`).
 - **The result of a library function keeps its type** (`def get_log(): return logging.getLogger("a")`, then

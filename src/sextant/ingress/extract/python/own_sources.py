@@ -59,9 +59,11 @@ def own_tree(content: bytes, types: bytes | None, filename: str, package: str) -
 def _place(node: ast.AST, at: dict[str, Any]) -> None:
     """Gives each node of the type file, which has no place in the source, the place of the
     definition it is the type of, else `at`, the place of the statement around it."""
+    # The `body` of a lambda or of `a if b else c` is one expression.
+    body = getattr(node, "body", None)
     written = {
         one.name: one
-        for one in getattr(node, "body", None) or []
+        for one in (body if isinstance(body, list) else ())
         if isinstance(one, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and one.lineno
     }
     for child in ast.iter_child_nodes(node):

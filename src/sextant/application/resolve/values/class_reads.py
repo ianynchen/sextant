@@ -194,6 +194,17 @@ class ClassReads:
         found = self._looked_up[key] = frozenset(looked_up)
         return found
 
+    def finding(self, symbol: str) -> frozenset[str]:
+        """The classes whose objects read the class attribute `symbol` where they hold none: its
+        class and each one below it that no nearer class writes the name for."""
+        owner = owner_of(bare_descriptor(symbol)) or ""
+        name = bare_descriptor(symbol)[len(owner) :]
+        return frozenset(
+            one
+            for one in self.type_and_below(owner)
+            if self._class_values(name, frozenset((one,))) == {owner}
+        )
+
     def _shadowed(self, type_: str, name: str) -> bool:
         """Whether every object of `type_` holds `name` itself: the constructor its lookup
         order runs, or one that constructor's `super().__init__(...)` runs (each on every path: under no test or in both arms of one), writes it."""

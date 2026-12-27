@@ -4928,13 +4928,11 @@ GUARDS: dict[str, Guard] = {
                 path="sextant/application/resolve/values/parameters.py",
                 find="        frame = self._asker_frames.frame_in(frames, method)\n"
                 "        if frame is not None:\n"
-                "            frames = self._asker_frames.left(frames, method)\n"
-                "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
+                "            if self._walk.reader.declared_types:\n",
                 replace="        frame = None if method in self._walk.reader.stop_at_parameters_of else "
                 "self._asker_frames.frame_in(frames, method)  # guard disabled by scripts/guard_check.py\n"
                 "        if frame is not None:\n"
-                "            frames = self._asker_frames.left(frames, method)\n"
-                "            slot = self._index.code.argument_slot(frame[0], frame[1], method, index)\n",
+                "            if self._walk.reader.declared_types:\n",
             ),
         ),
     ),

@@ -29,6 +29,7 @@ class TypeTests:
     def __init__(self, walk: Walking) -> None:
         self._on = walk.reader.declared_types
         self._overloads = walk.index.code.fold(Overloads)
+        self._dispatch = walk.index.dispatch
 
     def on_argument(
         self, found: tuple[Reached, ...], guards: object, value: Mapping[str, Any]
@@ -58,6 +59,16 @@ class TypeTests:
         return self._left(
             found, [one for one in _typed(site["guards"]) if is_receiver(one.get("value") or {})]
         )
+
+    def with_subclassed(
+        self, several: Mapping[str, Any], ruled_out: Sequence[str] | None
+    ) -> Mapping[str, Any]:
+        """`several`, the values a receiver is one of, with each class an exact-type test
+        (`type(x) is C`) ruled out that has a subclass: an object of that subclass fails the test
+        (D00 §5 `narrowed_exact`, U7)."""
+        below = {} if self._dispatch is None else self._dispatch.subtypes
+        back = [{"kind": "instance", "symbol": one} for one in ruled_out or () if below.get(one)]
+        return {**several, "candidates": [*several["candidates"], *back]} if back else several
 
     def _left(
         self, found: tuple[Reached, ...], tests: Sequence[Mapping[str, Any]]

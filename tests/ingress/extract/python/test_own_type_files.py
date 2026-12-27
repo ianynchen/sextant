@@ -118,3 +118,12 @@ def test_a_change_of_the_type_file_reads_the_source_and_its_users_again(tmp_path
     assert second.reused == same.reused - 2
     (plain,) = _symbols(tree)["app/store/Store#plain"]
     assert plain.signature.returns.symbol == "builtins/str#"
+
+
+def test_a_source_with_a_type_file_may_hold_an_expression_with_a_body(tmp_path: Path):
+    """The `body` of `a if b else c` and of a lambda is one expression, not a list."""
+    repository = _project(tmp_path / "repo")
+    store = repository / "app" / "store.py"
+    store.write_text(_STORE + "pick = lambda a: 1 if a else 2\n")
+    _, tree = _scan(repository, tmp_path / "facts")
+    assert "app/store/Store#plain" in _symbols(tree)

@@ -1565,6 +1565,52 @@ def test_an_optional_override_parameter_not_decided_gives_two_narrowed_rows(
     ]
 
 
+@pytest.mark.parametrize("test", ["url", "url is not None"])
+def test_an_object_reads_the_class_attribute_its_own_class_writes(tmp_path, libraries, test: str):
+    """`D()` gives no `url`, so its constructor writes none: the object holds `D`'s class
+    attribute, never the one of the parent `C`."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "class C:\n"
+        "    url = 'https://default.example/p'\n"
+        "    def __init__(self, url=None) -> None:\n"
+        f"        if {test}:\n"
+        "            self.url = url\n"
+        "    def go(self) -> None:\n        requests.get(self.url)\n"
+        "class D(C):\n    url = 'https://own.example/p'\n"
+        "def main() -> None:\n    C('https://given.example/p').go()\n    D().go()\n",
+    )
+    assert [(row[1], row[2], row[4]) for row in rows] == [
+        ("given.example", "/p", "resolved"),
+        ("own.example", "/p", "resolved"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "changed", ["self.changed(self.url)", "changed(self.url)", "self.changed(url)"]
+)
+def test_an_attribute_written_again_from_its_own_value_keeps_the_new_one(
+    tmp_path, libraries, changed: str
+):
+    """`self.url = self.changed(self.url)`: the value read inside is the one written before."""
+    rows = _outbound(
+        tmp_path,
+        libraries,
+        "import requests\n"
+        "def changed(u):\n    return u + '/c'\n"
+        "class C:\n"
+        "    def __init__(self, url) -> None:\n"
+        "        self.url = url\n"
+        f"        self.url = {changed}\n"
+        "    def changed(self, u):\n        return u + '/c'\n"
+        "    def go(self) -> None:\n        requests.get(self.url)\n"
+        "def main() -> None:\n    C('https://a.example').go()\n",
+    )
+    assert ("a.example", "/c", "resolved") in [(row[1], row[2], row[4]) for row in rows]
+
+
 def test_a_plain_parameter_write_beside_a_write_under_a_test_is_narrowed(tmp_path, libraries):
     """Ruling R17, the reverse: `self.url = base` (a plain parameter write) and `if debug:
     self.url = LOCAL`, `debug` not decided: both are one of two values."""

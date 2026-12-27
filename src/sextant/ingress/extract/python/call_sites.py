@@ -209,6 +209,7 @@ class CallSites:
                 implementation=callee.implementation,
                 read=callee.read or None,
                 receiver_value=callee.receiver_value,
+                narrowed_exact=list(callee.narrowed_exact) or None,
             )
         )
         scope.body.ordinal += 1

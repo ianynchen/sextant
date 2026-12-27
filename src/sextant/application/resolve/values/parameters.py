@@ -140,7 +140,10 @@ class Parameters:
         """
         frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
-            frames = self._asker_frames.left(frames, method)
+            if self._walk.reader.declared_types:
+                # For a class alone: the value `self.u = self.norm(self.u)` holds is what `norm`
+                # makes of the one before, which the same frames would read as a cycle.
+                frames = self._asker_frames.left(frames, method)
             slot = self._index.code.argument_slot(frame[0], frame[1], method, index)
             if slot == UNFILLED:
                 rest = self._rest(method, index, frame, trail, frames)

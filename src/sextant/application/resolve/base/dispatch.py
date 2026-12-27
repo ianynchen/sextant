@@ -587,11 +587,13 @@ class Dispatch:
 
     def _on_next_class(self, site: Mapping[str, object], owner: str) -> bool:
         """Whether `site` is a `super().m()`: a `special` call on the method's own object, naming
-        the first parent of the class that writes it."""
+        the first parent of the class that writes it. `Base.m(self)` names the method it runs
+        (`implementation`)."""
         if (
             not self.rules.c3_order
             or site["invoke_kind"] != SPECIAL
             or site.get("caller") is None
+            or site.get("implementation") is not None
             or any(site.get(key) is not None for key in _RECEIVERS)
         ):
             return False

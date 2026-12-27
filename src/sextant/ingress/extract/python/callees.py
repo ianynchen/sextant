@@ -14,14 +14,20 @@ import ast
 from dataclasses import replace
 
 from sextant.domain.facts import CallArgument, TypeRef
-from sextant.domain.symbols import member_name
+from sextant.domain.symbols import PY_SIGNATURE, member_name, method_descriptor
 from sextant.ingress.extract.python.calls import CALL, INIT, STRING, Callee, target
 from sextant.ingress.extract.python.class_objects import TYPE_OF, class_object_held, class_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, known_type
 from sextant.ingress.extract.python.module_types import ModuleTypes
 from sextant.ingress.extract.python.name_sources import CallableType, Target
 from sextant.ingress.extract.python.names import Names, is_builtin_class, is_dotted, split
-from sextant.ingress.extract.python.narrowing import Narrowed, classes_of_union, one_of, unnarrow
+from sextant.ingress.extract.python.narrowing import (
+    Narrowed,
+    classes_of_union,
+    one_of,
+    ruled_out_exactly,
+    unnarrow,
+)
 from sextant.ingress.extract.python.reading import FileState, Reading
 from sextant.ingress.extract.python.type_refs import BUILTINS, UNION
 from sextant.ingress.extract.python.typing_rules import type_symbol
@@ -205,7 +211,9 @@ class Callees:
 
     def of_named_parent(self, node: ast.Call, scope: Scope) -> Callee | None:
         """`Base.m(self, …)` in a method of a class below `Base`: the call `super().m(…)` is,
-        naming its class, with the method's own object as the receiver and no argument."""
+        naming its class, with the method's own object as the receiver and no argument. It runs
+        `Base`'s method on every object, which `implementation` says; `super()` runs the next
+        class's (`Dispatch.next_owners`)."""
         func, given = node.func, node.args[0] if node.args else None
         if (
             not isinstance(func, ast.Attribute)
@@ -219,7 +227,9 @@ class Callees:
         if parent is None or parent not in self._parents_of(scope.owner):
             return None
         unnarrow(scope)
-        return self._parents(parent, func.attr, scope)
+        callee = self._parents(parent, func.attr, scope)
+        runs = method_descriptor(parent, str(callee.target.name), PY_SIGNATURE)
+        return replace(callee, implementation=runs)
 
     def _parents_of(self, owner: str) -> frozenset[str]:
         """The classes above `owner`; its written parents where one of them is not read."""
@@ -294,9 +304,15 @@ class Callees:
             by_hint = False
         owner = None if by_hint else class_of(declared)
         several = value if value.kind == "merge" else None
+        exact = ruled_out_exactly(tested) if tested is declared and not by_hint else ()
+        left = classes_of_union(tested)
+        if exact and owner is not None:
+            # The resolver says whether the class an exact-type test ruled out comes back (a
+            # subclass of it fails the test), so one class left is no owner here (U7).
+            left, owner = (owner,), None
         if owner is None and tested is declared:
             # A type test leaves several classes: the object is of one of those.
-            several = one_of(classes_of_union(tested)) or several
+            several = one_of(left) or several
         if value.kind == "parameter" and isinstance(value.value, int):
             return Callee(
                 target(owner, name),
@@ -305,6 +321,7 @@ class Callees:
                 receiver_parameter=value.value,
                 typed=declared,
                 receiver_value=several,
+                narrowed_exact=exact,
             )
         receiver = value.source if value.source is not None else scope.body.value_id()
         if value.kind == "field":
@@ -317,6 +334,7 @@ class Callees:
                 typed=declared,
                 hinted=by_hint,
                 receiver_value=several,
+                narrowed_exact=exact,
             )
         return Callee(
             target(owner, name),
@@ -325,6 +343,7 @@ class Callees:
             typed=declared,
             hinted=by_hint,
             receiver_value=several,
+            narrowed_exact=exact,
         )
 
     def _closed_list_field(self, node: ast.expr, scope: Scope) -> str | None:

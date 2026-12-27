@@ -1138,6 +1138,10 @@ for `String::trim` in every module. **An in-module body therefore joins to its o
 fact by stripping that fact's module prefix**, which is the join every consumer of these
 symbols already performs.
 
+In Python, `Base.m(self)` in a class below `Base` carries it: `Base#m`. Its target is the one
+`super().m()` names, and `super()` is a mechanism (the next class of the object's own order),
+while a class named in the call runs its own method on every object.
+
 Absent on every other call site, and that is a claim rather than a shrug: a
 `StringConcatFactory` site's bootstrap arguments are a format recipe, not a method, so
 there is no implementation to name and writing one would assert a call to code that does
@@ -1644,6 +1648,12 @@ above:
   `instance` of each class, with no `source`, as the test names the class and not the call that made
   the object. It ends at a write of the name and where the branches join; a test that leaves one
   class gives the call that owner. Absent on every other call, and on the JVM.
+- **`narrowed_exact`** (fact schema 29, U7, ruled by the user 2026-12-07): beside `receiver_value`,
+  the classes an exact-type test (`type(x) is C`, `type(x) == C`) ruled out of the receiver past the
+  test (after `return`, `raise`, `continue` or `break`, or in the `else`). `receiver_value` is
+  then written even where one class is left, and the call names no owner. An object of a subclass of
+  C fails such a test, so a reader puts C back where the facts hold a subclass of C. In the
+  test's own body the receiver is exactly C (the owner). Absent elsewhere and on the JVM.
 
 **`method_return` is a fact of its own, one per return instruction** (capability 9.18) —
 what a method hands back:

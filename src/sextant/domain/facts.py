@@ -675,6 +675,10 @@ class CallSiteFact(BaseModel):
     # `instance` of each, with no `source`: the object is made elsewhere.
     # Absent on every other call, and on the JVM.
     receiver_value: CallArgument | None = Field(default=None, exclude_if=lambda held: held is None)
+    # Fact schema 29 (U7, 2026-12-07): beside `receiver_value`, the classes an exact-type test
+    # (`type(x) is C`) ruled out of it: an object of a subclass of one fails that test, so a
+    # reader puts the class back where it has a subclass. Absent elsewhere and on the JVM.
+    narrowed_exact: list[str] | None = Field(default=None, exclude_if=lambda held: held is None)
 
     @model_validator(mode="after")
     def _only_a_throw_names_no_method(self) -> "CallSiteFact":

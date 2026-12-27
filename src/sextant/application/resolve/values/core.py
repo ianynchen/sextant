@@ -504,7 +504,8 @@ class Walk:
         if several is not None:
             # One of several values: read as the same `merge` read as an argument is.
             here = (SLOT, method, ordinal, RECEIVER)
-            return self.entry(several, method, here, trail, frames)
+            stated = self._type_tests.with_subclassed(several, site.get("narrowed_exact"))
+            return self.entry(stated, method, here, trail, frames)
         # A receiver read from a static field, or from a field of `this`, is that field
         # (D00 §5's `receiver_field`), resolved as the same field read as an ARGUMENT is: the
         # read's own value id names nothing any other fact joins to.
