@@ -151,14 +151,11 @@ class Expressions:
             read = self._jobs.callees.value_read(node, base, scope, typed)
         if defining is None:
             return read or UNKNOWN
-        if read is not None:
-            if read.source is not None and defining[1] is not None:
-                scope.body.returned[read.source] = defining[1]
-            return read
-        # A read of the field the class declares (R23), as a JVM GETFIELD names it, where the
-        # facts do not name the object; its declared type stays the scanner's, for the owner of
-        # a call on it.
-        field_read = Part(kind="field", symbol=defining[0])
+        # A read of the field the class declares (R23), as a JVM GETFIELD names it, and the read
+        # that says on which object; its declared type stays the scanner's, for the owner of a
+        # call on it.
+        source = None if read is None else read.source
+        field_read = Part(kind="field", symbol=defining[0], source=source)
         field_read._typed = defining[1]
         return field_read
 

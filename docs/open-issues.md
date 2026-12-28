@@ -661,6 +661,8 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-668 | [SEXTANT-662](https://app.plane.so/portolan/browse/SEXTANT-662/) | An arm that raises writes no guard in some forms; a write on a local object before it is handed on, and `setattr` on an unknown object, are not seen. Python |
 | OI-669 | [SEXTANT-663](https://app.plane.so/portolan/browse/SEXTANT-663/) | A parameter whose written type lacks the attribute the body reads (dispatch, `previous_incident: dict` given an `IncidentRead`): the written type is the type. Python |
 | OI-670 | [SEXTANT-664](https://app.plane.so/portolan/browse/SEXTANT-664/) | An attribute made by a library's own property class whose `__get__` has no written type (Django's `cached_property` on `def slug(self) -> str`) has no type; `functools.cached_property` works. Python |
+| OI-671 | [SEXTANT-665](https://app.plane.so/portolan/browse/SEXTANT-665/) | The `.value` of an enum member (`Place.A.value`) gives no value: the library's metaclass makes the member. Python |
+| OI-672 | [SEXTANT-666](https://app.plane.so/portolan/browse/SEXTANT-666/) | A positional argument of a constructor the code does not write (`Config("http://p/x")` of a dataclass) gives no field value; a keyword does. Python |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |

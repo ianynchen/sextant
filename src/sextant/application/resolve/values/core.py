@@ -511,6 +511,9 @@ class Walk:
         # read's own value id names nothing any other fact joins to.
         field = site.get("receiver_field")
         if field is not None:
+            on_object = self._object_read(method, site.get("receiver"))
+            if on_object is not None:
+                return self.windows.through(method, on_object, ordinal, trail, frames)
             return self.objects.own_read(str(field), method, trail, frames)
         # A receiver that is the method's parameter is that parameter, whether or not the
         # facts also name a value id for it: a call left for the resolver to bind must name
@@ -649,6 +652,9 @@ class Walk:
             read = bare_descriptor(str(symbol))
             if owner_of(read) in self._key_reads:
                 return only(trail, Answer(kind=EXPRESSION, value="${" + member_name(read) + "}"))
+            on_object = self._object_read(method, argument.get("source"))
+            if on_object is not None:
+                return self.windows.through(method, on_object, _used_at(origin), trail, frames)
             # The unseen-object rule (`binding`, OI-222) is decided HERE, where the reading
             # method is known, and marks the position only when it applies: every other read
             # keeps the one position a binding has always had, so memo and cycle detection
@@ -701,6 +707,16 @@ class Walk:
         if source is None:
             return only(trail, unresolved(NOT_READABLE))
         return self.windows.through(method, int(str(source)), _used_at(origin), trail, frames)
+
+    def _object_read(self, method: str, value: object) -> int | None:
+        """The `value` of a field that a read on an object gives (`config.url`): what it holds is
+        that object's. None for a field read with no such site (`self.url`, a JVM GETFIELD), and
+        for the type reader, to which the field's own type is the answer on every object."""
+        if value is None or self.reader.declared_types:
+            return None
+        made = self._index.edges.producers.get((method, int(str(value))), ())
+        sites = self._index.calls.sites
+        return int(str(value)) if any(sites[method, one].get("read") for one in made) else None
 
     def entered_window(self, callee: str, parameter: int) -> tuple[Window, ...]:
         """What `callee` does to its `parameter` over its whole body — the window of a value

@@ -171,3 +171,38 @@ def test_an_object_no_code_here_makes_gives_no_value(tmp_path, libraries):
         "def call(config: Given):\n    requests.get(config.url)\nMADE = Given('http://a/x')\n"
     )
     assert _addresses(tmp_path, libraries, program) == {"call": ["unresolved"]}
+
+
+def test_a_field_written_from_an_objects_attribute_is_that_objects(tmp_path, libraries):
+    """`this.url = config.getUrl()`: each holder's value is the one of the object it was given."""
+    program = (
+        "class Config:\n    url: str\n    def __init__(self, url: str) -> None:\n"
+        "        self.url = url\n"
+        "class Holder:\n    def __init__(self, config: Config) -> None:\n"
+        "        self.address = config.url\n"
+        "class Local:\n    def __init__(self) -> None:\n"
+        "        config = Config('http://local/x')\n        self.address = config.url\n"
+        "ONE = Holder(Config('http://one/x'))\nTWO = Holder(Config('http://two/x'))\n"
+        "LOCAL = Local()\n" + _calls(one="ONE.address", two="TWO.address", local="LOCAL.address")
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "one": ["one/x resolved"],
+        "two": ["two/x resolved"],
+        "local": ["local/x resolved"],
+    }
+
+
+def test_an_attribute_read_of_an_object_does_not_change_it(tmp_path, libraries):
+    program = (
+        "import httpx\n"
+        "def call():\n    client = httpx.Client(base_url='http://held')\n"
+        "    print(client.headers)\n    client.get('/x')\n"
+        "class Address:\n    def __init__(self, url):\n        self.url = url\n"
+        "        self.seen = 0\n"
+        "def own():\n    address = Address('http://own/x')\n    print(address.seen)\n"
+        "    requests.get(address.url)\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "call": ["held/x resolved"],
+        "own": ["own/x resolved"],
+    }

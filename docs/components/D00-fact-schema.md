@@ -1638,7 +1638,9 @@ above:
   site names the attribute, takes no arguments, and is written on every value the facts name (a
   parameter, a call's result, an attribute, an object made here), each read of a chain on the
   result of the one before; a property read on the method's own object (`self.prop`) is a site of
-  its getter. A read of a field a class of the same file declares stays a `field` entry (R23).
+  its getter. A read of a field a class of the module declares stays a `field` entry (R23) and
+  its `source` is the read's result: the entry gives the field's type, and the read site gives
+  what that object holds (`config.url`, as `config.getUrl()` on the JVM).
 - **`receiver_value`** (fact schema 32, approved by the user 2026-12-26): on a Python call whose
   object is one of several values (`x = f() if c else g()`, then `x.go()`; `(a or b).go()`; a
   name written in the arms of an `if` or a `try`), the `merge` those values are, as an argument

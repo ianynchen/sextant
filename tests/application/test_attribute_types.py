@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 from test_receiver_binding import _bound, _edges, _resolved, _site
 
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.values.index_reads import read_field_writes
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 _A = """
@@ -1245,3 +1247,17 @@ def test_an_object_made_with_type_arguments_holds_what_they_say(
         f"def f():\n    {body}\ndef other():\n    Of(One()).held\n    Of(Two()).held\n"
     )
     assert _owners(tmp_path, hub, use, "go") == ([owner], {"resolved"})
+
+
+def test_a_field_written_from_a_typed_attribute_is_read_as_that_field(tmp_path: Path):
+    """`self.kept = hub.kept` names the field of the other object: a reader of types ends there
+    and never follows the read (weblate: 1.75 times the work, and 14 callers past the limits)."""
+    hub = "class Hub:\n    kept: One\nclass Holder:\n    def __init__(self, hub: Hub):\n"
+    hub += "        self.kept = hub.kept\n"
+    workspace = _resolved(tmp_path, {"a.py": _A, "b.py": f"from app.a import One\n{hub}"})
+    rules = workspace.once(dispatch_of).rules
+    writes = read_field_writes(workspace, workspace.query("fields"), rules)
+    workspace.close()
+    ((_, entry),) = writes.constants["app/b/Holder#kept."]
+    assert (entry["kind"], entry["symbol"]) == ("field", "app/b/Hub#kept.")
+    assert entry["source"] is not None and "app/b/Holder#kept." not in writes.produced

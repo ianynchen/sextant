@@ -1,9 +1,9 @@
-"""`PythonScanner`: an attribute read on a value of a known class names that class and the
-object it is made on.
+"""`PythonScanner`: an attribute read on a value of a known class is a read of the field the
+class declares (plan 3 ruling R23, fact schema 15).
 
-`s.url` with `s: Service` is a site `Service#url`, marked `read`, on `s`, as a call of a getter
-is: what the attribute holds is what that object holds (`HeldValues`). A method read off an
-object (`s.reload`) is the class's own function, a `field` entry.
+`s.url` with `s: Service` writes `{"kind": "field", "symbol": "app/run/Service#url."}`, the
+DEFINING class's field (a JVM GETFIELD names it the same way). Its `source` is the read of
+`url` on `s`, a site marked `read`: what the attribute holds is what that object holds.
 A module-level name another file of the module writes from one class's construction
 (`settings = Settings()`) holds that class, for a read of its fields; a write in a third file
 is not seen, as for `ProjectHeaders.class_object` (R17). Every tree is built in `tmp_path`;
@@ -40,17 +40,6 @@ def _argument(tree, caller: str, name: str):
     return site.arguments[0]
 
 
-def _member(tree, caller: str, name: str) -> str | None:
-    """The attribute the argument of the call `name` is a read of, `<class>#<attribute>.`; None
-    where the read names no class."""
-    argument = _argument(tree, caller, name)
-    if argument.kind == "field":
-        return argument.symbol
-    (read,) = [site for site in _sites(tree, caller) if site.result == argument.source]
-    assert read.read
-    return None if read.target.owner is None else f"{read.target.owner}{read.target.name}."
-
-
 _CLASSES = (
     "def send(x): ...\n"
     "def other(x): ...\n"
@@ -64,7 +53,7 @@ _CLASSES = (
 )
 
 
-def test_an_attribute_a_class_declares_is_a_read_that_names_the_class(tmp_path: Path):
+def test_an_attribute_a_class_declares_is_a_read_of_its_defining_field(tmp_path: Path):
     tree = _scan(
         tmp_path,
         {
@@ -74,11 +63,15 @@ def test_an_attribute_a_class_declares_is_a_read_that_names_the_class(tmp_path: 
             "    third(s.extra)\n"
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/run/Service#name."
-    # Inherited: the class of the object, whose lookup order finds it.
-    assert _member(tree, "app/run#f", "other") == "app/run/Service#url."
-    # Assigned in `__init__` only, declared in no class body: the resolver names the class.
-    assert _member(tree, "app/run#f", "third") is None
+    name = _argument(tree, "app/run#f", "send")
+    assert (name.kind, name.symbol) == ("field", "app/run/Service#name.")
+    (read,) = [site for site in _sites(tree, "app/run#f") if site.target.name == "name"]
+    assert (read.read, read.result, read.receiver_parameter) == (True, name.source, 0)
+    # Inherited: the class that declares it, as the lookup finds it.
+    url = _argument(tree, "app/run#f", "other")
+    assert (url.kind, url.symbol) == ("field", "app/run/Base#url.")
+    # Assigned in `__init__` only, declared in no class body: not read as a field.
+    assert _argument(tree, "app/run#f", "third").kind == "unresolved"
 
 
 def test_a_variable_another_file_constructs_once_holds_that_class(tmp_path: Path):
@@ -93,7 +86,8 @@ def test_a_variable_another_file_constructs_once_holds_that_class(tmp_path: Path
             "    settings.reload()\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/conf/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/conf/Base#url.")
     # A call's owner stays the resolver's (design 2026-11-06 §3b: a third file may write the
     # name; `bound_receivers` settles it from every write).
     assert _owner_of(tree, "app/run#f", "reload") == [None]
@@ -115,17 +109,18 @@ def test_a_variable_from_a_typed_return_call_holds_the_class(tmp_path: Path):
         tmp_path,
         "from functools import lru_cache\n@lru_cache\ndef get_settings() -> Service:\n    return Service()\n",
     )
-    assert _member(tree, "app/run#f", "send") == "app/conf/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/conf/Base#url.")
 
 
 def test_an_unannotated_factory_leaves_the_variable_untyped(tmp_path: Path):
     tree = _typed_return(tmp_path, "def get_settings():\n    return Service()\n")
-    assert _member(tree, "app/run#f", "send") is None
+    assert _argument(tree, "app/run#f", "send").kind == "unresolved"
 
 
 def test_a_class_returning_factory_is_not_an_instance(tmp_path: Path):
     tree = _typed_return(tmp_path, "def get_settings() -> type[Service]:\n    return Service\n")
-    assert _member(tree, "app/run#f", "send") is None
+    assert _argument(tree, "app/run#f", "send").kind == "unresolved"
 
 
 def test_a_class_returning_factory_in_the_same_file_is_not_an_instance(tmp_path: Path):
@@ -139,7 +134,7 @@ def test_a_class_returning_factory_in_the_same_file_is_not_an_instance(tmp_path:
             + "def f():\n    send(settings.url)\n",
         },
     )
-    assert _member(tree, "app/conf#f", "send") is None
+    assert _argument(tree, "app/conf#f", "send").kind == "unresolved"
 
 
 def test_a_reassigned_variable_stays_untyped(tmp_path: Path):
@@ -148,7 +143,7 @@ def test_a_reassigned_variable_stays_untyped(tmp_path: Path):
         "def get_settings() -> Service:\n    return Service()\n",
         "settings = None\n",
     )
-    assert _member(tree, "app/run#f", "send") is None
+    assert _argument(tree, "app/run#f", "send").kind == "unresolved"
 
 
 def test_a_call_of_a_call_through_def_anywhere_is_typed_by_its_return(tmp_path: Path):
@@ -166,7 +161,8 @@ def test_a_call_of_a_call_through_def_anywhere_is_typed_by_its_return(tmp_path: 
             "    send(x.url)\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/conf/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/conf/Base#url.")
 
 
 def test_a_call_form_decorator_leaves_the_return_unread(tmp_path: Path):
@@ -175,7 +171,7 @@ def test_a_call_form_decorator_leaves_the_return_unread(tmp_path: Path):
         "from functools import lru_cache\n"
         "@lru_cache(maxsize=None)\ndef get_settings() -> Service:\n    return Service()\n",
     )
-    assert _member(tree, "app/run#f", "send") is None
+    assert _argument(tree, "app/run#f", "send").kind == "unresolved"
 
 
 def test_a_variable_written_from_two_classes_holds_neither(tmp_path: Path):
@@ -190,7 +186,7 @@ def test_a_variable_written_from_two_classes_holds_neither(tmp_path: Path):
             "    settings.reload()\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") is None
+    assert _argument(tree, "app/run#f", "send").kind == "unresolved"
     assert _owner_of(tree, "app/run#f", "reload") == [None]
 
 
@@ -220,7 +216,7 @@ _READ = "from app.pkg import {0}\ndef send(x): ...\ndef f(s: {0}):\n    send(s.u
 
 def _starred(tmp_path: Path, files: dict[str, str], name: str = "Service"):
     """`app/run.py` reads `name` from the package `app/pkg`, whose files are `files`."""
-    return _member(
+    return _argument(
         _scan(
             tmp_path,
             {
@@ -236,7 +232,7 @@ def _starred(tmp_path: Path, files: dict[str, str], name: str = "Service"):
 
 def test_a_name_a_package_star_re_exports_is_the_class_it_defines(tmp_path: Path):
     url = _starred(tmp_path, {"__init__.py": "from .models import *\n", "models.py": _MODELS})
-    assert url == "app/pkg/models/Service#url."
+    assert (url.kind, url.symbol) == ("field", "app/pkg/models/Service#url.")
 
 
 def test_a_star_exports_only_what_all_lists(tmp_path: Path):
@@ -247,7 +243,7 @@ def test_a_star_exports_only_what_all_lists(tmp_path: Path):
             "models.py": "__all__ = ['Other']\nclass Other: ...\n" + _MODELS,
         },
     )
-    assert url is None
+    assert url.kind == "unresolved"
 
 
 def test_a_star_carries_a_name_all_lists(tmp_path: Path):
@@ -258,7 +254,7 @@ def test_a_star_carries_a_name_all_lists(tmp_path: Path):
             "models.py": "__all__ = ['Service']\n" + _MODELS,
         },
     )
-    assert url == "app/pkg/models/Service#url."
+    assert url.kind == "field"
 
 
 def test_a_star_leaves_a_leading_underscore_name_behind(tmp_path: Path):
@@ -270,7 +266,7 @@ def test_a_star_leaves_a_leading_underscore_name_behind(tmp_path: Path):
         },
         "_Service",
     )
-    assert url is None
+    assert url.kind == "unresolved"
 
 
 def test_a_star_carries_a_leading_underscore_name_all_lists(tmp_path: Path):
@@ -282,7 +278,7 @@ def test_a_star_carries_a_leading_underscore_name_all_lists(tmp_path: Path):
         },
         "_Service",
     )
-    assert url == "app/pkg/models/_Service#url."
+    assert (url.kind, url.symbol) == ("field", "app/pkg/models/_Service#url.")
 
 
 def test_an_explicit_binding_beats_a_star_name(tmp_path: Path):
@@ -294,7 +290,7 @@ def test_an_explicit_binding_beats_a_star_name(tmp_path: Path):
             "own.py": _MODELS,
         },
     )
-    assert url == "app/pkg/own/Service#url."
+    assert (url.kind, url.symbol) == ("field", "app/pkg/own/Service#url.")
 
 
 def test_a_later_star_wins_over_an_earlier_one(tmp_path: Path):
@@ -306,7 +302,7 @@ def test_a_later_star_wins_over_an_earlier_one(tmp_path: Path):
             "second.py": _MODELS,
         },
     )
-    assert url == "app/pkg/second/Service#url."
+    assert (url.kind, url.symbol) == ("field", "app/pkg/second/Service#url.")
 
 
 def test_a_star_chain_is_followed_to_the_definition(tmp_path: Path):
@@ -318,7 +314,7 @@ def test_a_star_chain_is_followed_to_the_definition(tmp_path: Path):
             "models.py": _MODELS,
         },
     )
-    assert url == "app/pkg/models/Service#url."
+    assert (url.kind, url.symbol) == ("field", "app/pkg/models/Service#url.")
 
 
 def test_a_star_cycle_ends_with_the_name_unresolved(tmp_path: Path):
@@ -330,7 +326,7 @@ def test_a_star_cycle_ends_with_the_name_unresolved(tmp_path: Path):
             "b.py": "from .a import *\n",
         },
     )
-    assert url is None
+    assert url.kind == "unresolved"
 
 
 def test_an_imported_call_through_factory_types_the_variable(tmp_path: Path):
@@ -348,7 +344,8 @@ def test_an_imported_call_through_factory_types_the_variable(tmp_path: Path):
             "    send(settings.url)\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/factory/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/factory/Base#url.")
 
 
 def test_a_call_through_factory_returning_a_star_re_exported_class(tmp_path: Path):
@@ -369,7 +366,8 @@ def test_a_call_through_factory_returning_a_star_re_exported_class(tmp_path: Pat
             "    send(settings.url)\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/pkg/models/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/pkg/models/Service#url.")
 
 
 def test_a_same_file_variable_from_an_imported_typed_factory_holds_the_class(tmp_path: Path):
@@ -385,7 +383,8 @@ def test_a_same_file_variable_from_an_imported_typed_factory_holds_the_class(tmp
             "    send(settings.url)\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/factory/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/factory/Base#url.")
 
 
 def test_a_same_file_variable_written_twice_from_typed_calls_stays_untyped(tmp_path: Path):
@@ -399,7 +398,7 @@ def test_a_same_file_variable_written_twice_from_typed_calls_stays_untyped(tmp_p
             "    send(settings.url)\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") is None
+    assert _argument(tree, "app/run#f", "send").kind == "unresolved"
 
 
 def test_a_same_file_variable_from_a_plain_typed_def_holds_the_class(tmp_path: Path):
@@ -412,7 +411,8 @@ def test_a_same_file_variable_from_a_plain_typed_def_holds_the_class(tmp_path: P
             "    send(settings.url)\n",
         },
     )
-    assert _member(tree, "app/run#f", "send") == "app/run/Service#url."
+    url = _argument(tree, "app/run#f", "send")
+    assert (url.kind, url.symbol) == ("field", "app/run/Base#url.")
 
 
 def test_an_attribute_read_on_a_parameter_of_unknown_class_is_an_ownerless_call(tmp_path: Path):
@@ -553,14 +553,15 @@ def test_a_property_read_keeps_its_fact(tmp_path: Path):
         assert argument.source is not None
 
 
-def test_a_class_body_write_member_is_a_read_on_the_object(tmp_path: Path):
+def test_a_class_body_write_member_is_a_field(tmp_path: Path):
     tree = _scan(
         tmp_path,
         {
             "app/main.py": "def g(x): ...\nclass C:\n    url = 'a'\ndef f():\n    c = C()\n    g(c.url)\n"
         },
     )
-    assert _member(tree, "app/main#f", "g") == "app/main/C#url."
+    argument = _argument(tree, "app/main#f", "g")
+    assert (argument.kind, argument.symbol) == ("field", "app/main/C#url.")
 
 
 def test_a_member_of_a_class_in_another_file_is_a_field(tmp_path: Path):

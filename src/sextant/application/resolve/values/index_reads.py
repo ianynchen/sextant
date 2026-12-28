@@ -359,8 +359,10 @@ def read_field_writes(
         # thing that separates the two maps: a constant is a value anywhere, a call's result
         # is a value id that only the method that produced it can resolve. A write naming no
         # method cannot be resolved there, so it stays with the constants and reads as the
-        # unreadable entry it is.
-        if entry.get("source") is not None and row.get("written_by") is not None:
+        # unreadable entry it is. A `field` entry names its field, so it stays with the constants
+        # though it has a `source`: every constant is read in its writer's frame.
+        in_frame = entry.get("source") is not None and entry.get("kind") != "field"
+        if in_frame and row.get("written_by") is not None:
             produced.setdefault(str(row["field"]), []).append((str(row["written_by"]), entry))
         else:
             writer = row.get("written_by")

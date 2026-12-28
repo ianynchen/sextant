@@ -4770,7 +4770,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/index_reads.py",
-                find='        if entry.get("source") is not None and row.get("written_by") is not None:',
+                find='        if in_frame and row.get("written_by") is not None:',
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
