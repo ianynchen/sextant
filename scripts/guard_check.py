@@ -5341,7 +5341,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find='        declared = frozenset((one, "<init>") for one in self._classes.built_as_a(str(owner)))\n',
+                find="        declared = self._classes.constructors_of(str(owner))\n",
                 replace='        declared = frozenset({(str(owner), "<init>")})  # guard disabled\n',
             ),
         ),
