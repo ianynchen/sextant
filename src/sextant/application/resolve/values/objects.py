@@ -15,7 +15,6 @@ from sextant.application.resolve.base.value_index import (
 )
 from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
-from sextant.application.resolve.values.attribute_stores import StoreCalls
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.held_values import HeldValues, writes_by
 from sextant.application.resolve.values.identity import CallIdentity
@@ -44,7 +43,6 @@ from sextant.application.resolve.values.terms import (
     Frames,
     Position,
     SetterCall,
-    WriterCalls,
 )
 from sextant.application.resolve.values.walking import OBJECT_WALK, PRODUCER_OBJECT, Walking
 from sextant.application.resolve.values.writes import BindingWrites
@@ -53,7 +51,7 @@ from sextant.domain.symbols import bare_descriptor, owner_of
 
 def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
     """Which constructions a getter's receiver can be (`Objects._objects`), per (type, site,
-    slot, reads in progress) and the calling context as far as the walk read it, for as long as
+    reads in progress) and the calling context as far as the walk read it, for as long as
     the index lives. The answer reads nothing but the index, and every site resolved asks
     it again: on `apollo-portal` one run asked 1,243 times for 463 distinct walks, each a
     full walk (GUIDELINES §8.7). Each answer is kept with the asker's frames and what the
@@ -116,7 +114,6 @@ class Objects:
         self._setter_calls: Kept[
             tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[SetterCall, ...]
         ] = Kept()
-        self.stores = StoreCalls(walk, self._objects)
 
     def object_site(
         self, symbol: str, frames: "Frames", reader: str | None
@@ -276,8 +273,6 @@ class Objects:
           walk cannot place may be made on any object, so it stays for every `C`, INEXACT.
           A writing method nothing here calls is answered as before: whatever calls it is
           outside what was scanned.
-        * what each call that names the field writes (`AttributeStores`: Python's
-          `c.url = v`), in the same way.
 
         **Coherence.** Each answer is on the path its receiver took, and on two steps keyed on
         the receiver as the reading method holds it (`_receiver_of`): `OBJECT_OF` names `C`
@@ -319,7 +314,7 @@ class Objects:
             # every writer's value would be a guess published `resolved`.
             return only(trail, unresolved(NON_ENUMERABLE)) if cut else None
         receiver = _receiver_of(self._index.calls.sites[site], outer)
-        calls = WriterCalls(self._setter_calls_of(symbol, asking), self.stores.of(symbol, asking))
+        calls = self._setter_calls_of(symbol, asking)
         reached: list[Reached] = []
         for built, crossed, entered, made in read:
             on_path = combine(trail, crossed)
@@ -360,7 +355,6 @@ class Objects:
         site: tuple[str, int],
         frames: "Frames",
         asking: frozenset[tuple[str, tuple[str, int]]],
-        slot: int | str = RECEIVER,
     ) -> tuple[tuple["End", ...], bool]:
         """Which constructions of the type declaring `symbol` the receiver of `site` can be:
         one end per path, the construction or None where the path ends anywhere else; and
@@ -372,8 +366,6 @@ class Objects:
         made on the object is let past (`which_object`): a call on an object does not change
         which `new` built it, and the setter calls this rule is about are such calls.
 
-        `slot` is where `site` holds the object, its receiver for every call made on it.
-
         `asking` is every object read in progress, the one this serves included.
 
         Kept for the index (`_built_kept`): the walk below starts from nothing but
@@ -382,12 +374,11 @@ class Objects:
         that never reaches a parameter of a framed method reads none."""
         owner = owner_of(symbol)
         held = self._built.get(
-            (owner, site, slot, asking),
+            (owner, site, asking),
             self._deps,
             self._objects_walked,
             owner,
             site,
-            slot,
             frames,
             asking,
             alike=lambda held: _reads_alike(frames, held[0], held[1]),
@@ -398,7 +389,6 @@ class Objects:
         self,
         owner: str | None,
         site: tuple[str, int],
-        slot: int | str,
         frames: "Frames",
         asking: frozenset[tuple[str, tuple[str, int]]],
     ) -> tuple[tuple["Frames", tuple[tuple[Any, ...], ...], tuple["End", ...], bool], bool]:
@@ -412,7 +402,7 @@ class Objects:
             base=len(frames),
         )
         ends: list[End] = []
-        walked = walk.of_site(self._index.calls.sites[site], slot, (), frames)
+        walked = walk.of_site(self._index.calls.sites[site], RECEIVER, (), frames)
         for crossed, answer in walked:
             entered = entered_trail(crossed, self._index)
             built: tuple[str, int] | None = None

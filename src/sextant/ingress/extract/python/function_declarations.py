@@ -14,12 +14,12 @@ from dataclasses import replace
 
 from sextant.domain.closed_sets import ConstructKind
 from sextant.domain.facts import CallArgument, FieldWriteFact, Signature
-from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
+from sextant.domain.symbols import PY_SIGNATURE, SETTER_SUFFIX, method_descriptor
 from sextant.ingress.extract.python.call_sites import CallSites
 from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.class_heads import type_parameters
 from sextant.ingress.extract.python.class_objects import function_type
-from sextant.ingress.extract.python.declared_types import SETTER_SUFFIX, is_setter
+from sextant.ingress.extract.python.declared_types import is_setter
 from sextant.ingress.extract.python.frames import Scope, callable_type, known_type
 from sextant.ingress.extract.python.function_bodies import FunctionBodies
 from sextant.ingress.extract.python.imports import binds_as, holds_decorated_value, is_typing

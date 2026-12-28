@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
-from typing import Any, NamedTuple
+from typing import Any
 
 from sextant.application.resolve.base.value_index import BOOL, NUMBER, STRING, Answer, Trail
 
@@ -403,18 +403,6 @@ End = tuple[tuple[str, int] | None, Trail, Trail, str]
 # One call of a method writing a field (`Objects._setter_calls_of`): the writing method, the
 # call site, and the objects the call was made on.
 SetterCall = tuple[str, tuple[str, int], tuple[End, ...]]
-# One call that writes a field by its name (`AttributeStores`): the call site, the slot of the value
-# it writes, the objects it writes on, and whether the code states the name.
-StoreCall = tuple[tuple[str, int], int, tuple[End, ...], bool]
-
-
-class WriterCalls(NamedTuple):
-    """The calls that write one field: of its writing methods, and those that name it."""
-
-    setters: tuple[SetterCall, ...]
-    stores: tuple[StoreCall, ...]
-
-
 # One method's writes of one field, in the three shapes `BindingWrites.binding_writes` answers.
 Writes = tuple[
     tuple[tuple[str, int], ...],

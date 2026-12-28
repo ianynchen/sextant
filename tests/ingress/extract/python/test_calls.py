@@ -930,16 +930,20 @@ def test_an_augmented_element_store_reads_its_object_and_index_once(tmp_path: Pa
 
 
 def test_an_attribute_stored_on_another_object_is_the_call_it_makes(tmp_path: Path):
-    """`x.a = v` is `x.__setattr__("a", v)`, as `x[i] = v` is `x.__setitem__(i, v)`: its receiver
-    names the object. One on `self`, on a class or on a module names the field alone, and
-    `f().a += v` runs `f()` once."""
+    """`x.a = v` is the call of the setter of `a`, `x.a=(v)`, and so are `setattr(x, "a", v)` and
+    `object.__setattr__(x, "a", v)`: its receiver names the object. One on `self`, on a class or
+    on a module names the field alone, a `setattr` that names no attribute is no setter's call,
+    and `f().a += v` runs `f()` once."""
     tree = _scan(
         tmp_path,
         {
             "app/m.py": (
                 "class Box:\n    def fill(self):\n        self.a = 1\n"
+                "    def frozen(self):\n        object.__setattr__(self, 'a', 1)\n"
                 "def unknown(c, v):\n    c.a = v\n"
                 "def known(c: Box):\n    c.a = 1\n"
+                "def called(c: Box, name):\n    setattr(c, 'a', 1)\n    setattr(c, name, 2)\n"
+                "def plain(c: Box):\n    object.__setattr__(c, 'a', 1)\n"
                 "def own():\n    Box.a = 1\n"
                 "def table():\n    return Box()\n"
                 "def once():\n    table().a += 1\n"
@@ -951,19 +955,21 @@ def test_an_attribute_stored_on_another_object_is_the_call_it_makes(tmp_path: Pa
         return [
             (c.target.owner, c.receiver_parameter, c.arguments)
             for c in _calls(tree, caller)
-            if c.target.name == "__setattr__"
+            if c.target.name == "a="
         ]
 
-    name, one = CallArgument(kind="string", value="a"), CallArgument(kind="number", value=1)
+    one = CallArgument(kind="number", value=1)
     given = CallArgument(kind="parameter", value=1)
-    assert stores(f"app/m#unknown({DIS}).") == [(None, 0, [name, given])]
-    assert stores(f"app/m#known({DIS}).") == [("app/m/Box#", 0, [name, one])]
+    assert stores(f"app/m#unknown({DIS}).") == [(None, 0, [given])]
+    for caller in ("known", "called", "plain"):
+        assert stores(f"app/m#{caller}({DIS}).") == [("app/m/Box#", 0, [one])]
     assert stores(f"app/m#own({DIS}).") == stores(f"app/m/Box#fill({DIS}).") == []
+    assert stores(f"app/m/Box#frozen({DIS}).") == []
     assert _writes(tree, "app/m/Box#a.") == [one, one, one]
     calls = _calls(tree, f"app/m#once({DIS}).")
     assert [c.target.name for c in calls].count("table") == 1
     (read,) = [c for c in calls if c.target.name == "a"]
-    (store,) = [c for c in calls if c.target.name == "__setattr__"]
+    (store,) = [c for c in calls if c.target.name == "a="]
     assert store.receiver == read.receiver
 
 

@@ -14,6 +14,8 @@ PYTHON_SCHEME = "sextant-python"
 # `(*)`. It goes through `disambiguator_of` like any JVM descriptor, so every
 # Python method shares one disambiguator and a call joins its callee by name.
 PY_SIGNATURE = "(*)"
+# What the name of a Python property's setter ends with (`url=`), beside the getter `url`.
+SETTER_SUFFIX = "="
 
 # The typing specification's two types that are not one type (D00 §5a, spec 2026-11-06 §3a):
 # a union, whose arguments are the closed list of what the value may be, and the unknown

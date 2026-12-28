@@ -237,17 +237,17 @@ def test_a_value_written_on_an_object_is_one_a_setter_called_on_it_writes(tmp_pa
     }
 
 
-def test_a_value_written_on_an_object_not_known_may_be_the_one_held(tmp_path, libraries):
+def test_a_value_written_on_an_object_not_known_is_no_objects(tmp_path, libraries):
     program = (
         _PLAIN
         + "def change(c):\n    c.url = 'http://b/x'\nCFG = Config()\n"
         + _calls(held="CFG.url")
     )
-    assert _addresses(tmp_path, libraries, program) == {"held": ["a/x resolved", "b/x partial"]}
+    assert _addresses(tmp_path, libraries, program) == {"held": ["a/x resolved"]}
 
 
-def test_a_write_whose_name_is_worked_out_may_be_of_any_name_of_its_object(tmp_path, libraries):
-    """On an object not known either, it says nothing of this one, as a write by reflection."""
+def test_a_write_whose_name_is_worked_out_gives_no_value(tmp_path, libraries):
+    """`setattr(c, name, v)`: a write by reflection, which names no attribute."""
     program = (
         _PLAIN + "def fill(c, name):\n    setattr(c, name, 'http://b/x')\n"
         "FILLED = Config()\nfill(FILLED, input())\nOTHER = Config()\n"
@@ -255,15 +255,14 @@ def test_a_write_whose_name_is_worked_out_may_be_of_any_name_of_its_object(tmp_p
         + _calls(filled="FILLED.url", other="OTHER.url")
     )
     assert _addresses(tmp_path, libraries, program) == {
-        "filled": ["a/x resolved", "b/x partial"],
+        "filled": ["a/x resolved"],
         "other": ["a/x resolved"],
     }
 
 
 def test_a_method_reads_what_other_code_writes_on_its_object(tmp_path, libraries):
     """`requests.get(self.url)`: each value a setter gives an object of the class, as for
-    `X.set(v)`, however the write is made; inexact
-    where the class of the object it is made on is not known."""
+    `X.set(v)`, however the write is made."""
     program = "".join(
         f"class {name}:\n    def __init__(self):\n        self.{name.lower()} = 'http://a/x'\n"
         f"    def go(self):\n        requests.get(self.{name.lower()})\n"
@@ -279,24 +278,41 @@ def test_a_method_reads_what_other_code_writes_on_its_object(tmp_path, libraries
     assert _addresses(tmp_path, libraries, program) == {
         "Given#go": both,
         "Typed#go": both,
-        "Called#go": ["a/x resolved", "b/x partial"],
-        "Unknown#go": ["a/x resolved", "b/x partial"],
+        "Called#go": both,
+        "Unknown#go": ["a/x resolved"],
     }
 
 
-def test_writes_that_each_go_through_another_attribute_are_read(tmp_path, libraries):
-    """`self.a1.a2 = v`, `self.a2.a3 = v`, ...: reading the last one starts no walk inside a walk
-    for each of the others, which ended the run (`RecursionError`)."""
-    links = "".join(
-        f"class C{at}:\n    def __init__(self, a{at}):\n        self.a{at} = a{at}\n"
-        f"    def put(self):\n        self.a{at}.a{at + 1} = 'http://b/x'\n"
-        for at in range(120)
-    )
+def test_the_setter_of_a_property_is_what_a_store_calls(tmp_path, libraries):
+    """`c.url = v` where the class writes `@url.setter`: that method runs, and what it writes is
+    what the object holds."""
     program = (
-        links + "class Last:\n    def __init__(self):\n        self.a120 = 'http://a/x'\n"
-        "    def go(self):\n        requests.get(self.a120)\nLast().go()\n"
+        "class Config:\n    def __init__(self):\n        self._url = 'http://a/x'\n"
+        "    @property\n    def url(self):\n        return self._url\n"
+        "    @url.setter\n    def url(self, value):\n        self._url = value\n"
+        "SET = Config()\nSET.url = 'http://b/x'\nOTHER = Config()\n"
+        + _calls(set_="SET.url", other="OTHER.url")
     )
-    assert _addresses(tmp_path, libraries, program) == {"Last#go": ["a/x resolved", "b/x partial"]}
+    assert _addresses(tmp_path, libraries, program) == {
+        "set_": ["a/x resolved", "b/x resolved"],
+        "other": ["a/x resolved"],
+    }
+
+
+@pytest.mark.parametrize("links, expected", [(12, "a/x resolved"), (400, "unresolved")])
+def test_a_value_written_through_many_objects_is_read_or_said_unknown(
+    tmp_path, libraries, links, expected
+):
+    """`X1.a1 = X0.a0`, `X2.a2 = X1.a1`, ...: a long way ends at the walk's own limit, never at
+    the interpreter's (`RecursionError`)."""
+    chain = "".join(
+        f"class C{at}:\n    pass\ndef put{at}(to, value):\n    to.a{at} = value\n"
+        f"X{at} = C{at}()\n"
+        + f"put{at}(X{at}, {f'X{at - 1}.a{at - 1}' if at else repr('http://a/x')})\n"
+        for at in range(links + 1)
+    )
+    program = chain + _calls(last=f"X{links}.a{links}")
+    assert _addresses(tmp_path, libraries, program) == {"last": [expected]}
 
 
 def test_a_value_written_on_an_object_of_another_class_is_not_this_ones(tmp_path, libraries):

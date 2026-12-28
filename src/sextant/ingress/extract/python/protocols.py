@@ -10,6 +10,7 @@ read: it is the static call `<form>#__class_getitem__`.
 import ast
 
 from sextant.domain.facts import CallArgument, TypeRef
+from sextant.domain.symbols import SETTER_SUFFIX
 from sextant.ingress.extract.python.awaits import Awaits
 from sextant.ingress.extract.python.callees import Callees
 from sextant.ingress.extract.python.calls import Callee, target
@@ -26,8 +27,6 @@ _NEXT = "__next__"
 _ASYNC_ITER = "__aiter__"
 _ASYNC_NEXT = "__anext__"
 _GETITEM = "__getitem__"
-# What an attribute store calls, `type(x).__setattr__(x, "a", v)`.
-_SETATTR = "__setattr__"
 # What subscripting a type form calls (ruling R37; plan 2026-11-08 N2): the form's own
 # `__class_getitem__`, a static call whose result is the type it makes.
 _CLASS_GETITEM = "__class_getitem__"
@@ -59,7 +58,14 @@ class Protocols:
             self._awaits.await_type(element.source, scope, step=True)
         return element
 
-    def _protocol(self, value: CallArgument, name: str, node: ast.expr, scope: Scope) -> Callee:
+    def _protocol(
+        self,
+        value: CallArgument,
+        name: str,
+        node: ast.expr,
+        scope: Scope,
+        held: TypeRef | None = None,
+    ) -> Callee:
         """A protocol method Python looks up on the value's type. A class's own type is its
         metaclass, which this scanner does not read, so on a class the owner is left to
         the resolver."""
@@ -70,18 +76,23 @@ class Protocols:
             value,
             name,
             scope,
-            declared=self._names.declared(node, scope),
+            declared=held or self._names.declared(node, scope),
             on_self=on_self,
             protocol=True,
         )
 
     def set_attribute(
-        self, node: ast.Attribute, on: CallArgument, stored: CallArgument, scope: Scope
+        self,
+        node: ast.Attribute,
+        on: CallArgument,
+        held: TypeRef | None,
+        stored: CallArgument,
+        scope: Scope,
     ) -> None:
-        """`x.a = v` is `type(x).__setattr__(x, "a", v)`, `on` the value `x`."""
-        callee = self._protocol(on, _SETATTR, node.value, scope)
-        name = CallArgument(kind="string", value=node.attr)
-        self._reading.invoke(callee, [name, stored], scope)
+        """`x.a = v`, `on` the value `x` and `held` its written type: the call of the setter of
+        `a`, as `x.setA(v)`."""
+        callee = self._protocol(on, node.attr + SETTER_SUFFIX, node.value, scope, held)
+        self._reading.invoke(callee, [stored], scope)
 
     def subscript(
         self,

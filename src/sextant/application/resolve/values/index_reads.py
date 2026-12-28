@@ -120,6 +120,7 @@ def read_value_edges(
         returns=_final(returns),
         writers=_final(writers),
         captured_as=captured_as,
+        setter_calls={},
     )
     return edges, callers
 
@@ -412,7 +413,10 @@ def read_call_edges(
     (`read_value_edges`), and after them, where arguments are bound by name, those each edge
     binds (R2): these are added to the `callers` handed in."""
     rows = [row for row in code.workspace.query("call_edges") if row["callee"] is not None]
-    return call_edges_with(code, rows, callers, {}, {})
+    called_at = {setter: list(sites) for setter, sites in code.edges.setter_calls.items()}
+    for setter, sites in called_at.items():
+        callers.setdefault((setter, 0), []).extend((*site, 0) for site in sites)
+    return call_edges_with(code, rows, callers, {}, called_at)
 
 
 def call_edges_with(

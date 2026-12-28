@@ -1261,3 +1261,43 @@ def test_a_field_written_from_a_typed_attribute_is_read_as_that_field(tmp_path: 
     ((_, entry),) = writes.constants["app/b/Holder#kept."]
     assert (entry["kind"], entry["symbol"]) == ("field", "app/b/Hub#kept.")
     assert entry["source"] is not None and "app/b/Holder#kept." not in writes.produced
+
+
+@pytest.mark.parametrize(
+    ("hub", "library"),
+    [
+        # The scanner knows the object's class from what a function is written to return.
+        (
+            (
+                "class Hub:\n    reg = link('Reg')\n"
+                "def make() -> Hub: ...\n"
+                "def put():\n    made = make()\n    made.reg = Reg()\n"
+            ),
+            None,
+        ),
+        # No class declares the attribute: the store makes it.
+        ("class Hub:\n    pass\ndef put(hub: Hub):\n    hub.reg = Reg()\n", None),
+        # The class is a library's, known by its header, and the store is in its own code.
+        (
+            "from shelf import Shelf\nclass Hub(Shelf):\n    pass\n",
+            (
+                "from app.a import Reg\nclass Shelf:\n    reg = None\n"
+                "    def copy(self) -> 'Shelf':\n"
+                "        made = Shelf()\n        made.reg = Reg()\n        return made\n"
+            ),
+        ),
+    ],
+)
+def test_a_store_from_outside_gives_the_attribute_its_type(
+    tmp_path: Path, hub: str, library: str | None
+):
+    """`made.reg = Reg()` is the call of a setter on `made` (`made.setReg(new Reg())`)."""
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.copy()\n    hub.reg.add()\n"
+    assert _owners(tmp_path, hub, use, "add", library=library)[0] == [_REG]
+
+
+def test_an_attribute_only_a_store_makes_is_an_attribute_of_its_class(tmp_path: Path):
+    """`hub.reg` names `Hub#reg` though its value is not known: the call index lists the read."""
+    hub = "class Hub:\n    pass\ndef put(hub: Hub):\n    hub.reg = unknown()\n"
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.reg\n"
+    assert _owners(tmp_path, hub, use, "reg")[0] == ["app/b/Hub#"]

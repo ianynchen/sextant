@@ -1,6 +1,6 @@
 """Reads what one object holds in a field, once the object is known (`Objects`)."""
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -15,9 +15,8 @@ from sextant.application.resolve.values.terms import (
     CLASS_BODY,
     READ_CALLED_AT,
     WRITE_OF,
-    End,
     Frames,
-    WriterCalls,
+    SetterCall,
     Writes,
 )
 from sextant.application.resolve.values.walking import Walking
@@ -46,11 +45,11 @@ class HeldValues:
         on_object: Trail,
         receiver: tuple[Any, ...],
         frames: "Frames",
-        calls: WriterCalls,
+        calls: Sequence[SetterCall],
     ) -> list[Reached]:
         """The values of the field `symbol` of the `made` constructed at `built`, reached by the
         path `entered`: read on the path `on_object` as the reading method holds it (`receiver`).
-        `calls` are the calls that write the field, with the objects each was made on."""
+        `calls` are the calls of the field's writers, with the objects each was made on."""
         reached: list[Reached] = []
         constructed = self._index.calls.sites[built]
         constructor = with_descriptor(
@@ -63,7 +62,6 @@ class HeldValues:
         )
         run = self._runs.of(built, made)
         written = self._written_for(symbol, made)
-        named_in = {site[0] for site, *_ in calls.stores}
         given = self._given_to(symbol, built, made, on_object, receiver, frames, run, written)
         # Given a value, and written again under a test: it holds one of the two (ruling R17).
         again = bool(given) and any(writer in run for writer in written)
@@ -83,9 +81,6 @@ class HeldValues:
                 # What this construction runs is known: any other constructor made another object.
                 continue
             another = self._classes.on_another(writer, symbol)
-            if another and writer in named_in:
-                # The call beside that write names the object it is made on.
-                continue
             if (
                 writer is None
                 or constructs(writer, symbol)
@@ -112,10 +107,17 @@ class HeldValues:
                 )
                 continue
             run_at = {chain[-1][1] for chain in runs}
-            for called, call, ends in calls.setters:
+            for called, call, ends in calls:
                 if called != writer or call in run_at:
                     continue
-                for placed, merged in _made_on(ends, built, entered, on_object):
+                for target, called_on, called_entered, _ in ends:
+                    if target is not None and (
+                        target != built or combine(entered, called_entered) is None
+                    ):
+                        continue
+                    merged = combine(on_object, called_on)
+                    if merged is None:
+                        continue
                     answers = self._written(
                         symbol,
                         writer,
@@ -126,21 +128,15 @@ class HeldValues:
                         frames,
                         (writer, call),
                     )
-                    reached.extend(answers if placed else _not_exact(answers))
-        if any(
-            self._classes.on_another(writer, symbol) and writer not in named_in
-            for writer in written
-        ):
+                    reached.extend(
+                        answers
+                        if target is not None
+                        else [(path, replace(answer, inexact=True)) for path, answer in answers]
+                    )
+        if any(self._classes.on_another(writer, symbol) for writer in written):
             # Which object such a write is made on is not said, nor when: it may be what this
             # one holds, and then no other value is.
-            reached = _not_exact(reached)
-        for site, slot, ends, named in calls.stores:
-            for placed, merged in _made_on(ends, built, entered, on_object):
-                step = Step((WRITE_OF, symbol, *receiver), f"{site[0]}@{site[1]}")
-                here = combine(merged, (step,))
-                if here is not None:
-                    answers = self._walk.of_site(self._index.calls.sites[site], slot, here, frames)
-                    reached.extend(answers if placed and named else _not_exact(answers))
+            return [(path, replace(answer, inexact=True)) for path, answer in reached]
         return reached
 
     def _given_to(
@@ -202,24 +198,6 @@ class HeldValues:
         written, constants, produced = writes
         entered = frames if entered_by is None else frames + (entered_by,)
         return self._writes.binding_writes(written, constants, produced, symbol, merged, entered)
-
-
-def _made_on(
-    ends: Sequence[End], built: tuple[str, int], entered: Trail, on_object: Trail
-) -> Iterator[tuple[bool, Trail]]:
-    """Each path on which a call that ended at `ends` was made on the object constructed at
-    `built`, joined to the path `on_object`, and whether it is known to be that object: a call
-    on an object the walk cannot place may be made on any."""
-    for target, called_on, called_entered, _ in ends:
-        if target is not None and (target != built or combine(entered, called_entered) is None):
-            continue
-        merged = combine(on_object, called_on)
-        if merged is not None:
-            yield target is not None, merged
-
-
-def _not_exact(reached: Iterable[Reached]) -> list[Reached]:
-    return [(path, replace(answer, inexact=True)) for path, answer in reached]
 
 
 def writes_by(

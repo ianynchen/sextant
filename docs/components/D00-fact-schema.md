@@ -742,9 +742,10 @@ two values `inspect.signature` gives a framework:
   body that runs it, and the scanner writes their calls there: the owner type's `<clinit>`
   for a module function or a method (a module body or a class body), the enclosing function
   for a nested `def`. A `source` in either field names a call `result` of that body.
-- **An attribute stored on another object is the call it makes** (fact schema 34; no new key): `x.a = v` is
-  `x.__setattr__("a", v)`, as `x[i] = v` is `x.__setitem__(i, v)`, whose receiver names the
-  object. Where the class of `x` is one of the module, the `field_write` of `a` is written too.
+- **An attribute stored on another object is the call of its setter** (fact schema 34; no new key):
+  `x.a = v` is `x.a=(v)`, the name a property's setter has, as `x.setA(v)` is on the JVM; its
+  receiver names the object. `setattr(x, "a", v)` and `object.__setattr__(x, "a", v)` store as
+  `x.a = v` does, and are the call they write too.
   A store on `self`, on a class or on a module is the `field_write` alone.
 - **A subscript of a type form, evaluated as a value, is the static call
   `<form>#__class_getitem__`** (ruling R37), with one argument per index element in written

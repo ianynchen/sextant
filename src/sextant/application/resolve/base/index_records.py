@@ -53,6 +53,8 @@ class ValueEdges:
     # (capturing method, capture site ordinal, argument slot) -> (lambda body, its parameter):
     # the capture fold's own mapping (OI-150/OI-266), read forwards (M6).
     captured_as: Mapping[tuple[str, int, int], tuple[str, int]]
+    # A setter -> the calls of it that no call edge draws (`attribute_setters`).
+    setter_calls: Mapping[str, tuple[tuple[str, int], ...]]
 
 
 @dataclass(frozen=True, slots=True)
