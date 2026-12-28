@@ -7,10 +7,14 @@ Each test scans a small program with the real Python scanner and reads the outbo
 address, as `test_python_outbound` does."""
 
 import pytest
-from test_python_outbound import _CLIENTS, _outbound
+from resolving import value_index
+from test_python_outbound import _CLIENTS, _outbound, _resolved
 
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
+from sextant.application.resolve.values.core import Walk
+from sextant.ingress.catalogs.yaml_source import YamlCatalogSource
+from sextant.resources import catalogs_dir
 
 
 @pytest.fixture(scope="module")
@@ -147,3 +151,28 @@ def test_a_call_stated_twice_is_refused(tmp_path):
     row = "{ owner: os, method: getenv, name_arg: 0, by: x.md }"
     with pytest.raises(CatalogError, match="twice"):
         _loaded(tmp_path, f"id: invented\nenvironment_reads:\n  - {row}\n  - {row}\n")
+
+
+def test_a_call_that_reads_no_environment_starts_no_walk(tmp_path, libraries):
+    """The object of a call is walked for its class only where the class can say the call is an
+    environment read: not for a name no such read has, nor where the binding found the class."""
+    program = (
+        "class Part:\n    def get(self, name):\n        return name\n"
+        "class Held:\n    def __init__(self):\n        self.part = Part()\n"
+        "def call(held):\n    held.part.get('a')\n    held.part.items()\n"
+        "call(Held())\n"
+    )
+    index = value_index(
+        _resolved(tmp_path, libraries, {"main.py": program}, locked=_CLIENTS),
+        returns_arguments=YamlCatalogSource(catalogs_dir()).load()[0].returns_arguments,
+    )
+    asked = [(site, row) for site, row in index.calls.sites.items() if row["name"] in _READ_ON]
+
+    assert {row["name"] for _, row in asked if row["owner"] is None} == _READ_ON
+    for site, row in asked:
+        walk = Walk(index, deps=[])
+        assert walk.stated.environment_read(site, row, (), ()) is None
+        assert walk.computes == 0
+
+
+_READ_ON = {"get", "items"}

@@ -76,9 +76,10 @@ class ClassReads:
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
         # `type_and_below`'s answers, per type.
         self._below: dict[str, frozenset[str]] = {}
-        # `built_as_a`'s answers, per type.
+        # The constructors run here, and `constructors_of`'s answers, per type.
         self._constructed = constructed(code)
-        self._constructed_as: dict[str, frozenset[str]] = {}
+        self._constructors = frozenset((one, INIT) for one in self._constructed)
+        self._constructors_of: dict[str, frozenset[tuple[str, str]]] = {}
         # The names of the methods each class has a body for, by class; and `whole`'s answers.
         self._with_body: dict[str, set[str]] = {}
         for symbol in () if code.dispatch is None else code.dispatch.bodies:
@@ -314,18 +315,23 @@ class ClassReads:
             found = self._below[type_] = frozenset((type_, *below))
         return found
 
-    def built_as_a(self, type_: str) -> frozenset[str]:
-        """The classes constructed here that an object read as a `type_` can be of: it, those
-        below it, and, where a class above reads the names its objects hold
-        (`attributes_by_name`), those of the classes above too."""
-        found = self._constructed_as.get(type_)
+    def constructors_of(self, type_: str) -> frozenset[tuple[str, str]]:
+        """The constructors that end the walk to an object read as a `type_`: those of it and of
+        each class below it that run here. Where a class above reads the names its objects hold
+        (`attributes_by_name`), the object can be of another class of the family, and every
+        constructor ends the walk: one set for all types. Empty where nothing here builds one of
+        the family. The root type makes no family."""
+        found = self._constructors_of.get(type_)
         if found is None:
-            above: tuple[str, ...] = (type_,)
             if self._rules.attributes_by_name and self._dispatch is not None:
-                above = (type_, *self._dispatch.lookup_order(type_))
-            found = self._constructed_as[type_] = self._constructed & frozenset().union(
-                *(self.type_and_below(one) for one in above)
-            )
+                above = set(self._dispatch.lookup_order(type_)) - {self._dispatch.root}
+                family = (self.type_and_below(one) for one in (type_, *above))
+                built = any(not self._constructed.isdisjoint(one) for one in family)
+                found = self._constructors if built else frozenset()
+            else:
+                here = self._constructed & self.type_and_below(type_)
+                found = frozenset((one, INIT) for one in here)
+            self._constructors_of[type_] = found
         return found
 
     def built_as(self, path: Trail, writer: str, classes: frozenset[str]) -> bool:

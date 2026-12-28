@@ -291,7 +291,7 @@ class Objects:
             # answered is asked again, of the object before it.
             by_name = self._index.code.rules.attributes_by_name
             return only(trail, unresolved(CYCLE)) if by_name else None
-        if not self._classes.built_as_a(str(owner)):
+        if not self._classes.constructors_of(str(owner)):
             # Nothing here builds the type, so no end of the object walk could be a
             # construction: answered as before without walking (GUIDELINES §8.7).
             return None
@@ -393,9 +393,9 @@ class Objects:
         asking: frozenset[tuple[str, tuple[str, int]]],
     ) -> tuple[tuple["Frames", tuple[tuple[Any, ...], ...], tuple["End", ...], bool], bool]:
         """`_objects`' walk, kept with `frames`, what it read of them, and whether it was cut."""
-        # A construction of a class above or below ends the walk too, with its class: what the
-        # object holds is what that class's code writes.
-        declared = frozenset((one, "<init>") for one in self._classes.built_as_a(str(owner)))
+        # A construction of another class ends the walk too, with its class: what the object
+        # holds is what that class's code writes.
+        declared = self._classes.constructors_of(str(owner))
         walk = self._walk.inside(
             replace(OBJECT_WALK, declared=declared),
             asking=asking,

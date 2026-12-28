@@ -65,6 +65,7 @@ class StatedReturns:
             for entry in returns_arguments
             if entry["form"] == ENVIRONMENT_READ
         }
+        self.environment_names = frozenset(name for _, name in self.environment_reads)
         # The objects whose attribute read is the configuration key of that name (`key_reads` in
         # `value-models/`), by the descriptor the facts give the object. Read by `Walk.entry`
         # before any write of the field: the deployment selects what gives the value.

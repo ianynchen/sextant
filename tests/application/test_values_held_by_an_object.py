@@ -6,10 +6,12 @@ Each test scans one small program with the real Python scanner and reads the add
 function's call, as `test_environment_reads` does."""
 
 import pytest
-from test_python_outbound import _CLIENTS, _outbound
+from resolving import value_index
+from test_python_outbound import _CLIENTS, _outbound, _resolved
 
 from fixture_python import FIXTURES
 from sextant.application.ports.detector import LibraryRoot
+from sextant.application.resolve.values.class_reads import ClassReads
 
 
 @pytest.fixture(scope="module")
@@ -398,3 +400,18 @@ def test_two_calls_of_a_function_that_makes_an_object_are_two_objects(tmp_path, 
         "us": ["us.svc/x resolved"],
         "eu": ["eu.svc/x resolved"],
     }
+
+
+def test_the_classes_an_object_can_be_of_cost_one_set(tmp_path, libraries):
+    """Classes of one family share the set of constructors that end the walk to their objects
+    (Home Assistant's entities held 3,314 copies of one set, 1.7 GB). `object` makes no family:
+    `object()` builds no relative of a class nothing here builds, whose reads start no walk."""
+    classes = "".join(f"class C{one}(Base):\n    pass\nC{one}()\n" for one in range(9))
+    program = "MARK = object()\nclass Base:\n    pass\nclass Never:\n    pass\n" + classes
+    index = value_index(_resolved(tmp_path, libraries, {"main.py": program}, locked=_CLIENTS))
+    reads = index.code.fold(ClassReads)
+
+    assert not reads.constructors_of("app/main/Never#")
+    found = [reads.constructors_of(f"app/main/C{one}#") for one in range(9)]
+    assert ("app/main/C1#", "<init>") in found[0]
+    assert all(one is found[0] for one in found)
