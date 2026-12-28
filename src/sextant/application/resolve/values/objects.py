@@ -116,7 +116,7 @@ class Objects:
         self._setter_calls: Kept[
             tuple[str, frozenset[tuple[str, tuple[str, int]]]], tuple[SetterCall, ...]
         ] = Kept()
-        self.stores = StoreCalls(walk, self._objects, asking)
+        self.stores = StoreCalls(walk, self._objects)
 
     def object_site(
         self, symbol: str, frames: "Frames", reader: str | None

@@ -262,7 +262,8 @@ def test_a_write_whose_name_is_worked_out_may_be_of_any_name_of_its_object(tmp_p
 
 def test_a_method_reads_what_other_code_writes_on_its_object(tmp_path, libraries):
     """`requests.get(self.url)`: each value a setter gives an object of the class, as for
-    `X.set(v)`, however the write is made."""
+    `X.set(v)`, however the write is made; inexact
+    where the class of the object it is made on is not known."""
     program = "".join(
         f"class {name}:\n    def __init__(self):\n        self.{name.lower()} = 'http://a/x'\n"
         f"    def go(self):\n        requests.get(self.{name.lower()})\n"
@@ -278,9 +279,24 @@ def test_a_method_reads_what_other_code_writes_on_its_object(tmp_path, libraries
     assert _addresses(tmp_path, libraries, program) == {
         "Given#go": both,
         "Typed#go": both,
-        "Called#go": both,
+        "Called#go": ["a/x resolved", "b/x partial"],
         "Unknown#go": ["a/x resolved", "b/x partial"],
     }
+
+
+def test_writes_that_each_go_through_another_attribute_are_read(tmp_path, libraries):
+    """`self.a1.a2 = v`, `self.a2.a3 = v`, ...: reading the last one starts no walk inside a walk
+    for each of the others, which ended the run (`RecursionError`)."""
+    links = "".join(
+        f"class C{at}:\n    def __init__(self, a{at}):\n        self.a{at} = a{at}\n"
+        f"    def put(self):\n        self.a{at}.a{at + 1} = 'http://b/x'\n"
+        for at in range(120)
+    )
+    program = (
+        links + "class Last:\n    def __init__(self):\n        self.a120 = 'http://a/x'\n"
+        "    def go(self):\n        requests.get(self.a120)\nLast().go()\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"Last#go": ["a/x resolved", "b/x partial"]}
 
 
 def test_a_value_written_on_an_object_of_another_class_is_not_this_ones(tmp_path, libraries):

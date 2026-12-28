@@ -10,7 +10,6 @@ from sextant.application.resolve.base.value_index import Code, Kept, Reached, Tr
 from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.held_values import writes_by
-from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.terms import RECEIVER, End, Frames, StoreCall
 from sextant.application.resolve.values.walking import Walking
 from sextant.domain.symbols import bare_descriptor, member_name, owner_of
@@ -97,13 +96,12 @@ class _ObjectsAt(Protocol):
 class StoreCalls:
     """The calls that write a field by its name, with the objects each writes on. One per walk."""
 
-    def __init__(self, walk: Walking, objects: _ObjectsAt, asking: _Asking) -> None:
+    def __init__(self, walk: Walking, objects: _ObjectsAt) -> None:
         self._walk = walk
         self._index = walk.index
         self._deps = walk.deps
         # Weak: `Objects` holds this part, and a circle keeps the walk and its index in memory.
         self._objects = WeakMethod(objects)
-        self._asking = asking
         self._classes = walk.index.code.fold(ClassReads)
         self._stores = walk.index.code.fold(AttributeStores)
         # Per field and reads in progress, as `Objects._setter_calls`.
@@ -135,12 +133,11 @@ class StoreCalls:
         self, symbol: str, own: AbstractSet[str] | None, trail: Trail, frames: Frames
     ) -> list[Reached]:
         """What those calls give an object of one of `own`, for a read not placed on one object:
-        as a setter's parameter is read at each of its calls. Inexact where the call's object,
-        or the name it writes, is not known. A write whose object has a known class is among the field's own writes
-        (`BindingWrites.binding_writes`)."""
-        # The walk of a store's object may read this field: asked once on a path.
-        here = (symbol, (symbol, 0))
-        if here in self._asking:
+        as a setter's parameter is read at each of its calls, told apart by the class of the
+        object alone. No walk of that object is started: each would start others, one inside
+        the other. Inexact where the class, or the name the call writes, is not known. A write
+        the facts name the class of is among the field's own writes (`binding_writes`)."""
+        if self._walk.reader.declared_types:
             return []
         written = {
             writer
@@ -148,16 +145,19 @@ class StoreCalls:
             if self._classes.on_another(writer, symbol)
         }
         found: list[Reached] = []
-        for site, slot, ends, named in self.of(symbol, self._asking | {here}):
-            if site[0] in written:
+        for one in self._stores.of(symbol):
+            known = one.owner is not None
+            if one.site[0] in written or not (known or one.named):
                 continue
-            for built, called_on, _, made in ends:
-                on_object = combine(trail, called_on)
-                if on_object is None or (built is not None and own is not None and made not in own):
-                    continue
-                answers = self._walk.of_site(self._index.calls.sites[site], slot, on_object, frames)
-                found.extend(
-                    (path, answer if built is not None and named else replace(answer, inexact=True))
-                    for path, answer in answers
-                )
+            of_class = () if one.owner is None else self._classes.type_and_below(one.owner)
+            if own is not None and of_class and own.isdisjoint(of_class):
+                continue
+            answers = self._walk.of_site(
+                self._index.calls.sites[one.site], one.value, trail, frames
+            )
+            exact = known and one.named
+            found.extend(
+                (path, answer if exact else replace(answer, inexact=True))
+                for path, answer in answers
+            )
         return found
