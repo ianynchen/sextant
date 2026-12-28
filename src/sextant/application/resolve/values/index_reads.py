@@ -299,6 +299,7 @@ def read_field_writes(
         bare_descriptor(str(row["symbol"])) for row in field_rows if not row["static"]
     )
     replaceable: set[str] = set()
+    defaults: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
     init_writes: set[tuple[str, str | None]] = set()
     init_tests: dict[tuple[str, str | None], list[tuple[tuple[str, bool], ...]]] = {}
     parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
@@ -338,17 +339,19 @@ def read_field_writes(
         # **A class-body value of an instance field is a default, not what an object holds**
         # (plan 3 ruling R23): a model's constructor the code never writes (pydantic's,
         # a dataclass's) sets the field per call, so reading the default as the value would
-        # publish a per-call value as a fact. Only the settings rung reads it, as the
-        # configuration default it is (`settings_fields`). A JVM class initializer writes
-        # static fields alone, so this never applies there.
+        # publish a per-call value as a fact. The settings rung reads it, as the
+        # configuration default it is (`settings_fields`), and so does the read of an object
+        # whose construction gives the field no value (`GivenFields`). A JVM class initializer
+        # writes static fields alone, so this never applies there.
+        entry = entries[written] if isinstance(written, str) else written
+        if not isinstance(entry, dict):
+            continue
         if (
             rules.attributes_by_name
             and CLASS_BODY in str(row.get("written_by"))
             and bare_descriptor(str(row["field"])) in instance_fields
         ):
-            continue
-        entry = entries[written] if isinstance(written, str) else written
-        if not isinstance(entry, dict):
+            defaults.setdefault(str(row["field"]), []).append((str(row["written_by"]), entry))
             continue
         if row.get(GUARDS) is not None:
             entry = {**entry, GUARDS: str(row[GUARDS])}
@@ -369,6 +372,8 @@ def read_field_writes(
     return FieldWrites(
         constants=_final(constants),
         produced=_final(produced),
+        defaults=_final(defaults),
+        instance_fields=instance_fields if rules.attributes_by_name else frozenset(),
         stored=frozenset(stored),
         stored_parameters=frozenset(stored_parameters),
         replaceable=frozenset(replaceable),

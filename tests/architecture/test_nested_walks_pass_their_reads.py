@@ -750,7 +750,7 @@ def test_a_fold_of_the_code_never_takes_the_index():
         "StatedReturns",
         "TypeReads",
         "_constructed",
-        "_constructed_below",
+        "_own_calls",
         "_hands_on",
         "_heirs",
         "_injected",

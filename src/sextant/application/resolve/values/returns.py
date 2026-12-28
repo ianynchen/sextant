@@ -49,8 +49,11 @@ from sextant.application.resolve.values.walking import Walking
 from sextant.application.resolve.values.written_results import WrittenResults, made_on
 from sextant.domain.symbols import (
     bare_descriptor,
+    member_field,
+    method_descriptor,
     method_name,
     owner_of,
+    with_descriptor,
 )
 
 
@@ -180,15 +183,9 @@ class Returns:
                     (path, answer if answer.kind == UNRESOLVED else unresolved(NOT_READABLE))
                 )
                 continue
-            held = self._attributes.answers(
-                row, owner, path, frames, answer.arguments, answer.class_object
-            )
+            held = self._read_on(site, row, value, owner, path, frames, answer)
             if held is not None:
-                reached.extend(
-                    self._with_getters(
-                        held, site, row, value, path, frames, owner, answer.arguments
-                    )
-                )
+                reached.extend(held)
                 continue
             read_from = self._bodies(
                 site,
@@ -298,6 +295,8 @@ class Returns:
         value than an object, the receiver's own paths say which of the two is read."""
         given = self.written.arguments_of(site, row, trail, frames)
         owner = str(row["owner"])
+        if not self._walk.reader.declared_types:
+            return self._held(site, row, value, owner, trail, frames, given)
         if self._attributes.differs_on_class(row, owner, given) and any(
             answer.class_object
             for _, answer in self._walk.resolve((SLOT, *site, RECEIVER), trail, frames)
@@ -307,6 +306,68 @@ class Returns:
         if held is None:
             return None
         return self._with_getters(held, site, row, value, trail, frames, owner, given)
+
+    def _read_on(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        value: int,
+        owner: str,
+        path: Trail,
+        frames: "Frames",
+        on: Answer,
+    ) -> tuple[Reached, ...] | None:
+        """What the attribute read `row` gives on the object `on`, an `owner` the path found: its
+        type for the type reader, the value the object holds for every other. None for a call."""
+        if not self._walk.reader.declared_types:
+            if on.class_object:
+                return None
+            return self._held(site, row, value, owner, path, frames, on.arguments)
+        held = self._attributes.answers(row, owner, path, frames, on.arguments, on.class_object)
+        if held is None:
+            return None
+        return self._with_getters(held, site, row, value, path, frames, owner, on.arguments)
+
+    def _held(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        value: int,
+        owner: str,
+        path: Trail,
+        frames: "Frames",
+        arguments: tuple[str, ...],
+    ) -> tuple[Reached, ...] | None:
+        """The value the attribute read `row` gives on an `owner`: `config.url` is what
+        `config.getUrl()` gives, so it is read as a call of a method `return self.url` on that
+        object, and what the class's own getter returns where it runs one. None for a call, for
+        the type reader, and where no code read here writes the attribute."""
+        if self._walk.reader.declared_types or not row.get("read"):
+            return None
+        getters, on = self._attributes.split(row, owner, arguments)
+        symbol = member_field(owner, str(row["name"]))
+        if not self._attributes.assigning(symbol) and not self._attributes.declares(symbol):
+            on = frozenset()
+        if not getters and not on:
+            return None
+        reached: list[Reached] = []
+        if on:
+            reader = with_descriptor(site[0], method_descriptor(owner, str(row["name"]), "()"))
+            step = Step((RUNS_ON, reader, site, on, (owner, arguments)), RUNS_ON)
+            read = self._walk.entry(
+                {"kind": "field", "symbol": symbol},
+                reader,
+                (RETURN_OF, reader, 0),
+                (*path, step),
+                (*frames, (reader, site)),
+            )
+            reached.extend(
+                (tuple(each for each in one if each != step), answer) for one, answer in read
+            )
+        if getters:
+            ran = self._bodies(site, value, path, frames, owner, arguments, frozenset(getters))
+            reached.extend(ran or ())
+        return tuple(reached)
 
     def _with_getters(
         self,

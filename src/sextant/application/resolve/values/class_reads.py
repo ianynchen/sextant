@@ -4,7 +4,14 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import NOT_INHERITED, Dispatch
-from sextant.application.resolve.base.value_index import GUARDS, INIT, Code, Trail, object_of
+from sextant.application.resolve.base.value_index import (
+    GUARDS,
+    INIT,
+    Code,
+    Trail,
+    constructed,
+    object_of,
+)
 from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.paths import Path
 from sextant.application.resolve.values.rows import (
@@ -69,6 +76,9 @@ class ClassReads:
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
         # `type_and_below`'s answers, per type.
         self._below: dict[str, frozenset[str]] = {}
+        # `built_as_a`'s answers, per type.
+        self._constructed = constructed(code)
+        self._constructed_as: dict[str, frozenset[str]] = {}
         # The names of the methods each class has a body for, by class; and `whole`'s answers.
         self._with_body: dict[str, set[str]] = {}
         for symbol in () if code.dispatch is None else code.dispatch.bodies:
@@ -194,6 +204,21 @@ class ClassReads:
         found = self._looked_up[key] = frozenset(looked_up)
         return found
 
+    def holds_as_declared(self, symbol: str, made: str) -> bool:
+        """Whether an object of `made` holds the field `symbol` as its class declares it: no
+        constructor writes the name on the object, and no class nearer in its lookup order has it."""
+        dispatch, owner = self._dispatch, owner_of(symbol)
+        name = symbol[len(owner or "") :]
+        if dispatch is None or self._shadowed(made, name):
+            return False
+        for each in dispatch.lookup_order(made):
+            field = each + name
+            if field in self._writes.instance_fields:
+                return each == owner
+            if self._writes.constants.get(field) or self._writes.produced.get(field):
+                return False
+        return False
+
     def finding(self, symbol: str) -> frozenset[str]:
         """The classes whose objects read the class attribute `symbol` where they hold none: its
         class and each one below it that no nearer class writes the name for."""
@@ -273,6 +298,20 @@ class ClassReads:
             dispatch = self._dispatch
             below = () if dispatch is None else dispatch.subtypes.get(type_, ())
             found = self._below[type_] = frozenset((type_, *below))
+        return found
+
+    def built_as_a(self, type_: str) -> frozenset[str]:
+        """The classes constructed here that an object read as a `type_` can be of: it, those
+        below it, and, where a class above reads the names its objects hold
+        (`attributes_by_name`), those of the classes above too."""
+        found = self._constructed_as.get(type_)
+        if found is None:
+            above: tuple[str, ...] = (type_,)
+            if self._rules.attributes_by_name and self._dispatch is not None:
+                above = (type_, *self._dispatch.lookup_order(type_))
+            found = self._constructed_as[type_] = self._constructed & frozenset().union(
+                *(self.type_and_below(one) for one in above)
+            )
         return found
 
     def built_as(self, path: Trail, writer: str, classes: frozenset[str]) -> bool:

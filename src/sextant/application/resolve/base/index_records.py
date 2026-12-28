@@ -116,6 +116,12 @@ class FieldWrites:
     # is a value id in THAT method's frame and means nothing anywhere else. `binding`
     # resolves it there, as it would the same entry at a call site in that method.
     produced: Mapping[str, tuple[tuple[str, Mapping[str, Any]], ...]]
+    # The value a class body writes for a field each object holds (`url: str = "http://a/"`), with
+    # the body that writes it: what an object holds whose construction gives it no other
+    # (`GivenFields`). The field is one of `instance_fields`, those a class of a module read by
+    # name declares so; both are empty for a JVM module.
+    defaults: Mapping[str, tuple[tuple[str, Mapping[str, Any]], ...]]
+    instance_fields: frozenset[str]
     # `(writer, value id)` and `(writer, parameter index)` for every field write of that value
     # (`field_writes.value.source`, `field_writes.from_parameter`): once in a field, anything
     # can change it.

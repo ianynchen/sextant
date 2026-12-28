@@ -395,11 +395,12 @@ class Producers:
     def _attribute_read(
         self, site: tuple[str, int], value: int, trail: Trail, frames: "Frames"
     ) -> tuple[Reached, ...] | None:
-        """For the type reader, the type of the attribute that `site`, a read, names
-        (`AttributeTypes`), asked before what a method of that name returns: a read runs none but
-        a getter. None for a call, and where nothing says what the attribute holds."""
+        """What the attribute that `site`, a read, names gives: its type for the type reader
+        (`AttributeTypes`), the value the object holds for every other (`Returns.attribute`). Asked
+        before what a method of that name returns: a read runs none but a getter. None for a
+        call, and where nothing says what the attribute holds."""
         row = self._index.calls.sites.get(site)
-        if row is None or not row.get("read") or not self._walk.reader.declared_types:
+        if row is None or not row.get("read"):
             return None
         if row.get("owner") is None:
             return self._returns.bound_returns(site, row, value, trail, frames)
