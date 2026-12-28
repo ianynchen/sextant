@@ -1,6 +1,7 @@
 # Python: messages sent and received through a client object (Kafka, SQS)
 
-Date: 2026-12-28. State: APPROVED by the user on 2026-12-28, with D1 to D6. The trial of
+Date: 2026-12-28. State: APPROVED by the user on 2026-12-28, with D1 to D6. §4a and
+D7 are new and wait for the user. The trial of
 approach A (approved 2026-12-27) was throwaway; nothing of it is product code.
 
 ## 1. Goal
@@ -31,10 +32,17 @@ Main finds none of them: it has no catalog for these libraries.
 installed in the trial, so nothing states its type. One is in eda: `aiobotocore`, whose installed
 code writes no type for the client.
 
-**The 18 calls with no name.** §4 gives the name for one of them, vulnerability's reader. For the
-others the name is an argument of a published library function, comes from a file or a request at
-run time, or goes through a construct Sextant does not follow today (a value cached by a
-decorator, an item of a framework's `config` dict). They stay `unresolved`.
+**The 18 calls with no name**, each read in the source on 2026-12-28 (an earlier text here said
+that almost none of them could be read; that was wrong):
+
+| Where the name is | calls | services |
+|---|---|---|
+| in the code | 9 | karapace 2, inventory 3, azul 3, vulnerability 1 |
+| a key of a configuration file the code loads | 3 | mailer, repokid, zentral |
+| not in the code | 6 | arroyo 2, zentral 2, eda, streamalert |
+
+§4a is the rule for the first two groups. The cause for azul (3) and for one call of inventory is not
+confirmed yet.
 
 Three small-program shapes still fail in the trial: §4 items 6, 7 and 8. They are designed here and
 not proven.
@@ -65,6 +73,48 @@ Each has a role that Java already has. "Trial" says whether a program proved it.
 | 8 | `self.q = self.q or make()` | `if (q == null) q = make()` | the arm that reads the name itself adds no value; the other arm does | not proven |
 
 If 6, 7 or 8 needs more than the rule above, it goes back to the user before it is built.
+
+### 4a. One rule for a value that something holds (PROPOSED 2026-12-28)
+
+The user, 2026-12-28: it does not matter whether the value comes from an object property, a list or
+a dictionary; as long as the value is fixed from the beginning, we should be able to get it. We do
+not follow the code to the exact value at the time of evaluation, but we should know the initial
+value.
+
+**Measured** with one text, `"orders"`, held in each container, in each place (48 programs, on the
+trial code). "yes" is the name, `resolved`:
+
+| held in | local | module name | field | parameter | return |
+|---|---|---|---|---|---|
+| object, dataclass | yes | yes | yes | yes | yes |
+| list or tuple, `c[0]` | no | no | no | no | no |
+| dict, `c["topic"]`, `c.get("topic")` | no | no | no | no | no |
+| dict in a dict, object in a dict | no | no | no | no | no |
+| dict filled later, `c["topic"] = "orders"` | no | no | no | not run | not run |
+
+The place never matters; the kind of container always does. So the gap is one: **a read of a member
+is followed only where the member is an attribute.**
+
+**The rule.** A read of a member with a fixed key (`c.topic`, `c[0]`, `c["topic"]`,
+`c.get("topic")`) is the value that the code gives that member. One reader answers for every kind of
+container, in every place, and at any depth.
+
+- The value written where the container is made is its first value. A later store the code writes
+  for the same key is one more value, one row each, as two writes of a field are.
+- A key that is not fixed (`c[name]`, `name` of a request) gives no value, as today.
+- A container the code loads from a file (`json.load(f)`) has no written members. The answer is the
+  key: `${dispatcher.to_rr_queue}`. This is D6, and it needs no design of its own.
+- A settings object that a parameter's written type names answers with its key through a field too:
+  `self._t = self._conf.topic_name`. Today it does only where it is read directly.
+- `names = names or []` and an option's `default=` are values fixed from the beginning as well.
+  They are tested with this rule; if one needs more than the rule, it goes back to the user.
+- The same role on the JVM is `Map.of("topic", "orders").get("topic")` and `List.of("orders").get(0)`.
+  Same rule, same reader.
+
+`Looked up: a map or dict as a value source, a lookup by key → "RULED 2026-11-23: not supported"
+(zulip: 829 method and route pairs, OI-504)`. The user's statement above replaces that ruling. The
+facts have a written dict already (`map`, with each key in `keyword`), but only for a module name;
+they get it for every place. No new fact key.
 
 **Catalogs**, all with words that exist, plus items 3 and 5: `confluent-kafka`, `aiokafka`
 (producer, consumer), `kafka-python` (producer, consumer), `boto3` SQS (client, queue object).
@@ -107,11 +157,16 @@ recursion limit, on zentral. The product version has a test for it.
   ruling for dicts in code, to allow the lookup for a loaded file only, and to give it its own
   design after part 3: it serves every address, not only queues.
 
+- **D7 (open, 2026-12-28). A container that the code may also change in a way we cannot read**
+  (`C = {"topic": "orders"}`, then `C.update(load())`). Today a held list or dict changed so gives
+  no value (`escapes`). I propose the first value, `orders`, as `partial`: the code states it, and
+  the row says that it is not the only possible one.
+
 ## 6. Parts
 
 1. Items 1 and 4, and D2. They improve every call, not only messages.
 2. Items 2, 3 and 5, and the catalogs.
-3. Items 6, 7 and 8.
+3. The rule of §4a (D7), with items 6, 7 and 8, which are shapes of the same reads.
 
 Each part is its own PR: failing tests first, with invented class names for the rules, and the same
 role tested on the JVM where it exists there; then the 12 services and the pinned projects

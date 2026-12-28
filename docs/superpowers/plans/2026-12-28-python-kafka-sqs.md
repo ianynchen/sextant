@@ -17,7 +17,7 @@
 - A name that is not read stays `unresolved`. A wrong name is worse than no name.
 - The trial code is a reference for where a rule goes. Product code is written from a failing test.
 - One job per module; no file over 500 code lines, no function over 100, at most 8 parameters.
-- `aiobotocore`, `faust`, AMQP, Dramatiq/RQ and SNS are out. D6 (files the code loads) is out of this plan: own design after part 3.
+- `aiobotocore`, `faust`, AMQP, Dramatiq/RQ and SNS are out. D6 (files the code loads) is part of design §4a.
 
 Paths below are under `src/sextant/`; `resolve/` is `application/resolve/`.
 
@@ -143,7 +143,9 @@ A library class `Maker` with `make(kind: Literal["queue"]) -> Queue` and `make(k
 - [ ] The 12 services: at least 23 of the 28 calls, at least the 5 named calls of the trial, 0 wrong.
 - [ ] **PR 2** after "the projects".
 
-# Part 3: three shapes not proven (branch `feat/python-argument-shapes`, from main after PR 2)
+# Part 3: a value that something holds (branch `feat/python-argument-shapes`, from main after PR 2)
+
+**Tasks for design §4a come first in this part.** They are written after the user approves §4a and D7, and after the cause of azul's 3 calls and inventory's last one is known. Tasks 9 to 11 stay.
 
 Stop rule: each of these tasks starts with a small program that shows the cause. If the rule as written in the design does not suffice, the task stops and goes to the user.
 
@@ -172,4 +174,4 @@ Stop rule: each of these tasks starts with a small program that shows the cause.
 - [ ] Failing tests: the field gives what `make()` gives, with no second row; the same for a class attribute and for `if self.q is None: self.q = make()`; `self.q = self.r or make()` keeps both.
 - [ ] An arm is left out only where it reads the very name the write writes. Any other cycle stays a `cycle`.
 - [ ] The same role on JVM facts: `if (q == null) q = make()`.
-- [ ] **PR 3** after "the projects". Then the design for D6.
+- [ ] **PR 3** after "the projects".
