@@ -1,7 +1,7 @@
 # Python: messages sent and received through a client object (Kafka, SQS)
 
-Date: 2026-12-28. State: PROPOSED. The user approved a throwaway trial of approach A on
-2026-12-27; nothing of the trial is product code. §5 lists what needs the user's decision.
+Date: 2026-12-28. State: APPROVED by the user on 2026-12-28, with D1 to D6. The trial of
+approach A (approved 2026-12-27) was throwaway; nothing of it is product code.
 
 ## 1. Goal
 
@@ -84,7 +84,7 @@ Home Assistant, the largest project, is measured before each commit that changes
 **A fault the trial found.** A type package that asks for its own provider looped until the
 recursion limit, on zentral. The product version has a test for it.
 
-## 5. Decisions for the user
+## 5. Decisions (approved 2026-12-28 as proposed)
 
 - **D1. A new fact key, `literals`, on a written type**: the values a `Literal[...]` lists. Nothing
   in the facts holds them today, and item 1 needs them. The schema number goes up, so projects are
