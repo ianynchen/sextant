@@ -742,6 +742,10 @@ two values `inspect.signature` gives a framework:
   body that runs it, and the scanner writes their calls there: the owner type's `<clinit>`
   for a module function or a method (a module body or a class body), the enclosing function
   for a nested `def`. A `source` in either field names a call `result` of that body.
+- **An attribute stored on another object is the call it makes** (no new key): `x.a = v` is
+  `x.__setattr__("a", v)`, as `x[i] = v` is `x.__setitem__(i, v)`, whose receiver names the
+  object. Where the class of `x` is one of the module, the `field_write` of `a` is written too.
+  A store on `self`, on a class or on a module is the `field_write` alone.
 - **A subscript of a type form, evaluated as a value, is the static call
   `<form>#__class_getitem__`** (ruling R37), with one argument per index element in written
   order, each read as a type expression is; its result is the form.
@@ -1791,7 +1795,8 @@ nobody can check:
   can observe (`private String f = "default"` beside `this.f = parameter` in one constructor).
   A later write behind a BRANCH leaves the earlier live, so that one is reported;
 * a write whose receiver is another object — `other.f = …` loads that object rather than
-  `this`, so the receiver check excludes it. A `PUTSTATIC` has no receiver to check, and is
+  `this`, so the receiver check excludes it (Python writes the call the store makes, §5a). A
+  `PUTSTATIC` has no receiver to check, and is
   reported since 2026-10-26;
 * a constant whose kind the §5 argument grammar has no entry for (a `float`, a method handle);
 * a value two branches join AT the write (CP-33 row 9). `static String URL = PROD ?

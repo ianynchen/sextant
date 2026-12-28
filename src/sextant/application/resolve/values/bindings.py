@@ -420,9 +420,10 @@ class Bindings:
                 every = self._classes.own_object(symbol, frames[-1][0]) if own is None else own
                 found = self._attribute(symbol, trail, frames, False, None, every)
                 return tuple((path, replace(answer, inexact=True)) for path, answer in found)
+        stored = self._objects.stores.on_own(symbol, own, trail, frames)
         if own is not None:
-            return self._own_writes(symbol, own, trail, frames)
-        return self._writes.binding_writes(
+            return (*self._own_writes(symbol, own, trail, frames), *stored)
+        written = self._writes.binding_writes(
             self._index.edges.writers.get(symbol, ()),
             self._index.writes.constants.get(symbol, ()),
             self._index.writes.produced.get(symbol, ()),
@@ -430,6 +431,7 @@ class Bindings:
             trail,
             frames,
         )
+        return (*written, *stored)
 
     def _own_classes(self, symbol: str, trail: Trail, frames: "Frames") -> frozenset[str] | None:
         """The classes of the object the method of the innermost frame reads `symbol` on."""

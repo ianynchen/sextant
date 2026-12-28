@@ -26,6 +26,8 @@ _NEXT = "__next__"
 _ASYNC_ITER = "__aiter__"
 _ASYNC_NEXT = "__anext__"
 _GETITEM = "__getitem__"
+# What an attribute store calls, `type(x).__setattr__(x, "a", v)`.
+_SETATTR = "__setattr__"
 # What subscripting a type form calls (ruling R37; plan 2026-11-08 N2): the form's own
 # `__class_getitem__`, a static call whose result is the type it makes.
 _CLASS_GETITEM = "__class_getitem__"
@@ -72,6 +74,14 @@ class Protocols:
             on_self=on_self,
             protocol=True,
         )
+
+    def set_attribute(
+        self, node: ast.Attribute, on: CallArgument, stored: CallArgument, scope: Scope
+    ) -> None:
+        """`x.a = v` is `type(x).__setattr__(x, "a", v)`, `on` the value `x`."""
+        callee = self._protocol(on, _SETATTR, node.value, scope)
+        name = CallArgument(kind="string", value=node.attr)
+        self._reading.invoke(callee, [name, stored], scope)
 
     def subscript(
         self,

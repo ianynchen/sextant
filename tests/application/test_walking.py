@@ -159,9 +159,9 @@ def test_an_object_walk_reads_its_own_frames(objects, monkeypatch):
         walks.append(self)
         built(self, *args, **named)
 
-    def objects_walked(self: Objects, owner: Any, site: Any, frames: Any, asking: Any) -> Any:
-        started.append((len(walks), len(frames)))
-        return walked(self, owner, site, frames, asking)
+    def objects_walked(self: Objects, owner: Any, site: Any, slot: Any, *asked: Any) -> Any:
+        started.append((len(walks), len(asked[0])))
+        return walked(self, owner, site, slot, *asked)
 
     monkeypatch.setattr(core.Walk, "__init__", walk_init)
     monkeypatch.setattr(Objects, "_objects_walked", objects_walked)

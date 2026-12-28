@@ -297,6 +297,7 @@ def test_a_fold_of_the_code_reads_facts_alone(tmp_path: Path, libraries):
         _orders(tmp_path, libraries)
 
     assert {build.__name__ for _, build in asked} == {
+        "AttributeStores",
         "ClassReads",
         "Overloads",
         "StatedReturns",

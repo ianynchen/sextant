@@ -245,7 +245,7 @@ here would restate those documents rather than add anything.
   `config.getUrl()` gave one, and with `url: str` written in the class it gave the value of every object of the
   class, each `resolved`. Both are now read by one rule: the value is the one that object holds, whether its
   constructor writes it, a class above, a method the constructor calls, or the call that makes the object
-  (`Config(url="...")`). An address not known on one path keeps its own `unresolved` row beside the known ones.
+  (`Config(url="...")`), or code that writes on it (`CFG.url = "..."`, as `config.setUrl("...")`). An address not known on one path keeps its own `unresolved` row beside the known ones.
 - **A Python call past a parent the code gives as a value names no target.** With `Base = make()` and
   `class User(Base)`, `user.go()` said `User.go`, `resolved`, though no class read has `go`: it is now
   `unresolved`, since the value may hold a class of the module.

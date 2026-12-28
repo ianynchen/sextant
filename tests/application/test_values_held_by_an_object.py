@@ -211,19 +211,97 @@ def test_an_attribute_read_of_an_object_does_not_change_it(tmp_path, libraries):
 _PLAIN = "class Config:\n    def __init__(self, url='http://a/x'):\n        self.url = url\n"
 
 
-def test_a_write_on_the_object_at_module_level_leaves_no_value_exact(tmp_path, libraries):
+def test_a_value_written_on_an_object_is_one_a_setter_called_on_it_writes(tmp_path, libraries):
+    """`config.setUrl(v)`: the object the code writes on holds the value beside the one it was
+    made with, and no other object does, whatever the code says of its class."""
+    program = (
+        _PLAIN + "AT = Config()\nAT.url = 'http://b/x'\nOTHER = Config('http://other/x')\n"
+        "GIVEN = Config()\ndef give(c, url):\n    c.url = url\ngive(GIVEN, 'http://b/x')\n"
+        "WRITTEN = Config()\ndef typed(c: Config):\n    c.url = 'http://b/x'\ntyped(WRITTEN)\n"
+        "CALLED = Config()\nsetattr(CALLED, 'url', 'http://b/x')\n"
+        "PLAIN = Config()\nobject.__setattr__(PLAIN, 'url', 'http://b/x')\n"
+        "def local():\n    c = Config()\n    c.url = 'http://b/x'\n    requests.get(c.url)\n"
+        + _calls(
+            at="AT.url",
+            other="OTHER.url",
+            given="GIVEN.url",
+            written="WRITTEN.url",
+            called="CALLED.url",
+            plain="PLAIN.url",
+        )
+    )
+    both = ["a/x resolved", "b/x resolved"]
+    assert _addresses(tmp_path, libraries, program) == {
+        **dict.fromkeys(("at", "given", "written", "called", "plain", "local"), both),
+        "other": ["other/x resolved"],
+    }
+
+
+def test_a_value_written_on_an_object_not_known_may_be_the_one_held(tmp_path, libraries):
     program = (
         _PLAIN
-        + "CFG = Config()\nCFG.url = 'http://b/x'\nclass Shared:\n    url = 'http://a/x'\n"
-        + "SHARED = Shared()\nShared.url = 'http://b/x'\n"
-        + "class Typed:\n    url: str\n    def __init__(self) -> None:\n"
-        + "        self.url = 'http://a/x'\nTYPED: Typed = Typed()\nTYPED.url = 'http://b/x'\n"
-        + _calls(held="CFG.url", shared="SHARED.url", typed="TYPED.url")
+        + "def change(c):\n    c.url = 'http://b/x'\nCFG = Config()\n"
+        + _calls(held="CFG.url")
     )
-    both = ["a/x partial", "b/x partial"]
-    assert _addresses(tmp_path, libraries, program) == dict.fromkeys(
-        ("held", "shared", "typed"), both
+    assert _addresses(tmp_path, libraries, program) == {"held": ["a/x resolved", "b/x partial"]}
+
+
+def test_a_write_whose_name_is_worked_out_may_be_of_any_name_of_its_object(tmp_path, libraries):
+    """On an object not known either, it says nothing of this one, as a write by reflection."""
+    program = (
+        _PLAIN + "def fill(c, name):\n    setattr(c, name, 'http://b/x')\n"
+        "FILLED = Config()\nfill(FILLED, input())\nOTHER = Config()\n"
+        "def lost(c, name):\n    setattr(c, name, 'http://c/x')\n"
+        + _calls(filled="FILLED.url", other="OTHER.url")
     )
+    assert _addresses(tmp_path, libraries, program) == {
+        "filled": ["a/x resolved", "b/x partial"],
+        "other": ["a/x resolved"],
+    }
+
+
+def test_a_method_reads_what_other_code_writes_on_its_object(tmp_path, libraries):
+    """`requests.get(self.url)`: each value a setter gives an object of the class, as for
+    `X.set(v)`, however the write is made."""
+    program = "".join(
+        f"class {name}:\n    def __init__(self):\n        self.{name.lower()} = 'http://a/x'\n"
+        f"    def go(self):\n        requests.get(self.{name.lower()})\n"
+        f"{name.upper()} = {name}()\n" + write + f"{name.upper()}.go()\n"
+        for name, write in {
+            "Given": "def give(c):\n    c.given = 'http://b/x'\ngive(GIVEN)\n",
+            "Typed": "def typed(c: Typed):\n    c.typed = 'http://b/x'\ntyped(TYPED)\n",
+            "Called": "setattr(CALLED, 'called', 'http://b/x')\n",
+            "Unknown": "def change(c):\n    c.unknown = 'http://b/x'\n",
+        }.items()
+    )
+    both = ["a/x resolved", "b/x resolved"]
+    assert _addresses(tmp_path, libraries, program) == {
+        "Given#go": both,
+        "Typed#go": both,
+        "Called#go": both,
+        "Unknown#go": ["a/x resolved", "b/x partial"],
+    }
+
+
+def test_a_value_written_on_an_object_of_another_class_is_not_this_ones(tmp_path, libraries):
+    program = (
+        _PLAIN + "class Other:\n    pass\ndef change(c):\n    c.url = 'http://b/x'\n"
+        "change(Other())\nCFG = Config()\n" + _calls(held="CFG.url")
+    )
+    assert _addresses(tmp_path, libraries, program) == {"held": ["a/x resolved"]}
+
+
+def test_a_name_of_a_module_is_not_an_attribute_of_an_object(tmp_path, libraries):
+    program = "url = 'http://a/x'\ndef change(c):\n    c.url = 'http://b/x'\n" + _calls(held="url")
+    assert _addresses(tmp_path, libraries, program) == {"held": ["a/x resolved"]}
+
+
+def test_a_write_on_the_class_leaves_no_value_exact(tmp_path, libraries):
+    program = (
+        "class Shared:\n    url = 'http://a/x'\nSHARED = Shared()\nShared.url = 'http://b/x'\n"
+        + _calls(shared="SHARED.url")
+    )
+    assert _addresses(tmp_path, libraries, program) == {"shared": ["a/x partial", "b/x partial"]}
 
 
 def test_a_generated_constructor_a_class_below_calls_gives_what_that_call_gives(

@@ -1,8 +1,8 @@
 """Writes a value to the target a store names.
 
 `self.x = …`, `C.x = …` and `hub.x = …`, `hub` of a known class of the module, are `field_write`s.
-A write to an attribute of any other object is not written: `field_write` has no key for its
-receiver.
+A write to an attribute of any other object is the call the language makes of it,
+`x.__setattr__("a", v)`, whose receiver names the object; `hub.x = …` is both.
 
 A tuple target takes a `tuple[A, B]` apart by position.
 """
@@ -52,11 +52,9 @@ class Stores:
         for name, value in captured:
             self.store(ast.Name(id=name, ctx=ast.Store()), value, scope)
 
-    def store(
-        self, target: ast.expr, value: CallArgument, scope: Scope, *, evaluate: bool = True
-    ) -> None:
+    def store(self, target: ast.expr, value: CallArgument, scope: Scope) -> None:
         """Write `value` to `target`: a local name, a field, or a part this scanner does
-        not follow (a subscript, an attribute of another object)."""
+        not follow (a subscript)."""
         frame = scope.frame
         if isinstance(target, ast.Name):
             if frame is None:
@@ -80,15 +78,16 @@ class Stores:
             parts = _parts(value, target.elts, scope)
             for position, element in enumerate(target.elts):
                 piece = UNKNOWN if parts is None else part(parts[position])
-                self.store(element, piece, scope, evaluate=evaluate)
+                self.store(element, piece, scope)
         elif isinstance(target, ast.Starred):
-            self.store(target.value, UNKNOWN, scope, evaluate=evaluate)
+            self.store(target.value, UNKNOWN, scope)
         elif isinstance(target, ast.Attribute):
             if frame is not None and self._names.is_self(target.value, scope):
                 frame.fields.pop(target.attr, None)
             written = self._field_target(target, scope)
             if written is None:
-                on = self._reading.value(target.value, scope) if evaluate else UNKNOWN
+                on = self._reading.value(target.value, scope)
+                self._protocols.set_attribute(target, on, value, scope)
                 written = self._field_of_object(target, on, scope)
                 if isinstance(value, Narrowed):
                     # `field_write` has no key for the class an `isinstance` test gives: without
