@@ -30,6 +30,7 @@ from sextant.application.resolve.values.paths import (
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import (
     BINDING,
+    CYCLE,
     EXTERNAL,
     LAST,
     NON_ENUMERABLE,
@@ -283,8 +284,13 @@ class Objects:
         delegate to, still contributes its writes, as before.
         """
         owner = owner_of(symbol)
-        if owner is None or (symbol, site) in self._asking:
+        if owner is None:
             return None
+        if (symbol, site) in self._asking:
+            # An object made from another of its class (`Url(self.url + name)`): the read being
+            # answered is asked again, of the object before it.
+            by_name = self._index.code.rules.attributes_by_name
+            return only(trail, unresolved(CYCLE)) if by_name else None
         if not self._classes.built_as_a(str(owner)):
             # Nothing here builds the type, so no end of the object walk could be a
             # construction: answered as before without walking (GUIDELINES §8.7).
@@ -329,10 +335,17 @@ class Objects:
             if made not in self._classes.type_and_below(str(owner)):
                 # An object of a class above: it holds nothing this class's code writes.
                 continue
+            # The object was made in the run of a function the receiver's walk went into
+            # (`US = region("us")`): what the construction is given is read from that call. The
+            # step is this read's alone, so the path may call the function again.
+            into = tuple(step for step in entered if step not in crossed)
+            inside = combine(on_object, into)
+            held = self._held.writes_on(
+                symbol, built, made, entered, inside or on_object, receiver, frames, calls
+            )
+            own = frozenset() if inside is None else frozenset(into) - frozenset(on_object)
             reached.extend(
-                self._held.writes_on(
-                    symbol, built, made, entered, on_object, receiver, frames, calls
-                )
+                (tuple(step for step in path if step not in own), answer) for path, answer in held
             )
         return self._identity.distinct(reached)
 

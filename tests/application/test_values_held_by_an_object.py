@@ -206,3 +206,85 @@ def test_an_attribute_read_of_an_object_does_not_change_it(tmp_path, libraries):
         "call": ["held/x resolved"],
         "own": ["own/x resolved"],
     }
+
+
+_PLAIN = "class Config:\n    def __init__(self, url='http://a/x'):\n        self.url = url\n"
+
+
+def test_a_write_on_the_object_at_module_level_leaves_no_value_exact(tmp_path, libraries):
+    program = (
+        _PLAIN
+        + "CFG = Config()\nCFG.url = 'http://b/x'\nclass Shared:\n    url = 'http://a/x'\n"
+        + "SHARED = Shared()\nShared.url = 'http://b/x'\n"
+        + "class Typed:\n    url: str\n    def __init__(self) -> None:\n"
+        + "        self.url = 'http://a/x'\nTYPED: Typed = Typed()\nTYPED.url = 'http://b/x'\n"
+        + _calls(held="CFG.url", shared="SHARED.url", typed="TYPED.url")
+    )
+    both = ["a/x partial", "b/x partial"]
+    assert _addresses(tmp_path, libraries, program) == dict.fromkeys(
+        ("held", "shared", "typed"), both
+    )
+
+
+def test_a_generated_constructor_a_class_below_calls_gives_what_that_call_gives(
+    tmp_path, libraries
+):
+    program = (
+        "@dataclass\nclass Config:\n    url: str = 'http://default/x'\n"
+        "class Given(Config):\n    def __init__(self):\n        super().__init__(url='http://b/x')\n"
+        "class Placed(Config):\n    def __init__(self):\n        super().__init__('http://b/x')\n"
+        "class Bare(Config):\n    def __init__(self):\n        super().__init__()\n"
+        "GIVEN = Given()\nPLACED = Placed()\nBARE = Bare()\n"
+        + _calls(given="GIVEN.url", placed="PLACED.url", bare="BARE.url")
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "given": ["b/x resolved"],
+        "placed": ["unresolved"],
+        "bare": ["default/x resolved"],
+    }
+
+
+def test_a_constructor_that_does_not_run_gives_nothing(tmp_path, libraries):
+    program = (
+        _PLAIN + "class Own(Config):\n    def __init__(self):\n        self.url = 'http://own/x'\n"
+        "OTHER = Config('http://other/x')\nOWN = Own()\n" + _calls(own="OWN.url")
+    )
+    assert _addresses(tmp_path, libraries, program) == {"own": ["own/x resolved"]}
+
+
+def test_a_method_the_generated_constructor_runs_writes_after_it(tmp_path, libraries):
+    program = (
+        "@dataclass\nclass Config:\n    url: str = 'http://default/x'\n"
+        "    def __post_init__(self):\n        self.url = 'http://after/x'\n"
+        "@dataclass\nclass Fallback:\n    url: str = ''\n"
+        "    def __post_init__(self):\n        if not self.url:\n"
+        "            self.url = 'http://after/x'\n"
+        "CFG = Config()\nGIVEN = Fallback(url='http://given/x')\n"
+        + _calls(after="CFG.url", given="GIVEN.url")
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "after": ["after/x resolved"],
+        "given": ["after/x narrowed", "given/x narrowed"],
+    }
+
+
+def test_an_object_made_from_another_of_its_class_never_has_the_first_ones_value(
+    tmp_path, libraries
+):
+    program = (
+        "class Url:\n    def __init__(self, url):\n        self.url = url\n"
+        "    def child(self, name):\n        return Url(self.url + name)\n"
+        "USERS = Url('http://a').child('/v1').child('/users')\n" + _calls(users="USERS.url")
+    )
+    assert "a resolved" not in _addresses(tmp_path, libraries, program)["users"]
+
+
+def test_two_calls_of_a_function_that_makes_an_object_are_two_objects(tmp_path, libraries):
+    program = (
+        _PLAIN + "def region(name):\n    return Config('http://' + name + '.svc/x')\n"
+        "US = region('us')\nEU = region('eu')\n" + _calls(us="US.url", eu="EU.url")
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "us": ["us.svc/x resolved"],
+        "eu": ["eu.svc/x resolved"],
+    }

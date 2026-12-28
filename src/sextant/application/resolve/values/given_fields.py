@@ -33,18 +33,18 @@ class GivenFields:
         self._classes = walk.index.code.fold(ClassReads)
 
     def answers(
-        self, symbol: str, built: tuple[str, int], made: str, trail: Trail, frames: Frames
+        self, symbol: str, call: tuple[str, int], made: str, trail: Trail, frames: Frames
     ) -> tuple[Reached, ...]:
-        """What the field `symbol` of the `made` constructed at `built` holds where no
-        constructor writes it; empty where one does, and where another class of its lookup order
-        declares the field first."""
+        """What the field `symbol` of a `made` holds where no written constructor writes it and
+        `call` runs the one the code does not write; empty where one does, and where another
+        class of its lookup order declares the field first."""
         name = owner_and_name(bare_descriptor(symbol))[1]
         if not self._classes.holds_as_declared(symbol, made):
             return ()
-        arguments = self._index.calls.sites[built].get("arguments") or []
+        arguments = self._index.calls.sites[call].get("arguments") or []
         for slot, argument in enumerate(arguments):
             if argument.get("keyword") == name:
-                return self._walk.resolve((SLOT, *built, slot), trail, frames)
+                return self._walk.resolve((SLOT, *call, slot), trail, frames)
         if any(argument.get("keyword") in (None, UNPACKED_MAPPING) for argument in arguments):
             # A positional or an unpacked argument may fill it, and nothing says which it does.
             return only(trail, unresolved(NOT_READABLE))

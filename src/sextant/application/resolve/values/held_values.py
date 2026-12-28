@@ -1,6 +1,6 @@
 """Reads what one object holds in a field, once the object is known (`Objects`)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -8,6 +8,7 @@ from sextant.application.resolve.base.value_index import Reached, Step, Trail, V
 from sextant.application.resolve.values.class_reads import ClassReads
 from sextant.application.resolve.values.construction_runs import ConstructionRuns
 from sextant.application.resolve.values.given_fields import GivenFields
+from sextant.application.resolve.values.guards import narrowed
 from sextant.application.resolve.values.paths import combine
 from sextant.application.resolve.values.rows import constructs
 from sextant.application.resolve.values.terms import (
@@ -59,23 +60,32 @@ class HeldValues:
                 str(constructed["descriptor"]),
             ),
         )
-        as_given = combine(on_object, (Step((WRITE_OF, symbol, *receiver), "-"),))
-        if as_given is not None:
-            reached.extend(self._given.answers(symbol, built, made, as_given, frames))
         run = self._runs.of(built, made)
-        for writer, writes in self._written_for(symbol, made).items():
+        written = self._written_for(symbol, made)
+        given = self._given_to(symbol, built, made, on_object, receiver, frames, run, written)
+        # Given a value, and written again under a test: it holds one of the two (ruling R17).
+        again = bool(given) and any(writer in run for writer in written)
+        reached.extend(narrowed(given) if again else given)
+        for writer, writes in written.items():
             runs = () if writer is None else run.get(writer, ())
             for chain in runs:
                 # What the constructor runs on the object it makes.
                 call = chain[-1][1]
                 at = "-" if call == built else f"{call[0]}@{call[1]}"
                 held = (*frames, *chain[:-1])
-                reached.extend(
-                    self._written(symbol, writer, at, writes, on_object, receiver, held, chain[-1])
+                answers = self._written(
+                    symbol, writer, at, writes, on_object, receiver, held, chain[-1]
                 )
-            if runs and constructs(writer, symbol):
+                reached.extend(narrowed(answers) if again else answers)
+            if run and constructs(writer, symbol):
+                # What this construction runs is known: any other constructor made another object.
                 continue
-            if writer is None or constructs(writer, symbol) or CLASS_BODY in writer:
+            another = self._classes.on_another(writer, symbol)
+            if (
+                writer is None
+                or constructs(writer, symbol)
+                or (CLASS_BODY in writer and not another)
+            ):
                 entered_by = (constructor, built)
                 reached.extend(
                     self._written(
@@ -84,10 +94,7 @@ class HeldValues:
                 )
                 continue
             self._walk.depends((READ_CALLED_AT, writer))
-            if (
-                self._classes.on_another(writer, symbol)
-                or writer not in self._index.call_edges.called_at
-            ):
+            if another or writer not in self._index.call_edges.called_at:
                 # A write on an object the writer is handed (`hub.reg = v`), which its own
                 # call does not name. Or called by nothing here, so by something outside
                 # what was scanned, on an object nothing says: what a call on an unplaced
@@ -126,6 +133,39 @@ class HeldValues:
                         if target is not None
                         else [(path, replace(answer, inexact=True)) for path, answer in answers]
                     )
+        if any(self._classes.on_another(writer, symbol) for writer in written):
+            # Which object such a write is made on is not said, nor when: it may be what this
+            # one holds, and then no other value is.
+            return [(path, replace(answer, inexact=True)) for path, answer in reached]
+        return reached
+
+    def _given_to(
+        self,
+        symbol: str,
+        built: tuple[str, int],
+        made: str,
+        on_object: Trail,
+        receiver: tuple[Any, ...],
+        frames: "Frames",
+        run: Mapping[str, tuple[Frames, ...]],
+        written: "Mapping[str | None, Writes]",
+    ) -> list[Reached]:
+        """What the field holds where no written constructor writes it (`GivenFields`): what the
+        call that runs the generated one gives, else its default. Inexact where a method of the
+        object nothing here calls writes it: what the generated constructor runs is not read."""
+        reached: list[Reached] = []
+        calls = self._runs.unwritten(built, run) or [(built, ())]
+        for call, chain in calls:
+            at = "-" if call == built else f"{call[0]}@{call[1]}"
+            given = combine(on_object, (Step((WRITE_OF, symbol, *receiver), at),))
+            if given is not None:
+                reached.extend(self._given.answers(symbol, call, made, given, (*frames, *chain)))
+        for writer in written if reached else ():
+            if writer is None or writer in run or CLASS_BODY in writer:
+                continue
+            self._walk.depends((READ_CALLED_AT, writer))
+            if writer not in self._index.call_edges.called_at:
+                return [(path, replace(answer, inexact=True)) for path, answer in reached]
         return reached
 
     def _written_for(self, symbol: str, made: str) -> "dict[str | None, Writes]":

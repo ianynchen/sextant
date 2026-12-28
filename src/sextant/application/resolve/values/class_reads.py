@@ -20,7 +20,7 @@ from sextant.application.resolve.values.rows import (
     named_type,
     owner_and_name,
 )
-from sextant.application.resolve.values.terms import CLASS_BODY
+from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
@@ -159,7 +159,7 @@ class ClassReads:
         looked_up = self._class_values(bare_descriptor(symbol)[len(owner or "") :], own)
 
         def on_own(by: str | None) -> bool:
-            if by is not None and CLASS_BODY in by:
+            if by is not None and CLASS_BODY in by and not self.on_another(by, symbol):
                 return owner_of(bare_descriptor(by)) in looked_up
             return self.writes_on(by, own, symbol) is not None
 
@@ -240,8 +240,22 @@ class ClassReads:
             if (current + name, current) in self._writes.init_writes:
                 return True
             parent = self._init_supers.get(current)
-            current = None if parent is None else self._constructor_of(parent)
-        return False
+            if parent is None:
+                return False
+            current = self._constructor_of(parent)
+        # No constructor is written there: the generated one runs `__post_init__` last.
+        after = None if current is not None else self.run_after(type_)
+        writer = None if after is None else owner_of(bare_descriptor(after))
+        return writer is not None and (writer + name, writer) in self._writes.init_writes
+
+    def run_after(self, type_: str) -> str | None:
+        """The `__post_init__` a generated constructor runs on the `type_` it makes, once it
+        has given the fields their values."""
+        dispatch = self._dispatch
+        for each in () if dispatch is None else dispatch.lookup_order(type_):
+            for bare in self.named_functions.get((each, POST_INIT), ()):
+                return next(iter(dispatch.bodies[bare]), None) if dispatch is not None else None
+        return None
 
     def _constructor_of(self, type_: str) -> str | None:
         """The first class in `type_`'s lookup order that declares a constructor."""

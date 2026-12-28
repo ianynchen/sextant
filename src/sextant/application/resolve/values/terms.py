@@ -26,6 +26,8 @@ NO_WRITER = "no_writer"
 EXTERNAL = "external"
 CYCLE = "cycle"
 REASONS = (NOT_READABLE, NON_ENUMERABLE, ESCAPES, NO_WRITER, EXTERNAL, CYCLE)
+# What a generated constructor of Python runs last on the object it makes.
+POST_INIT = "__post_init__"
 
 # **Not one of §1b's answer kinds, and it never leaves this module.** The producer reader
 # (`producers_of`) runs the same walk with one more stop, and a path that ends at a declared

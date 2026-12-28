@@ -23,7 +23,7 @@ from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.rows import named_type
-from sextant.application.resolve.values.terms import CLASS_BODY
+from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT
 from sextant.domain.json_texts import decoded
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of, with_descriptor
 
@@ -320,7 +320,7 @@ def read_field_writes(
         if (
             writer is not None
             and row["field"] is not None
-            and method_name(bare_descriptor(str(writer))) == INIT
+            and method_name(bare_descriptor(str(writer))) in (INIT, POST_INIT)
         ):
             key = (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
             if row.get(GUARDS) is None:
@@ -349,6 +349,8 @@ def read_field_writes(
         if (
             rules.attributes_by_name
             and CLASS_BODY in str(row.get("written_by"))
+            and owner_of(bare_descriptor(str(row["written_by"])))
+            == owner_of(bare_descriptor(str(row["field"])))
             and bare_descriptor(str(row["field"])) in instance_fields
         ):
             defaults.setdefault(str(row["field"]), []).append((str(row["written_by"]), entry))
