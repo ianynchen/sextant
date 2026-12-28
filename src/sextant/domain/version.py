@@ -425,6 +425,10 @@ SEXTANT_VERSION = version("sextant")
 #             names its functions set on the object. A fact set of the older vintage has the old keys,
 #             so a reader would call the method of a class a test ruled out; it is refused and
 #             re-extracted.
-FACT_SCHEMA_VERSION = 33
+#     34      an attribute stored on another object is the call of its setter in Python,
+#             `x.a = v` as `x.a=(v)`; no key is new. A read of a typed attribute names its field
+#             and the object that holds it. A fact set of the older vintage lacks both, so a
+#             reader would give an object a value another write replaced; it is re-extracted.
+FACT_SCHEMA_VERSION = 34
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

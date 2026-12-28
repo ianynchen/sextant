@@ -1,8 +1,7 @@
 """Writes a value to the target a store names.
 
-`self.x = …`, `C.x = …` and `hub.x = …`, `hub` of a known class of the module, are `field_write`s.
-A write to an attribute of any other object is not written: `field_write` has no key for its
-receiver.
+`self.x = …` and `C.x = …` are `field_write`s. A write to an attribute of any other object is
+the call of its setter, `x.a=(v)`, whose receiver names the object, as `x.setA(v)` is on the JVM.
 
 A tuple target takes a `tuple[A, B]` apart by position.
 """
@@ -12,11 +11,9 @@ import ast
 from sextant.domain.facts import CallArgument, FieldWriteFact, TypeRef
 from sextant.domain.symbols import member_name, owner_of
 from sextant.ingress.extract.python.calls import UNPACKED_KEYWORDS, UNPACKED_POSITIONAL
-from sextant.ingress.extract.python.class_objects import class_of
 from sextant.ingress.extract.python.frames import UNKNOWN, Part, Scope, hinted, known_type, part
 from sextant.ingress.extract.python.merging import arms
 from sextant.ingress.extract.python.names import Names
-from sextant.ingress.extract.python.narrowing import Narrowed
 from sextant.ingress.extract.python.protocols import Protocols
 from sextant.ingress.extract.python.reading import FileState, Keys, Reading
 from sextant.ingress.extract.python.type_refs import LITERAL_CLASSES, TUPLE
@@ -52,11 +49,9 @@ class Stores:
         for name, value in captured:
             self.store(ast.Name(id=name, ctx=ast.Store()), value, scope)
 
-    def store(
-        self, target: ast.expr, value: CallArgument, scope: Scope, *, evaluate: bool = True
-    ) -> None:
+    def store(self, target: ast.expr, value: CallArgument, scope: Scope) -> None:
         """Write `value` to `target`: a local name, a field, or a part this scanner does
-        not follow (a subscript, an attribute of another object)."""
+        not follow (a subscript)."""
         frame = scope.frame
         if isinstance(target, ast.Name):
             if frame is None:
@@ -80,21 +75,18 @@ class Stores:
             parts = _parts(value, target.elts, scope)
             for position, element in enumerate(target.elts):
                 piece = UNKNOWN if parts is None else part(parts[position])
-                self.store(element, piece, scope, evaluate=evaluate)
+                self.store(element, piece, scope)
         elif isinstance(target, ast.Starred):
-            self.store(target.value, UNKNOWN, scope, evaluate=evaluate)
+            self.store(target.value, UNKNOWN, scope)
         elif isinstance(target, ast.Attribute):
             if frame is not None and self._names.is_self(target.value, scope):
                 frame.fields.pop(target.attr, None)
             written = self._field_target(target, scope)
             if written is None:
-                on = self._reading.value(target.value, scope) if evaluate else UNKNOWN
-                written = self._field_of_object(target, on, scope)
-                if isinstance(value, Narrowed):
-                    # `field_write` has no key for the class an `isinstance` test gives: without
-                    # it, the write would hold every class of the value's written type.
-                    value = UNKNOWN
-            if written is not None:
+                on = self._reading.value(target.value, scope)
+                held = self._written_class(target.value, on, scope)
+                self._protocols.set_attribute(target, on, held, value, scope)
+            else:
                 self.write_field(written, value, scope)
         elif isinstance(target, ast.Subscript):
             if self.entry_added(target, value, scope):
@@ -115,23 +107,16 @@ class Stores:
                 return f"{type_symbol(found)}{target.attr}."
         return None
 
-    def _field_of_object(self, target: ast.Attribute, on: CallArgument, scope: Scope) -> str | None:
-        """The field `hub.reg = v` writes, `on` the value `hub`: the one of its written class,
-        where that is a class of the module, as a JVM `PUTFIELD` on another object names it."""
-        held = self._names.declared(target.value, scope)
-        held = held or self._names.typed(target.value, on, scope) or hinted(on, scope)
-        if (
-            held is None
-            and isinstance(target.value, ast.Attribute)
-            and self._names.is_self(target.value.value, scope)
-        ):
-            held = self._attributes.declared_field_on(
-                TypeRef(symbol=scope.owner), target.value.attr
-            )
-        owner = class_of(held)
-        if owner is None or self._returns.project_shape(owner) is None:
+    def _written_class(self, node: ast.expr, on: CallArgument, scope: Scope) -> TypeRef | None:
+        """The type written for the object `node`, `on` its value, that a store is made on: also
+        what a function of this file is written to return, for a store runs no body of it."""
+        held = self._names.declared(node, scope)
+        held = held or self._names.typed(node, on, scope) or hinted(on, scope)
+        if held is not None or not isinstance(node, ast.Attribute):
+            return held
+        if not self._names.is_self(node.value, scope):
             return None
-        return f"{owner}{target.attr}."
+        return self._attributes.declared_field_on(TypeRef(symbol=scope.owner), node.attr)
 
     def write_field(self, written: str, value: CallArgument, scope: Scope) -> None:
         """Write `value` to the field `written`, one `field_write` per arm of a merge."""

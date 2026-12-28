@@ -44,6 +44,17 @@ class OwnObject:
         found = self._on_path(method, every, trail, frames, frozenset())
         return None if found == every else found
 
+    def stated(
+        self, symbol: str, method: str, trail: Trail, frames: Frames
+    ) -> frozenset[str] | None:
+        """The classes the path says the object `method` reads its attribute `symbol` on is of
+        (`RUNS_ON`), where the class model knows no such method: a read written on the object
+        itself, `config.url` (`Returns.held`). None where the path says nothing."""
+        if owner_of(bare_descriptor(symbol)) != owner_of(bare_descriptor(method)):
+            return None
+        held = self._stepped(method, trail, frames)
+        return None if held is None else held[3]
+
     def written_as(
         self, symbol: str, method: str, trail: Trail, frames: Frames
     ) -> WrittenAs | None:

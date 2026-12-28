@@ -4651,7 +4651,7 @@ GUARDS: dict[str, Guard] = {
         "twice paired `(h1, h2)`, a value the object never held at once",
         edits=(
             Edit(
-                path="sextant/application/resolve/values/objects.py",
+                path="sextant/application/resolve/values/held_values.py",
                 find="        merged = combine(trail, (step,))\n        if merged is None:\n"
                 "            return ()\n",
                 replace="        merged = trail  # guard disabled by scripts/guard_check.py\n"
@@ -4694,8 +4694,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find="        if not frames or reader is None or symbol in self._index.declared.static_fields:\n",
-                replace="        if not frames or reader is None:  # guard disabled\n",
+                find="        if symbol in self._index.declared.static_fields and not (\n",
+                replace="        if False and not (  # guard disabled\n",
             ),
         ),
     ),
@@ -4770,7 +4770,7 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/index_reads.py",
-                find='        if entry.get("source") is not None and row.get("written_by") is not None:',
+                find='        if in_frame and row.get("written_by") is not None:',
                 replace="        if False:  # guard disabled by scripts/guard_check.py",
             ),
         ),
@@ -5331,9 +5331,9 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
-    "values.a-SUBTYPE-construction-reads-the-field-wide-union": Guard(
+    "values.a-SUBTYPE-construction-is-an-object-of-the-field": Guard(
         what="a getter read whose receiver ends at a construction of a subtype of the field's "
-        "type built here answers that end with every write of the field, never `external` "
+        "type built here answers that end with what that object holds, never `external` "
         "(final review of spec 2026-10-30, Minor 5)",
         why="`new AdminProps()` where the field is `BaseProps`'s was not counted as a "
         "construction and was answered as an object from outside: `external` and an inexact "
@@ -5341,8 +5341,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/objects.py",
-                find="            if subtype:\n",
-                replace="            if False:  # guard disabled by scripts/guard_check.py\n",
+                find="        declared = self._classes.constructors_of(str(owner))\n",
+                replace='        declared = frozenset({(str(owner), "<init>")})  # guard disabled\n',
             ),
         ),
     ),

@@ -742,6 +742,11 @@ two values `inspect.signature` gives a framework:
   body that runs it, and the scanner writes their calls there: the owner type's `<clinit>`
   for a module function or a method (a module body or a class body), the enclosing function
   for a nested `def`. A `source` in either field names a call `result` of that body.
+- **An attribute stored on another object is the call of its setter** (fact schema 34; no new key):
+  `x.a = v` is `x.a=(v)`, the name a property's setter has, as `x.setA(v)` is on the JVM; its
+  receiver names the object. `setattr(x, "a", v)` and `object.__setattr__(x, "a", v)` store as
+  `x.a = v` does, and are the call they write too.
+  A store on `self`, on a class or on a module is the `field_write` alone.
 - **A subscript of a type form, evaluated as a value, is the static call
   `<form>#__class_getitem__`** (ruling R37), with one argument per index element in written
   order, each read as a type expression is; its result is the form.
@@ -1638,7 +1643,9 @@ above:
   site names the attribute, takes no arguments, and is written on every value the facts name (a
   parameter, a call's result, an attribute, an object made here), each read of a chain on the
   result of the one before; a property read on the method's own object (`self.prop`) is a site of
-  its getter. A read of a field a class of the same file declares stays a `field` entry (R23).
+  its getter. A read of a field a class of the module declares stays a `field` entry (R23) and
+  its `source` is the read's result: the entry gives the field's type, and the read site gives
+  what that object holds (`config.url`, as `config.getUrl()` on the JVM).
 - **`receiver_value`** (fact schema 32, approved by the user 2026-12-26): on a Python call whose
   object is one of several values (`x = f() if c else g()`, then `x.go()`; `(a or b).go()`; a
   name written in the arms of an `if` or a `try`), the `merge` those values are, as an argument
@@ -1789,7 +1796,8 @@ nobody can check:
   can observe (`private String f = "default"` beside `this.f = parameter` in one constructor).
   A later write behind a BRANCH leaves the earlier live, so that one is reported;
 * a write whose receiver is another object — `other.f = …` loads that object rather than
-  `this`, so the receiver check excludes it. A `PUTSTATIC` has no receiver to check, and is
+  `this`, so the receiver check excludes it (Python writes the call the store makes, §5a). A
+  `PUTSTATIC` has no receiver to check, and is
   reported since 2026-10-26;
 * a constant whose kind the §5 argument grammar has no entry for (a `float`, a method handle);
 * a value two branches join AT the write (CP-33 row 9). `static String URL = PROD ?

@@ -21,7 +21,13 @@ from dataclasses import dataclass, field
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.class_names import checker_only
 from sextant.application.resolve.base.dispatch import SPECIAL, VIRTUAL, Dispatch, dispatch_of
-from sextant.domain.symbols import bare_descriptor, member_name, nested_type, owner_of
+from sextant.domain.symbols import (
+    SETTER_SUFFIX,
+    bare_descriptor,
+    member_name,
+    nested_type,
+    owner_of,
+)
 
 # What answers a read of a name no class of the order has.
 _ANSWERS_ANY_NAME = frozenset({"__getattr__", "__getattribute__"})
@@ -169,8 +175,9 @@ def _named_targets(workspace: Workspace) -> NamedTargets:
 
 
 def _attributes(workspace: Workspace) -> dict[str, frozenset[str]]:
-    """The names each class holds a value under: the fields it declares, those code writes, and the
-    classes its body names."""
+    """The names each class holds a value under: the fields it declares, those code writes or
+    stores from outside (`x.url = v`, the call of the setter `url=`), and the classes its body
+    names."""
     found: dict[str, set[str]] = defaultdict(set)
     for query, column in (("declared_symbols", "symbol"), ("field_writes", "field")):
         for row in workspace.query(query):
@@ -180,6 +187,10 @@ def _attributes(workspace: Workspace) -> dict[str, frozenset[str]]:
                 found[owner].add(member_name(bare))
             elif (nested := nested_type(bare)) is not None:
                 found[nested[0]].add(nested[1])
+    for row in workspace.query("call_sites"):
+        name = str(row["name"])
+        if row["owner"] is not None and name.endswith(SETTER_SUFFIX):
+            found[str(row["owner"])].update((name, name.removesuffix(SETTER_SUFFIX)))
     return {owner: frozenset(names) for owner, names in found.items()}
 
 

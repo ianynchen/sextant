@@ -2,7 +2,8 @@
 class declares (plan 3 ruling R23, fact schema 15).
 
 `s.url` with `s: Service` writes `{"kind": "field", "symbol": "app/run/Service#url."}`, the
-DEFINING class's field (a JVM GETFIELD names it the same way), where it wrote `unresolved`.
+DEFINING class's field (a JVM GETFIELD names it the same way). Its `source` is the read of
+`url` on `s`, a site marked `read`: what the attribute holds is what that object holds.
 A module-level name another file of the module writes from one class's construction
 (`settings = Settings()`) holds that class, for a read of its fields; a write in a third file
 is not seen, as for `ProjectHeaders.class_object` (R17). Every tree is built in `tmp_path`;
@@ -64,6 +65,8 @@ def test_an_attribute_a_class_declares_is_a_read_of_its_defining_field(tmp_path:
     )
     name = _argument(tree, "app/run#f", "send")
     assert (name.kind, name.symbol) == ("field", "app/run/Service#name.")
+    (read,) = [site for site in _sites(tree, "app/run#f") if site.target.name == "name"]
+    assert (read.read, read.result, read.receiver_parameter) == (True, name.source, 0)
     # Inherited: the class that declares it, as the lookup finds it.
     url = _argument(tree, "app/run#f", "other")
     assert (url.kind, url.symbol) == ("field", "app/run/Base#url.")
@@ -448,20 +451,23 @@ def test_an_attribute_read_on_a_parameter_of_unknown_class_is_an_ownerless_call(
     assert sent.arguments[0].kind == "unresolved"
 
 
-def test_a_read_of_a_field_the_class_declares_writes_no_call(tmp_path: Path):
-    """R23's field read stays the read of the field: no call is written beside it. An
-    attribute the parameter's class does not declare in its body is the ownerless call, which
-    the resolver binds to that class."""
+def test_a_read_of_a_method_writes_no_call(tmp_path: Path):
+    """`s.reload` handed on is the class's function, whichever object it is read on. Any other
+    attribute is a read on the object: of the class, where its body declares the attribute, else
+    ownerless, and the resolver binds it."""
     tree = _scan(
         tmp_path,
-        {"app/run.py": _CLASSES + "def f(s: Service):\n    send(s.name)\n    send(s.extra)\n"},
+        {
+            "app/run.py": _CLASSES + "    def reload(self): ...\n"
+            "def f(s: Service):\n    send(s.name)\n    send(s.extra)\n    send(s.reload)\n"
+        },
     )
 
     assert [
         (site.target.owner, site.target.name)
         for site in _sites(tree, "app/run#f(")
-        if site.target.name in ("name", "extra")
-    ] == [(None, "extra")]
+        if site.target.name in ("name", "extra", "reload")
+    ] == [("app/run/Service#", "name"), (None, "extra")]
 
 
 def test_a_member_read_on_a_typed_local_is_a_field(tmp_path: Path):

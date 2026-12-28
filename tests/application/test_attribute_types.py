@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 from test_receiver_binding import _bound, _edges, _resolved, _site
 
+from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.values.index_reads import read_field_writes
 from sextant.domain.symbols import bare_descriptor, owner_of
 
 _A = """
@@ -1245,3 +1247,57 @@ def test_an_object_made_with_type_arguments_holds_what_they_say(
         f"def f():\n    {body}\ndef other():\n    Of(One()).held\n    Of(Two()).held\n"
     )
     assert _owners(tmp_path, hub, use, "go") == ([owner], {"resolved"})
+
+
+def test_a_field_written_from_a_typed_attribute_is_read_as_that_field(tmp_path: Path):
+    """`self.kept = hub.kept` names the field of the other object: a reader of types ends there
+    and never follows the read (weblate: 1.75 times the work, and 14 callers past the limits)."""
+    hub = "class Hub:\n    kept: One\nclass Holder:\n    def __init__(self, hub: Hub):\n"
+    hub += "        self.kept = hub.kept\n"
+    workspace = _resolved(tmp_path, {"a.py": _A, "b.py": f"from app.a import One\n{hub}"})
+    rules = workspace.once(dispatch_of).rules
+    writes = read_field_writes(workspace, workspace.query("fields"), rules)
+    workspace.close()
+    ((_, entry),) = writes.constants["app/b/Holder#kept."]
+    assert (entry["kind"], entry["symbol"]) == ("field", "app/b/Hub#kept.")
+    assert entry["source"] is not None and "app/b/Holder#kept." not in writes.produced
+
+
+@pytest.mark.parametrize(
+    ("hub", "library"),
+    [
+        # The scanner knows the object's class from what a function is written to return.
+        (
+            (
+                "class Hub:\n    reg = link('Reg')\n"
+                "def make() -> Hub: ...\n"
+                "def put():\n    made = make()\n    made.reg = Reg()\n"
+            ),
+            None,
+        ),
+        # No class declares the attribute: the store makes it.
+        ("class Hub:\n    pass\ndef put(hub: Hub):\n    hub.reg = Reg()\n", None),
+        # The class is a library's, known by its header, and the store is in its own code.
+        (
+            "from shelf import Shelf\nclass Hub(Shelf):\n    pass\n",
+            (
+                "from app.a import Reg\nclass Shelf:\n    reg = None\n"
+                "    def copy(self) -> 'Shelf':\n"
+                "        made = Shelf()\n        made.reg = Reg()\n        return made\n"
+            ),
+        ),
+    ],
+)
+def test_a_store_from_outside_gives_the_attribute_its_type(
+    tmp_path: Path, hub: str, library: str | None
+):
+    """`made.reg = Reg()` is the call of a setter on `made` (`made.setReg(new Reg())`)."""
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.copy()\n    hub.reg.add()\n"
+    assert _owners(tmp_path, hub, use, "add", library=library)[0] == [_REG]
+
+
+def test_an_attribute_only_a_store_makes_is_an_attribute_of_its_class(tmp_path: Path):
+    """`hub.reg` names `Hub#reg` though its value is not known: the call index lists the read."""
+    hub = "class Hub:\n    pass\ndef put(hub: Hub):\n    hub.reg = unknown()\n"
+    use = "from app.b import Hub\ndef f(hub: Hub):\n    hub.reg\n"
+    assert _owners(tmp_path, hub, use, "reg")[0] == ["app/b/Hub#"]

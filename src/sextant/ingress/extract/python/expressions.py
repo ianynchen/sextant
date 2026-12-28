@@ -139,13 +139,23 @@ class Expressions:
         # for it (`client: HttpClient` in its body, PEP 526), where the value's class is
         # known; else a value this scanner does not follow.
         base = self.value(node.value, scope)
+        attributes = self._jobs.attributes
         held = self._jobs.names.typed(node.value, base, scope) or hinted(base, scope)
-        defining = None if held is None else self._jobs.attributes.member_field(held, node.attr)
+        defining = None if held is None else attributes.member_field(held, node.attr)
+        if held is not None and defining and attributes.is_method(held.symbol, node.attr):
+            # `job.run` handed on is the class's function, whichever object it is read on.
+            read = None
+        else:
+            # The read names the object it is made on: what the field holds is that object's.
+            typed = None if defining is None else held
+            read = self._jobs.callees.value_read(node, base, scope, typed)
         if defining is None:
-            return self._jobs.callees.value_read(node, base, scope) or UNKNOWN
-        # A read of the field the class declares (R23), as a JVM GETFIELD names it; its
-        # declared type stays the scanner's, for the owner of a call on it.
-        field_read = Part(kind="field", symbol=defining[0])
+            return read or UNKNOWN
+        # A read of the field the class declares (R23), as a JVM GETFIELD names it, and the read
+        # that says on which object; its declared type stays the scanner's, for the owner of a
+        # call on it.
+        source = None if read is None else read.source
+        field_read = Part(kind="field", symbol=defining[0], source=source)
         field_read._typed = defining[1]
         return field_read
 

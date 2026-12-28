@@ -210,9 +210,9 @@ class StatedValues:
         not what a deployment has, so it cannot reach the answer (D00's `getenv ?: default`
         war story). None where the call is no stated read."""
         reads = self._statements.environment_reads
-        if not reads:
+        if row["name"] not in self._statements.environment_names:
             return None
-        owner = row.get("owner")
+        owner = row.get("owner") or self._index.calls.bound_owners.get(site)
         if owner is None and row.get("receiver") is not None:
             # A method on an object (`os.environ.get`): the facts name no owner, so the
             # receiver, read on this path, names the type whose method runs (`bound_owner`).

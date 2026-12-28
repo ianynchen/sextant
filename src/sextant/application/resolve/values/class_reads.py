@@ -4,7 +4,14 @@ from collections.abc import Mapping
 from typing import Any
 
 from sextant.application.resolve.base.dispatch import NOT_INHERITED, Dispatch
-from sextant.application.resolve.base.value_index import GUARDS, INIT, Code, Trail, object_of
+from sextant.application.resolve.base.value_index import (
+    GUARDS,
+    INIT,
+    Code,
+    Trail,
+    constructed,
+    object_of,
+)
 from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.paths import Path
 from sextant.application.resolve.values.rows import (
@@ -13,7 +20,7 @@ from sextant.application.resolve.values.rows import (
     named_type,
     owner_and_name,
 )
-from sextant.application.resolve.values.terms import CLASS_BODY
+from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
@@ -69,6 +76,10 @@ class ClassReads:
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
         # `type_and_below`'s answers, per type.
         self._below: dict[str, frozenset[str]] = {}
+        # The constructors run here, and `constructors_of`'s answers, per type.
+        self._constructed = constructed(code)
+        self._constructors = frozenset((one, INIT) for one in self._constructed)
+        self._constructors_of: dict[str, frozenset[tuple[str, str]]] = {}
         # The names of the methods each class has a body for, by class; and `whole`'s answers.
         self._with_body: dict[str, set[str]] = {}
         for symbol in () if code.dispatch is None else code.dispatch.bodies:
@@ -149,7 +160,7 @@ class ClassReads:
         looked_up = self._class_values(bare_descriptor(symbol)[len(owner or "") :], own)
 
         def on_own(by: str | None) -> bool:
-            if by is not None and CLASS_BODY in by:
+            if by is not None and CLASS_BODY in by and not self.on_another(by, symbol):
                 return owner_of(bare_descriptor(by)) in looked_up
             return self.writes_on(by, own, symbol) is not None
 
@@ -194,6 +205,21 @@ class ClassReads:
         found = self._looked_up[key] = frozenset(looked_up)
         return found
 
+    def holds_as_declared(self, symbol: str, made: str) -> bool:
+        """Whether an object of `made` holds the field `symbol` as its class declares it: no
+        constructor writes the name on the object, and no class nearer in its lookup order has it."""
+        dispatch, owner = self._dispatch, owner_of(symbol)
+        name = symbol[len(owner or "") :]
+        if dispatch is None or self._shadowed(made, name):
+            return False
+        for each in dispatch.lookup_order(made):
+            field = each + name
+            if field in self._writes.instance_fields:
+                return each == owner
+            if self._writes.constants.get(field) or self._writes.produced.get(field):
+                return False
+        return False
+
     def finding(self, symbol: str) -> frozenset[str]:
         """The classes whose objects read the class attribute `symbol` where they hold none: its
         class and each one below it that no nearer class writes the name for."""
@@ -215,8 +241,22 @@ class ClassReads:
             if (current + name, current) in self._writes.init_writes:
                 return True
             parent = self._init_supers.get(current)
-            current = None if parent is None else self._constructor_of(parent)
-        return False
+            if parent is None:
+                return False
+            current = self._constructor_of(parent)
+        # No constructor is written there: the generated one runs `__post_init__` last.
+        after = None if current is not None else self.run_after(type_)
+        writer = None if after is None else owner_of(bare_descriptor(after))
+        return writer is not None and (writer + name, writer) in self._writes.init_writes
+
+    def run_after(self, type_: str) -> str | None:
+        """The `__post_init__` a generated constructor runs on the `type_` it makes, once it
+        has given the fields their values."""
+        dispatch = self._dispatch
+        for each in () if dispatch is None else dispatch.lookup_order(type_):
+            for bare in self.named_functions.get((each, POST_INIT), ()):
+                return next(iter(dispatch.bodies[bare]), None) if dispatch is not None else None
+        return None
 
     def _constructor_of(self, type_: str) -> str | None:
         """The first class in `type_`'s lookup order that declares a constructor."""
@@ -273,6 +313,25 @@ class ClassReads:
             dispatch = self._dispatch
             below = () if dispatch is None else dispatch.subtypes.get(type_, ())
             found = self._below[type_] = frozenset((type_, *below))
+        return found
+
+    def constructors_of(self, type_: str) -> frozenset[tuple[str, str]]:
+        """The constructors that end the walk to an object read as a `type_`: those of it and of
+        each class below it that run here. Where a class above reads the names its objects hold
+        (`attributes_by_name`), the object can be of another class of the family, and every
+        constructor ends the walk: one set for all types. Empty where nothing here builds one of
+        the family. The root type makes no family."""
+        found = self._constructors_of.get(type_)
+        if found is None:
+            if self._rules.attributes_by_name and self._dispatch is not None:
+                above = set(self._dispatch.lookup_order(type_)) - {self._dispatch.root}
+                family = (self.type_and_below(one) for one in (type_, *above))
+                built = any(not self._constructed.isdisjoint(one) for one in family)
+                found = self._constructors if built else frozenset()
+            else:
+                here = self._constructed & self.type_and_below(type_)
+                found = frozenset((one, INIT) for one in here)
+            self._constructors_of[type_] = found
         return found
 
     def built_as(self, path: Trail, writer: str, classes: frozenset[str]) -> bool:

@@ -144,6 +144,14 @@ class Names:
         found = class_target(prefix, index, index.headers)
         return found if found and found.kind is None and index.owns(found.module) else None
 
+    def names_a_namespace(self, targets: tuple[Target, ...] | None) -> bool:
+        """Whether a name that refers to `targets` is no object: a module, or a class."""
+        return targets is not None and (
+            not targets
+            or self._imported_class(targets) is not None
+            or any(map(self._names_a_namespace, targets))
+        )
+
     def _names_a_namespace(self, target: Target) -> bool:
         """Whether an attribute of `target` is a member a symbol names: `target` is a
         module, a class, or a member of a library module, which the import rule reads as

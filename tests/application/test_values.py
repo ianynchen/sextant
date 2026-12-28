@@ -4694,12 +4694,12 @@ def test_a_receiver_path_from_outside_does_not_unplace_the_constructed_one(objec
     ]
 
 
-@pytest.mark.pins("values.a-SUBTYPE-construction-reads-the-field-wide-union")
+@pytest.mark.pins("values.a-SUBTYPE-construction-is-an-object-of-the-field")
 def test_an_end_built_as_a_subtype_reads_every_write_never_external(objects):
     """Final review, Minor 5. `readName(p)` reads `p.getName()`, and `p` is the
     `BaseProps` built with `"B"` or the `AdminProps` built with `"A"`. The subtype is built
-    here, so it is not an object from outside: that end answers every write of the field,
-    as the read did before ruling 1, never `external`."""
+    here, so it is not an object from outside: that end answers what its constructor gives,
+    never `external`."""
     answers = _values_and_reasons(objects, _READ_NAME, 1)
     assert ("None", "external") not in answers
     assert ("A", "None") in answers and ("B", "None") in answers

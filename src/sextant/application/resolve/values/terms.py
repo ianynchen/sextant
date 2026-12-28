@@ -26,6 +26,8 @@ NO_WRITER = "no_writer"
 EXTERNAL = "external"
 CYCLE = "cycle"
 REASONS = (NOT_READABLE, NON_ENUMERABLE, ESCAPES, NO_WRITER, EXTERNAL, CYCLE)
+# What a generated constructor of Python runs last on the object it makes.
+POST_INIT = "__post_init__"
 
 # **Not one of §1b's answer kinds, and it never leaves this module.** The producer reader
 # (`producers_of`) runs the same walk with one more stop, and a path that ends at a declared
@@ -397,7 +399,7 @@ Frames = tuple[tuple[str, tuple[str, int]], ...]
 # `producer_paths` writes it (`entered_trail`), which is what two object reads compare; and
 # whether the path ends at a construction of a subtype of the field's type built here
 # (`built` is None there: the object is not one of the type's own constructions).
-End = tuple[tuple[str, int] | None, Trail, Trail, bool]
+End = tuple[tuple[str, int] | None, Trail, Trail, str]
 # One call of a method writing a field (`Objects._setter_calls_of`): the writing method, the
 # call site, and the objects the call was made on.
 SetterCall = tuple[str, tuple[str, int], tuple[End, ...]]

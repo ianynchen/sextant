@@ -36,6 +36,8 @@ from sextant.ingress.extract.python.type_refs import constant_type
 from sextant.ingress.extract.python.typing_rules import type_ref
 from sextant.ingress.extract.python.written_returns import WrittenReturns
 
+# The calls that store the attribute their second argument names.
+_SETATTR = frozenset({"builtins#setattr", "builtins/object#__setattr__"})
 # The arguments the language reads as a type expression (ruling R37): `cast`'s type and
 # `isinstance`'s or `issubclass`'s class, by position.
 _TYPE_ARGUMENTS = {
@@ -159,7 +161,25 @@ class CallSites:
             types=types,
         )
         self._made_with_type_arguments(node.func, result, scope)
+        self._named_store(node, callee, arguments, scope)
         return result
+
+    def _named_store(
+        self, node: ast.Call, callee: Callee, arguments: list[CallArgument], scope: Scope
+    ) -> None:
+        """`setattr(x, "a", v)` and `object.__setattr__(x, "a", v)` store as `x.a = v` does."""
+        named = f"{callee.target.owner}{callee.target.name}"
+        if named not in _SETATTR or len(node.args) != 3 or node.keywords:
+            return
+        *given, name, value = arguments
+        if name.kind != "string":
+            return
+        on = node.args[0]
+        # The object was read as the call's argument; the method's own is not one of them.
+        for read in given:
+            self._state.read_once[id(on)] = read
+        self._stores.store(ast.Attribute(on, str(name.value), ast.Store()), value, scope)
+        self._state.read_once.pop(id(on), None)
 
     def _made_with_type_arguments(self, func: ast.expr, result: CallArgument, scope: Scope) -> None:
         """`Box[One](...)` gives a `Box[One]`, whatever its constructor's arguments are."""

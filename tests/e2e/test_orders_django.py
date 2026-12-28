@@ -23,8 +23,8 @@ THE COMPARISON CONVENTION.
   `View.setup`). A function view answers both itself, so nothing is subtracted there. An
   any-method row (method NULL) matches an allowed set of every method measured; a class view
   that answers every method is the `dispatch` override, and its row's handler is `dispatch`.
-- Stated boundaries. Rows Sextant publishes at `partial`, and the questions it files, are
-  compared separately (`test_the_stated_boundaries_are_published_as_today`), each named there.
+- Stated boundaries. Rows Sextant publishes at `partial` are compared separately
+  (`test_the_stated_boundaries_are_published_as_today`), each named there.
 - Not evaluated. The `settings.DEBUG` branch is decided by the deployment: the oracle runs with
   DEBUG on and off, the one route that differs is `/debug/echo/`, and Sextant publishes that row
   with an `endpoint_existence` condition `settings.DEBUG` that holds `unresolved`.
@@ -92,31 +92,18 @@ EXPECTED: dict[tuple[str | None, str], str] = {
     (None, "/ping/"): "shop.views.ping",
     (None, "/exports/orders/"): "shop.views.export_orders",  # @audited: a wrapper that calls it
     (None, "/promo/current/"): "shop.views.promotions",  # include(tracked(...)): a copy, read
+    (None, "/partners/feed/"): "shop.integrations.PartnerFeeds.feed",  # an object's property
     (None, "/debug/echo/"): "shop.views.debug_echo",  # under `if settings.DEBUG:`
 }
 
 # STATED BOUNDARIES: Django's route, Sextant's row (method, path, handler) at `partial`.
 # - `http_method_names = ["get"]` on a class: the list is a value not read, so the class's rows
-#   are `partial`, and Django serves GET alone;
-# - `include(partner_feeds.urls)`, a property no read follows: the mount's router argument
-#   reads as no value, so the call is published as a route with no handler at `partial`
-#   (design 2026-11-23 §9b, a known limit), and the route the property builds is in no list
-#   the root reaches: under the `<prefix>` hole, with a `mount_prefix` question at the row.
+#   are `partial`, and Django serves GET alone.
 BOUNDARIES = {
     "orders/<int:order_id>/items/archived/": {
         ("GET", "/orders/<int:order_id>/items/archived/", "shop.orders.views.ArchivedItems.get"),
         ("POST", "/orders/<int:order_id>/items/archived/", "shop.orders.views.ArchivedItems.post"),
     },
-    "partners/feed/": {
-        (None, "/<prefix>feed/", "shop.integrations.PartnerFeeds.feed"),
-        (None, "/partners/", None),
-    },
-}
-# The `/partners/` row names no handler, so which methods it answers is not read: its
-# `not_read` question names the registration (ruled 2026-11-25, R4).
-QUESTIONS = {
-    ("mount_prefix", "/<prefix>feed/"),
-    ("not_read", "/partners/"),
 }
 # A route expression not read exactly (`(a|b)`): one `pattern` row, compared as text.
 PATTERN_ROUTE = "^legacy/(shelf|books)/$"
@@ -224,15 +211,13 @@ def test_the_debug_row_is_not_evaluated(workspace):
     # Every route of the root exists where `ROOT_URLCONF` names it (ruling R3 of 2026-11-25).
     rooted = {one for one in conditions if one[1] == "ROOT_URLCONF == 'shop.urls'"}
     assert conditions - rooted == {("/debug/echo/", "settings.DEBUG", "unresolved")}
-    # A list no root reaches is behind `<prefix>` and has no root to name.
-    assert {path for path, _, _ in rooted} == {p for p in live.values() if "<prefix>" not in p}
+    assert {path for path, _, _ in rooted} == set(live.values())
 
 
 def test_the_stated_boundaries_are_published_as_today(workspace, served):
     """Each boundary named at `BOUNDARIES`: what Django serves there, and what Sextant says."""
     django = {p["route"]: p for p in served}
     assert django["orders/<int:order_id>/items/archived/"]["allowed"] == ["GET"]
-    assert set(django["partners/feed/"]["allowed"]) == EVERY
     assert set(django["promo/current/"]["allowed"]) == EVERY
 
     partial = {
@@ -241,8 +226,7 @@ def test_the_stated_boundaries_are_published_as_today(workspace, served):
         if r["resolution"] == "partial" and r["path_kind"] is None
     }
     assert partial == set().union(*BOUNDARIES.values())
-    questions = {(q["question"], q["path"]) for q in workspace.query("open_questions")}
-    assert questions == QUESTIONS
+    assert not list(workspace.query("open_questions"))
 
 
 def test_a_route_expression_not_read_exactly_is_one_pattern_row(workspace):

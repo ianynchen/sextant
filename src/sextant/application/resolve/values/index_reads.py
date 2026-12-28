@@ -23,7 +23,7 @@ from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import GUARDS, INIT, Code
 from sextant.application.resolve.values.guards import covers, guards_of
 from sextant.application.resolve.values.rows import named_type
-from sextant.application.resolve.values.terms import CLASS_BODY
+from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT
 from sextant.domain.json_texts import decoded
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of, with_descriptor
 
@@ -120,6 +120,7 @@ def read_value_edges(
         returns=_final(returns),
         writers=_final(writers),
         captured_as=captured_as,
+        setter_calls={},
     )
     return edges, callers
 
@@ -299,6 +300,7 @@ def read_field_writes(
         bare_descriptor(str(row["symbol"])) for row in field_rows if not row["static"]
     )
     replaceable: set[str] = set()
+    defaults: dict[str, list[tuple[str, Mapping[str, Any]]]] = {}
     init_writes: set[tuple[str, str | None]] = set()
     init_tests: dict[tuple[str, str | None], list[tuple[tuple[str, bool], ...]]] = {}
     parameter_tests: dict[tuple[str, str, int], set[str | None]] = {}
@@ -319,7 +321,7 @@ def read_field_writes(
         if (
             writer is not None
             and row["field"] is not None
-            and method_name(bare_descriptor(str(writer))) == INIT
+            and method_name(bare_descriptor(str(writer))) in (INIT, POST_INIT)
         ):
             key = (bare_descriptor(str(row["field"])), owner_of(bare_descriptor(str(writer))))
             if row.get(GUARDS) is None:
@@ -338,17 +340,21 @@ def read_field_writes(
         # **A class-body value of an instance field is a default, not what an object holds**
         # (plan 3 ruling R23): a model's constructor the code never writes (pydantic's,
         # a dataclass's) sets the field per call, so reading the default as the value would
-        # publish a per-call value as a fact. Only the settings rung reads it, as the
-        # configuration default it is (`settings_fields`). A JVM class initializer writes
-        # static fields alone, so this never applies there.
+        # publish a per-call value as a fact. The settings rung reads it, as the
+        # configuration default it is (`settings_fields`), and so does the read of an object
+        # whose construction gives the field no value (`GivenFields`). A JVM class initializer
+        # writes static fields alone, so this never applies there.
+        entry = entries[written] if isinstance(written, str) else written
+        if not isinstance(entry, dict):
+            continue
         if (
             rules.attributes_by_name
             and CLASS_BODY in str(row.get("written_by"))
+            and owner_of(bare_descriptor(str(row["written_by"])))
+            == owner_of(bare_descriptor(str(row["field"])))
             and bare_descriptor(str(row["field"])) in instance_fields
         ):
-            continue
-        entry = entries[written] if isinstance(written, str) else written
-        if not isinstance(entry, dict):
+            defaults.setdefault(str(row["field"]), []).append((str(row["written_by"]), entry))
             continue
         if row.get(GUARDS) is not None:
             entry = {**entry, GUARDS: str(row[GUARDS])}
@@ -356,8 +362,10 @@ def read_field_writes(
         # thing that separates the two maps: a constant is a value anywhere, a call's result
         # is a value id that only the method that produced it can resolve. A write naming no
         # method cannot be resolved there, so it stays with the constants and reads as the
-        # unreadable entry it is.
-        if entry.get("source") is not None and row.get("written_by") is not None:
+        # unreadable entry it is. A `field` entry names its field, so it stays with the constants
+        # though it has a `source`: every constant is read in its writer's frame.
+        in_frame = entry.get("source") is not None and entry.get("kind") != "field"
+        if in_frame and row.get("written_by") is not None:
             produced.setdefault(str(row["field"]), []).append((str(row["written_by"]), entry))
         else:
             writer = row.get("written_by")
@@ -369,6 +377,8 @@ def read_field_writes(
     return FieldWrites(
         constants=_final(constants),
         produced=_final(produced),
+        defaults=_final(defaults),
+        instance_fields=instance_fields if rules.attributes_by_name else frozenset(),
         stored=frozenset(stored),
         stored_parameters=frozenset(stored_parameters),
         replaceable=frozenset(replaceable),
@@ -403,7 +413,10 @@ def read_call_edges(
     (`read_value_edges`), and after them, where arguments are bound by name, those each edge
     binds (R2): these are added to the `callers` handed in."""
     rows = [row for row in code.workspace.query("call_edges") if row["callee"] is not None]
-    return call_edges_with(code, rows, callers, {}, {})
+    called_at = {setter: list(sites) for setter, sites in code.edges.setter_calls.items()}
+    for setter, sites in called_at.items():
+        callers.setdefault((setter, 0), []).extend((*site, 0) for site in sites)
+    return call_edges_with(code, rows, callers, {}, called_at)
 
 
 def call_edges_with(

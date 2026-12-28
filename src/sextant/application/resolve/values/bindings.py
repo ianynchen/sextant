@@ -1,6 +1,7 @@
 """Reads a name or attribute binding."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from sextant.application.resolve.base.declared_types import holds_no_none
@@ -126,13 +127,11 @@ class Bindings:
         lets a nested descent stay correct.
         """
         namespace, beyond = self._classes.namespace_of(symbol)
-        written_ones = [
-            one
-            for one in namespace
-            if self._index.edges.writers.get(one)
-            or self._index.writes.constants.get(one)
-            or self._index.writes.produced.get(one)
-        ]
+        written_ones = self._attributes.assigning(symbol)
+        if read_on is not None and not self._walk.reader.declared_types:
+            # What a construction gives a field its class declares is a write of it too.
+            declaring = self._index.writes.instance_fields
+            written_ones = [one for one in namespace if one in written_ones or one in declaring]
         # **A declared attribute is its declaration's type where no write says more**
         # (OI-324 part 2), for the type reader: `client: HttpClient` in a class body (PEP 526),
         # on every type of the read's namespace (ruling R33), one answer per class. A write
@@ -416,6 +415,11 @@ class Bindings:
             # Placed on no one object: the classes it can be of are what is left to say
             # (`read_on` is the call of the innermost frame, `Objects.object_site`).
             own = self._own_object.narrowed(frames[-1][0], trail, frames)
+            if self._index.calls.sites[read_on].get("read"):
+                # The values of every object of the class: which one this is, nothing says.
+                every = self._classes.own_object(symbol, frames[-1][0]) if own is None else own
+                found = self._attribute(symbol, trail, frames, False, None, every)
+                return tuple((path, replace(answer, inexact=True)) for path, answer in found)
         if own is not None:
             return self._own_writes(symbol, own, trail, frames)
         return self._writes.binding_writes(

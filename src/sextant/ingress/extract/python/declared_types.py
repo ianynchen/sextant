@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 
 from sextant.domain.facts import Parameter, TypeRef
-from sextant.domain.symbols import PY_SIGNATURE, method_descriptor
+from sextant.domain.symbols import PY_SIGNATURE, SETTER_SUFFIX, method_descriptor
 from sextant.ingress.extract.python.calls import INIT
 from sextant.ingress.extract.python.imports import (
     ModuleIndex,
@@ -25,8 +25,6 @@ from sextant.ingress.extract.python.typing_rules import (
     type_symbol,
 )
 from sextant.ingress.extract.python.version_tests import live_statements
-
-SETTER_SUFFIX = "="
 
 
 def factory_calls(tree: ast.Module, types: TypeScope) -> dict[str, tuple[Target, ...]]:

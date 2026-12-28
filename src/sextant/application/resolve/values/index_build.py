@@ -9,6 +9,7 @@ from sextant.application.resolve.base.dispatch import dispatch_of
 from sextant.application.resolve.base.index_records import Stated
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import Code, ValueIndex
+from sextant.application.resolve.values.attribute_setters import attribute_setters
 from sextant.application.resolve.values.index_reads import (
     class_receivers_of,
     read_call_edges,
@@ -85,6 +86,14 @@ def _read_code(
         workspace, calls.sites, declared.parameters, returned.values, rules
     )
     writes = read_field_writes(workspace, field_rows, rules)
+    if rules.attributes_by_name:
+        setters = attribute_setters(calls, dispatch)
+        writers = dict(edges.writers)
+        for setter, field in setters.fields.items():
+            writers[field] = (*writers.get(field, ()), (setter, 0))
+        edges = replace(edges, writers=writers, setter_calls=setters.calls)
+        taken = dict.fromkeys(setters.fields, ((None, "positional"),))
+        declared = replace(declared, call_parameters={**declared.call_parameters, **taken})
     receivers = class_receivers_of(
         calls.sites, dispatch, edges.writers, writes.constants, writes.produced, rules
     )

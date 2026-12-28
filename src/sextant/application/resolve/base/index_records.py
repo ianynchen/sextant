@@ -53,6 +53,8 @@ class ValueEdges:
     # (capturing method, capture site ordinal, argument slot) -> (lambda body, its parameter):
     # the capture fold's own mapping (OI-150/OI-266), read forwards (M6).
     captured_as: Mapping[tuple[str, int, int], tuple[str, int]]
+    # A setter -> the calls of it that no call edge draws (`attribute_setters`).
+    setter_calls: Mapping[str, tuple[tuple[str, int], ...]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +118,12 @@ class FieldWrites:
     # is a value id in THAT method's frame and means nothing anywhere else. `binding`
     # resolves it there, as it would the same entry at a call site in that method.
     produced: Mapping[str, tuple[tuple[str, Mapping[str, Any]], ...]]
+    # The value a class body writes for a field each object holds (`url: str = "http://a/"`), with
+    # the body that writes it: what an object holds whose construction gives it no other
+    # (`GivenFields`). The field is one of `instance_fields`, those a class of a module read by
+    # name declares so; both are empty for a JVM module.
+    defaults: Mapping[str, tuple[tuple[str, Mapping[str, Any]], ...]]
+    instance_fields: frozenset[str]
     # `(writer, value id)` and `(writer, parameter index)` for every field write of that value
     # (`field_writes.value.source`, `field_writes.from_parameter`): once in a field, anything
     # can change it.

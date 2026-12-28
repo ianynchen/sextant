@@ -87,6 +87,14 @@ class WrittenAttributes:
         writes = next((one for one in shapes if one is not None and name in one.members), None)
         return writes is not None and name in writes.properties
 
+    def is_method(self, owner: str, name: str) -> bool:
+        """Whether `name` on an object of `owner` is a method: the first class of the lookup
+        order that has the name writes it as one. A property is none: its read is a value."""
+        order = self._state.hierarchy.order(owner) or [TypeRef(symbol=owner)]
+        shapes = (self._state.hierarchy.shape_of(entry.symbol) for entry in order)
+        writes = next((one for one in shapes if one is not None and name in one.members), None)
+        return writes is not None and name in writes.methods and name not in writes.properties
+
     def _library_field(self, owner: str, name: str) -> tuple[str, TypeRef | None] | None:
         """The field the library class `owner` has for `name`, with the type its class body
         writes; None for a property, which a read on the class does not run."""

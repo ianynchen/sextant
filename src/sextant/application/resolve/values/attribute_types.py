@@ -56,17 +56,11 @@ class AttributeTypes:
         nothing in the code says what the attribute holds."""
         if not self._walk.reader.declared_types or not row.get("read"):
             return None
-        getters, on = self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))
+        getters, on = self.split(row, owner, arguments)
         if not on:
             return None
         symbol = member_field(owner, str(row["name"]))
-        namespace = self._classes.namespace_of(symbol)[0]
-        writes, written = self._index.writes, self._index.edges.writers
-        assigning = [
-            one
-            for one in namespace
-            if written.get(one) or writes.constants.get(one) or writes.produced.get(one)
-        ]
+        assigning = self.assigning(symbol)
         # The written type first: it is the type for the owner of a call (ruled 2026-12-02), and
         # the values are those of every object of the class (`coordinator.data`, which each of
         # Home Assistant's integrations fills with its own).
@@ -87,7 +81,8 @@ class AttributeTypes:
             )
         # A type variable the object's own type states is that class, whoever fills another
         # object of the class (`coordinator: Coordinator[Weather]`).
-        fields = [one for one in namespace if written.get(one)]
+        written = self._index.edges.writers
+        fields = [one for one in self._classes.namespace_of(symbol)[0] if written.get(one)]
         filled = self.assigned(symbol, fields, arguments, filled_only=True)
         if filled:
             return tuple((path, one) for one in filled)
@@ -99,6 +94,27 @@ class AttributeTypes:
             return reached
         assigned = self.assigned(symbol, fields, arguments)
         return tuple((path, one) for one in assigned) or None
+
+    def split(
+        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...] = ()
+    ) -> tuple[Sequence[str], frozenset[str]]:
+        """The getters the read `row` runs on an `owner`, and the classes it can be of whose
+        objects hold a value there (`Getters.split`)."""
+        return self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))
+
+    def assigning(self, symbol: str) -> list[str]:
+        """The fields a read of `symbol` can be that some code read here writes."""
+        writes, written = self._index.writes, self._index.edges.writers
+        return [
+            one
+            for one in self._classes.namespace_of(symbol)[0]
+            if written.get(one) or writes.constants.get(one) or writes.produced.get(one)
+        ]
+
+    def declares(self, symbol: str) -> bool:
+        """Whether a class a read of `symbol` can be on declares it as a field its objects hold."""
+        declared = self._index.writes.instance_fields
+        return any(one in declared for one in self._classes.namespace_of(symbol)[0])
 
     def differs_on_class(
         self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...]
@@ -117,7 +133,7 @@ class AttributeTypes:
         written to return (`written_to_return`), and those whose bodies are left to read. One
         with no written return below a written type of the attribute gives that type, as a value
         assigned there does (`answers`)."""
-        getters = self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))[0]
+        getters = self.split(row, owner, arguments)[0]
         found, unwritten = self.written_to_return(getters, owner, arguments)
         symbol = member_field(owner, str(row["name"]))
         stated = {reader for _, reader in self._classes.declaring(symbol)} if unwritten else set()

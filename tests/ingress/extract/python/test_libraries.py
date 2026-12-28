@@ -361,6 +361,26 @@ def test_overload_is_chosen_by_argument_types_else_a_closed_list(tmp_path: Path)
     ]
 
 
+def test_a_read_of_a_library_class_member_is_a_read_on_the_object(tmp_path: Path):
+    """The typed library writes `Enum.value` as a function below a property decorator of its own,
+    and `Popen.kill` as a method: a read of either is a read on the object, whose class the resolver finds."""
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/main.py": "from enum import Enum\nfrom subprocess import Popen\n"
+            "class Tone(Enum):\n    LOW = 'low'\n"
+            "def g(x): ...\n"
+            "def f(tone: Tone, job: Popen):\n    g(tone.value)\n    g(job.kill)\n"
+        },
+        (),
+    )
+
+    reads = [
+        (site.target.owner, site.target.name) for site in _sites(tree, "app/main#f(") if site.read
+    ]
+    assert reads == [(None, "value"), (None, "kill")]
+
+
 def test_a_library_call_result_names_the_owner_of_the_next_call(tmp_path: Path):
     """The one chosen overload's return type is the owner of a call on the result, as a
     compiler's return type would be; a closed list leaves the owner to the resolver."""
@@ -2079,7 +2099,7 @@ def test_a_library_property_with_no_return_type_is_still_a_call(tmp_path: Path):
     """`router.urls` on a library class whose `urls` is a `@property` that writes no return
     type: the read is a call of the property on the class that defines it, as a typed one is
     (a value model may state what it gives). So too on a class of the module that takes the
-    property from the library class, and never for a plain attribute."""
+    property from the library class. A plain attribute runs no property: its read names no class."""
     site = tmp_path / "site-packages"
     library = _install(
         site,
@@ -2120,4 +2140,4 @@ def test_a_library_property_with_no_return_type_is_still_a_call(tmp_path: Path):
         for site in _sites(tree, "app/run#<clinit>")
         if site.target.name in ("urls", "plain")
     ]
-    assert reads == [("kit/Base#", "urls"), ("kit/Base#", "urls")]
+    assert reads == [("kit/Base#", "urls"), ("kit/Base#", "urls"), (None, "plain")]

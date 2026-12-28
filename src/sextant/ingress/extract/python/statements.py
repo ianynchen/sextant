@@ -281,8 +281,8 @@ class Statements:
 
     def _augmented(self, node: ast.AugAssign, scope: Scope) -> None:
         """`x += v` is `x = x + v`, with the target's object read once. A module or class
-        name is written to its static field, as an assignment there is. An element's object
-        and index are read once too: `x[f()] += v` runs `f()` once (OI-513)."""
+        name is written to its static field, as an assignment there is. An attribute's object, and
+        an element's object and index, are read once too: `x[f()] += v` runs `f()` once (OI-513)."""
         target = node.target
         parts: list[ast.expr] = []
         if isinstance(target, ast.Subscript):
@@ -291,6 +291,8 @@ class Statements:
                 [index.lower, index.upper, index.step] if isinstance(index, ast.Slice) else [index]
             )
             parts = [target.value, *(b for b in bounds if b is not None)]
+        elif isinstance(target, ast.Attribute):
+            parts = [target.value]
         for piece in parts:
             self._state.read_once[id(piece)] = self._reading.value(piece, scope)
         loaded = _as_load(target)
@@ -298,7 +300,7 @@ class Statements:
         if scope.frame is None and isinstance(target, ast.Name):
             self._jobs.stores.write_field(f"{scope.owner}{target.id}.", value, scope)
         else:
-            self._jobs.stores.store(target, value, scope, evaluate=False)
+            self._jobs.stores.store(target, value, scope)
         for piece in parts:
             self._state.read_once.pop(id(piece), None)
 

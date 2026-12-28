@@ -470,7 +470,11 @@ class Callees:
         return made
 
     def value_read(
-        self, node: ast.Attribute, base: CallArgument, scope: Scope
+        self,
+        node: ast.Attribute,
+        base: CallArgument,
+        scope: Scope,
+        declared: TypeRef | None = None,
     ) -> CallArgument | None:
         """`request.method`, `hub.reg.name`: an attribute read on the value `base`, whose class or
         whose attribute's type this file does not know (approved 2026-11-23, spec
@@ -483,12 +487,12 @@ class Callees:
             base.source is None and base.kind not in ("parameter", "field", "instance")
         ):
             return None
-        if self._names.targets(node.value, scope) is not None:
+        if self._names.names_a_namespace(self._names.targets(node.value, scope)):
             return None
         on_self = isinstance(node.value, ast.Attribute) and self._names.is_self(
             node.value.value, scope
         )
-        callee = self.on_value(base, node.attr, scope, on_self=on_self)
+        callee = self.on_value(base, node.attr, scope, declared=declared, on_self=on_self)
         return self._reading.invoke(replace(callee, read=True), [], scope)
 
     def super_read(self, node: ast.Attribute, scope: Scope) -> CallArgument | None:
