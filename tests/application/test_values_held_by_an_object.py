@@ -150,6 +150,32 @@ def test_a_property_gives_what_its_getter_returns(tmp_path, libraries):
     assert _addresses(tmp_path, libraries, program) == {"call": ["one/x resolved"]}
 
 
+def test_a_property_a_method_reads_on_its_own_object_gives_what_the_field_does(tmp_path, libraries):
+    """`self.address` in a method is `self.getAddress()`: the object is the method's own, known as
+    well as in `self.url`, however many properties the read goes through."""
+    program = (
+        "class Client:\n    def __init__(self):\n        self.url = 'http://own/x'\n"
+        "    @property\n    def address(self):\n        return self.url\n"
+        "    @property\n    def outer(self):\n        return self.address\n"
+        "    def method(self):\n        return self.url\n"
+        "    def field(self):\n        requests.get(self.url)\n"
+        "    def called(self):\n        requests.get(self.method())\n"
+        "    def once(self):\n        requests.get(self.address)\n"
+        "    def twice(self):\n        requests.get(self.outer)\n"
+        "class Below(Client):\n"
+        "    def inherited(self):\n        requests.get(self.address)\n"
+    )
+    found = _addresses(tmp_path, libraries, program)
+    assert set(found) == {
+        "Client#field",
+        "Client#called",
+        "Client#once",
+        "Client#twice",
+        "Below#inherited",
+    }
+    assert all(rows == ["own/x resolved"] for rows in found.values()), found
+
+
 def test_a_field_no_written_constructor_fills_is_the_one_the_object_is_built_with(
     tmp_path, libraries
 ):
