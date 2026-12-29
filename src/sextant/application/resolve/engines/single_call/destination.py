@@ -79,6 +79,9 @@ def _channel_declared(method: MethodRow) -> bool:
     )
 
 
+_NO_ADDRESS = (None, None, str(Resolution.UNRESOLVED))
+
+
 def sent_to(
     destination: tuple[str | None, str | None, str],
     site: dict[str, Any],
@@ -803,6 +806,12 @@ def _walked_destinations(
     # The walk may never take an answer away. Where it reached nothing the
     # literal read above stands, which for a `concat` is the addressless row
     # this engine has always derived.
+    if per_run.words.client_base is None and not _channel_declared(matched.method):
+        # An empty text with no base to join is no address (`return ""` for "no URL").
+        walked = [
+            (row_verb, _NO_ADDRESS if found[:2] == (None, "") else found, narrowed, inexact)
+            for row_verb, found, narrowed, inexact in walked
+        ]
     answered = [
         (row_verb, found, narrowed, inexact)
         for row_verb, found, narrowed, inexact in walked

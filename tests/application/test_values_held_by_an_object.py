@@ -104,6 +104,17 @@ def test_each_object_gives_its_own_value(tmp_path, libraries):
     }
 
 
+def test_an_empty_text_a_caller_gives_is_no_address(tmp_path, libraries):
+    """`if not url: return` guards the call, so no request goes to the empty text: the row says
+    the address of that caller is not known."""
+    program = (
+        "def send(url):\n    requests.get(url)\n"
+        "def none():\n    send('')\n"
+        "def one():\n    send('http://one/x')\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
+
+
 def test_a_class_attribute_is_the_one_of_the_objects_class(tmp_path, libraries):
     program = (
         "class High:\n    url = 'http://high/x'\nclass Low(High):\n    url = 'http://low/x'\n"
