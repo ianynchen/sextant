@@ -32,6 +32,10 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **The value of an argument chooses the class a Python call gives,** where the library writes one overload for
+  each value (`client("sqs")` gives an SQS client, `client("s3")` an S3 client). The value is read as every value is:
+  a constant, a field, a parameter with its callers. The types of boto3 and its SQS client come with Sextant, for a
+  project that does not install them.
 - **A Python call on a value a library gives names its method, also where the library writes no types.** The
   types come from the project's installed type files, else from a copy of `django-stubs` in Sextant, read
   beside the library's source: `Check.objects.get(pk=1).flip()` reaches `Check.flip`. Also resolved now: a

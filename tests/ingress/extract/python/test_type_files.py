@@ -145,6 +145,50 @@ def test_a_type_package_beside_typeshed_types_its_library(tmp_path: Path, shippe
     assert beside("1.0").identity != beside("1.1").identity
 
 
+def _beside(folder: Path, name: str, files: dict[str, str]) -> None:
+    """A type package named `name` in `folder`, as Sextant ships one."""
+    _write(folder / name / "METADATA.toml", f'distribution = "{name}-types"\nversion = "1.0"\n')
+    for path, text in files.items():
+        _write(folder / name / path, text)
+
+
+def test_a_type_package_only_another_type_package_names_is_read(tmp_path: Path, shipped: Path):
+    """The types of `shop` import `types_shop_queue`, a folder beside them that no installed
+    distribution has: its classes are read where `shop` is installed, and only there."""
+    stubs = tmp_path / "stubs"
+    _beside(
+        stubs,
+        "shop",
+        {
+            "shop/__init__.pyi": "from types_shop_queue import Queue\ndef open() -> Queue: ...\n",
+            "types_shop_queue/__init__.pyi": "class Queue:\n    def send(self) -> int: ...\n",
+        },
+    )
+    shop = _install(
+        tmp_path / "site", "shop", "2.0", {"shop/__init__.py": "def open():\n    return load()\n"}
+    )
+    libraries = Libraries((shop,), shipped, stubs=stubs)
+    opened = libraries.call_returns("shop#", "open", [])
+    assert opened is not None and [one.symbol for one in opened.types] == [
+        "types_shop_queue/Queue#"
+    ]
+    shape = libraries.shape_of("types_shop_queue/Queue#")
+    assert shape is not None and "send" in shape.members
+    source = LibraryFiles((shop,), shipped, None, stubs=stubs).source("types_shop_queue")
+    assert source is not None and source.provider.origin == "shop-types@1.0"
+    other = _install(tmp_path / "other", "lib", "2.0", _SOURCE)
+    assert LibraryFiles((other,), shipped, None, stubs=stubs).source("types_shop_queue") is None
+
+
+def test_a_type_package_that_asks_for_its_own_provider_ends(tmp_path: Path, shipped: Path):
+    """Two type packages, each with the other's name in it, and neither library installed."""
+    stubs = tmp_path / "stubs"
+    _beside(stubs, "one", {"one/__init__.pyi": "", "two/__init__.pyi": ""})
+    _beside(stubs, "two", {"one/__init__.pyi": "", "two/__init__.pyi": ""})
+    files = LibraryFiles((_install(tmp_path / "s", "lib", "2.0", _SOURCE),), shipped, None, stubs)
+    assert files.source("one") is None and files.source("two") is None
+
+
 def test_a_name_from_a_compiled_module_has_the_types_the_type_file_states(tmp_path: Path):
     """`bcrypt/__init__.py` takes `hashpw` from `_bcrypt.abi3.so`, which no reader reads, and
     `__init__.pyi` states it. A name from a module that is read stays that module's."""

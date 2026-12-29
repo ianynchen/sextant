@@ -644,7 +644,10 @@ def _installed(site: Path, name: str, files: dict[str, str]) -> LibraryRoot:
     """A distribution as an installer leaves it: its files, and a `.dist-info` whose `RECORD`
     lists them (`tests/ingress/extract/python/test_libraries._install`)."""
     info = site / f"{name}-1.0.dist-info"
-    written = {**files, f"{info.name}/METADATA": f"Metadata-Version: 2.1\nName: {name}\n"}
+    written = {
+        **files,
+        f"{info.name}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n",
+    }
     for relative, text in written.items():
         (site / relative).parent.mkdir(parents=True, exist_ok=True)
         (site / relative).write_text(text, encoding="utf-8")

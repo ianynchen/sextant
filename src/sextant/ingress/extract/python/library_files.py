@@ -229,8 +229,19 @@ class LibraryFiles:
             provider = _provided(self._installed[top])
         elif (other := self._other_distributions().get(top)) is not None:
             provider = _provided(other)
+        else:
+            provider = self._named_beside(top)
         self._providers[top] = provider
         return provider
+
+    def _named_beside(self, top: str) -> Provider | None:
+        """The provider of a name that only a type package Sextant ships defines (`types_x`, which
+        its types of `x` import), where the library it types is installed."""
+        self._providers[top] = None  # Two packages that define each other's name end here.
+        for stub in self._beside:
+            if _covers(stub, top) and (typed := self.provider(stub.name)) is not None:
+                return replace(typed, root=stub, origin=_stub_origin(stub, self._commit))
+        return None
 
     def _typed_by(self, top: str, provider: Provider) -> list[Provider]:
         """Where the type files of the import name `top` come from, the first first."""
