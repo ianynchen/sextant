@@ -4,7 +4,7 @@ from itertools import chain
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog
-from sextant.application.resolve.base.dispatch import dispatch_of
+from sextant.application.resolve.base.dispatch import SPECIAL, Dispatch, dispatch_of
 from sextant.application.resolve.base.effective_calls import (
     bound_positions,
     branched_positions,
@@ -123,6 +123,7 @@ def start_run(resolve: Resolve, catalog: Catalog, words: SingleCallWords) -> Sin
     for owner in dict.fromkeys((*owners, *sorted({heir for heir, _ in inherited}))):
         for position in bound.get(owner, ()):
             bound_owner.setdefault(position, owner)
+    _bind_super_calls(bound_owner, dispatch, call_sites, words, inherited)
     # A site one of whose paths names no owner: the row is not known on every path (B1). One
     # path that names several owners runs one of them, not known which (ruling R16).
     unowned_paths = open_positions(resolve) if bound_owner else frozenset()
@@ -160,3 +161,26 @@ def start_run(resolve: Resolve, catalog: Catalog, words: SingleCallWords) -> Sin
         branched_paths=branched_paths,
         positions=positions,
     )
+
+
+def _bind_super_calls(
+    bound_owner: dict[int, str],
+    dispatch: Dispatch,
+    call_sites: list[dict[str, Any]],
+    words: SingleCallWords,
+    inherited: set[tuple[str, str]],
+) -> None:
+    """Read a `super().m()` as a call on each class it runs `m` on (`Dispatch.next_owners`), where
+    the facts name another: they write the first parent, which may be a mixin with no `m`."""
+    names = {row.name for row in words.methods}
+
+    def runs(owner: str, name: str) -> bool:
+        return owner in words.owners or (owner, name) in inherited
+
+    for position, site in enumerate(call_sites):
+        name, written = site["name"], site["owner"]
+        if site["invoke_kind"] != SPECIAL or written is None or name not in names:
+            continue
+        if not runs(written, name):
+            for owner in filter(lambda one: runs(one, name), dispatch.next_owners(site)):
+                bound_owner.setdefault(position, owner)
