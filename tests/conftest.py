@@ -151,3 +151,11 @@ def orders_celery_env() -> Path:
     root = FIXTURES / "orders-celery"
     fixture_python.synced(root, offline=True)
     return fixture_python.interpreter(root)
+
+
+@pytest.fixture(scope="session")
+def orders_kafka_sqs_env() -> Path:
+    """`fixtures/orders-kafka-sqs`'s own interpreter, from its locked environment (as above)."""
+    root = FIXTURES / "orders-kafka-sqs"
+    fixture_python.synced(root, offline=True)
+    return fixture_python.interpreter(root)

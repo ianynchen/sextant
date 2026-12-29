@@ -597,25 +597,24 @@ deployment decides every key here, so a value found is the repository's value as
 
 | Protocol | Library | Shape | Detection |
 |---|---|---|---|
-| Kafka | `confluent-kafka-python` | `c.subscribe(["topic"])`, `p.produce("topic", value)` | `registration_call` |
-| Kafka | `kafka-python`, `aiokafka` | `KafkaConsumer("topic", …)` — **topic is a constructor argument** | `registration_call` |
+| Kafka | `confluent-kafka` | `consumer.subscribe(["topic"])`, `producer.produce("topic", value)` | `registration_call` — shipped (`confluent-kafka.yml`) |
+| Kafka | `kafka-python`, `aiokafka` | `KafkaConsumer("topic", …)` (each positional argument is a topic), `consumer.subscribe([…])`, `producer.send("topic", …)` | `registration_call` — shipped (`kafka-python*.yml`, `aiokafka*.yml`) |
 | Kafka | `faust-streaming` | `app.topic("orders")` + `@app.agent(topic)` | `annotation` + `registration_call` |
-| **SQS** | **`boto3`** | `boto3.client("sqs").send_message(QueueUrl=…, …)` | **`runtime_dynamic` — see below** |
+| SQS | `boto3` | `boto3.client("sqs").send_message(QueueUrl=…, …)`; `boto3.resource("sqs").Queue(url).send_message(…)` | `registration_call` — shipped (`boto3-sqs.yml`, `boto3-sqs-queue.yml`); see below |
 | Pub/Sub | `google-cloud-pubsub` | `publisher.publish(topic_path, data)`; `subscriber.subscribe(sub_path, callback)`; paths built by `publisher.topic_path(project, topic)` | `fluent_chain` — the topic is assembled from a helper call |
 | gRPC | `grpcio` | generated `_pb2_grpc.py`: `class FooServicer`, `add_FooServicer_to_server(impl, server)`, `FooStub(channel)` | `registration_call` |
 | Protobuf | `protobuf` | generated `_pb2.py` embeds the serialized `FileDescriptorProto`; `DESCRIPTOR` is importable | `generated_descriptor` |
 | Celery | `celery` | `@app.task` and `task.delay(...)` / `.apply_async(queue=…)` | `fluent` + `single_call` — protocol `celery`, shipped (tasks, sends, `send_task`); periodic tasks in code and in `CELERY_BEAT_SCHEDULE` are read (`scheduled_call`, `celery-beat.yml`) |
 | AMQP | `pika`, `kombu` | `channel.basic_publish(exchange, routing_key, …)` | `registration_call` |
 
-### boto3 is a special problem, and it is worth stating plainly
+### boto3 builds its clients at runtime, and its type package says what they are
 
-`boto3` builds its clients **at runtime** from JSON service descriptions shipped inside `botocore`. `client.send_message` is not defined anywhere in any Python file — it is synthesised by `__getattr__`. So:
+`boto3` builds its clients **at runtime** from JSON service descriptions shipped inside `botocore`: `send_message` is not defined in any Python file of the library. The type package `types-boto3` (also `boto3-stubs`, `mypy_boto3_*`) states each class, with one overload of `client` and `resource` for each service name. So:
 
-- No AST reader will ever see the method.
-- No type checker resolves it either, except through the separately maintained `boto3-stubs` / `mypy_boto3_*` stub packages ⚠️.
-- The only static signal is the **service string**: `boto3.client("sqs")`.
-
-That means AWS usage in Python must be detected as *"this variable came from `boto3.client("sqs")`, and this method name on it looks like an SQS operation"* — a name-match, `evidence: name_match`, and honestly `resolution: narrowed` at best. Compare the AWS SDK for JavaScript v3, which uses explicit `SendMessageCommand` classes and is statically visible.
+- Sextant ships `types-boto3` with SQS, for a project that does not install one.
+- The text of the argument chooses the overload: `boto3.client("sqs")` gives `SQSClient`. The text is read as every value is: a constant, a field, a parameter with its callers.
+- A service name that is not known gives no class, and the call gives no row.
+- The other services have their client class only, with no types of their methods, until a catalog needs them.
 
 ---
 

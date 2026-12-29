@@ -465,6 +465,12 @@ _ASKS_PER_CATALOG = {
     "google-cloud-pubsub-subscribe": (1, 1),
     "apache-beam-pubsub-read": (2, 2),
     "apache-beam-pubsub-write": (1, 1),
+    "aiokafka": (4, 4),
+    "aiokafka-consumer": (1, 1),
+    "boto3-sqs-queue": (6, 6),
+    "confluent-kafka": (3, 3),
+    "kafka-python": (2, 2),
+    "kafka-python-consumer": (1, 1),
     "urllib3": (4, 4),
     "httpx": (11, 11),
     "vertx-eventbus": (12, 20),
@@ -544,9 +550,10 @@ def test_the_ask_reader_still_sees_every_position_the_shipped_catalogs_spell():
     # **+1 on 2026-12-02**: `google-cloud-pubsub-subscribe`'s `channel_via` position.
     # **+3 on 2026-12-02**: the two `apache-beam-pubsub-*` catalogs' channel positions (a list
     # counts each slot).
-    assert (
-        sum(asks for asks, _ in counted.values()) == 1654
-    )  # +4 on 2026-12-21: the two Celery catalogs
+    # **+4 on 2026-12-21**: the two Celery catalogs.
+    # **+17 on 2026-12-29**: the Kafka catalogs' topics, and the six calls that make an SQS queue.
+    # `boto3-sqs` has none: its queue URL is a keyword alone.
+    assert sum(asks for asks, _ in counted.values()) == 1671
 
 
 # A tiny compiled Maven fixture — two classes, thirteen endpoints, 0.6s through the whole

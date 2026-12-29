@@ -1,0 +1,14 @@
+[project]
+name = "orders-kafka-sqs"
+version = "0.1.0"
+description = "Sextant's own Kafka and SQS test project. The Python reader's Kafka and SQS catalogs are tested against the libraries it locks."
+requires-python = ">=3.12"
+dependencies = [
+    "confluent-kafka==2.16.2",
+    "aiokafka==0.15.0",
+    "kafka-python==3.0.13",
+    "boto3==1.45.9",
+]
+
+[tool.uv]
+package = false

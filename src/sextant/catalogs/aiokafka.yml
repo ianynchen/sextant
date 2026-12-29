@@ -1,0 +1,31 @@
+id: aiokafka
+displayName: aiokafka (send and subscribe)
+style: single_call
+protocol: kafka
+direction: outbound
+
+# Every rule below is the library's own, measured by
+# `scripts/probes/aiokafka_rules.md` against aiokafka 0.15.0
+# as the running process reported it.
+
+detect:
+  coordinates: [aiokafka]
+
+measured:
+  - { artifact: aiokafka, versions: ["0.15.0"], identity: reported,
+      by: scripts/probes/aiokafka_rules.md }
+
+matches:
+  # RULE: Defining symbols: send, send_and_wait and send_batch on aiokafka.producer.producer.AIOKafkaProducer; __init__ and subscribe on aiokafka.consumer.consumer.AIOKafkaConsumer
+  owner: [aiokafka.producer.producer.AIOKafkaProducer,
+          aiokafka.consumer.consumer.AIOKafkaConsumer]
+  methods:
+    # RULE: Parameters: send(self, topic, value, key, partition, timestamp_ms, headers); send_and_wait takes the same
+    - { name: send, channel_arg: { arg: 0, keyword: topic } }
+    - { name: send_and_wait, channel_arg: { arg: 0, keyword: topic } }
+    # RULE: Parameters: send_batch(self, batch, topic, *, partition)
+    - { name: send_batch, channel_arg: { arg: 1, keyword: topic } }
+    # RULE: Parameters: subscribe(self, topics, pattern, listener)
+    # RULE: subscribe(topics) reads each member of the list or tuple as a topic
+    # A call that gives `pattern=` names no topic: its row is unresolved.
+    - { name: subscribe, direction: inbound, channel_arg: { arg: 0, keyword: topics } }

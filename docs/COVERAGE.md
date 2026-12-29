@@ -66,7 +66,7 @@ and each protocol's own per-framework table opens its §5 section.
 | **Go** | 1A | 2A | 1A | 1A | 1B | 2A |
 | **TypeScript** | 2B | 1A | 1A | 1A | 1B | 1A |
 | **JavaScript** | 2B | 1A | 1A | 1A | 1B | 1A |
-| **Python** | 1A | 2A | 1A | 1C | ✅ | ◐ (1 limited, 1A) |
+| **Python** | 1A | ◐ (1A) | 1A | ✅ | ✅ | ◐ (1 limited, 1A) |
 | **Rust** | 1A | 1A | 1A | 1B | 1B | 2A 1B |
 | **Swift** | 1A | 1A | — | 1B | — | 1B |
 | **C# / .NET** | · | · | · | · | · | · |
@@ -155,7 +155,7 @@ the shape once and the tier follows from which capabilities exist.
 | `fluent_chain` | Spread across a builder chain | `WebClient`, `RestClient`, AWS SDK, Vert.x |
 | `filesystem` | The file's path on disk | Next.js `app/api/users/[id]/route.ts` |
 | `config_join` | Code names a key; the value is in configuration | Spring Cloud Stream, SmallRye, MicroProfile REST Client |
-| `runtime_dynamic` | Built at runtime; **no static form exists** | `boto3` clients, DRF routers, `@grpc/proto-loader` |
+| `runtime_dynamic` | Built at runtime; **no static form exists** | DRF routers, `@grpc/proto-loader` |
 
 `runtime_dynamic` is the only shape where the honest answer is that we cannot see it. The
 other seven are engineering.
@@ -689,8 +689,8 @@ Three residual cases need more than a shape, and are recorded rather than smooth
   is not.
 - **`runtime_dynamic` is B, not C, when a readable artifact escapes it.** `@grpc/proto-loader`
   and `zeep` build clients at runtime, but from a `.proto` or WSDL path that is a **literal in
-  the source** — so read the artifact instead. `boto3` has no such escape, which is why it
-  stays C.
+  the source** — so read the artifact instead. A `boto3` client escapes it too: its type package
+  states the class each service name gives, and Sextant ships that package (§5.10).
 - **`artifact` depends on whether that reader exists.** Both readers now do: GraphQL SDL
   shipped in 2H and WSDL/XSD in 2I, so a row resting on either is no longer waiting on the
   reader — which is the same burndown property, seen from the artifact side.
@@ -845,12 +845,14 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 
 <!-- BEGIN GENERATED: coverage_versions -->
 
-**139 of 153 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
+**146 of 160 catalogs name the artifact and versions their rules were read from. 14 record none.** The second number is a statement about our RECORD, not about the knowledge: a bound usually exists and is findable, it has simply never been written down here.
 
 | Catalog | Artifact | Versions read |
 |---|---|---|
 | `aiohttp-server` | `aiohttp` | 3.14.5 |
 | `aiohttp` | `aiohttp` | 3.14.5 |
+| `aiokafka-consumer` | `aiokafka` | 0.15.0 |
+| `aiokafka` | `aiokafka` | 0.15.0 |
 | `akka-actor-handlers` | `com.typesafe.akka:akka-actor-typed_2.13` | 2.6.21 |
 |  | `com.typesafe.akka:akka-actor_2.13` | 2.6.21 |
 |  | `com.typesafe.akka:akka-cluster-sharding-typed_2.13` | 2.6.21 |
@@ -866,6 +868,8 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `apache-beam-pubsub-write` | `apache-beam` | 2.78.0 |
 | `apache-httpclient` | `org.apache.httpcomponents.client5:httpclient5` | 5.2.3 |
 |  | `org.apache.httpcomponents.core5:httpcore5` | 5.2.4 |
+| `boto3-sqs-queue` | `boto3` | 1.45.9 |
+| `boto3-sqs` | `boto3` | 1.45.9 |
 | `cdi-async-events` | `io.quarkus.arc:arc` | 3.17.5 |
 |  | `jakarta.enterprise:jakarta.enterprise.cdi-api` | 4.1.0 |
 |  | `javax.enterprise:cdi-api` | 2.0.0 |
@@ -876,6 +880,7 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `celery-send-task` | `celery` | 5.7.0 |
 | `celery-tasks` | `celery` | 5.7.0 |
 | `click` | `click` | 8.5.0 |
+| `confluent-kafka` | `confluent-kafka` | 2.16.2 |
 | `django-admin` | `django` | 5.2.8 |
 | `django-rest-framework` | `djangorestframework` | 3.18.3 |
 | `django` | `django` | 5.2.8 |
@@ -919,6 +924,8 @@ Stating a range would be a prediction about bytecode nobody opened, which is the
 | `jdk-httpclient` | `jmod:java.net.http` | 21.0.12.1 |
 | `kafka-clients` | `org.apache.kafka:kafka-clients` | 3.6.2 |
 | `kafka-consumer` | `org.apache.kafka:kafka-clients` | 3.6.2 |
+| `kafka-python-consumer` | `kafka-python` | 3.0.13 |
+| `kafka-python` | `kafka-python` | 3.0.13 |
 | `kafka-streams-sink` | `org.apache.kafka:kafka-streams` | 3.6.2 |
 | `kafka-streams-topology` | `org.apache.kafka:kafka-streams` | 3.6.2 |
 | `kafka-streams` | `org.apache.kafka:kafka-streams` | 3.6.2 |
@@ -3623,7 +3630,8 @@ Task 5):**
 | Go | segmentio/kafka-go | `segmentio/kafka-go` `kafka.NewReader(kafka.ReaderConfig{Topic: "t"})` | **topic is a struct-literal field** — easier than positional | `registration_call` | A |
 | Go | IBM/sarama, confluent-kafka-go | `IBM/sarama` (was `Shopify/sarama`), `confluent-kafka-go` | **both import paths are live in the wild** — the module declared the Shopify path for a period after the move, so neither can be dropped | `registration_call` | A |
 | TS | kafkajs | `kafkajs` `consumer.subscribe({topic})`, `producer.send({topic, messages})` | topic in an object literal | `registration_call` | A |
-| Python | confluent-kafka, kafka-python | `confluent-kafka`, `kafka-python` `KafkaConsumer("topic", …)` | **topic is a constructor argument** | `registration_call` | A |
+| Python | confluent-kafka | `producer.produce("orders", value)` and `produce_batch` outbound; `consumer.subscribe(["orders"])` inbound; also on `SerializingProducer`, `DeserializingConsumer` and the async clients | the topic is an argument; each member of the list is one row; the method that calls `subscribe` is the handler | `registration_call` | ✅ **shipped** (`confluent-kafka.yml`; confluent-kafka 2.16.2; `scripts/probes/confluent_kafka_rules.md`; spec `docs/superpowers/specs/2026-12-27-python-kafka-sqs-design.md`; `tests/application/test_python_kafka.py`). A name the environment sets is its key, `${ORDERS_TOPIC}`. **Stated boundary:** `assign([TopicPartition("orders", 0)])` gives no row |
+| Python | aiokafka, kafka-python | `producer.send("orders", value)`, `send_and_wait`, `send_batch` outbound; `AIOKafkaConsumer("orders", …)`, `KafkaConsumer("orders", …)` and `consumer.subscribe(["orders"])` inbound | each positional argument of the constructor is a topic, one row for each (`channel_arg: all_strings`); a consumer made with none gives no row | `registration_call` | ✅ **shipped** (`aiokafka.yml`, `aiokafka-consumer.yml`, `kafka-python.yml`, `kafka-python-consumer.yml`; aiokafka 0.15.0, kafka-python 3.0.13; `scripts/probes/aiokafka_rules.md`, `scripts/probes/kafka_python_rules.md`; same spec and tests). `subscribe(pattern=…)` is one `unresolved` row. **Stated boundary:** names given as `*names` are one `unresolved` row |
 | Python | faust-streaming | `faust-streaming` `app.topic("orders")` + `@app.agent(topic)` | — | `annotation` + `registration_call` | A |
 | Rust | rdkafka | `rdkafka` `consumer.subscribe(&["topic"])`, `FutureRecord::to("topic")` | — | `registration_call` | A |
 | Swift | swift-kafka-client | `swift-server/swift-kafka-client` — a `librdkafka` wrapper with an async/await producer and an `AsyncSequence` consumer | **three years of development and no tagged release**; the tier is the detection cost, not an endorsement | `registration_call` | A |
@@ -3954,7 +3962,7 @@ one.
 | Java | AWS SDK v2 (raw) | AWS SDK v2 `SqsClient.sendMessage(SendMessageRequest)`, `…builder().queueUrl(u)` | `SendMessageRequest.builder()` root, `queueUrl`/`messageBody` steps, `build` reaches `sendMessage` | `fluent_chain` | ✅ shipped |
 | Go | aws-sdk-go-v2 | `aws-sdk-go-v2` `client.SendMessage(ctx, &sqs.SendMessageInput{QueueUrl: …})` | struct literal | `registration_call` | A |
 | TS | @aws-sdk/client-sqs | `@aws-sdk/client-sqs` v3 `client.send(new SendMessageCommand({QueueUrl}))` | **command classes are real, statically visible types** | `registration_call` | A |
-| **Python** | boto3 | **`boto3`** `boto3.client("sqs").send_message(QueueUrl=…)` | **clients synthesised at runtime from JSON service models — `send_message` is defined in no Python file** | `runtime_dynamic` | **C — ceiling is a `name_match` on the service string; `resolution: narrowed` at best** |
+| Python | boto3 | `boto3.client("sqs")` `.send_message(QueueUrl=…)`, `.send_message_batch`, `.receive_message`; a queue object from `boto3.resource("sqs")` `.Queue(url)`, `.get_queue_by_name(QueueName=…)` or `.create_queue(…)`, with `.send_message`, `.send_messages`, `.receive_messages` | the client is built at runtime, so its class comes from the types Sextant ships (`types-boto3`), chosen by the text `"sqs"`; a queue object holds its address, so the name is read from the call that made it (`channel_arg: receiver`) | `registration_call` | ✅ **shipped** (`boto3-sqs.yml`, `boto3-sqs-queue.yml`; boto3 1.45.9; `scripts/probes/boto3_sqs_rules.md`; spec `docs/superpowers/specs/2026-12-27-python-kafka-sqs-design.md`; `tests/application/test_python_sqs.py`). The path is the queue URL or the queue name, as the code gives it. **Stated boundary:** a URL that `client.get_queue_url(QueueName=…)["QueueUrl"]` gives is `unresolved` |
 | Rust | aws-sdk-rust | `aws-sdk-rust` `client.send_message().queue_url(u).send()` | — | `fluent_chain` | B |
 | Swift | Soto | `Soto`, the community AWS SDK for Swift — actively maintained, Linux/macOS/iOS | `sqs.sendMessage(.init(queueUrl: …))` | `registration_call` | B |
 | Java | Micronaut (raw AWS SDK; JMS over SQS) | Micronaut | raw AWS SDK `SqsClient.sendMessage`, the same `aws-sqs-sdk.yml` chain as row above — Micronaut ships no first-party SQS annotation | `fluent_chain` | ✅ raw SDK (`aws-sqs-sdk.yml`, pinned in a Micronaut module by `test_aws_sqs_delivered.py`). **Shipped — JMS over SQS reads as `sqs`:** `@JMSListener(SqsConfiguration.CONNECTION_FACTORY_BEAN_NAME)` (CP-21 rows 1a, 3a/3d: `value()` is the sole address-bearing attribute, and the SQS module's own bean-name constant is the literal `"sqsJmsConnectionFactory"`) reclassifies through `protocol_hint.hint_when` on both `micronaut-jms.yml` and `micronaut-jms-producer.yml`, so a listener AND a producer bound to that factory both publish `sqs` and a Spring SQS sender links with a Micronaut JMS-over-SQS listener on the shared queue name (DR-5, `micronaut-jms-over-sqs`). Pinned by `test_micronaut_jms_over_sqs_is_sqs_on_both_sides`. **Boundary:** a user-named factory bean wired to SQS in a hand-written `@Factory`, and a `value` written as a property placeholder, are both unknowable from bytecode alone and stay `jms` — only the framework's own constant is matched |
@@ -4749,7 +4757,7 @@ the concrete case that makes the projection non-identity.
 
 **Two limits belong in the product, not in a discovery by users.** Which actor an `ActorRef`
 holds is invisible to static analysis (a send is followed by its message's class instead, §7's
-2026-11-04 note), and `runtime_dynamic` boundaries — `boto3`, DRF routers,
+2026-11-04 note), and `runtime_dynamic` boundaries — DRF routers,
 `@grpc/proto-loader` — are not gaps we will close later. They are boundaries that do not exist
 statically, and the coverage report has to say so.
 

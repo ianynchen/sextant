@@ -1,0 +1,27 @@
+id: aiokafka-consumer
+displayName: aiokafka (a consumer made with its topics)
+style: single_call
+protocol: kafka
+direction: inbound
+
+# Every rule below is the library's own, measured by
+# `scripts/probes/aiokafka_rules.md` against aiokafka 0.15.0
+# as the running process reported it.
+
+detect:
+  coordinates: [aiokafka]
+
+measured:
+  - { artifact: aiokafka, versions: ["0.15.0"], identity: reported,
+      by: scripts/probes/aiokafka_rules.md }
+
+matches:
+  # RULE: Defining symbols: send, send_and_wait and send_batch on aiokafka.producer.producer.AIOKafkaProducer; __init__ and subscribe on aiokafka.consumer.consumer.AIOKafkaConsumer
+  # A catalog of its own: `<init>` belongs to every owner a catalog lists, and the producer's
+  # constructor names no topic.
+  owner: aiokafka.consumer.consumer.AIOKafkaConsumer
+  methods:
+    # RULE: AIOKafkaConsumer(*topics, ...): every positional argument is a topic, every setting a keyword
+    # RULE: AIOKafkaConsumer("orders", "audit") is subscribed to both topics with no further call
+    # RULE: AIOKafkaConsumer(group_id=...) is subscribed to nothing
+    - { name: "<init>", channel_arg: all_strings }

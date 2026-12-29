@@ -6,3 +6,4 @@ fixtures/orders-flask/
 fixtures/orders-django/
 fixtures/orders-pubsub/
 fixtures/orders-celery/
+fixtures/orders-kafka-sqs/

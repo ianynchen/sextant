@@ -1,0 +1,27 @@
+id: kafka-python
+displayName: kafka-python (send and subscribe)
+style: single_call
+protocol: kafka
+direction: outbound
+
+# Every rule below is the library's own, measured by
+# `scripts/probes/kafka_python_rules.md` against kafka-python 3.0.13
+# as the running process reported it.
+
+detect:
+  coordinates: [kafka-python]
+
+measured:
+  - { artifact: kafka-python, versions: ["3.0.13"], identity: reported,
+      by: scripts/probes/kafka_python_rules.md }
+
+matches:
+  # RULE: Defining symbols: send on kafka.producer.kafka.KafkaProducer; __init__ and subscribe on kafka.consumer.group.KafkaConsumer
+  owner: [kafka.producer.kafka.KafkaProducer, kafka.consumer.group.KafkaConsumer]
+  methods:
+    # RULE: Parameters: send(self, topic, value, key, headers, partition, timestamp_ms)
+    - { name: send, channel_arg: { arg: 0, keyword: topic } }
+    # RULE: Parameters: subscribe(self, topics, pattern, listener)
+    # RULE: subscribe(topics) reads each member of the list or tuple as a topic
+    # A call that gives `pattern=` names no topic: its row is unresolved.
+    - { name: subscribe, direction: inbound, channel_arg: { arg: 0, keyword: topics } }

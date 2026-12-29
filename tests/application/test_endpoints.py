@@ -8517,8 +8517,10 @@ def test_every_shipped_alternate_owner_is_a_distinct_resolvable_symbol():
     # and `httpx.yml` (plan 3 Task 2) and `aiohttp.yml` and `urllib3.yml` make thirteen: each names one library's module functions
     # and its client classes, the same functions under two (three) owners. `google-cloud-pubsub.yml`
     # (2026-12-02) makes fourteen: the publisher and subscriber clients. `celery-send-task.yml`
-    # (2026-12-21) makes fifteen: the app class under its definer's name.
-    assert listed == 15, f"expected fifteen catalogs with an owner list, found {listed}"
+    # (2026-12-21) makes fifteen: the app class under its definer's name. `confluent-kafka.yml`,
+    # `aiokafka.yml`, `kafka-python.yml`, `boto3-sqs.yml` and `boto3-sqs-queue.yml` (2026-12-29)
+    # make twenty: producers and consumers of one library, and one class under two type packages.
+    assert listed == 20, f"expected twenty catalogs with an owner list, found {listed}"
 
 
 def test_a_malformed_owner_is_refused_before_the_endpoints_table_is_emptied(tmp_path):

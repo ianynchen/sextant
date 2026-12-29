@@ -1,0 +1,40 @@
+id: boto3-sqs-queue
+displayName: boto3 SQS (a queue object)
+style: single_call
+protocol: sqs
+direction: outbound
+
+# Every rule below is the library's own, measured by
+# `scripts/probes/boto3_sqs_rules.md` against boto3 1.45.9
+# as the running process reported it.
+
+detect:
+  coordinates: [boto3]
+
+measured:
+  - { artifact: boto3, versions: ["1.45.9"], identity: reported,
+      by: scripts/probes/boto3_sqs_rules.md }
+
+matches:
+  # boto3 makes its clients at run time, so a call's owner is the class the type package
+  # writes: `types_boto3_sqs` (shipped with Sextant) or `mypy_boto3_sqs` (its older name).
+  owner: [types_boto3_sqs.service_resource.Queue, mypy_boto3_sqs.service_resource.Queue]
+  methods:
+    # RULE: sqs.Queue(url), by place or as url=, makes the queue at that URL; its send_message, send_messages and receive_messages go to it and are given no address
+    # RULE: sqs.get_queue_by_name(QueueName=...) and sqs.create_queue(QueueName=...) give the queue of that name
+    # The queue itself holds the address, so it is read from the call that made the queue.
+    - { name: send_message, channel_arg: receiver, channel_via: &made [
+          { owner: types_boto3_sqs.service_resource.SQSServiceResource, method: Queue,
+            arg: { arg: 0, keyword: url } },
+          { owner: types_boto3_sqs.service_resource.SQSServiceResource, method: get_queue_by_name,
+            arg: { keyword: QueueName } },
+          { owner: types_boto3_sqs.service_resource.SQSServiceResource, method: create_queue,
+            arg: { keyword: QueueName } },
+          { owner: mypy_boto3_sqs.service_resource.SQSServiceResource, method: Queue,
+            arg: { arg: 0, keyword: url } },
+          { owner: mypy_boto3_sqs.service_resource.SQSServiceResource, method: get_queue_by_name,
+            arg: { keyword: QueueName } },
+          { owner: mypy_boto3_sqs.service_resource.SQSServiceResource, method: create_queue,
+            arg: { keyword: QueueName } }] }
+    - { name: send_messages, channel_arg: receiver, channel_via: *made }
+    - { name: receive_messages, direction: inbound, channel_arg: receiver, channel_via: *made }

@@ -97,6 +97,13 @@ _NO_OVERLOADS_IN_THIS_LANGUAGE = frozenset(
         "google-cloud-pubsub-subscribe",
         "apache-beam-pubsub-read",
         "apache-beam-pubsub-write",
+        "confluent-kafka",
+        "aiokafka",
+        "aiokafka-consumer",
+        "kafka-python",
+        "kafka-python-consumer",
+        "boto3-sqs",
+        "boto3-sqs-queue",
     }
 )
 
