@@ -98,6 +98,11 @@ def test_a_consumer_made_with_topics_is_one_inbound_row_for_each(tmp_path, libra
     }
 
 
+@pytest.mark.declines("aiokafka")
+@pytest.mark.declines("aiokafka-consumer")
+@pytest.mark.declines("confluent-kafka")
+@pytest.mark.declines("kafka-python")
+@pytest.mark.declines("kafka-python-consumer")
 def test_a_class_of_the_project_with_the_same_methods_is_no_row(tmp_path, libraries):
     methods = ("produce", "produce_batch", "send", "send_and_wait", "send_batch", "subscribe")
     own = "class Own:\n    def __init__(self, *topics):\n        self.topics = topics\n" + "".join(

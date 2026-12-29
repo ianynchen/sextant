@@ -93,6 +93,8 @@ def test_a_client_and_a_queue_a_field_holds_are_read_where_they_are_made(tmp_pat
     }
 
 
+@pytest.mark.declines("boto3-sqs")
+@pytest.mark.declines("boto3-sqs-queue")
 def test_another_class_with_the_same_methods_and_another_service_are_no_rows(tmp_path, libraries):
     methods = ("send_message", "send_message_batch", "receive_message")
     methods += ("send_messages", "receive_messages")

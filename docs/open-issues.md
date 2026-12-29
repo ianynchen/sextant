@@ -666,6 +666,9 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-673 | [SEXTANT-667](https://app.plane.so/portolan/browse/SEXTANT-667/) | A value a validator of the class changes (`@field_validator("url")` returning `v.rstrip("/")`) is published as it was given at the construction. Python |
 | OI-674 | [SEXTANT-668](https://app.plane.so/portolan/browse/SEXTANT-668/) | A value written through a property setter (`a.url = v` with `@url.setter`) is not read: the store does not name the setter it runs. Python · **CLOSED 2026-12-28** (a store is the call of the setter `url=`, so the method the class writes runs) |
 | OI-675 | [SEXTANT-669](https://app.plane.so/portolan/browse/SEXTANT-669/) | A member of a plain `Enum` is read as the text it is written with where it chooses a library's overload (`w(PK.Q)` takes `Literal["q"]`). Python |
+| OI-676 | [SEXTANT-670](https://app.plane.so/portolan/browse/SEXTANT-670/) | A `@Value` constructor parameter handed to a call gives no key; a field with the same annotation does. Java and Kotlin |
+| OI-677 | [SEXTANT-671](https://app.plane.so/portolan/browse/SEXTANT-671/) | Two inbound rows of one topic from two catalogs merge, also where two methods read it: the second handler is lost. All languages |
+| OI-678 | [SEXTANT-672](https://app.plane.so/portolan/browse/SEXTANT-672/) | An SQS queue URL is split into peer and path by `aws-sqs-sdk.yml` and kept whole by the other catalogs, so a Java sender and a Python reader do not link |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |
