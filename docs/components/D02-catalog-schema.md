@@ -2215,7 +2215,7 @@ directly** — `session.createProducer(session.createQueue("raw-audit"))`'s topi
 > MORE than before: an identity entry without the descriptor its form declares matches an
 > overload whose argument 0 is something else entirely, which is a wrong address at
 > `resolved`. A row declaring it is `[{owner,
-method, arg: int | {arg?: int, keyword?: str} | "all_strings", arity?: int}]`, each form tried in the order written until
+method, arg: int | {arg?: int, keyword: str} | "all_strings", arity?: int}]`, each form tried in the order written until
 one's `owner`+`method` (and `arity`, where the form names one — the linked call's argument
 count, which tells two overloads apart; §4's `url_via` is where it was first needed) reach
 the argument's own linked call site (the same value-id join `call_wrappers` uses, §2h,

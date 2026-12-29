@@ -6297,6 +6297,57 @@ def test_a_webclient_uri_handed_the_methods_own_value_parameter_reads_its_expres
     ]
 
 
+@pytest.mark.parametrize("catalog_id", ["spring-webclient", "spring-restclient"])
+@pytest.mark.parametrize(
+    ("template", "peer", "path"),
+    [
+        ("{}/orders", None, "${svc.url}/orders"),
+        ("https://api.example.com/{}/orders", "api.example.com", "/${svc.url}/orders"),
+    ],
+    ids=["the host", "a piece of the path"],
+)
+def test_a_uri_joined_from_a_configured_field_is_its_key_and_its_text(
+    tmp_path: Path, catalog_id: str, template: str, peer: str | None, path: str
+):
+    """`web.get().uri(base + "/orders")` with `@Value("${svc.url}") String base`: every part
+    was read, so the address is whole. It lost its path when the walk read the field as its key
+    and not as a hole."""
+    shipped = replace(_shipped(catalog_id), value_annotations=(FIELD_SOURCES["value_annotation"],))
+    client, spec = (
+        (_WEBCLIENT_FQN, _WEBCLIENT_SPEC)
+        if catalog_id == "spring-webclient"
+        else (_RESTCLIENT_FQN, _RESTCLIENT_SPEC)
+    )
+    caller = _MODULE + "com/acme/http/Client#joined()."
+    get, uri, retrieve = _spring_client_chain(caller, client, spec, "get", "retrieve")
+    facts = [
+        *_annotated_field(CLIENT + "base.", "${svc.url}"),
+        _call(
+            caller,
+            "java/lang/invoke/StringConcatFactory#",
+            "makeConcatWithConstants",
+            0,
+            receiver=None,
+            result=88,
+            arguments=[CallArgument(kind="field", symbol=CLIENT + "base.")],
+            invoke_kind="static",
+        ),
+        get.model_copy(update={"ordinal": 1}),
+        uri.model_copy(
+            update={
+                "ordinal": 2,
+                "arguments": [CallArgument(kind="concat", source=88, value=template)],
+            }
+        ),
+        retrieve.model_copy(update={"ordinal": 3}),
+    ]
+    workspace = _resolve_fluent(tmp_path, facts, shipped)
+    rows = workspace.query("endpoints")
+    workspace.close()
+
+    assert [(r["peer"], r["path"], r["resolution"]) for r in rows] == [(peer, path, "resolved")]
+
+
 def test_webclient_head_and_options_start_a_request_the_way_get_does(tmp_path: Path):
     """`A-M3`, the positive half. `WebClient` declares eight request-starting
     methods (CP-12 Q1, spring-webflux 6.1.6 and 7.0.2) and the catalog declared
@@ -14975,6 +15026,14 @@ def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_part
         "/x",
         "resolved",
     )
+
+
+def test_a_host_the_code_writes_is_the_peer_of_an_address_with_a_key_after_it():
+    """Only an authority that is itself a key keeps the text whole."""
+    written = Answer(kind=EXPRESSION, value="https://api.example.com/${region}/orders")
+    assert url_of_answer(written) == ("api.example.com", "/${region}/orders", "resolved")
+    keyed = Answer(kind=EXPRESSION, value="https://${HOST}/orders")
+    assert url_of_answer(keyed) == (None, "https://${HOST}/orders", "resolved")
 
 
 def test_an_inexact_configuration_template_publishes_partial_and_the_exact_one_resolved():

@@ -36,9 +36,13 @@ here would restate those documents rather than add anything.
   gives an outbound row; `subscribe([...])`, a consumer made with its topics and `receive_message(...)` give an inbound row
   whose handler is the method that calls it. An SQS queue object (`sqs.Queue(url)`, `sqs.get_queue_by_name(...)`) is
   named by the call that made it. Not read: `assign(...)`, a URL from `get_queue_url(...)["QueueUrl"]`.
-- **A topic or queue name the deployment sets is its key, for every broker**: `${ORDERS_TOPIC}` for
+- **A topic or queue name the deployment sets is its key, where it is an argument of the call**: `${ORDERS_TOPIC}` for
   `os.environ["ORDERS_TOPIC"]`, `${orders.topic}` for a Java or Kotlin field with `@Value("${orders.topic}")`. The row was
-  `unresolved`, with no name. An address built from such a field has the key too.
+  `unresolved`, with no name. Inside a record, a message header, a lambda or a builder it is still not read (OI-679).
+- **A URL or route joined from such a value and text is read whole**: `${svc.url}/orders`, `/${API_PREFIX}users/`, `resolved`. It was `partial`, or had no
+  path.
+- **A destination or URL that is a parameter of the method gives one row for each value its callers give**, for every
+  client. It was one `unresolved` row.
 - **A topic or queue name that is one of several known values gives one row for each value**, `narrowed`, as a URL does.
   It was one `unresolved` row with no name.
 - **Catalog format:** `channel_arg: all_strings` (each positional argument is a destination), `channel_arg: receiver` (the

@@ -409,6 +409,22 @@ def test_an_f_string_of_constants_is_read_assembled(tmp_path: Path, libraries):
     ]
 
 
+def test_a_route_joined_from_a_key_and_a_text_keeps_both(tmp_path: Path, libraries):
+    """OI-571: a part the deployment sets is its key, and the text beside it stays."""
+    workspace = _resolved(
+        tmp_path,
+        libraries,
+        {
+            "settings.py": "ROOT_URLCONF = 'app.urls'\n",
+            "urls.py": "import os\nfrom django.conf import settings\nfrom django.urls import path\n"
+            "def v(request):\n    return None\n"
+            "urlpatterns = [path(settings.API_PREFIX + 'u/', v), path(os.environ['P'] + 'e/', v)]\n",
+        },
+    )
+    rows = [(row["path"], row["resolution"]) for row in workspace.query("endpoints")]
+    assert sorted(rows) == [("/${API_PREFIX}u/", "resolved"), ("/${P}e/", "resolved")]
+
+
 def test_bookwyrms_user_path_is_published_as_written(tmp_path: Path, libraries):
     """bookwyrm: `USER_PATH = rf"^user/(?P<username>{regex.USERNAME})"` and
     `rf"^user/{USER_PATH}/?$"`. The assembled text has a `^` that is not first: not exact."""
