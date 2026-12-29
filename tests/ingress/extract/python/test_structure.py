@@ -354,6 +354,36 @@ def test_pep_695_type_parameters_are_type_variables(tmp_path: Path):
     assert symbols["app/m/Box#"][0].type_parameters == [TypeParameter(name="T")]
 
 
+def test_a_literal_type_keeps_its_values(tmp_path: Path):
+    """`Literal["queue", 3]` is its values (D00 §5a `literals`): the type alone would say that
+    any `Literal` is any other. One entry that is no plain value (an enum member) leaves the
+    values out, and a type with none does not write the key."""
+    _, tree = _scan(
+        tmp_path,
+        {
+            "app/m.py": (
+                "from typing import Literal\n"
+                "from enum import Enum\n"
+                "class Color(Enum):\n    RED = 1\n"
+                "def f(kind: Literal['queue', 3, True, None], c: Literal[Color.RED], "
+                "either: Literal['a'] | Literal['b'], plain: str, held: list[Literal['a'] | None]): pass\n"
+            )
+        },
+    )
+
+    method = _symbols(tree)[f"app/m#f({DIS})."][0]
+    assert method.signature is not None
+    kind, color, either, plain, held = (one.type for one in method.signature.parameters)
+    assert kind.symbol == color.symbol == "typing/Literal#"
+    assert kind.literals == ["queue", 3, True, None]
+    assert TypeRef.model_validate_json(kind.model_dump_json()).literals == ["queue", 3, True, None]
+    assert color.literals is None
+    assert [one.literals for one in either.arguments] == [["a"], ["b"]]
+    assert "literals" not in plain.model_dump(mode="json")
+    # A type argument keeps none: `list[Literal['a']]` and `list[Literal['b']]` are one class.
+    assert held.arguments[0].symbol == "typing/Literal#" and held.arguments[0].literals is None
+
+
 def test_a_written_annotation_the_file_cannot_name_is_not_any(tmp_path: Path):
     """An annotation the file writes and does not bind keeps its written text; it is not
     the `typing/Any#` an unannotated parameter has, and it names no type."""

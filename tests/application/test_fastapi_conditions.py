@@ -140,9 +140,9 @@ def test_routes_under_a_not_evaluated_include_inherit_it(tmp_path: Path, librari
         libraries,
         {
             "orders.py": "from fastapi import APIRouter\nrouter = APIRouter()\n"
-            + "@router.get('/x')\ndef x() -> str:\n    return ''\n",
+            "@router.get('/x')\ndef x() -> str:\n    return ''\n",
             "debug.py": "from fastapi import APIRouter\nrouter = APIRouter()\n"
-            + "@router.get('/y')\ndef y() -> str:\n    return ''\n",
+            "@router.get('/y')\ndef y() -> str:\n    return ''\n",
             "main.py": _APP
             + _SETTINGS
             + "from app import debug, orders\n"

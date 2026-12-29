@@ -86,3 +86,15 @@ def union_of(members: list[TypeRef | None]) -> TypeRef | None:
     return TypeRef(
         symbol=UNION, arguments=rest, nullable=nullable, nullable_resolution=NULLABILITY_RESOLVED
     )
+
+
+def as_argument(typed: TypeRef) -> TypeRef:
+    """`typed` as a type argument (`E[Literal["a"]]`), where it keeps no `literals`: the values
+    choose an overload by the parameter's own type, and two types that differ in the values
+    of an argument alone are one class, which every reader compares whole."""
+    if typed.symbol == UNION and any(one.literals for one in typed.arguments):
+        members: list[TypeRef | None] = [as_argument(one) for one in typed.arguments]
+        return (
+            union_of([*members, known(NONE, nullable=True)] if typed.nullable else members) or typed
+        )
+    return typed.model_copy(update={"literals": None}) if typed.literals else typed

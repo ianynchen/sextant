@@ -64,7 +64,7 @@ after the facts is the existing one, extended where Python needs it.
   are read only under the existing `extract_libraries` opt-in.
 - **Types a library does not write.** Django and others write no annotations. Their types come
   from type files (PEP 561): the project's own installed stub package first, then the types in
-  the library, then the copy in Sextant (`django-stubs`, 3 MB; typeshed's `stubs`). The library's
+  the library, then the copy in Sextant (`django-stubs`, 3 MB; `types-boto3` with SQS, 0.8 MB; typeshed's `stubs`). The library's
   source still says what exists; a type file only adds types. So `Check.objects.get(pk=1).flip()`
   reaches `Check#flip`, through managers, querysets, foreign keys and many-to-many fields. Not
   read yet, because no type file states it: a relation named by a text (`ForeignKey("User")`), a

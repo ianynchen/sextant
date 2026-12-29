@@ -336,7 +336,7 @@ def test_a_value_written_through_many_objects_is_read_or_said_unknown(
     chain = "".join(
         f"class C{at}:\n    pass\ndef put{at}(to, value):\n    to.a{at} = value\n"
         f"X{at} = C{at}()\n"
-        + f"put{at}(X{at}, {f'X{at - 1}.a{at - 1}' if at else repr('http://a/x')})\n"
+        f"put{at}(X{at}, {f'X{at - 1}.a{at - 1}' if at else repr('http://a/x')})\n"
         for at in range(links + 1)
     )
     program = chain + _calls(last=f"X{links}.a{links}")

@@ -88,6 +88,48 @@ def test_a_topic_read_from_the_environment_is_never_resolved(tmp_path, libraries
     assert rows == [("outbound", None, "app/main#send", "unresolved")]
 
 
+_SENDER = (
+    "class Mixin:\n    def {method}(self):\n        return 1\n"
+    "class Own({parents}):\n"
+    f"    def send(self):\n        super().publish('{_TOPIC}', b'x')\n"
+)
+
+
+@pytest.mark.parametrize(
+    "parents",
+    ["pubsub_v1.PublisherClient", "Mixin, pubsub_v1.PublisherClient"],
+    ids=["one parent", "past a mixin"],
+)
+def test_a_super_call_is_the_library_call(tmp_path, libraries, parents):
+    """`super().publish(t)` runs the first parent that has `publish`: a mixin before the client
+    that has none does not hide it."""
+    body = _IMPORT + _SENDER.replace("{method}", "log").replace("{parents}", parents)
+    assert _rows(tmp_path, libraries, body) == [
+        ("outbound", _TOPIC, "app/main/Own#send", "resolved")
+    ]
+
+
+def test_a_super_call_a_mixin_answers_is_no_library_call(tmp_path, libraries):
+    body = _IMPORT + _SENDER.replace("{method}", "publish").replace(
+        "{parents}", "Mixin, pubsub_v1.PublisherClient"
+    )
+    assert _rows(tmp_path, libraries, body) == []
+
+
+def test_a_super_call_of_a_mixin_is_the_library_call_of_the_class_it_is_mixed_in(
+    tmp_path, libraries
+):
+    """The mixin has no library parent; the class it is mixed in puts the client after it."""
+    body = (
+        _IMPORT
+        + f"class Mixin:\n    def send(self):\n        super().publish('{_TOPIC}', b'x')\n"
+        + "class Own(Mixin, pubsub_v1.PublisherClient):\n    pass\n"
+    )
+    assert _rows(tmp_path, libraries, body) == [
+        ("outbound", _TOPIC, "app/main/Mixin#send", "resolved")
+    ]
+
+
 def test_a_topic_built_by_topic_path_is_its_second_argument(tmp_path, libraries):
     """`topic_path` is declared on the library's base class and called through the subclass
     `PublisherClient`: the walk finds the producer by the call match's rule (spec §4a)."""

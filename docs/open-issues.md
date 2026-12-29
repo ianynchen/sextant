@@ -665,6 +665,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-672 | [SEXTANT-666](https://app.plane.so/portolan/browse/SEXTANT-666/) | A positional argument of a constructor the code does not write (`Config("http://p/x")` of a dataclass) gives no field value; a keyword does. Python |
 | OI-673 | [SEXTANT-667](https://app.plane.so/portolan/browse/SEXTANT-667/) | A value a validator of the class changes (`@field_validator("url")` returning `v.rstrip("/")`) is published as it was given at the construction. Python |
 | OI-674 | [SEXTANT-668](https://app.plane.so/portolan/browse/SEXTANT-668/) | A value written through a property setter (`a.url = v` with `@url.setter`) is not read: the store does not name the setter it runs. Python · **CLOSED 2026-12-28** (a store is the call of the setter `url=`, so the method the class writes runs) |
+| OI-675 | [SEXTANT-669](https://app.plane.so/portolan/browse/SEXTANT-669/) | A member of a plain `Enum` is read as the text it is written with where it chooses a library's overload (`w(PK.Q)` takes `Literal["q"]`). Python |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |
