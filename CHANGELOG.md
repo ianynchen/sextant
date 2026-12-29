@@ -241,6 +241,10 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **A class with a library parent no longer gives a second, unresolved row for a field it fills itself.** For
+  `class Client(ABC)` with `self.url = "http://a/x"` in its constructor, the parent was listed as one more
+  possible writer of `url`. It is one only for a field that no class of the project gives a value from the
+  beginning (in its constructor, its class body or as a declared field).
 - **A value an object holds is read in Python as in Java.** `requests.get(CFG.url)` gave no address where
   `config.getUrl()` gave one, and with `url: str` written in the class it gave the value of every object of the
   class, each `resolved`. One rule now reads both: the value is the one that object holds. Its constructor writes

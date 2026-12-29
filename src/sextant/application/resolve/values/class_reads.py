@@ -231,6 +231,23 @@ class ClassReads:
             if self._class_values(name, frozenset((one,))) == {owner}
         )
 
+    def _begins_with(self, type_: str, name: str) -> bool:
+        """Whether code read here gives every object of `type_` a value for `name` from the
+        beginning: a constructor, written or generated, or a class body. A class nothing here
+        builds, with a class below it, has no object of its own."""
+        dispatch = self._dispatch
+        if dispatch is None:
+            return False
+        if type_ not in self._constructed and dispatch.subtypes.get(type_):
+            return True
+        return (
+            self._shadowed(type_, name)
+            or bool(self._class_values(name, frozenset((type_,))))
+            or any(
+                each + name in self._writes.instance_fields for each in dispatch.lookup_order(type_)
+            )
+        )
+
     def _shadowed(self, type_: str, name: str) -> bool:
         """Whether every object of `type_` holds `name` itself: the constructor its lookup
         order runs, or one that constructor's `super().__init__(...)` runs (each on every path: under no test or in both arms of one), writes it."""
@@ -407,7 +424,8 @@ class ClassReads:
         the writes of the same name on every type in the lookup order of `C` and of each of
         its subtypes: `C`, its ancestors, its subtypes, and their other parents. Several are a
         closed list, one answer each. A type in one of those orders that was not read (a
-        library parent, `parents_unread`) may write it as well: `external` beside them.
+        library parent, `parents_unread`) may write it as well: `external` beside them, but for
+        an object that begins with a value code read here gives it (`_begins_with`).
 
         Only for a `c3` module, and only for a field of a class: javac names the field a JVM
         read resolves to, and a module-level name has no other class. Everywhere else, the
@@ -428,7 +446,10 @@ class ClassReads:
                 for each in dispatch.lookup_order(type_):
                     if each != dispatch.root:
                         types[each] = None
-                beyond = beyond or dispatch.order_boundary(type_) is not None
+                beyond = beyond or (
+                    dispatch.order_boundary(type_) is not None
+                    and not self._begins_with(type_, name)
+                )
             found = (tuple(type_ + name for type_ in types), beyond)
         self._namespaces[symbol] = found
         return found
