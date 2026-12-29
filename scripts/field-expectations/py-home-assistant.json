@@ -11,7 +11,7 @@
       "http": 193
     },
     "outbound": {
-      "http": 186
+      "http": 192
     }
   },
   "routes": {
@@ -225,6 +225,7 @@
       "(unresolved) /api2/projects/3420425759f6d6d241f598.13594006/translations",
       "(unresolved) /api2/projects/3420425759f6d6d241f598.13594006/{path}",
       "(unresolved) <host>/{}",
+      "DELETE (unresolved)",
       "DELETE /v1/access_tokens/{}",
       "DELETE <host>/airplay_devices",
       "DELETE <host>/mute",
@@ -237,6 +238,10 @@
       "DELETE <host>/shuffle",
       "DELETE <host>/stop",
       "DELETE <host>/volume",
+      "GET (unresolved)",
+      "GET (unresolved)",
+      "GET (unresolved)",
+      "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
@@ -363,7 +368,6 @@
       "POST (unresolved)",
       "POST (unresolved)",
       "POST (unresolved)",
-      "POST (unresolved)",
       "POST /",
       "POST /JNAP/",
       "POST /api",
@@ -375,6 +379,7 @@
       "POST /hooks/sendMessage/{}",
       "POST /o/oauth2/token",
       "POST /oauth/token",
+      "POST /oauth2/token",
       "POST /push",
       "POST /token",
       "POST /v1",
@@ -385,6 +390,7 @@
       "POST /v2/checkins/add",
       "POST /v3/sms/send",
       "POST /v3/voice/send",
+      "PUT (unresolved)",
       "PUT /v1/scenes/scene_id:{}/activate",
       "PUT <host>/airplay_devices",
       "PUT <host>/mute",
