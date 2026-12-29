@@ -670,6 +670,7 @@ nowhere is the `detect.coordinates` defect and stays an issue.
 | OI-677 | [SEXTANT-671](https://app.plane.so/portolan/browse/SEXTANT-671/) | Two inbound rows of one topic from two catalogs merge, also where two methods read it: the second handler is lost. All languages |
 | OI-678 | [SEXTANT-672](https://app.plane.so/portolan/browse/SEXTANT-672/) | An SQS queue URL is split into peer and path by `aws-sqs-sdk.yml` and kept whole by the other catalogs, so a Java sender and a Python reader do not link |
 | OI-679 | [SEXTANT-673](https://app.plane.so/portolan/browse/SEXTANT-673/) | A configured topic or queue name inside a record, a message header, a lambda, a builder or an exchange and key pair gives no key; as an argument of the call it does. Java and Kotlin |
+| OI-680 | [SEXTANT-674](https://app.plane.so/portolan/browse/SEXTANT-674/) | Two overridden methods called on one `self` are not read as methods of one class, so a value of subclass A goes into a base method A does not use: 1 wrong row in py-bookwyrm (`GET libris.kb.se /bib/{}`) |
 | GAP-1 | [SEXTANT-179](https://app.plane.so/portolan/browse/SEXTANT-179/) | functional routing's BUILDER form is unread, on both stacks · 0 of 20, twice |
 | GAP-2 | [SEXTANT-180](https://app.plane.so/portolan/browse/SEXTANT-180/) | the linking tier does not exist · FR-8, M05, M06 |
 | GAP-3 | [SEXTANT-181](https://app.plane.so/portolan/browse/SEXTANT-181/) | the async SQS client is read for one call · 1 of 28 |

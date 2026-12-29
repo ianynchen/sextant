@@ -677,7 +677,8 @@ def test_a_parameter_written_under_a_test_a_caller_passes_a_value_for_is_read(tm
 
 def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libraries):
     """One caller passes a written topic (the test is decided true), one passes a value the
-    code does not write (not decided): both rows stay, each on its own path."""
+    deployment sets (not decided, so its key is one of two values): both rows stay, each on
+    its own path."""
     body = (
         _IMPORT
         + _UNDER_A_TEST
@@ -690,7 +691,7 @@ def test_a_parameter_written_under_a_test_keeps_each_callers_path(tmp_path, libr
         for row in workspace.query("endpoints")
         if row["catalog_id"] == "google-cloud-pubsub"
     )
-    assert rows == [("", "unresolved"), (_TOPIC, "resolved")]
+    assert rows == [("${T}", "narrowed"), (_TOPIC, "resolved")]
 
 
 def test_writes_under_two_unrelated_tests_do_not_shadow_the_class_attribute(tmp_path, libraries):
