@@ -119,8 +119,13 @@ class WrittenResults:
         if not self._walk.reader.declared_types:
             return ()
         found = [
-            (path, self.declared_answers(one, owner, None, arguments=arguments, on_class=on_class))
-            for path, one in self._with_values(site, row, owner, trail, frames, arguments)
+            (
+                path,
+                self.declared_answers(
+                    one, owner, None, arguments=arguments, on_class=on_class, values=values
+                ),
+            )
+            for path, one, values in self._with_values(site, row, owner, trail, frames, arguments)
         ]
         if not any(answers for _, answers in found):
             return ()
@@ -135,19 +140,20 @@ class WrittenResults:
         trail: Trail,
         frames: "Frames",
         arguments: tuple[str, ...],
-    ) -> list[tuple[Trail, Mapping[str, Any]]]:
+    ) -> list[tuple[Trail, Mapping[str, Any], tuple[str, ...]]]:
         """The call `row` on each path to the values that choose its overload, with each value
-        written in it as the call itself would write it."""
-        calls = [(trail, row)]
+        written in it as the call itself would write it, and those values."""
+        calls: list[tuple[Trail, Mapping[str, Any], tuple[str, ...]]] = [(trail, row, ())]
         for at in self._asked.get(
             (*site, row["name"], owner, arguments),
             self._walk.deps,
             lambda: (self._asked_values(row, owner, arguments), True),
         ):
             calls = [
-                (beyond, _written_in(called, at, answer))
-                for path, called in calls
+                (beyond, one, (*values, repr(one["arguments"][at])))
+                for path, called, values in calls
                 for beyond, answer in self._walk.resolve((SLOT, *site, at), path, frames)
+                for one in (_written_in(called, at, answer),)
             ]
         return calls
 
@@ -241,6 +247,7 @@ class WrittenResults:
         *,
         arguments: tuple[str, ...] = (),
         on_class: bool = False,
+        values: tuple[str, ...] = (),
     ) -> tuple[Answer, ...]:
         """The types a call's result is DECLARED to be, for the type reader: what `body`
         (the method a return path came from, `callee` with its coordinates) declares, its
@@ -251,13 +258,11 @@ class WrittenResults:
         own type variables are filled by the receiver's type `arguments` (A12, `mapped`), and in a
         call on the class itself (`on_class`) by the call's arguments, as a function's own; a
         library method written as overloads that return different types takes the one the
-        call's arguments choose (`Overloads`)."""
+        call's arguments choose (`Overloads`). `values` are those `called` wrote in `row`."""
         if not self._walk.reader.declared_types or self._index.dispatch is None:
             return ()
         site = (row["caller"], row["ordinal"], row["name"])
-        # The values too: `called` writes those of one path in the call.
-        given = json.dumps(row.get("arguments"), default=str)
-        key = (*site, given, owner, body, callee, arguments, on_class)
+        key = (*site, values, owner, body, callee, arguments, on_class)
         return self._typed.get(
             key,
             self._walk.deps,
