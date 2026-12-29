@@ -115,6 +115,16 @@ def test_an_empty_text_a_caller_gives_is_no_address(tmp_path, libraries):
     assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
 
 
+def test_an_empty_and_an_unread_address_of_one_call_are_one_row(tmp_path, libraries):
+    program = (
+        "def send(url):\n    requests.get(url)\n"
+        "def none():\n    send('')\n"
+        "def unread(given):\n    send(given.url)\n"
+        "def one():\n    send('http://one/x')\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
+
+
 def test_an_empty_text_is_an_address_only_where_the_client_holds_a_base(tmp_path, libraries):
     given = (
         "import httpx\n"

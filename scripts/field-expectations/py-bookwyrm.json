@@ -5,14 +5,14 @@
   "build": "none",
   "environment": "`build` is `none` on purpose. The `.venv` in the clone is the environment every number of plan 2026-11-23 was measured in, and `scripts/field_check.py` cannot rebuild it: `uv sync --frozen --no-install-project` installs the default dependency groups, which for bookwyrm is `dev` only: its runtime dependencies are all in the group `main`, so Django would not be installed. The environment is `uv sync --frozen --no-install-project --only-group main` with the untracked `uv.lock` uv generated from the tracked `pyproject.toml` (Python 3.13.14, Django 5.2.17; this command reports no change on the existing `.venv`). On a clone without that `.venv` the third-party imports are not followed and the counts are different.",
   "oracle": "Django's own resolver, walked by tests/e2e/django_oracle.py in this clone's environment (the controller's run for plan 2026-11-23-python-django-redesign; the walk also calls each view to find its allowed methods). The oracle file itself is a scratch file and is not kept in the repository; the numbers below are the compare of 2026-11-24 (Task 10). ",
-  "notes": "Compared row by row with Django's resolver on 2026-11-24: 535 (method, route) pairs Django serves. A (resolved, same method, path and handler): 791 rows (375 Django pairs). B (resolved and wrong): 0. E (resolved at a path Django does not serve): 0. Not resolved at a served route: 15 (8 view objects `RssFeed()`-style instances, handler not named; 7 with a `handler_pass_through` question), 2 any-method rows doubted (`unsafe_embed_list` hands its request to a class view), 19 regex routes compared as text. D (served, no row): 117: 93 Django admin, 19 `oauth2_provider.urls` (a library URL module adds nothing), 5 regex routes whose rows are among the 19 regex rows but whose text holds a part not read (`STATUS_TYPES_STRING`, a `\"|\".join(...)`, shown as a hole; a `.format` operand, shown as `{}`), so the text compare does not match them. Questions: handler_pass_through 7. 9 outbound rows. Cold analyze 9.5 s (scan 4.5 s, resolve 3.8 s), median of three, 2026-11-24.",
+  "notes": "Compared row by row with Django's resolver on 2026-11-24: 535 (method, route) pairs Django serves. A (resolved, same method, path and handler): 791 rows (375 Django pairs). B (resolved and wrong): 0. E (resolved at a path Django does not serve): 0. Not resolved at a served route: 15 (8 view objects `RssFeed()`-style instances, handler not named; 7 with a `handler_pass_through` question), 2 any-method rows doubted (`unsafe_embed_list` hands its request to a class view), 19 regex routes compared as text. D (served, no row): 117: 93 Django admin, 19 `oauth2_provider.urls` (a library URL module adds nothing), 5 regex routes whose rows are among the 19 regex rows but whose text holds a part not read (`STATUS_TYPES_STRING`, a `\"|\".join(...)`, shown as a hole; a `.format` operand, shown as `{}`), so the text compare does not match them. Questions: handler_pass_through 7. 9 outbound rows. Cold analyze 9.5 s (scan 4.5 s, resolve 3.8 s), median of three, 2026-11-24. outbound 2026-12-29 (Python Kafka and SQS): a call whose address or verb is a parameter gives one row for each value its callers give, and a topic or address the deployment sets is its key. Each changed row was read in the source. One new row is wrong and logged: `GET /bib/{}` is never sent (OI-680).",
   "endpoints": {
     "inbound": {
       "celery": 53,
       "http": 845
     },
     "outbound": {
-      "http": 9
+      "http": 20
     }
   },
   "routes": {
@@ -917,12 +917,23 @@
       "celery bookwyrm.views.inbox.activity_task"
     ],
     "outbound": [
+      "GET ${RELEASE_API:-https://api.github.com/repos/bookwyrm-social/bookwyrm/releases/latest}",
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
+      "GET /.well-known/nodeinfo",
+      "GET /.well-known/webfinger",
+      "GET /api/v1/search",
+      "GET /bib/{}",
       "GET /export_rangemessage.xml",
       "GET /sru/",
+      "GET <host>",
+      "GET <host>/api/data",
+      "GET <host>/works/{olkey}/editions.json",
+      "GET <host>{}&type=Author",
+      "GET <host>{}.json",
+      "GET <host>{}/editions.json",
       "HEAD <host>://{}",
       "POST (unresolved)",
       "POST /api/v2/highlights/"

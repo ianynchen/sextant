@@ -310,7 +310,8 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
             )
         ]
     if addressed.walked_pairs is not None:
-        minted = [(row_verb, stated_address(destination)) for row_verb, destination in minted]
+        stated = ((row_verb, stated_address(destination)) for row_verb, destination in minted)
+        minted = list(dict.fromkeys(stated))
     _write_rows(
         per_run,
         matched,
