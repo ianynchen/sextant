@@ -21,6 +21,7 @@ from sextant.application.resolve.engines.single_call.destination import (
     declaring_type,
     destinations_of,
     sent_to,
+    stated_address,
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.engines.single_call.words import (
@@ -308,6 +309,8 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
                 minted, addressed.walked_inexact or [False] * len(minted), strict=True
             )
         ]
+    if addressed.walked_pairs is not None:
+        minted = [(row_verb, stated_address(destination)) for row_verb, destination in minted]
     _write_rows(
         per_run,
         matched,

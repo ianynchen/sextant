@@ -115,6 +115,20 @@ def test_an_empty_text_a_caller_gives_is_no_address(tmp_path, libraries):
     assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
 
 
+def test_an_empty_text_is_an_address_only_where_the_client_holds_a_base(tmp_path, libraries):
+    given = (
+        "import httpx\n"
+        "def send(verb, url):\n    client = httpx.Client({})\n    client.request(verb, url)\n"
+        "def one(new):\n    verb = 'GET'\n    if new():\n        verb = 'PUT'\n"
+        "    send(verb, '')\n"
+    )
+    bare = _addresses(tmp_path / "bare", libraries, given.format(""))
+    assert bare == {"send": ["unresolved", "unresolved"]}
+    fixed = given.format("base_url='http://base/x'").replace("send(verb, '')", "send('GET', '')")
+    based = _addresses(tmp_path / "based", libraries, fixed)
+    assert based == {"send": ["base/x/ resolved"]}
+
+
 def test_an_empty_text_keeps_the_verb_its_caller_gives(tmp_path, libraries):
     program = (
         "import os\nimport requests\n"

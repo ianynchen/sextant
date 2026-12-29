@@ -65,6 +65,17 @@ _UNRESOLVED = "unresolved"
 _MERGE = "merge"
 
 
+def stated_address(
+    destination: tuple[str | None, str | None, str],
+) -> tuple[str | None, str | None, str]:
+    """`destination`, or no address where a caller gives an empty text and no client base is
+    joined to it (`return ""` for "no URL"). `partial` is a text with a host read in part
+    (`http://h:80{path}`), never an empty one."""
+    if destination[:2] == (None, "") and destination[2] != str(Resolution.PARTIAL):
+        return None, None, str(Resolution.UNRESOLVED)
+    return destination
+
+
 def _channel_declared(method: MethodRow) -> bool:
     """Whether this row's destination is a CHANNEL — an opaque identity kept
     whole — rather than a URL for CP-2's peer/path split.
@@ -77,14 +88,6 @@ def _channel_declared(method: MethodRow) -> bool:
     return method.channel_arg is not None or any(
         step.channel_arg is not None for step in method.lambda_steps
     )
-
-
-_NO_ADDRESS = (None, None, str(Resolution.UNRESOLVED))
-# `partial` is a text with a host read in part (`http://h:80{path}`), never an empty one.
-_EMPTY_TEXTS = (
-    (None, "", str(Resolution.RESOLVED)),
-    (None, "", str(Resolution.NARROWED)),
-)
 
 
 def sent_to(
@@ -840,12 +843,6 @@ def _walked_destinations(
             )
             for row_verb, found, narrowed, inexact in answered
         ]
-        if per_run.words.client_base is None and not _channel_declared(matched.method):
-            # An empty text with no base to join is no address (`return ""` for "no URL").
-            walked_pairs = [
-                (row_verb, _NO_ADDRESS if found in _EMPTY_TEXTS else found)
-                for row_verb, found in walked_pairs
-            ]
         walked_inexact = [inexact for *_, inexact in answered]
         # **Each path is a row of its own** (design 2026-12-03 §4c.1; "enumerable is
         # exact"): where the walk reads no address for one, its row is the one the literal
