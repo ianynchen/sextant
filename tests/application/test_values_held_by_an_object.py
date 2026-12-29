@@ -136,6 +136,19 @@ def test_a_host_read_in_part_is_not_an_empty_text(tmp_path, libraries):
     assert _addresses(tmp_path, libraries, program) == {"send": ["partial"]}
 
 
+def test_one_verb_and_address_two_callers_give_is_one_row(tmp_path, libraries):
+    """One caller writes the verb, one chooses it: the row of `GET` is one, at the stronger word."""
+    program = (
+        "import requests\n"
+        "def send(verb, url):\n    requests.request(verb, url)\n"
+        "def one():\n    send('GET', 'http://one/x')\n"
+        "def two(new):\n    verb = 'GET'\n    if new():\n        verb = 'PUT'\n"
+        "    send(verb, 'http://one/x')\n"
+    )
+    rows = _outbound(tmp_path, libraries, program)
+    assert sorted((row[0], row[4]) for row in rows) == [("GET", "resolved"), ("PUT", "narrowed")]
+
+
 def test_a_class_attribute_is_the_one_of_the_objects_class(tmp_path, libraries):
     program = (
         "class High:\n    url = 'http://high/x'\nclass Low(High):\n    url = 'http://low/x'\n"
