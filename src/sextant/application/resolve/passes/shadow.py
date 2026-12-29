@@ -162,7 +162,7 @@ answer beside that one for no reader who has asked.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -482,7 +482,13 @@ def _every_identity(catalogs: Sequence[Catalog]) -> list[dict[str, Any]]:
     seen: set[tuple[tuple[str, Any], ...]] = set()
     for catalog in catalogs:
         for entry in catalog.value_model:
-            key = tuple(sorted((name, value) for name, value in entry.items() if name != "by"))
+            key = tuple(
+                sorted(
+                    (name, tuple(sorted(value.items())) if isinstance(value, Mapping) else value)
+                    for name, value in entry.items()
+                    if name != "by"
+                )
+            )
             if key not in seen:
                 seen.add(key)
                 found.append(entry)

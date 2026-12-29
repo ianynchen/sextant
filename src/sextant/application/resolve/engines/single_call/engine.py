@@ -21,6 +21,7 @@ from sextant.application.resolve.engines.single_call.destination import (
     declaring_type,
     destinations_of,
     sent_to,
+    stated_address,
 )
 from sextant.application.resolve.engines.single_call.tables import start_run
 from sextant.application.resolve.engines.single_call.words import (
@@ -308,6 +309,9 @@ def _mint(per_run: SingleCallRun, matched: Matched, addressed: Destinations) -> 
                 minted, addressed.walked_inexact or [False] * len(minted), strict=True
             )
         ]
+    if addressed.walked_pairs is not None:
+        stated = ((row_verb, stated_address(destination)) for row_verb, destination in minted)
+        minted = list(dict.fromkeys(stated))
     _write_rows(
         per_run,
         matched,
@@ -433,7 +437,7 @@ def _write_rows(
             "path_kind": None,
             "method_kind": None,
         }
-        if path is not None and (matched.verb is not None or matched.method.verbless):
+        if path is not None and (row_verb is not None or matched.method.verbless):
             # F5 §6.1 rule 1 (W27 fix): `caller` and `peer` are IN the key. Without
             # them `seen` spans the whole module, so a second caller reaching one
             # path was dropped outright — measured on a two-caller probe, two hosts
@@ -497,7 +501,7 @@ def _write_rows(
                 }
             )
         per_run.rows.append(row)
-        if path is not None and (matched.verb is not None or matched.method.verbless):
+        if path is not None and (row_verb is not None or matched.method.verbless):
             per_run.seen[key] = row
 
 

@@ -875,8 +875,8 @@ def test_a_path_chosen_by_a_test_is_one_row_per_arm(tmp_path: Path, libraries):
 def test_a_module_whose_only_test_chooses_a_path_states_it(tmp_path: Path, libraries):
     """Ruling R18 (b): the module's only test is the one `p or '/x'` makes. Its conditions are
     still read: each row is the arm's path under the arm's test, never a row said to exist with
-    no condition. The environment read's arm is a path not read (`None`, `unresolved`, as
-    `add_api_route(os.environ.get('P'), h)` gives); `/x` is `resolved`."""
+    no condition. The environment read's arm is its key, `${P}`; `/x` is
+    `resolved`."""
     workspace = _resolved(
         tmp_path,
         libraries,
@@ -890,11 +890,11 @@ def test_a_module_whose_only_test_chooses_a_path_states_it(tmp_path: Path, libra
     )
 
     assert [(row[0], row[1], row[3]) for row in _rows(workspace)] == [
-        ("GET", None, "unresolved"),
+        ("GET", "${P}", "resolved"),
         ("GET", "/x", "resolved"),
     ]
     assert _existence(workspace) == {
-        ("GET", None): [_open(0, "p")],
+        ("GET", "${P}"): [_open(0, "p")],
         ("GET", "/x"): [_open(0, "p", holds=False)],
     }
 

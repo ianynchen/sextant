@@ -32,6 +32,21 @@ here would restate those documents rather than add anything.
 
 ### Added
 
+- **Python Kafka and SQS are read** (confluent-kafka 2.16.2, aiokafka 0.15.0, kafka-python 3.0.13, boto3 1.45.9). A send
+  gives an outbound row; `subscribe([...])`, a consumer made with its topics and `receive_message(...)` give an inbound row
+  whose handler is the method that calls it. An SQS queue object (`sqs.Queue(url)`, `sqs.get_queue_by_name(...)`) is
+  named by the call that made it. Not read: `assign(...)`, a URL from `get_queue_url(...)["QueueUrl"]`.
+- **A topic or queue name the deployment sets is its key, where it is an argument of the call**: `${ORDERS_TOPIC}` for
+  `os.environ["ORDERS_TOPIC"]`, `${orders.topic}` for a Java or Kotlin field with `@Value("${orders.topic}")`. The row was
+  `unresolved`, with no name. Inside a record, a message header, a lambda or a builder it is still not read (OI-679).
+- **A URL or route joined from such a value and text is read whole**: `${svc.url}/orders`, `/${API_PREFIX}users/`, `resolved`. It was `partial`, or had no
+  path.
+- **A destination or URL that is a parameter of the method gives one row for each value its callers give**, for every
+  client. It was one `unresolved` row.
+- **A topic or queue name that is one of several known values gives one row for each value**, `narrowed`, as a URL does.
+  It was one `unresolved` row with no name.
+- **Catalog format:** `channel_arg: all_strings` (each positional argument is a destination), `channel_arg: receiver` (the
+  object the call is made on holds it; with `channel_via`), and `{arg, keyword}` in the `arg` of a `channel_via` entry.
 - **The value of an argument chooses the class a Python call gives,** where the library writes one overload for
   each value (`client("sqs")` gives an SQS client, `client("s3")` an S3 client). The value is read as every value is:
   a constant, a field, a parameter with its callers. The types of boto3 and its SQS client come with Sextant, for a

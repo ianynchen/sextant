@@ -2081,6 +2081,13 @@ rule: `[{arg: 0, keyword: topic}, {arg: 1, keyword: subscription}]` takes the fi
 writes, as Beam's `ReadFromPubSub` takes a topic or a subscription. A call writing none has no
 argument and the row is `unresolved`, not dropped. A list beside `channel_via` or `address_arg_2`
 on one row is refused at load.
+**`channel_arg: all_strings`** (ruled 2026-12-28, D4) reads each positional argument of the call as
+a destination of its own: `KafkaConsumer("orders", "audit")` gives two rows, and a call with no
+positional argument gives none. An argument that is a list is one destination for each member, as
+a single `channel_arg` is. Refused at load beside `channel_via`, `address_arg_2` or `address_parts`.
+**`channel_arg: receiver`** (ruled 2026-12-28, D4) is for a call on an object that holds its own
+destination: `queue.send_message(...)`. It needs a `channel_via` on the same row: the entry names the
+call that makes the object, and which argument of that call is the destination.
 `body_arg` and
 `response_arg` are optional: `getForObject` has no request body, and a `void`-returning
 call has no response to root.
@@ -2208,12 +2215,12 @@ directly** — `session.createProducer(session.createQueue("raw-audit"))`'s topi
 > MORE than before: an identity entry without the descriptor its form declares matches an
 > overload whose argument 0 is something else entirely, which is a wrong address at
 > `resolved`. A row declaring it is `[{owner,
-method, arg: int | "all_strings", arity?: int}]`, each form tried in the order written until
+method, arg: int | {arg?: int, keyword: str} | "all_strings", arity?: int}]`, each form tried in the order written until
 one's `owner`+`method` (and `arity`, where the form names one — the linked call's argument
 count, which tells two overloads apart; §4's `url_via` is where it was first needed) reach
 the argument's own linked call site (the same value-id join `call_wrappers` uses, §2h,
 generalised to any named method rather than only `<init>`); `arg`
-an integer reads that one position off the linked call, verbatim, and `arg: "all_strings"`
+an integer or a `{arg, keyword}` slot reads that one argument off the linked call, verbatim, and `arg: "all_strings"`
 reads every one of its string-kind positional arguments as its own resolved tuple — one row
 per element, plus one trailing unresolved tuple if any element failed to resolve, never a
 per-element guess. **The ladder tries the literal argument FIRST, `channel_via` only as a

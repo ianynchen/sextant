@@ -309,10 +309,10 @@
       "PUT /api/users/{item_id}"
     ],
     "outbound": [
-      "(unresolved) (unresolved)",
       "DELETE /api/v2/projects/451976/approvals",
       "GET (unresolved)",
       "GET (unresolved)",
+      "GET /api/recipes",
       "GET /api/recipes/{}",
       "GET /api/v2/projects",
       "GET /api/v2/projects/451976",
@@ -326,5 +326,6 @@
       "POST <host>/v1",
       "PUT /api/recipes/{}"
     ]
-  }
+  },
+  "notes": "outbound 2026-12-29 (Python Kafka and SQS): a call whose address or verb is a parameter gives one row for each value its callers give, and a topic or address the deployment sets is its key. Each changed row was read in the source."
 }

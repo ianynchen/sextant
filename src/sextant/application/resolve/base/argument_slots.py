@@ -67,6 +67,13 @@ UNPACKED_SLOT = -2
 UNPACKED_DETAIL = "the argument may come from an unpacked `*`/`**` value"
 
 
+# The reference of a value that no argument is: the object the call is made on (approved
+# 2026-12-28, D4).
+ON_RECEIVER = "receiver"
+# The reference of every argument a call writes by place, each a value of its own (D4).
+EACH_ARGUMENT = "all_strings"
+
+
 def argument_slot(arguments: Sequence[Mapping[str, Any]], reference: Any) -> int | None:
     """Which written argument a catalog's argument reference names (design
     2026-11-06-reading-decorators §3a, approved): its index in `arguments`, None where the
@@ -81,7 +88,10 @@ def argument_slot(arguments: Sequence[Mapping[str, Any]], reference: Any) -> int
       `True` for `arg1` of `option("--dry-run", is_flag=True)`. A JVM argument has no
       `keyword`, so there a position is the index, as before.
     - A `*` argument at or before the position may hold it, and a missing keyword may be in a
-      `**` argument: `UNPACKED_SLOT` for both."""
+      `**` argument: `UNPACKED_SLOT` for both.
+    - `ON_RECEIVER` and `EACH_ARGUMENT` name no one argument."""
+    if reference in (ON_RECEIVER, EACH_ARGUMENT):
+        return None
     position, keyword = _reference_parts(reference)
     if position is not None:
         placed = 0

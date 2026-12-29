@@ -165,7 +165,13 @@ def matching_keys(entry: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
     way round, the shipped table would list that producer twice — once with its probe and
     once without — and a reader counting producers would count it twice.
     """
-    return tuple(sorted((key, value) for key, value in entry.items() if key != "by"))
+    return tuple(
+        sorted(
+            (key, tuple(sorted(value.items())) if isinstance(value, dict) else value)
+            for key, value in entry.items()
+            if key != "by"
+        )
+    )
 
 
 def _identity(entry: dict[str, Any], owner: Any) -> dict[str, Any]:

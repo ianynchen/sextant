@@ -719,8 +719,9 @@ GUARDS: dict[str, Guard] = {
         ),
     ),
     "arguments.only-a-string-literal-is-a-destination": Guard(
-        what="a walk answer becomes a channel only when it is a `string` literal — a "
-        "`symbol`, an `expression` and an `absent` each read as unresolved",
+        what="a walk answer becomes a channel only when it is a `string` literal or a key the "
+        "deployment sets — a `symbol`, a template with a hole and an `absent` each read as "
+        "unresolved",
         why="the walk carries a declaration reference as a `symbol` literal (spec ruling "
         "T-3) precisely so a consumer can tell it from text. A channel reader that tested "
         "the answer KIND alone would write `com/acme/OrderWorker#` into `path` and publish a "
@@ -730,8 +731,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path=_ARGUMENTS,
-                find="    if answer is None or answer.kind != LITERAL or answer.literal_kind != STRING:",
-                replace="    if answer is None or answer.kind != LITERAL:",
+                find="    return answer.kind == LITERAL and answer.literal_kind == STRING\n",
+                replace="    return answer.kind == LITERAL\n",
             ),
         ),
     ),
@@ -3093,15 +3094,15 @@ GUARDS: dict[str, Guard] = {
             ),
         ),
     ),
-    "shapes.a-NARROWED-channel-is-refused": Guard(
-        what="`channel_of_answer` refuses a narrowed literal as a destination",
-        why="ruling 7: consumers that refuse an inexact answer keep refusing a narrowed one — a "
-        "broker resolves the destination it is GIVEN, and 'one of these' is not one",
+    "shapes.a-NARROWED-channel-publishes-at-narrowed": Guard(
+        what="`channel_of_answer` publishes a narrowed name at `narrowed`, never `resolved`",
+        why="one of several names a branch chose is sent to and which one is not known; "
+        "`resolved` would publish each as THE destination",
         edits=(
             Edit(
                 path="sextant/application/resolve/shapes/arguments.py",
-                find='    if answer.narrowed:\n        return None, None, "unresolved"\n',
-                replace='    if False:  # guard disabled by scripts/guard_check.py\n        return None, None, "unresolved"\n',
+                find='"narrowed" if answer.narrowed else "resolved"\n',
+                replace='"resolved"\n',
             ),
         ),
     ),
@@ -12892,11 +12893,12 @@ def copy_tree(destination: Path) -> Path:
         # The Python fixture's locked environment: the Python readers' tests scan against the
         # libraries installed in it (`orders_fastapi_env`), so a pinned one needs it.
         "orders-fastapi",
-        # The Django, Flask, Pub/Sub and Celery fixtures' locked environments, for the same reason.
+        # The other Python fixtures' locked environments, for the same reason.
         "orders-django",
         "orders-flask",
         "orders-pubsub",
         "orders-celery",
+        "orders-kafka-sqs",
     ):
         # `orders-pathprefixes` is here for one guard: the prefix/pattern PAIRING, whose
         # failure shape is two real packages served under each other's prefix. Nothing

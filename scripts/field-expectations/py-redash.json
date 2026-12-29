@@ -10,7 +10,7 @@
       "http": 41
     },
     "outbound": {
-      "http": 50
+      "http": 51
     }
   },
   "routes": {
@@ -73,7 +73,6 @@
       "GET (unresolved)",
       "GET (unresolved)",
       "GET (unresolved)",
-      "GET (unresolved)",
       "GET /management/v1/applications",
       "GET /management/v1/applications",
       "GET /management/v1/counters",
@@ -85,10 +84,12 @@
       "GET /{path}",
       "GET /{path}",
       "GET <host>/_cluster/health",
+      "GET <host>/_mappings",
       "GET <host>/render",
       "GET <host>/v0/datasources",
       "GET <host>/v0/pipes",
       "GET <host>/v0/sql",
+      "GET <host>/{}/_mapping",
       "GET <host>/{}/_search",
       "POST (unresolved)",
       "POST (unresolved)",
@@ -109,5 +110,6 @@
       "POST /v2/rooms/{}/messages",
       "POST https://${DATADOG_HOST:-api.datadoghq.com}/api/v1/events"
     ]
-  }
+  },
+  "notes": "outbound 2026-12-29 (Python Kafka and SQS): a call whose address or verb is a parameter gives one row for each value its callers give, and a topic or address the deployment sets is its key. Each changed row was read in the source."
 }

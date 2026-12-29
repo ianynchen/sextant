@@ -14,6 +14,7 @@ symbol (D00 §5a).
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ from test_config_join import _module_document
 
 from flow_facts import straight_line
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.value_index import Answer
 from sextant.application.resolve.engines import fluent
 from sextant.application.resolve.engines.fluent import addresses, urls
 from sextant.domain.closed_sets import ConstructKind
@@ -3832,10 +3834,17 @@ def test_an_inexact_literal_is_assembled_at_partial():
     )
 
 
-def test_a_partly_read_placeholder_text_stays_an_expression():
-    """`${host}` carries a deployment-set value: re-kinded a string, `split_url` would write it
-    into `peer`."""
-    assert urls._partly_read("${host}/x")["kind"] == "expression"
+def test_a_text_with_a_key_and_no_hole_is_a_whole_text():
+    """`${host}` is a key the deployment sets: every part of the text was read."""
+    keyed = Answer(kind="expression", value="${host}/x")
+    assert urls._assembled_text(keyed) == (None, "${host}/x", "resolved")
+    assert urls._assembled_text(replace(keyed, inexact=True)) == (None, "${host}/x", "partial")
+    assert urls._assembled_text(replace(keyed, value="${host}/{}"))[2] == "partial"
+    assert urls._partly_read("${host}/x") == {
+        "kind": "string",
+        "value": "${host}/x",
+        "inexact": True,
+    }
     assert urls._partly_read("/x") == {"kind": "string", "value": "/x", "inexact": True}
 
 

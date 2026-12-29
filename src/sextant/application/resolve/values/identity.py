@@ -5,6 +5,7 @@ from dataclasses import replace
 from functools import lru_cache
 from typing import Any
 
+from sextant.application.resolve.base.argument_slots import UNPACKED_SLOT, argument_slot
 from sextant.application.resolve.base.value_index import (
     ADDRESS,
     LITERAL,
@@ -35,6 +36,20 @@ def _heirs(code: Code) -> Callable[[str, str], Sequence[str]]:
     if code.dispatch is None:
         return lambda owner, name: ()
     return lru_cache(maxsize=None)(code.dispatch.heirs)
+
+
+def _placed(entry: Mapping[str, Any], arguments: Sequence[Mapping[str, Any]]) -> Mapping[str, Any]:
+    """`entry` with its `arg` as the slot of THIS call that it names (`argument_slot`: a
+    position counts the arguments written by place, a keyword form is read by name), None where
+    the call writes no such argument or an unpacked value may be it. A rule (`all_strings`)
+    stays, and so does a position of a call that writes no keyword."""
+    reference = entry.get("arg")
+    if not isinstance(reference, (int, Mapping)):
+        return entry
+    if isinstance(reference, int) and all(one.get("keyword") is None for one in arguments):
+        return entry
+    slot = argument_slot(arguments, reference)
+    return {**entry, "arg": None if slot == UNPACKED_SLOT else slot}
 
 
 class CallIdentity:
@@ -121,7 +136,7 @@ class CallIdentity:
                 continue
             if descriptor is not None and row.get("descriptor") != descriptor:
                 continue
-            matched.append(entry)
+            matched.append(_placed(entry, arguments))
         return tuple(matched)
 
     def identified(self, site: tuple[str, int]) -> int | None:

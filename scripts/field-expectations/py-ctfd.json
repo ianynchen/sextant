@@ -10,7 +10,7 @@
       "http": 250
     },
     "outbound": {
-      "http": 8
+      "http": 31
     }
   },
   "routes": {
@@ -267,14 +267,38 @@
       "PUT /api/v1/challenges/<challenge_id>/ratings"
     ],
     "outbound": [
-      "(unresolved) (unresolved)",
-      "(unresolved) (unresolved)",
       "GET (unresolved)",
       "GET /check",
+      "GET /repos/{}/actions/secrets/public-key",
+      "GET /repos/{}/contents/{path}",
       "GET /user",
+      "GET /user",
+      "GET /user/repos",
+      "GET <host>/projects",
+      "GET <host>/projects/{}/repository/files/{}",
+      "GET <host>/repos/{}/actions/secrets/public-key",
+      "GET <host>/repos/{}/contents/{path}",
+      "GET <host>/user",
+      "GET <host>/user",
+      "GET <host>/user/repos",
       "POST (unresolved)",
       "POST /oauth/token",
-      "POST <host>/messages"
+      "POST /user/repos",
+      "POST <host>/login/device/code",
+      "POST <host>/login/oauth/access_token",
+      "POST <host>/messages",
+      "POST <host>/oauth/authorize_device",
+      "POST <host>/oauth/token",
+      "POST <host>/projects",
+      "POST <host>/projects/{}/repository/commits",
+      "POST <host>/projects/{}/variables",
+      "POST <host>/user/repos",
+      "PUT /repos/{}/actions/secrets/{}",
+      "PUT /repos/{}/contents/{}",
+      "PUT <host>/projects/{}/variables/{}",
+      "PUT <host>/repos/{}/actions/secrets/{}",
+      "PUT <host>/repos/{}/contents/{}"
     ]
-  }
+  },
+  "notes": "outbound 2026-12-29 (Python Kafka and SQS): a call whose address or verb is a parameter gives one row for each value its callers give, and a topic or address the deployment sets is its key. Each changed row was read in the source."
 }

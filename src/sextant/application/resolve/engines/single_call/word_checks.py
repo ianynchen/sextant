@@ -4,6 +4,7 @@ blocks and hands each one here; the record it builds is of a catalog that passed
 from typing import Any
 
 from sextant.application.ports.catalogs import Catalog, CatalogError
+from sextant.application.resolve.base.argument_slots import EACH_ARGUMENT, ON_RECEIVER
 from sextant.application.resolve.shapes.arguments import valid_via_arity
 from sextant.application.resolve.shapes.chain_words import VERB_CASES
 from sextant.application.resolve.shapes.client_base_key import (
@@ -177,6 +178,7 @@ def validate_methods(rows: list[dict[str, Any]], catalog: Catalog) -> None:
                 f"single_call style)"
             )
         _validate_lambda(row, catalog)
+        _validate_place(row, catalog)
         _validate_channel_via(row, catalog)
         _validate_pair(row, catalog)
         _validate_descriptor(row, catalog)
@@ -278,6 +280,25 @@ def _validate_lambda(row: dict[str, Any], catalog: Catalog) -> None:
             )
 
 
+def _validate_place(row: dict[str, Any], catalog: Catalog) -> None:
+    """Refuses a `channel_arg` naming the object of the call with no `channel_via` that says
+    which argument of its maker is the name, and one naming every argument beside a key that
+    reads one."""
+    place = row.get("channel_arg")
+    where = f"loading catalog {catalog.source}: `{row['name']}` declares `channel_arg: {place}`"
+    if place == ON_RECEIVER and not channel_via_entries(row):
+        raise CatalogError(
+            f"{where} without `channel_via` — the object a call is made on is a destination "
+            f"only by the call that made it, which `channel_via` names (D02 §2)"
+        )
+    beside = [key for key in ("channel_via", ADDRESS_ARG_2, ADDRESS_PARTS) if key in row]
+    if place == EACH_ARGUMENT and beside:
+        raise CatalogError(
+            f"{where} beside {', '.join(beside)} — each argument is a destination of its own, "
+            f"and the others say how to read one (D02 §2)"
+        )
+
+
 def _validate_channel_via(row: dict[str, Any], catalog: Catalog) -> None:
     """Refuses a `channel_via` with no position to read it at, and a malformed entry of one."""
     if "channel_via" in row and "channel_arg" not in row and "url_arg" not in row:
@@ -299,15 +320,27 @@ def _validate_channel_via(row: dict[str, Any], catalog: Catalog) -> None:
             isinstance(entry, dict)
             and isinstance(entry.get("owner"), str)
             and isinstance(entry.get("method"), str)
-            and (entry.get("arg") == "all_strings" or isinstance(entry.get("arg"), int))
+            and (entry.get("arg") == EACH_ARGUMENT or _names_an_argument(entry.get("arg")))
             and valid_via_arity(entry)
         )
         if not valid:
             raise CatalogError(
                 f"loading catalog {catalog.source}: `{row['name']}` declares a "
                 f"`channel_via` entry that must be `{{owner, method, "
-                f'arg: int|"all_strings", arity?: int, class_arg?: int}}`, got {entry!r}'
+                f'arg: int|"all_strings"|{{arg?, keyword}}, arity?: int, class_arg?: int}}`, '
+                f"got {entry!r}"
             )
+
+
+def _names_an_argument(reference: Any) -> bool:
+    """A position, or `{keyword: name}` / `{arg: N, keyword: name}` (`argument_slot`'s forms)."""
+    if isinstance(reference, dict):
+        return (
+            set(reference) <= {"arg", "keyword"}
+            and isinstance(reference.get("keyword"), str)
+            and isinstance(reference.get("arg", 0), int)
+        )
+    return isinstance(reference, int)
 
 
 def _validate_pair(row: dict[str, Any], catalog: Catalog) -> None:

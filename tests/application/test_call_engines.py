@@ -7,6 +7,7 @@ during this task's checkpoint — rather than compiling and scanning real
 bytecode, so each behaviour is isolated and fast."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -2574,6 +2575,123 @@ def test_a_linked_createqueue_call_derives_the_topic_off_its_own_argument(tmp_pa
     assert endpoint["peer"] is None
     assert endpoint["path"] == "raw-audit"
     assert endpoint["resolution"] == "resolved"
+
+
+@pytest.mark.parametrize(
+    ("written", "path"),
+    [("${orders.topic}", "${orders.topic}"), ("orders", "orders"), ("#{names.orders}", None)],
+    ids=["a key", "a text", "a value the container computes"],
+)
+def test_a_linked_createqueue_call_given_a_configured_field_is_its_key(
+    tmp_path: Path, written: str, path: str | None
+):
+    """`@Value("${orders.topic}") String topic`, `createProducer(createQueue(topic))`: the name
+    is the key, as a listener's own `${key}` is."""
+    caller = "com/acme/orders/messaging/raw/RawJmsBridge#createAuditProducer()."
+    field = "com/acme/orders/messaging/raw/RawJmsBridge#topic."
+    made = _create_queue_call(caller, 0, 7, "raw-audit").model_copy(
+        update={"arguments": [CallArgument(kind="field", symbol=field)]}
+    )
+    facts = [
+        made,
+        _create_producer_call(caller, 1, 7),
+        *_annotated_field(field, written),
+    ]
+    # The loader states every catalog's `field_sources.value_annotation` on each catalog.
+    catalog = replace(
+        _channel_via_catalog(_CREATE_PRODUCER_MATCHES, "invented-channel-via-configured", "jms"),
+        value_annotations=(FIELD_SOURCES["value_annotation"],),
+    )
+    workspace = _resolve(tmp_path, facts, catalog)
+    [endpoint] = [e for e in workspace.query("endpoints") if e["caller"] == caller]
+    workspace.close()
+
+    assert (endpoint["path"], endpoint["resolution"]) == (
+        path,
+        "unresolved" if path is None else "resolved",
+    )
+
+
+def _queue_send_call(caller: str, ordinal: int, receiver: int | None) -> CallSiteFact:
+    return CallSiteFact(
+        document_id="doc_1",
+        caller=caller,
+        target=CallTarget(
+            owner="com/acme/mq/Queue#", name="send", descriptor="(Ljava/lang/Object;)V"
+        ),
+        invoke_kind="interface",
+        ordinal=ordinal,
+        receiver=receiver,
+        result=None,
+        arguments=[CallArgument(kind="unresolved")],
+    )
+
+
+@pytest.mark.parametrize(
+    ("receiver", "expected"),
+    [(7, ("orders", "resolved")), (4, (None, "unresolved"))],
+    ids=["made by its name", "from elsewhere"],
+)
+def test_a_send_on_the_queue_itself_reads_the_call_that_made_it(
+    tmp_path: Path, receiver: int, expected: tuple[str | None, str]
+):
+    """`Queue q = session.createQueue("orders"); q.send(m)`: the object the call is made on
+    holds the destination (`channel_arg: receiver`)."""
+    caller = "com/acme/orders/messaging/raw/RawJmsBridge#push()."
+    catalog = _channel_via_catalog(
+        {
+            "owner": "com.acme.mq.Queue",
+            "methods": [
+                {"name": "send", "channel_arg": "receiver", "channel_via": _create_queue_form()}
+            ],
+        },
+        "invented-channel-on-receiver",
+        "jms",
+    )
+    facts = [_create_queue_call(caller, 0, 7, "orders"), _queue_send_call(caller, 1, receiver)]
+    workspace = _resolve(tmp_path, facts, catalog)
+    [endpoint] = [e for e in workspace.query("endpoints") if e["caller"] == caller]
+    workspace.close()
+
+    assert (endpoint["path"], endpoint["resolution"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [(["a", "b"], [("a", "resolved"), ("b", "resolved")]), ([], [])],
+    ids=["two names", "no name"],
+)
+def test_a_varargs_call_of_names_is_one_row_for_each(
+    tmp_path: Path, names: list[str], expected: list[tuple[str, str]]
+):
+    """`subscribe(String... topics)`: one `array` argument, each member a destination of its own
+    (`channel_arg: all_strings`), and none for a call that names none."""
+    caller = "com/acme/orders/messaging/raw/RawKafkaConsumers#listen()."
+    call = _subscribe_call(caller, 0, None).model_copy(
+        update={
+            "target": CallTarget(
+                owner=KAFKA_CONSUMER, name="subscribe", descriptor="([Ljava/lang/String;)V"
+            ),
+            "arguments": [
+                CallArgument(
+                    kind="array", elements=[CallArgument(kind="string", value=n) for n in names]
+                )
+            ],
+        }
+    )
+    catalog = _channel_via_catalog(
+        {
+            "owner": "org.apache.kafka.clients.consumer.KafkaConsumer",
+            "methods": [{"name": "subscribe", "channel_arg": "all_strings"}],
+        },
+        "invented-varargs-names",
+        "kafka",
+    )
+    workspace = _resolve(tmp_path, [call], catalog)
+    rows = [(e["path"], e["resolution"]) for e in workspace.query("endpoints")]
+    workspace.close()
+
+    assert sorted(rows) == expected
 
 
 def test_a_channel_via_declaring_row_still_resolves_a_literal_argument_first(tmp_path: Path):
@@ -6177,6 +6295,57 @@ def test_a_webclient_uri_handed_the_methods_own_value_parameter_reads_its_expres
     assert [(r["method"], r["path"], r["resolution"]) for r in rows] == [
         ("GET", "${svc.url}", "resolved")
     ]
+
+
+@pytest.mark.parametrize("catalog_id", ["spring-webclient", "spring-restclient"])
+@pytest.mark.parametrize(
+    ("template", "peer", "path"),
+    [
+        ("{}/orders", None, "${svc.url}/orders"),
+        ("https://api.example.com/{}/orders", "api.example.com", "/${svc.url}/orders"),
+    ],
+    ids=["the host", "a piece of the path"],
+)
+def test_a_uri_joined_from_a_configured_field_is_its_key_and_its_text(
+    tmp_path: Path, catalog_id: str, template: str, peer: str | None, path: str
+):
+    """`web.get().uri(base + "/orders")` with `@Value("${svc.url}") String base`: every part
+    was read, so the address is whole. It lost its path when the walk read the field as its key
+    and not as a hole."""
+    shipped = replace(_shipped(catalog_id), value_annotations=(FIELD_SOURCES["value_annotation"],))
+    client, spec = (
+        (_WEBCLIENT_FQN, _WEBCLIENT_SPEC)
+        if catalog_id == "spring-webclient"
+        else (_RESTCLIENT_FQN, _RESTCLIENT_SPEC)
+    )
+    caller = _MODULE + "com/acme/http/Client#joined()."
+    get, uri, retrieve = _spring_client_chain(caller, client, spec, "get", "retrieve")
+    facts = [
+        *_annotated_field(CLIENT + "base.", "${svc.url}"),
+        _call(
+            caller,
+            "java/lang/invoke/StringConcatFactory#",
+            "makeConcatWithConstants",
+            0,
+            receiver=None,
+            result=88,
+            arguments=[CallArgument(kind="field", symbol=CLIENT + "base.")],
+            invoke_kind="static",
+        ),
+        get.model_copy(update={"ordinal": 1}),
+        uri.model_copy(
+            update={
+                "ordinal": 2,
+                "arguments": [CallArgument(kind="concat", source=88, value=template)],
+            }
+        ),
+        retrieve.model_copy(update={"ordinal": 3}),
+    ]
+    workspace = _resolve_fluent(tmp_path, facts, shipped)
+    rows = workspace.query("endpoints")
+    workspace.close()
+
+    assert [(r["peer"], r["path"], r["resolution"]) for r in rows] == [(peer, path, "resolved")]
 
 
 def test_webclient_head_and_options_start_a_request_the_way_get_does(tmp_path: Path):
@@ -14857,6 +15026,14 @@ def test_an_inexact_relative_address_is_joined_to_the_client_base_and_stays_part
         "/x",
         "resolved",
     )
+
+
+def test_a_host_the_code_writes_is_the_peer_of_an_address_with_a_key_after_it():
+    """Only an authority that is itself a key keeps the text whole."""
+    written = Answer(kind=EXPRESSION, value="https://api.example.com/${region}/orders")
+    assert url_of_answer(written) == ("api.example.com", "/${region}/orders", "resolved")
+    keyed = Answer(kind=EXPRESSION, value="https://${HOST}/orders")
+    assert url_of_answer(keyed) == (None, "https://${HOST}/orders", "resolved")
 
 
 def test_an_inexact_configuration_template_publishes_partial_and_the_exact_one_resolved():

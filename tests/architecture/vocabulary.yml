@@ -584,6 +584,7 @@ baseline:
     channel:
     - exchange
     - routing_key
+    channel_arg: []
     channel_link: []
     channel_source: []
     class_arg: []
@@ -1107,6 +1108,16 @@ baseline:
     - protected
     - public
 approvals:
+- word: all_strings
+  where: 'catalog value: channel_arg'
+  approved_by: user
+  approved_on: 2026-12-28
+  reference: docs/superpowers/specs/2026-12-27-python-kafka-sqs-design.md D4
+- word: receiver
+  where: 'catalog value: channel_arg'
+  approved_by: user
+  approved_on: 2026-12-28
+  reference: docs/superpowers/specs/2026-12-27-python-kafka-sqs-design.md D4
 - word: handler_sends
   where: 'catalog key'
   approved_by: user

@@ -5,14 +5,15 @@
   "build": "uv",
   "python": "3.12",
   "oracle": "The jobs are compared one by one with the source, `saleor/settings.py:673-820`: 20 entries of the dict and one stored under `if OBSERVABILITY_ACTIVE:`.",
-  "notes": "Pinned 2026-12-22 for the periodic tasks of a setting (Python Celery part 3). 21 jobs: 6 `crontab`, 5 whole `timedelta`, 4 `timedelta` whose number comes from the environment (`<not read>`), 6 of saleor's own schedule classes (no kind, no value). Every job names its handler, and each is the function its `task` names in the source. A task with a second decorator below `@app.task` (`@allow_writer()`, a `@contextmanager` function) has its name and handler from 2026-12-23 on. GraphQL is not read for Python, so the 9 inbound HTTP rows are Django's alone.",
+  "notes": "Pinned 2026-12-22 for the periodic tasks of a setting (Python Celery part 3). 21 jobs: 6 `crontab`, 5 whole `timedelta`, 4 `timedelta` whose number comes from the environment (`<not read>`), 6 of saleor's own schedule classes (no kind, no value). Every job names its handler, and each is the function its `task` names in the source. A task with a second decorator below `@app.task` (`@allow_writer()`, a `@contextmanager` function) has its name and handler from 2026-12-23 on. GraphQL is not read for Python, so the 9 inbound HTTP rows are Django's alone. outbound 2026-12-29 (Python Kafka and SQS): a call whose address or verb is a parameter gives one row for each value its callers give, and a topic or address the deployment sets is its key. Each changed row was read in the source.",
   "endpoints": {
     "inbound": {
       "celery": 100,
       "http": 9
     },
     "outbound": {
-      "http": 6
+      "http": 6,
+      "sqs": 1
     }
   },
   "routes": {
@@ -133,7 +134,8 @@
       "HEAD ",
       "PATCH ",
       "POST ",
-      "PUT "
+      "PUT ",
+      "sqs (unresolved)"
     ]
   },
   "scheduled_work": {

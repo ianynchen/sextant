@@ -1,0 +1,32 @@
+id: confluent-kafka
+displayName: confluent-kafka (produce and subscribe)
+style: single_call
+protocol: kafka
+direction: outbound
+
+# Every rule below is the library's own, measured by
+# `scripts/probes/confluent_kafka_rules.md` against confluent-kafka 2.16.2
+# as the running process reported it.
+
+detect:
+  coordinates: [confluent-kafka]
+
+measured:
+  - { artifact: confluent-kafka, versions: ["2.16.2"], identity: reported,
+      by: scripts/probes/confluent_kafka_rules.md }
+
+matches:
+  # RULE: Defining symbols: produce and produce_batch on confluent_kafka.cimpl.Producer; subscribe on confluent_kafka.cimpl.Consumer, which DeserializingConsumer inherits (the C module names itself `cimpl`, and is imported as confluent_kafka.cimpl)
+  # RULE: Defining symbols: SerializingProducer defines its own produce on confluent_kafka.serializing_producer.SerializingProducer; the async clients define theirs on confluent_kafka.aio.producer._AIOProducer.AIOProducer (produce) and confluent_kafka.aio._AIOConsumer.AIOConsumer (subscribe)
+  owner: [confluent_kafka.cimpl.Producer,
+          confluent_kafka.serializing_producer.SerializingProducer,
+          confluent_kafka.aio.producer._AIOProducer.AIOProducer,
+          confluent_kafka.cimpl.Consumer,
+          confluent_kafka.aio._AIOConsumer.AIOConsumer]
+  methods:
+    # RULE: Parameters: produce(self, topic, ...) on SerializingProducer and AIOProducer
+    # RULE: produce("orders", ...) and produce(topic="audit", ...) deliver to the topic they name
+    - { name: produce, channel_arg: { arg: 0, keyword: topic } }
+    # RULE: subscribe(["orders"]) and subscribe(topics=["batch"]) read the topics they list; produce_batch("batch", messages) sent the message the second one read
+    - { name: produce_batch, channel_arg: { arg: 0, keyword: topic } }
+    - { name: subscribe, direction: inbound, channel_arg: { arg: 0, keyword: topics } }

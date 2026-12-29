@@ -104,6 +104,75 @@ def test_each_object_gives_its_own_value(tmp_path, libraries):
     }
 
 
+def test_an_empty_text_a_caller_gives_is_no_address(tmp_path, libraries):
+    """`if not url: return` guards the call, so no request goes to the empty text: the row says
+    the address of that caller is not known."""
+    program = (
+        "def send(url):\n    requests.get(url)\n"
+        "def none():\n    send('')\n"
+        "def one():\n    send('http://one/x')\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
+
+
+def test_an_empty_and_an_unread_address_of_one_call_are_one_row(tmp_path, libraries):
+    program = (
+        "def send(url):\n    requests.get(url)\n"
+        "def none():\n    send('')\n"
+        "def unread(given):\n    send(given.url)\n"
+        "def one():\n    send('http://one/x')\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
+
+
+def test_an_empty_text_is_an_address_only_where_the_client_holds_a_base(tmp_path, libraries):
+    given = (
+        "import httpx\n"
+        "def send(verb, url):\n    client = httpx.Client({})\n    client.request(verb, url)\n"
+        "def one(new):\n    verb = 'GET'\n    if new():\n        verb = 'PUT'\n"
+        "    send(verb, '')\n"
+    )
+    bare = _addresses(tmp_path / "bare", libraries, given.format(""))
+    assert bare == {"send": ["unresolved", "unresolved"]}
+    fixed = given.format("base_url='http://base/x'").replace("send(verb, '')", "send('GET', '')")
+    based = _addresses(tmp_path / "based", libraries, fixed)
+    assert based == {"send": ["base/x/ resolved"]}
+
+
+def test_an_empty_text_keeps_the_verb_its_caller_gives(tmp_path, libraries):
+    program = (
+        "import os\nimport requests\n"
+        "def send(verb, url):\n    requests.request(verb, url)\n"
+        "send('GET', '')\nsend('PATCH', '')\n"
+    )
+    rows = _outbound(tmp_path, libraries, program)
+    assert sorted((row[0], row[2], row[4]) for row in rows) == [
+        ("GET", None, "unresolved"),
+        ("PATCH", None, "unresolved"),
+    ]
+
+
+def test_a_host_read_in_part_is_not_an_empty_text(tmp_path, libraries):
+    program = (
+        "def send(url):\n    requests.get(f'http://local:8080{url}')\n"
+        "def one(given):\n    send(given.path)\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"send": ["partial"]}
+
+
+def test_one_verb_and_address_two_callers_give_is_one_row(tmp_path, libraries):
+    """One caller writes the verb, one chooses it: the row of `GET` is one, at the stronger word."""
+    program = (
+        "import requests\n"
+        "def send(verb, url):\n    requests.request(verb, url)\n"
+        "def one():\n    send('GET', 'http://one/x')\n"
+        "def two(new):\n    verb = 'GET'\n    if new():\n        verb = 'PUT'\n"
+        "    send(verb, 'http://one/x')\n"
+    )
+    rows = _outbound(tmp_path, libraries, program)
+    assert sorted((row[0], row[4]) for row in rows) == [("GET", "resolved"), ("PUT", "narrowed")]
+
+
 def test_a_class_attribute_is_the_one_of_the_objects_class(tmp_path, libraries):
     program = (
         "class High:\n    url = 'http://high/x'\nclass Low(High):\n    url = 'http://low/x'\n"

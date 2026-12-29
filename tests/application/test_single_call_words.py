@@ -295,6 +295,23 @@ def test_a_channel_via_is_a_list_also_where_one_is_written(
         ({"lambda_arg": 0, "lambda_steps": []}, "an EMPTY `lambda_steps`"),
         ({"channel_via": []}, "without `channel_arg`/`url_arg`"),
         ({"channel_arg": 0, "channel_via": ["a.B"]}, "`channel_via` entry that must be"),
+        (
+            {
+                "channel_arg": 0,
+                "channel_via": [{"owner": "a.B", "method": "of", "arg": {"arg": 0}}],
+            },
+            "`channel_via` entry that must be",
+        ),
+        ({"channel_arg": "receiver"}, "without `channel_via`"),
+        ({"channel_arg": "receiver", "channel_via": []}, "without `channel_via`"),
+        (
+            {
+                "channel_arg": "all_strings",
+                "channel_via": [{"owner": "a.B", "method": "of", "arg": 0}],
+            },
+            "beside channel_via",
+        ),
+        ({"channel_arg": "all_strings", "address_arg_2": 1}, "beside address_arg_2"),
         ({"address_arg_2": 1}, "`address_arg_2` without `channel_arg`"),
         ({"descriptor": None}, "not a method descriptor"),
         ({"record_arg": 0, "body_arg": None}, "`record_arg` together with body_arg"),

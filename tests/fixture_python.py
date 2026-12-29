@@ -29,6 +29,7 @@ PRIMED_PYTHON_FIXTURES = (
     "orders-django",
     "orders-pubsub",
     "orders-celery",
+    "orders-kafka-sqs",
 )
 
 

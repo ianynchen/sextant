@@ -62,10 +62,7 @@ def _one_assembled(
     inexact_texts = {
         literal
         for _, literal, resolution in assembled
-        if resolution == "partial"
-        and literal
-        and not holes(literal)
-        and not carries_expression(literal)
+        if resolution == "partial" and literal and not holes(literal)
     }
     if len(whole) == 1 and not inexact_texts - whole:
         return {"kind": "string", "value": whole.pop()}
@@ -100,8 +97,8 @@ _INEXACT_TEMPLATE = "inexact-template"
 def _partly_read(text: str, inexact: bool = False) -> dict[str, Any]:
     """A `partial` text as the argument `url_of` reads: a template with holes is an expression
     (`inexact` where the walk read it so, and no exact path read the same text); a text with
-    none is a whole literal read inexactly, which `url_of` reads off the flag."""
-    if holes(text) or carries_expression(text):
+    none is a whole text read inexactly, which `url_of` reads off the flag."""
+    if holes(text):
         return {"kind": EXPRESSION, "value": text, **({"inexact": True} if inexact else {})}
     return {"kind": "string", "value": text, "inexact": True}
 
@@ -118,7 +115,9 @@ def _assembled_text(answer: "Answer | None") -> tuple[str | None, str | None, st
     reason this reader exists rather than reusing that one.
 
     The classification is `url_of`'s own, with no address knowledge of its own: a whole
-    string literal is `resolved`, a template is `partial`, everything else is `unresolved`.
+    string literal is `resolved`, and so is a text whose open parts are all keys the deployment
+    sets (`${svc.url}/orders`: no part went unread); a template with a hole is `partial`,
+    everything else is `unresolved`.
     """
     if answer is None:
         return None, None, str(Resolution.UNRESOLVED)
@@ -128,8 +127,12 @@ def _assembled_text(answer: "Answer | None") -> tuple[str | None, str | None, st
         answer.kind == EXPRESSION or (answer.kind == LITERAL and answer.literal_kind == STRING)
     ):
         return None, str(answer.value), str(Resolution.NARROWED)
-    if answer.kind == LITERAL and answer.literal_kind == STRING:
-        # An INEXACT literal (rule 9) is a whole text read on routes not
+    if (answer.kind == LITERAL and answer.literal_kind == STRING) or (
+        answer.kind == EXPRESSION
+        and carries_expression(str(answer.value))
+        and not holes(str(answer.value))
+    ):
+        # An INEXACT one (rule 9) is a whole text read on routes not
         # told apart: `partial`, the word `url_of_answer` gives it.
         resolution = Resolution.PARTIAL if answer.inexact else Resolution.RESOLVED
         return None, str(answer.value), str(resolution)
