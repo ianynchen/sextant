@@ -259,14 +259,14 @@ class Walk:
         # What an object walk read of its asker's frames (`AskerFrames`): this walk's own,
         # never its asker's or a sibling's.
         self.asker_frames = AskerFrames()
-        own_object = OwnObject(walk.index, self.asker_frames)
+        self.own_object = own_object = OwnObject(walk.index, self.asker_frames)
         self.decided = Decided(walk, self.asker_frames)
         self._type_tests = TypeTests(walk)
         self.windows = Windows(walk, self.identity)
         self.elements = Elements(walk, self.windows)
         attributes = AttributeTypes(walk)
         kept = KeptDecorators(walk)
-        self.returns = Returns(walk, self.decided, attributes, kept)
+        self.returns = Returns(walk, self.decided, attributes, kept, own_object)
         self.stated = StatedValues(walk, self.elements)
         self.producers = Producers(
             walk, self.windows, self.returns, self.identity, self.stated, self.decided, own_object
@@ -700,8 +700,9 @@ class Walk:
             index = argument.get("value")
             if index is None:
                 return only(trail, unresolved(NOT_READABLE))
+            on = self.own_object.on_path(method, trail, frames)
             return self.windows.through_parameter(
-                method, int(str(index)), _used_at(origin), trail, frames
+                method, int(str(index)), _used_at(origin), trail, frames, on
             )
         if kind == "array":
             if self.reader.declared_types and self.reader.which_object and argument.get("elements"):

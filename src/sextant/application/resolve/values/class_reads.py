@@ -20,7 +20,7 @@ from sextant.application.resolve.values.rows import (
     named_type,
     owner_and_name,
 )
-from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT, RETURN_OF
+from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
@@ -32,7 +32,6 @@ class ClassReads:
         self._dispatch = code.dispatch
         self._rules = code.rules
         self._sites = code.calls.sites
-        self._producers = code.edges.producers
         self._edges = code.edges
         self._declared = code.declared
         self._writes = code.writes
@@ -45,11 +44,10 @@ class ClassReads:
             if code.dispatch is not None and code.rules.attributes_by_name
             else {}
         )
-        # The names of the methods some `super().m()` here calls (a `special` site that is no
-        # constructor): an override that calls its parent's method runs that method on its own
-        # objects too (`own_object`).
+        # Each class with the name of a method its code calls with `super().m()` (a `special` site
+        # that is no constructor): `_calls_up`.
         self._super_called = frozenset(
-            str(row["name"])
+            (owner_of(bare_descriptor(str(row["caller"]))), str(row["name"]))
             for row in self._sites.values()
             if row.get("invoke_kind") == "special" and row["name"] != INIT
         )
@@ -73,6 +71,8 @@ class ClassReads:
         self._declaring: dict[str, tuple[tuple[str, str | None], ...]] = {}
         # `own_object`'s answers, per reading method.
         self._own: dict[str, frozenset[str] | None] = {}
+        # `running`'s answers, per method.
+        self._running: dict[str, frozenset[str] | None] = {}
         # `_class_values`' answers, per attribute name and classes.
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
         # `type_and_below`'s answers, per type.
@@ -363,60 +363,54 @@ class ClassReads:
         below. Anything else is not told apart: True, as is no crossing."""
         chosen = Path(path).calls_into()
         method = writer
-        while True:
-            # Taken out: a method that calls itself (`self.walk(u)`) leads back to its own call.
-            call = chosen.pop(method, None)
-            row = None if call is None else self._sites.get(call)
-            if call is None or row is None:
+        # Taken out: a method that calls itself (`self.walk(u)`) leads back to its own call.
+        while (call := chosen.pop(method, None)) is not None:
+            above = self.calling(call, method, classes)
+            if above is None:
                 return True
-            if row["name"] == INIT and object_of(row) is not None:
-                owner = row.get("owner")
-                if owner is None:
-                    return True
-                built = (
-                    frozenset((str(owner),))
-                    if row.get("invoke_kind") == "special"
-                    else self.type_and_below(str(owner))
-                )
-                return bool(classes & built)
-            if self.calls_super(row):
-                classes = classes & self._class_and_below(call[0])
-                if not self._runs_all(path, call[0], classes):
-                    return False
-                method = call[0]
-                continue
-            on = self.own_classes(call[0]) if self.calls_self(row) else None
-            if on is not None:
-                classes = classes & on
-                if not self._runs_all(path, call[0], classes):
-                    return False
-                method = call[0]
-                continue
-            owner = row.get("owner")
-            if self._rules.attributes_by_name and owner in self._class_and_below(method):
-                # Another object, of a class the call names: `second.push(...)`.
-                return bool(classes & self.type_and_below(str(owner)))
-            return True
-
-    def _runs_all(self, path: Trail, method: str, classes: frozenset[str]) -> bool:
-        """Whether `method`, on an object of one of `classes`, can run every method whose return
-        `path` read in it (`url = self.address()`, then `self.load(url)`)."""
-        if not classes:
-            return False
-        for step in path:
-            if step.context[0] != RETURN_OF or step.context[1] != method:
-                continue
-            made = self._producers.get((method, step.context[2]), ())
-            row = self._sites.get((method, min(made))) if made else None
-            callee = step.label.rsplit(" returns ", 1)[0]
-            if row is not None and not self.run_by(row, callee, classes):
+            if not above:
                 return False
+            method, classes = call[0], above
         return True
 
-    def on_itself(self, call: tuple[str, int]) -> bool:
-        """Whether the call at `call` is made on its method's own object."""
+    def calling(
+        self, call: tuple[str, int], method: str, classes: frozenset[str]
+    ) -> frozenset[str] | None:
+        """The classes the caller's own object can be of, where the call at `call` runs `method`
+        on an object of one of `classes`: none where it runs it on no such object, None where
+        the object is not the caller's own, or nothing is known of it (`built_as`)."""
         row = self._sites.get(call)
-        return row is not None and (self.calls_self(row) or self.calls_super(row))
+        if row is None:
+            return None
+        if self._makes_function(row):
+            # A function made in a method reads that method's `self`.
+            own = self.own_classes(call[0])
+            return None if own is None else classes & own
+        if row["name"] == INIT and object_of(row) is not None:
+            owner = row.get("owner")
+            if owner is None:
+                return None
+            built = (
+                frozenset((str(owner),))
+                if row.get("invoke_kind") == "special"
+                else self.type_and_below(str(owner))
+            )
+            return None if classes & built else frozenset()
+        if self.calls_super(row):
+            return classes & self._class_and_below(call[0])
+        own = self.running(call[0]) if self.calls_self(row) else None
+        if own is not None:
+            return classes & own
+        owner = row.get("owner")
+        if self._rules.attributes_by_name and owner in self._class_and_below(method):
+            # Another object, of a class the call names: `second.push(...)`.
+            return None if classes & self.type_and_below(str(owner)) else frozenset()
+        return None
+
+    def _makes_function(self, row: Mapping[str, Any]) -> bool:
+        """Whether `row` is where a Python body makes a function of its own (a nested `def`, a
+        lambda), which is handed the values it reads there."""
+        return self._rules.attributes_by_name and row.get("invoke_kind") == "dynamic"
 
     def calls_self(self, row: Mapping[str, Any]) -> bool:
         """Whether the call `row` is made on its method's own object (`self.m()`), which a
@@ -597,25 +591,45 @@ class ClassReads:
             reader = outer
         return reader
 
+    def running(self, method: str) -> frozenset[str] | None:
+        """The classes whose objects, or which themselves (`cls.m()`), run `method`; None for a
+        function of no class."""
+        if method not in self._running:
+            self._running[method] = self._run_on(self.body_with_self(method))
+        return self._running[method]
+
     def _own_classes(self, reader: str) -> frozenset[str] | None:
         """`own_classes` of a method that holds its own `self`."""
+        return self._run_on(reader) if reader in self._declared.instance_methods else None
+
+    def _run_on(self, method: str) -> frozenset[str] | None:
         dispatch = self._dispatch
-        bare = bare_descriptor(reader)
+        bare = bare_descriptor(method)
         owner, name = owner_of(bare), method_name(bare)
-        if (
-            dispatch is None
-            or owner is None
-            or reader not in self._declared.instance_methods
-            or name not in dispatch.declared_names.get(owner, ())
-        ):
+        if dispatch is None or owner is None or name not in dispatch.declared_names.get(owner, ()):
             return None
         below = self.type_and_below(owner)
-        # A constructor runs below its class through every `super().__init__(...)`, and an
-        # override that calls its parent's method runs that method too.
-        if name == INIT or name in self._super_called:
+        # A constructor runs below its class through every `super().__init__(...)`.
+        if name == INIT:
             return below
         member = bare[len(owner) :]
-        return frozenset(type_ for type_ in below if self._runs(type_, owner, member))
+        return frozenset(
+            type_
+            for type_ in below
+            if self._runs(type_, owner, member) or self._calls_up(type_, owner, name)
+        )
+
+    def _calls_up(self, type_: str, owner: str, name: str) -> bool:
+        """Whether a class before `owner` in `type_`'s lookup order calls its parent's `name`
+        (`super().m()`), which runs `owner`'s on its own objects too."""
+        dispatch = self._dispatch
+        assert dispatch is not None
+        for each in dispatch.lookup_order(type_):
+            if each == owner:
+                return False
+            if (each, name) in self._super_called:
+                return True
+        return False
 
     def run_by(self, row: Mapping[str, Any], method: str, classes: frozenset[str]) -> bool:
         """Whether the call `row`, made in a method run on an object of one of `classes`, can run

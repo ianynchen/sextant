@@ -139,16 +139,22 @@ class Windows:
         )
 
     def through_parameter(
-        self, method: str, index: int, used_at: int | None, trail: Trail, frames: "Frames"
+        self,
+        method: str,
+        index: int,
+        used_at: int | None,
+        trail: Trail,
+        frames: "Frames",
+        on: frozenset[str] | None = None,
     ) -> tuple[Reached, ...]:
         """A parameter of `method`, read at `used_at` (None: a return, so the whole body) —
         followed out through `parameter`, unless something got at it first INSIDE `method`
         (fix round 1, C1). A parameter is produced when the method is entered, so its window
         runs from the entry to the use: in `send(o) { configure(o); create(vertx, o); }` the
-        hand-off to `configure` is in it, as it would be had the caller made it."""
-        return self._windowed(
-            method, (PARAMETER, index), -1, used_at, (PARAMETER, method, index), trail, frames
-        )
+        hand-off to `configure` is in it, as it would be had the caller made it. `on`: the
+        classes of the object `method` runs on, where the path says them."""
+        position = (PARAMETER, method, index, *(() if on is None else (on,)))
+        return self._windowed(method, (PARAMETER, index), -1, used_at, position, trail, frames)
 
     def _windowed(
         self,

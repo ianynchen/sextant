@@ -149,7 +149,7 @@ class Producers:
         the object it is made on)`. Where the path says which classes the object `method` runs on
         can be (`OwnObject`), a call on that object runs no other class's override; nor does a
         call on an object whose type arguments that class does not have (`PossibleClasses`)."""
-        on = self._own_object.narrowed(method, trail, frames)
+        on = self._own_object.narrowed(method, trail, frames) or self._classes.own_classes(method)
         found: list[tuple[int, str, Mapping[str, Any] | None, tuple[str, ...]]] = []
         for ordinal, callee in self._index.edges.returns.get((method, value), ()):
             row = self._index.calls.sites.get((method, ordinal))

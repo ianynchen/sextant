@@ -260,6 +260,10 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **An address handed through an inherited method stays with its object.** `One` and `Two` both inherit
+  `cached(url)`, which calls `self.load(url)`, and each writes its own `load`: each `load` got the addresses of
+  both classes, each `resolved`. A value is now kept only where one class can run every method it passes. Python
+  only: the JVM facts do not say that a call is made on `this`.
 - **A class with a library parent no longer gives a second, unresolved row for a field it fills itself.** For
   `class Client(ABC)` with `self.url = "http://a/x"` in its constructor, the parent was listed as one more
   possible writer of `url`. It is one only for a field that no class of the project gives a value from the
