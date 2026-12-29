@@ -199,15 +199,17 @@ class Returns:
             if read_from is not None:
                 reached.extend(read_from)
             else:
-                declared = self.written.declared_answers(
+                declared = self.written.called(
+                    site,
                     row,
                     owner,
-                    None,
-                    arguments=answer.arguments,
+                    path,
+                    frames,
+                    answer.arguments,
                     on_class=answer.class_object,
                 )
                 if declared:
-                    reached.extend((path, answer) for answer in declared)
+                    reached.extend(declared)
                     continue
                 unread = dispatch.boundary(owner, str(row["name"]), str(row["descriptor"]))
                 reached.append((path, unresolved(NOT_READABLE if unread is None else EXTERNAL)))

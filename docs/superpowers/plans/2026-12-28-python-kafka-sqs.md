@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, DuckDB, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-27-python-kafka-sqs-design.md` (approved 2026-12-28, D1 to D6)
+**Spec:** `docs/superpowers/specs/2026-12-27-python-kafka-sqs-design.md` (approved 2026-12-28, D1 to D7 and §4a)
 
 ## Global Constraints
 
@@ -145,7 +145,7 @@ A library class `Maker` with `make(kind: Literal["queue"]) -> Queue` and `make(k
 
 # Part 3: a value that something holds (branch `feat/python-argument-shapes`, from main after PR 2)
 
-**Tasks for design §4a come first in this part.** They are written after the user approves §4a and D7, and after the cause of azul's 3 calls and inventory's last one is known. Tasks 9 to 11 stay.
+**Tasks for design §4a come first in this part.** They are written after the cause of azul's 3 calls and inventory's last one is known. Tasks 9 to 11 stay.
 
 Stop rule: each of these tasks starts with a small program that shows the cause. If the rule as written in the design does not suffice, the task stops and goes to the user.
 
@@ -175,3 +175,13 @@ Stop rule: each of these tasks starts with a small program that shows the cause.
 - [ ] An arm is left out only where it reads the very name the write writes. Any other cycle stays a `cycle`.
 - [ ] The same role on JVM facts: `if (q == null) q = make()`.
 - [ ] **PR 3** after "the projects".
+
+## Principles check
+
+Reference: `docs/value-reading-scenarios.md` ("Find it by role"); the design's own check has the rule table.
+
+- Looked up: "A map or dict as a value source, a lookup by key → RULED 2026-11-23: not supported": replaced by the user on 2026-12-28 (design §4a, D7), for Java and Python together, with one reader.
+- Looked up: "Overloads that return different types give none": kept, but where the argument's value chooses one (Task 2). The role is a Java overload chosen by its argument types.
+- Looked up: "`${KEY}` placeholder, environment read → `${KEY}`": reused for a channel (Task 5).
+- Looked up: "A type test (`isinstance`) → Branches: `guards[].classes`": reused (Task 10).
+- New for the user, all approved 2026-12-28: `literals` (D1), `channel_arg: receiver` and `all_strings` (D4), a decided type test (D5), the first value as `partial` (D7).

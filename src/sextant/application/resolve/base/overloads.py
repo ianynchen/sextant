@@ -16,6 +16,7 @@ from sextant.application.resolve.base.written_types import TypeReads, bound_owne
 from sextant.domain.facts import CallArgument, TypeRef
 from sextant.domain.symbols import (
     ANY_TYPE,
+    LITERAL_TYPES,
     TYPE_OF_TYPE,
     UNION_TYPE,
     bare_descriptor,
@@ -23,7 +24,13 @@ from sextant.domain.symbols import (
     is_type_descriptor,
     simple_name,
 )
-from sextant.domain.type_solving import CALLABLE_TYPE, CALLABLE_TYPES, TYPED_DICTS, bind_arguments
+from sextant.domain.type_solving import (
+    CALLABLE_TYPE,
+    CALLABLE_TYPES,
+    TYPED_DICTS,
+    argument_value,
+    bind_arguments,
+)
 
 _NONE = "builtins/None#"
 # Parents a class statement writes that declare nothing a value is checked against.
@@ -69,6 +76,13 @@ class Overloads:
                 bare_descriptor(str(row["symbol"])) for row in code.workspace.query("protocols")
             )
             self._listed |= own_overloads(code.workspace)
+        # The methods with an overload that takes one value alone (`Literal[...]`).
+        self._by_value = frozenset(
+            listed
+            for listed, overloads in self._listed.items()
+            if len(overloads) > 1
+            and any(_takes_values(p.get("type")) for taken, _ in overloads for p in taken)
+        )
 
     def returned(
         self,
@@ -92,6 +106,34 @@ class Overloads:
         if all(same_type(one or {}, returned[0] or {}) for one in returned):
             return returned[0]
         return self._one_class(returned, bool(row.get("awaited")))
+
+    def asks_values(
+        self,
+        listed: tuple[str, str],
+        row: Mapping[str, Any],
+        owner: str,
+        arguments: tuple[str, ...] = (),
+        *,
+        self_type: str | None = None,
+    ) -> tuple[int, ...]:
+        """The arguments of the call `row` whose value decides which overload of `listed` it runs,
+        and is not written at the call (`make(self.kind)`): an overload the other arguments leave
+        takes some values alone there. None where those left give one class whatever it is."""
+        if listed not in self._by_value or self.returned(
+            listed, row, owner, arguments, self_type=self_type
+        ):
+            return ()
+        left, _ = self._left(listed, row, owner, arguments, self_type)
+        return tuple(
+            sorted(
+                {
+                    position
+                    for one in left
+                    for position, wanted in one.wanted.items()
+                    if one.fits.get(position) is None and _takes_values(wanted)
+                }
+            )
+        )
 
     def refuse(
         self,
@@ -122,8 +164,8 @@ class Overloads:
         self_type: str | None,
     ) -> tuple[list[_Left], bool]:
         """The overloads of `listed` that the arguments of the call `row` may run, and whether
-        one of them is a `*` or `**` argument: that binds to no one parameter, so every overload
-        is left."""
+        one of them is a `*` or `**` argument: what that fills is not known, so the first that
+        fits is not surely the one."""
         given = [
             CallArgument.model_validate(one)
             for one in row.get("arguments") or []
@@ -143,9 +185,6 @@ class Overloads:
         left: list[_Left] = []
         for parameters, returns in self._listed.get(listed, ()):
             result = None if returns is None else on_owner(returns)
-            if unpacked:
-                left.append(_Left(parameters, {}, {}, result))
-                continue
             places = bind_arguments(
                 [
                     (p.get("name"), p.get("kind"), bool(p.get("declares_default")))
@@ -173,7 +212,10 @@ class Overloads:
         if argument.get("kind") == "array" and not argument.get("elements"):
             return {"symbol": argument.get("symbol"), "arguments": [{"symbol": _NEVER}]}
         if typed is not None:
-            return typed.model_dump(exclude_none=True)
+            held = typed.model_dump(exclude_none=True)
+            value = argument_value(CallArgument.model_validate(argument))
+            stated = value is None or isinstance(value, str | int)
+            return {**held, "literals": [value]} if stated else held
         return {"symbol": CALLABLE_TYPE} if argument.get("kind") == "lambda" else None
 
     def _filled(
@@ -215,6 +257,18 @@ class Overloads:
         if len(choices) > 1:
             fits = [self._fits(given, one) for one in choices]
             return True if True in fits else None if None in fits else False
+        if not members or not choices:
+            return None
+        given, wanted = members[0], choices[0]
+        if LITERAL_TYPES & {given.get("symbol"), wanted.get("symbol")}:
+            # A `Literal[...]` whose values the facts do not hold (an enum's member).
+            return None
+        if value := wanted.get("literals"):
+            if known := given.get("literals"):
+                return type(known[0]) is type(value[0]) and known == value
+            # Of the value's class: which value it is, is not known.
+            of_class = self.is_a(str(given.get("symbol")), str(wanted.get("symbol")))
+            return None if of_class else of_class
         held, asked = str(given.get("symbol")), str(wanted.get("symbol"))
         if not is_type_descriptor(held) or not is_type_descriptor(asked):
             return None
@@ -369,16 +423,29 @@ def _is_empty(written: Mapping[str, Any]) -> bool:
 
 
 def _unmarked(written: Mapping[str, Any]) -> Mapping[str, Any]:
-    """An empty display's type as its class alone: it says nothing of an item."""
-    return {**written, "arguments": []} if _is_empty(written) else written
+    """A written value's type as its class alone; an empty display's says nothing of an item."""
+    plain = {**written, "literals": None}
+    return {**plain, "arguments": []} if _is_empty(written) else plain
 
 
 def _members(written: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    """The types a value written `written` may be, `None` among them."""
+    """The types a value written `written` may be, `None` among them, and each value a
+    `Literal[...]` lists, as a type of the value's own class."""
     named: list[Mapping[str, Any]] = [{**written, "nullable": None}]
     if written.get("symbol") == UNION_TYPE:
-        named = [one for one in written.get("arguments") or [] if isinstance(one, Mapping)]
+        listed = [one for one in written.get("arguments") or [] if isinstance(one, Mapping)]
+        named = [member for one in listed for member in _members(one)]
+    elif written.get("symbol") in LITERAL_TYPES and written.get("literals"):
+        named = [{"symbol": _class_of(one), "literals": [one]} for one in written["literals"]]
     return [*named, {"symbol": _NONE}] if written.get("nullable") else named
+
+
+def _takes_values(written: Mapping[str, Any] | None) -> bool:
+    return any(one.get("literals") for one in _members(written or {}))
+
+
+def _class_of(value: object) -> str:
+    return _NONE if value is None else f"{_BUILTINS}/{type(value).__name__}#"
 
 
 def _typed_dict_is(unread: str, other: str) -> bool | None:

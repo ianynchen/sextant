@@ -64,9 +64,6 @@ class LibraryOverloads:
         overloads = [node for node in defined if _is_overload(node)]
         no_overloads = not overloads
         candidates = overloads or defined
-        if unpacked:
-            # `*args` or `**options`: how many arguments, and which names, is not known.
-            return [(node, {}) for node in candidates]
         matches: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, dict[int, ast.expr | None]]]
         matches = []
         values = [
@@ -104,7 +101,8 @@ class LibraryOverloads:
             matches.append((node, bound))
         if not matches:
             return None
-        if no_overloads:
+        if no_overloads or unpacked:
+            # What `*args` or `**options` gives may refuse the first match: each one is left.
             return matches
         # An argument of unknown type, or one whose fit is not decided here (an alias or a
         # protocol this rule does not read), decides nothing where every match gives its

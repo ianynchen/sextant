@@ -68,6 +68,8 @@ _ACCEPTS: dict[str, tuple[type, ...]] = {
 _BY_PLACE = frozenset({"positional_only", "positional", None})
 _BY_NAME = frozenset({"positional", "keyword_only"})
 _REST = frozenset({"var_positional", "var_keyword"})
+# An argument the call unpacks (D00 §5 `keyword`): a sequence, a mapping.
+_SEQUENCE, _MAPPING = "*", "**"
 
 
 def argument_value(argument: CallArgument) -> object:
@@ -114,8 +116,9 @@ def bind_arguments(
     position, the receiver taken: each parameter as `(name, kind, declares_default)`, the
     `method` symbol fact's keys (`Parameter`; no kind fills by place alone). None where the
     arguments do not fit the parameters: too many, a name it does not take, or a parameter
-    with no default left out. A `*` or `**` argument is the caller's to read: how many
-    arguments it gives, and which names, is not known."""
+    with no default left out. What a `*` or `**` argument fills is not known: it has no place
+    here, no parameter is then taken for left out, and an argument by place after a `*` has
+    none."""
     by_place = [i for i, (_, kind, _) in enumerate(parameters) if kind in _BY_PLACE]
     by_name = {name: i for i, (name, kind, _) in enumerate(parameters) if kind in _BY_NAME}
     kinds = [kind for _, kind, _ in parameters]
@@ -124,7 +127,12 @@ def bind_arguments(
     bound: dict[int, int] = {}
     given: set[int] = set()
     place = 0
+    sequence = mapping = False
     for position, argument in enumerate(arguments):
+        sequence = sequence or argument.keyword == _SEQUENCE
+        mapping = mapping or argument.keyword == _MAPPING
+        if argument.keyword in (_SEQUENCE, _MAPPING) or (argument.keyword is None and sequence):
+            continue
         if argument.keyword is None:
             if place < len(by_place):
                 bound[position] = by_place[place]
@@ -141,7 +149,7 @@ def bind_arguments(
             bound[position] = named_rest
         else:
             return None
-    if any(
+    if not (sequence or mapping) and any(
         i not in given and not declares_default and kind not in _REST
         for i, (_, kind, declares_default) in enumerate(parameters)
     ):

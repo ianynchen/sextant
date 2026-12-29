@@ -1,7 +1,7 @@
 # Python: messages sent and received through a client object (Kafka, SQS)
 
-Date: 2026-12-28. State: APPROVED by the user on 2026-12-28, with D1 to D6. §4a and
-D7 are new and wait for the user. The trial of
+Date: 2026-12-28. State: APPROVED by the user on 2026-12-28, with D1 to D7 and §4a (Java and
+Python together). The trial of
 approach A (approved 2026-12-27) was throwaway; nothing of it is product code.
 
 ## 1. Goal
@@ -74,7 +74,7 @@ Each has a role that Java already has. "Trial" says whether a program proved it.
 
 If 6, 7 or 8 needs more than the rule above, it goes back to the user before it is built.
 
-### 4a. One rule for a value that something holds (PROPOSED 2026-12-28)
+### 4a. One rule for a value that something holds (approved 2026-12-28)
 
 The user, 2026-12-28: it does not matter whether the value comes from an object property, a list or
 a dictionary; as long as the value is fixed from the beginning, we should be able to get it. We do
@@ -108,8 +108,10 @@ container, in every place, and at any depth.
   `self._t = self._conf.topic_name`. Today it does only where it is read directly.
 - `names = names or []` and an option's `default=` are values fixed from the beginning as well.
   They are tested with this rule; if one needs more than the rule, it goes back to the user.
-- The same role on the JVM is `Map.of("topic", "orders").get("topic")` and `List.of("orders").get(0)`.
-  Same rule, same reader.
+- The same role on the JVM is `Map.of("topic", "orders").get("topic")` and
+  `List.of("orders", "audit").get(0)`. The JVM reads a whole list today, and no member by its index
+  or key (`test_a_receiver_preserving_entry_REFUSES_an_enumerating_identity`), so the rule is new for
+  both. Same rule, same reader. `.get(0)` never answers both members.
 
 `Looked up: a map or dict as a value source, a lookup by key → "RULED 2026-11-23: not supported"
 (zulip: 829 method and route pairs, OI-504)`. The user's statement above replaces that ruling. The
@@ -157,10 +159,10 @@ recursion limit, on zentral. The product version has a test for it.
   ruling for dicts in code, to allow the lookup for a loaded file only, and to give it its own
   design after part 3: it serves every address, not only queues.
 
-- **D7 (open, 2026-12-28). A container that the code may also change in a way we cannot read**
+- **D7. A container that the code may also change in a way we cannot read**
   (`C = {"topic": "orders"}`, then `C.update(load())`). Today a held list or dict changed so gives
-  no value (`escapes`). I propose the first value, `orders`, as `partial`: the code states it, and
-  the row says that it is not the only possible one.
+  no value (`escapes`). The first value, `orders`, is the answer, as `partial`: the code states it,
+  and the row says that it is not the only possible one.
 
 ## 6. Parts
 

@@ -429,6 +429,10 @@ SEXTANT_VERSION = version("sextant")
 #             `x.a = v` as `x.a=(v)`; no key is new. A read of a typed attribute names its field
 #             and the object that holds it. A fact set of the older vintage lacks both, so a
 #             reader would give an object a value another write replaced; it is re-extracted.
-FACT_SCHEMA_VERSION = 34
+#     35      a type reference gains `literals` (approved by the user 2026-12-28): the values
+#             a Python type written as values alone lists (`Literal["a", "b"]`), absent on every
+#             other type. A fact set of the older vintage names the type alone, so a reader
+#             could not say which overload a call given `"a"` runs; it is re-extracted.
+FACT_SCHEMA_VERSION = 35
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

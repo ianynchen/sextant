@@ -426,6 +426,16 @@ def _subscript(
     return union_of([_subscripted(target, written, scope, depth, reading) for target in targets])
 
 
+def _literals(written: list[ast.expr]) -> list[str | int | bool | None] | None:
+    """The values `Literal[...]` lists; None where one is no plain value (an enum member)."""
+    found: list[str | int | bool | None] = []
+    for part in written:
+        if not isinstance(part, ast.Constant) or not isinstance(part.value, str | int | None):
+            return None
+        found.append(part.value)
+    return found
+
+
 def _subscripted(
     target: Target,
     written: list[ast.expr],
@@ -445,7 +455,7 @@ def _subscripted(
         held = _read(written[0], scope, depth - 1, reading)
         return None if held is None else _class_object_of(held)
     if is_typing(target, "Literal"):
-        return known(type_symbol(target))
+        return known(type_symbol(target)).model_copy(update={"literals": _literals(written)})
     base = _named(target, scope, depth, reading)
     if base is None:
         return None

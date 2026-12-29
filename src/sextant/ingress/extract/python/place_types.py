@@ -232,7 +232,7 @@ class PlaceTypes:
         arguments fit, where they agree."""
         found: list[dict[int, TypeRef]] = []
         for parameters in written:
-            bound = _bound_by_place(parameters, arguments)
+            bound = bind_arguments([(one.name, one.kind, True) for one in parameters], arguments)
             if bound is None:
                 continue
             places = {at: parameters[to].type for at, to in bound.items()}
@@ -253,29 +253,6 @@ class PlaceTypes:
         if shape is None or entry is None:
             return None
         return substitute(entry, parameter_mapping(actual, shape))
-
-
-def _bound_by_place(
-    parameters: Sequence[Parameter], arguments: Sequence[CallArgument]
-) -> dict[int, int] | None:
-    """`bind_arguments` for a call that may unpack: which parameters an unpacked argument
-    fills is not known, so none is taken for left out, and a positional argument after one
-    unpacked has no known place."""
-    known: list[int] = []
-    unpacked = False
-    for at, argument in enumerate(arguments):
-        unpacked = unpacked or argument.keyword == UNPACKED_POSITIONAL
-        if argument.keyword == UNPACKED_KEYWORDS or (argument.keyword is None and unpacked):
-            continue
-        if argument.keyword != UNPACKED_POSITIONAL:
-            known.append(at)
-    bound = bind_arguments(
-        [(one.name, one.kind, True) for one in parameters], [arguments[at] for at in known]
-    )
-    if bound is None:
-        return None
-    # `*many: C` and `**named: C` state the type of each argument they gather, as any does.
-    return {known[at]: to for at, to in bound.items()}
 
 
 def _agreed(several: Sequence[Mapping[int, TypeRef]]) -> dict[int, TypeRef]:

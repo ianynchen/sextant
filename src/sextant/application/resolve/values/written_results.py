@@ -9,6 +9,7 @@ from typing import Any
 from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.type_arguments import names_a_variable
 from sextant.application.resolve.base.value_index import (
+    ABSENT,
     LITERAL,
     SYMBOL,
     Answer,
@@ -26,12 +27,15 @@ from sextant.application.resolve.base.written_types import (
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.kept_decorators import KeptDecorators
+from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.rows import (
     owner_and_name,
 )
 from sextant.application.resolve.values.terms import (
     ANEXT,
+    ANSWER_KIND_OF,
     CALL,
+    EXTERNAL,
     RECEIVER,
     SLOT,
     Frames,
@@ -56,6 +60,8 @@ _ITEMS = frozenset({"__getitem__", "get"})
 _TUPLE = "builtins/tuple#"
 # The function that reads the attribute its second argument names (`WrittenResults._named_read`).
 _NAMED_READ = ("builtins#", "getattr")
+# The kind of argument that writes each kind of value the walk reads.
+_KIND_OF = {answer: kind for kind, answer in ANSWER_KIND_OF.items()}
 
 
 class WrittenResults:
@@ -71,6 +77,8 @@ class WrittenResults:
         self._kept = kept
         # `declared_answers`' memo: a call is asked once for each path its object is reached by.
         self._typed: Kept[tuple[Any, ...], tuple[Answer, ...]] = Kept()
+        # The arguments whose value the walk must read to choose a call's overload.
+        self._asked: Kept[tuple[Any, ...], tuple[int, ...]] = Kept()
 
     def result(
         self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
@@ -84,17 +92,72 @@ class WrittenResults:
             return self._named_read(site, row, trail, frames)
         if not self._read_on_the_walk(row):
             given = self._types.receiver_arguments(row)
-            return tuple(
-                (trail, one) for one in self.declared_answers(row, owner, None, arguments=given)
-            )
+            return self.called(site, row, owner, trail, frames, given)
         found: list[Reached] = []
         for path, answer in self._walk.resolve((SLOT, *site, RECEIVER), trail, frames):
             held = self._types.arguments_as(answer, owner)
-            declared = self.declared_answers(row, owner, None, arguments=held)
+            declared = self.called(site, row, owner, path, frames, held)
             if not declared:
                 return ()
-            found.extend((path, one) for one in declared)
+            found.extend(declared)
         return tuple(found)
+
+    def called(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        owner: str,
+        trail: Trail,
+        frames: "Frames",
+        arguments: tuple[str, ...],
+        *,
+        on_class: bool = False,
+    ) -> tuple[Reached, ...]:
+        """`declared_answers` of the call `row` made on an `owner`, on each path the values that
+        choose its overload are read by. A path that names no class says so beside those that
+        do; empty where none does."""
+        if not self._walk.reader.declared_types:
+            return ()
+        found = [
+            (path, self.declared_answers(one, owner, None, arguments=arguments, on_class=on_class))
+            for path, one in self._with_values(site, row, owner, trail, frames, arguments)
+        ]
+        if not any(answers for _, answers in found):
+            return ()
+        nothing = (replace(unresolved(EXTERNAL), made_by=site),)
+        return tuple((path, one) for path, answers in found for one in answers or nothing)
+
+    def _with_values(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        owner: str,
+        trail: Trail,
+        frames: "Frames",
+        arguments: tuple[str, ...],
+    ) -> list[tuple[Trail, Mapping[str, Any]]]:
+        """The call `row` on each path to the values that choose its overload, with each value
+        written in it as the call itself would write it."""
+        calls = [(trail, row)]
+        for at in self._asked.get(
+            (*site, row["name"], owner, arguments),
+            self._walk.deps,
+            lambda: (self._asked_values(row, owner, arguments), True),
+        ):
+            calls = [
+                (beyond, _written_in(called, at, answer))
+                for path, called in calls
+                for beyond, answer in self._walk.resolve((SLOT, *site, at), path, frames)
+            ]
+        return calls
+
+    def _asked_values(
+        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...]
+    ) -> tuple[int, ...]:
+        listed = _listed(self._index, self._types, owner, str(row["name"]))
+        if listed is None:
+            return ()
+        return self._overloads.asks_values(listed, row, owner, arguments, self_type=made_on(row))
 
     def _named_read(
         self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
@@ -192,7 +255,9 @@ class WrittenResults:
         if not self._walk.reader.declared_types or self._index.dispatch is None:
             return ()
         site = (row["caller"], row["ordinal"], row["name"])
-        key = (*site, owner, body, callee, arguments, on_class)
+        # The values too: `called` writes those of one path in the call.
+        given = json.dumps(row.get("arguments"), default=str)
+        key = (*site, given, owner, body, callee, arguments, on_class)
         return self._typed.get(
             key,
             self._walk.deps,
@@ -359,6 +424,22 @@ class WrittenResults:
             )
             for member, of_class, given in self._types.declared_classes_of(written)
         )
+
+
+def _written_in(row: Mapping[str, Any], at: int, answer: Answer) -> Mapping[str, Any]:
+    """The call `row` with the value `answer` written as its argument `at`; `row` itself where
+    the answer is no one value."""
+    if answer.inexact or answer.narrowed or answer.replaceable:
+        return row
+    if answer.kind == ABSENT and answer.null:
+        written: dict[str, Any] = {"kind": "null"}
+    elif answer.kind == LITERAL and answer.literal_kind in _KIND_OF:
+        written = {"kind": _KIND_OF[answer.literal_kind], "value": answer.value}
+    else:
+        return row
+    arguments = list(row["arguments"])
+    arguments[at] = {"keyword": arguments[at].get("keyword"), **written}
+    return {**row, "arguments": arguments}
 
 
 def made_on(row: Mapping[str, Any]) -> str | None:
