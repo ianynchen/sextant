@@ -106,7 +106,7 @@ def _given(
 
 def same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """Whether two written types name the same type, type arguments and all."""
-    if any(one.get(key) != other.get(key) for key in ("symbol", "literals")):
+    if one.get("symbol") != other.get("symbol"):
         return False
     first, second = one.get("arguments") or [], other.get("arguments") or []
     return len(first) == len(second) and all(

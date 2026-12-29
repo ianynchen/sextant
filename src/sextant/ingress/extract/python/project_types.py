@@ -29,7 +29,7 @@ from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.module_header import ModuleHeader
 from sextant.ingress.extract.python.name_sources import Target
 from sextant.ingress.extract.python.named_classes import ClassHeaders
-from sextant.ingress.extract.python.type_refs import union_of
+from sextant.ingress.extract.python.type_refs import UNION, as_argument, union_of
 from sextant.ingress.extract.python.typing_rules import type_symbol
 
 # A bound on how many aliases of other files one type is followed through, so an alias that
@@ -281,6 +281,8 @@ class ProjectTypes:
                 )
             return found
         arguments = [self._typed(argument, depth, reading) for argument in written.arguments]
+        if symbol != UNION:
+            arguments = [as_argument(argument) for argument in arguments]
         if symbol == written.symbol and all(
             new == old for new, old in zip(arguments, written.arguments, strict=True)
         ):

@@ -3,8 +3,9 @@ written to be. The overloads are those a library's type header lists, and the `@
 of the project's own code."""
 
 import builtins
+import json
 import typing
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -76,6 +77,10 @@ class Overloads:
                 bare_descriptor(str(row["symbol"])) for row in code.workspace.query("protocols")
             )
             self._listed |= own_overloads(code.workspace)
+        # Each question answered once for one call with one set of arguments: every path to it
+        # and every walk asks again, and a client library writes several hundred overloads.
+        # It reads the facts alone, which no binding round changes.
+        self._answers: dict[tuple[Any, ...], Any] = {}
         # The methods with an overload that takes one value alone (`Literal[...]`).
         self._by_value = frozenset(
             listed
@@ -99,6 +104,22 @@ class Overloads:
         do not fit are out; the first whose every argument fits is the one, else all those left
         must give one type (`_one_class`). None where the method has no overloads or several are
         left."""
+        return self._once(
+            "returned",
+            lambda: self._returned(listed, row, owner, arguments, self_type),
+            (listed, owner, arguments, self_type),
+            row,
+        )
+
+    def _returned(
+        self,
+        listed: tuple[str, str],
+        row: Mapping[str, Any],
+        owner: str,
+        arguments: tuple[str, ...],
+        self_type: str | None,
+    ) -> Mapping[str, Any] | None:
+        """`returned`, worked out."""
         left, unpacked = self._left(listed, row, owner, arguments, self_type)
         returned = [one.returned for one in left] if unpacked else _first_that_fits(left)
         if not returned:
@@ -123,17 +144,18 @@ class Overloads:
             listed, row, owner, arguments, self_type=self_type
         ):
             return ()
-        left, _ = self._left(listed, row, owner, arguments, self_type)
-        return tuple(
-            sorted(
-                {
-                    position
-                    for one in left
-                    for position, wanted in one.wanted.items()
-                    if one.fits.get(position) is None and _takes_values(wanted)
-                }
-            )
-        )
+
+        def asked() -> tuple[int, ...]:
+            left, _ = self._left(listed, row, owner, arguments, self_type)
+            found = {
+                position
+                for one in left
+                for position, wanted in one.wanted.items()
+                if one.fits.get(position) is None and _takes_values(wanted)
+            }
+            return tuple(sorted(found))
+
+        return self._once("asked", asked, (listed, owner, arguments, self_type), row)
 
     def refuse(
         self,
@@ -153,7 +175,31 @@ class Overloads:
             for one in row.get("arguments") or []
             if isinstance(one, Mapping)
         ]
-        return not self._left(listed, {**row, "arguments": given}, owner, arguments, None)[0]
+        written = {**row, "arguments": given}
+        return self._once(
+            "refuse",
+            lambda: not self._left(listed, written, owner, arguments, None)[0],
+            (listed, owner, arguments),
+            written,
+        )
+
+    def _once[T](
+        self,
+        question: str,
+        work: Callable[[], T],
+        on: tuple[Any, ...],
+        row: Mapping[str, Any],
+    ) -> T:
+        """`work`'s answer to `question` for the call `row`, kept in `_answers` where the method
+        (the first of `on`) has an overload chosen by a value; other methods have few overloads."""
+        if on[0] not in self._by_value:
+            return work()
+        call = (row["caller"], row.get("ordinal"), bool(row.get("awaited")))
+        key = (question, *on, *call, json.dumps(row.get("arguments"), default=str))
+        if key not in self._answers:
+            self._answers[key] = work()
+        found: T = self._answers[key]
+        return found
 
     def _left(
         self,

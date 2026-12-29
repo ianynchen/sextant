@@ -32,7 +32,8 @@ class TypeRef(BaseModel):
     wire_format: str | None = None
     nullable: bool | None = None
     nullable_resolution: str | None = None
-    # The values a type written as values alone lists (`Literal["a", "b"]`).
+    # The values a type written as values alone lists (`Literal["a", "b"]`); never on a type
+    # argument of a class.
     literals: list[str | int | bool | None] | None = Field(
         default=None, exclude_if=lambda held: held is None
     )

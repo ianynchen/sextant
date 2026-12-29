@@ -1,5 +1,6 @@
-# The type files of two wheels (PyPI), unchanged but for the first folder's name. License:
-# LICENSE.md, the same text in both. Wheel sha256:
+# The type files of two wheels (PyPI), unchanged but for the first folder's name; the `.py`
+# files of the second, which repeat its type files, are left out. License: LICENSE.md, the
+# same text in both. Wheel sha256:
 # `types-boto3` 1.44.23: d69656202b8b0d45d666c13b5c77518f2bb97d9e9cf2445b7ea9b657bf4669f9
 # `types-boto3-sqs` 1.44.0: 7de7c82037f67bbe98977d1e1ed7799238ea390af427b5fdba865f9514b6507d
 distribution = "types-boto3"

@@ -155,3 +155,74 @@ def test_only_a_value_that_decides_is_read(tmp_path: Path, monkeypatch, body: st
     owners = _goes(_made(tmp_path, body))
     assert {one for one in found if one} == ({asked} if asked else set()) and found
     assert owners == ({_QUEUE} if not asked else owners - {_QUEUE, _TABLE})
+
+
+_EVENTS = (
+    "from itertools import chain\n"
+    "from typing import Callable, Generic, Literal, TypeVar, overload\n"
+    "One = Literal['a', 'b']\nTwo = Literal['c']\nT = TypeVar('T')\n"
+    "class Item:\n    def go(self): pass\n"
+    "class Event(Generic[T]):\n    item: Item\n    def go(self): pass\n"
+    "class Hub:\n"
+    "    @overload\n    def on(self, k: One, fn: Callable[[Event[One]], None]) -> None: ...\n"
+    "    @overload\n    def on(self, k: Two, fn: Callable[[Event[Two]], None]) -> None: ...\n"
+    "    def on(self, k, fn):\n        fn(Event())\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("body", "owner"),
+    [
+        ("hub.on('a', lambda e: e.go())", "Event"),
+        ("hub.on(k, lambda e: e.item.go())", "Item"),
+        ("for x in chain(ones, twos):\n        x.go()", "Event"),
+        ("max(one, two, key=id).go()", "Event"),
+        ("next(iter(ones), two).go()", "Event"),
+        ("either.go()", "Event"),
+    ],
+)
+def test_types_that_differ_in_their_values_alone_are_one_class(
+    tmp_path: Path, body: str, owner: str
+):
+    """`Event[Literal['a']]` and `Event[Literal['c']]` are both an `Event`: the values choose an
+    overload, and never hide a class."""
+    source = (
+        f"{_EVENTS}def run(hub: Hub, k, one: Event[One], two: Event[Two], ones: list[Event[One]], "
+        f"twos: list[Event[Two]], either: Event[One] | Event[Two]):\n    {body}\n"
+    )
+    workspace = _resolved_with(tmp_path, (), {"a.py": source}, locked={"x": "1.0"})
+    calls = [r for r in workspace.query("call_sites") if r["name"] == "go"]
+    owners = {str(r["owner"]) for r in calls if r["owner"]}
+    owners |= {
+        str(row["owner"])
+        for r in calls
+        for row in workspace.query("bound_receivers")
+        if (row["caller"], row["ordinal"]) == (r["caller"], r["ordinal"])
+    }
+    workspace.close()
+    assert owners == {f"app/a/{owner}#"}
+
+
+def test_the_choice_is_worked_out_once_for_many_callers(tmp_path: Path, monkeypatch):
+    """Each caller of a helper that makes the call is its own path; the overloads of one call
+    given one value are read once, whatever the callers (a client library has several hundred)."""
+    reads: list[int] = []
+    left = Overloads._left
+    monkeypatch.setattr(
+        Overloads,
+        "_left",
+        lambda self, listed, *given: (
+            (reads.append(1) if listed[1] == "make" else None) or left(self, listed, *given)
+        ),
+    )
+
+    def cost(callers: int) -> int:
+        reads.clear()
+        rest = "def build(kind):\n    return Maker().make(kind)\n" + "".join(
+            f"def f{n}():\n    build('queue').go()\n" for n in range(callers)
+        )
+        workspace = _made(tmp_path / str(callers), "pass", rest)
+        assert _goes(workspace, "app/a#f0(sig_dd69782a).") == {_QUEUE}
+        return len(reads)
+
+    assert cost(12) == cost(2)

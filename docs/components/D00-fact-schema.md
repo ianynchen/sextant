@@ -559,7 +559,8 @@ its bound; the return position has always been able to yield one.
 **A type written as values alone keeps its values, as `literals`** (fact schema 35, approved
 2026-12-28): `Literal["queue", 3]` is `{symbol: typing/Literal#, literals: ["queue", 3]}`. A
 negative number and an enum member are no plain value: one among the entries leaves the key out,
-as every other type does. Python only: a JVM signature has no such type.
+as every other type does. A type argument keeps none (`Event[Literal["a"]]` is an `Event` of a
+`Literal`): the values choose an overload by a parameter's own type. Python only: a JVM signature has no such type.
 
 **The descriptor's own symbol is kept beside the signature's, as `erased_symbol`.** The two
 differ only for a type VARIABLE: the signature names the variable, which is what a generic

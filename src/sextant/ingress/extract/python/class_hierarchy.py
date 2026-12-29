@@ -16,6 +16,7 @@ from sextant.ingress.extract.python.type_refs import (
     NONE,
     TUPLE,
     UNION,
+    as_argument,
     known,
     one_class,
     union_of,
@@ -116,6 +117,7 @@ def substitute(written: TypeRef, mapping: Mapping[str, TypeRef]) -> TypeRef | No
         arguments = [one or TypeRef(symbol=ANY) if listed else one for one in arguments]
     if any(argument is None for argument in arguments):
         return written.model_copy(update={"arguments": []})
+    arguments = [None if one is None else as_argument(one) for one in arguments]
     if all(new is old for new, old in zip(arguments, written.arguments, strict=True)):
         return written
     return written.model_copy(update={"arguments": arguments})

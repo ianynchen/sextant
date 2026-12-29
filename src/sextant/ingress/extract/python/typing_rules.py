@@ -38,6 +38,7 @@ from sextant.ingress.extract.python.type_refs import (
     BUILTINS,
     NONE,
     NULLABILITY_RESOLVED,
+    as_argument,
     known,
     union_of,
 )
@@ -297,7 +298,7 @@ def type_symbol(target: Target) -> str:
 def _class_object_of(held: TypeRef) -> TypeRef:
     return TypeRef(
         symbol=f"{BUILTINS}/type#",
-        arguments=[held],
+        arguments=[as_argument(held)],
         nullable=held.nullable,
         nullable_resolution=NULLABILITY_RESOLVED,
     )
@@ -463,15 +464,20 @@ def _subscripted(
         # `Callable[[P], R]`: its parameters, then what calling it gives; `R` alone where the
         # parameters are not listed (`...`, a `ParamSpec`).
         listed = written[0].elts if len(written) == 2 and isinstance(written[0], ast.List) else []
-        taken = [_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY) for p in listed]
+        taken = [
+            as_argument(_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY)) for p in listed
+        ]
         gives = _read(written[-1], scope, depth - 1, reading)
         if gives is None:
             return base.given([*taken, TypeRef(symbol=ANY)] if taken else [])
-        return base.given([*taken, gives])
+        return base.given([*taken, as_argument(gives)])
     if base.parameters is not None:
         # Each argument has its own parameter, a list of types or `...` one too (`X[A, ..., B]`).
         return base.given(
-            [_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY) for p in written]
+            [
+                as_argument(_read(p, scope, depth - 1, reading) or TypeRef(symbol=ANY))
+                for p in written
+            ]
         )
     arguments = [
         _read(part, scope, depth - 1, reading)
@@ -482,7 +488,7 @@ def _subscripted(
     # a partial list would put a known type at the wrong position.
     if any(argument is None for argument in arguments):
         return base.given([])
-    return base.given([argument for argument in arguments if argument is not None])
+    return base.given([as_argument(one) for one in arguments if one is not None])
 
 
 def _declared(written: tuple[ast.type_param, ...]) -> tuple[str, ...] | None:
