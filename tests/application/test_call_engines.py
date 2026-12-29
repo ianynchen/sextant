@@ -7,6 +7,7 @@ during this task's checkpoint — rather than compiling and scanning real
 bytecode, so each behaviour is isolated and fast."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -2574,6 +2575,123 @@ def test_a_linked_createqueue_call_derives_the_topic_off_its_own_argument(tmp_pa
     assert endpoint["peer"] is None
     assert endpoint["path"] == "raw-audit"
     assert endpoint["resolution"] == "resolved"
+
+
+@pytest.mark.parametrize(
+    ("written", "path"),
+    [("${orders.topic}", "${orders.topic}"), ("orders", "orders"), ("#{names.orders}", None)],
+    ids=["a key", "a text", "a value the container computes"],
+)
+def test_a_linked_createqueue_call_given_a_configured_field_is_its_key(
+    tmp_path: Path, written: str, path: str | None
+):
+    """`@Value("${orders.topic}") String topic`, `createProducer(createQueue(topic))`: the name
+    is the key, as a listener's own `${key}` is."""
+    caller = "com/acme/orders/messaging/raw/RawJmsBridge#createAuditProducer()."
+    field = "com/acme/orders/messaging/raw/RawJmsBridge#topic."
+    made = _create_queue_call(caller, 0, 7, "raw-audit").model_copy(
+        update={"arguments": [CallArgument(kind="field", symbol=field)]}
+    )
+    facts = [
+        made,
+        _create_producer_call(caller, 1, 7),
+        *_annotated_field(field, written),
+    ]
+    # The loader states every catalog's `field_sources.value_annotation` on each catalog.
+    catalog = replace(
+        _channel_via_catalog(_CREATE_PRODUCER_MATCHES, "invented-channel-via-configured", "jms"),
+        value_annotations=(FIELD_SOURCES["value_annotation"],),
+    )
+    workspace = _resolve(tmp_path, facts, catalog)
+    [endpoint] = [e for e in workspace.query("endpoints") if e["caller"] == caller]
+    workspace.close()
+
+    assert (endpoint["path"], endpoint["resolution"]) == (
+        path,
+        "unresolved" if path is None else "resolved",
+    )
+
+
+def _queue_send_call(caller: str, ordinal: int, receiver: int | None) -> CallSiteFact:
+    return CallSiteFact(
+        document_id="doc_1",
+        caller=caller,
+        target=CallTarget(
+            owner="com/acme/mq/Queue#", name="send", descriptor="(Ljava/lang/Object;)V"
+        ),
+        invoke_kind="interface",
+        ordinal=ordinal,
+        receiver=receiver,
+        result=None,
+        arguments=[CallArgument(kind="unresolved")],
+    )
+
+
+@pytest.mark.parametrize(
+    ("receiver", "expected"),
+    [(7, ("orders", "resolved")), (4, (None, "unresolved"))],
+    ids=["made by its name", "from elsewhere"],
+)
+def test_a_send_on_the_queue_itself_reads_the_call_that_made_it(
+    tmp_path: Path, receiver: int, expected: tuple[str | None, str]
+):
+    """`Queue q = session.createQueue("orders"); q.send(m)`: the object the call is made on
+    holds the destination (`channel_arg: receiver`)."""
+    caller = "com/acme/orders/messaging/raw/RawJmsBridge#push()."
+    catalog = _channel_via_catalog(
+        {
+            "owner": "com.acme.mq.Queue",
+            "methods": [
+                {"name": "send", "channel_arg": "receiver", "channel_via": _create_queue_form()}
+            ],
+        },
+        "invented-channel-on-receiver",
+        "jms",
+    )
+    facts = [_create_queue_call(caller, 0, 7, "orders"), _queue_send_call(caller, 1, receiver)]
+    workspace = _resolve(tmp_path, facts, catalog)
+    [endpoint] = [e for e in workspace.query("endpoints") if e["caller"] == caller]
+    workspace.close()
+
+    assert (endpoint["path"], endpoint["resolution"]) == expected
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [(["a", "b"], [("a", "resolved"), ("b", "resolved")]), ([], [])],
+    ids=["two names", "no name"],
+)
+def test_a_varargs_call_of_names_is_one_row_for_each(
+    tmp_path: Path, names: list[str], expected: list[tuple[str, str]]
+):
+    """`subscribe(String... topics)`: one `array` argument, each member a destination of its own
+    (`channel_arg: all_strings`), and none for a call that names none."""
+    caller = "com/acme/orders/messaging/raw/RawKafkaConsumers#listen()."
+    call = _subscribe_call(caller, 0, None).model_copy(
+        update={
+            "target": CallTarget(
+                owner=KAFKA_CONSUMER, name="subscribe", descriptor="([Ljava/lang/String;)V"
+            ),
+            "arguments": [
+                CallArgument(
+                    kind="array", elements=[CallArgument(kind="string", value=n) for n in names]
+                )
+            ],
+        }
+    )
+    catalog = _channel_via_catalog(
+        {
+            "owner": "org.apache.kafka.clients.consumer.KafkaConsumer",
+            "methods": [{"name": "subscribe", "channel_arg": "all_strings"}],
+        },
+        "invented-varargs-names",
+        "kafka",
+    )
+    workspace = _resolve(tmp_path, [call], catalog)
+    rows = [(e["path"], e["resolution"]) for e in workspace.query("endpoints")]
+    workspace.close()
+
+    assert sorted(rows) == expected
 
 
 def test_a_channel_via_declaring_row_still_resolves_a_literal_argument_first(tmp_path: Path):

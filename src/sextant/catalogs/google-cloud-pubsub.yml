@@ -26,7 +26,7 @@ matches:
     # The topic is a path string, or the result of `topic_path`.
     - { name: publish, channel_arg: { arg: 0, keyword: topic },
         channel_via: [{ owner: google.pubsub_v1.services.publisher.client.PublisherClient,
-                        method: topic_path, arg: 1 }] }
+                        method: topic_path, arg: { arg: 1, keyword: topic } }] }
     # RULE: Parameters: pull(self, request, subscription, return_immediately, max_messages, retry, timeout, metadata)
     # RULE: pull: request is positional (0); subscription and everything after it are keyword-only
     # A call that gives `request=` carries its subscription inside a mapping, which is not
@@ -37,4 +37,4 @@ matches:
     # So the call is the consumption.
     - { name: pull, direction: inbound, channel_arg: { keyword: subscription },
         channel_via: [{ owner: google.pubsub_v1.services.subscriber.client.SubscriberClient,
-                        method: subscription_path, arg: 1 }] }
+                        method: subscription_path, arg: { arg: 1, keyword: subscription } }] }

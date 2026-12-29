@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 from sextant.application.ports.workspace import Workspace
+from sextant.application.resolve.base.argument_slots import EACH_ARGUMENT, ON_RECEIVER
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.engines.single_call.arguments import (
     producer_conforms,
@@ -26,13 +27,19 @@ from sextant.application.resolve.engines.single_call.words import (
 from sextant.application.resolve.shapes.arguments import (
     Written,
     arg_at,
+    array_elements,
     carries_expression,
     channel_of,
     channel_of_answer,
     channels_of,
     peer_of,
 )
-from sextant.application.resolve.shapes.call_facts import CallFacts, FieldFacts, parameter_index
+from sextant.application.resolve.shapes.call_facts import (
+    PARAMETER_KIND,
+    CallFacts,
+    FieldFacts,
+    parameter_index,
+)
 from sextant.application.resolve.shapes.call_urls import url_of, url_of_answer, with_authority
 from sextant.application.resolve.shapes.client_base import against_client_base
 from sextant.application.resolve.shapes.client_base_key import CLIENT_IS_RECEIVER, ClientBase
@@ -470,6 +477,8 @@ def destinations_of(per_run: SingleCallRun, matched: Matched) -> Destinations:
         return _paired_destinations(per_run, matched, second, read_destination)
     elif matched.method.channel_via is not None:
         return _channel_via_destinations(per_run, matched, read_destination)
+    elif matched.method.address_arg == EACH_ARGUMENT:
+        return _each_argument_destinations(per_run, matched, read_destination)
     else:
         return _declared_destinations(per_run, matched, read_destination)
 
@@ -584,7 +593,11 @@ def _channel_via_destinations(
     declared_slot = matched.method.address_arg
     # The written argument the catalog's reference names (`argument_slot`), which is
     # what the walk's slots are keyed by: a position counts positional arguments.
-    channel_slot = written_slot(matched.site, declared_slot)
+    # A row whose object IS the destination (a queue made by its name) reads the object the
+    # call is made on, which the walk answers as it answers an argument.
+    channel_slot: int | str | None = (
+        RECEIVER if declared_slot == ON_RECEIVER else written_slot(matched.site, declared_slot)
+    )
     if literal[2] == "resolved" or not matched.method.channel_via:
         destinations = [literal]
     elif not producer_conforms(
@@ -600,6 +613,36 @@ def _channel_via_destinations(
             )
         ) or [(None, None, "unresolved")]
     return Destinations(destinations)
+
+
+def _each_argument_destinations(
+    per_run: SingleCallRun,
+    matched: Matched,
+    read_destination: Callable[[dict[str, Any] | None], tuple[str | None, str | None, str]],
+) -> Destinations:
+    """The destinations of a call each of whose arguments written by place is one
+    (`Reader("a", "b")`; the role of a varargs `subscribe("a", "b")`), each read as the one
+    argument of a row that names its position. None for a call that names none."""
+    placed = [one for one in matched.arguments if one.get("keyword") in (None, "*")]
+    pairs: list[tuple[str | None, tuple[str | None, str | None, str]]] = []
+    for position in range(len(placed)):
+        argument = arg_at(matched.arguments, position)
+        if array_elements(argument) == []:
+            continue
+        found = _declared_destinations(
+            per_run,
+            replace(
+                matched,
+                method=replace(matched.method, channel_arg=Written(position)),
+                url_argument=address_argument(
+                    argument, per_run.field_sources, matched.facts, matched.caller
+                ),
+            ),
+            read_destination,
+        )
+        pairs += found.walked_pairs or [(matched.verb, one) for one in found.destinations]
+    pairs = list(dict.fromkeys(pairs))
+    return Destinations([destination for _, destination in pairs], pairs)
 
 
 def _declared_destinations(
@@ -677,7 +720,9 @@ def _declared_destinations(
     # arm nor the concat one is reached.
     declared_url = matched.method.address_arg
     url_slot = written_slot(matched.site, declared_url)
-    assembled_kinds = (_CONCAT, _FIELD)
+    # **And a parameter, which each caller fills, and a list with a member that is no text**
+    # (approved 2026-12-28, item 5): the walk reads each caller's value and each member.
+    assembled_kinds = (_CONCAT, _FIELD, PARAMETER_KIND)
     if (
         url_slot is not None
         # **The address must be at THIS site's declared position**, and the two
@@ -691,6 +736,10 @@ def _declared_destinations(
         and isinstance(matched.url_argument, dict)
         and (
             matched.url_argument.get("kind") in assembled_kinds
+            or any(
+                element.get("kind") != "string"
+                for element in array_elements(matched.url_argument) or ()
+            )
             # **A merge a test chose between** (design 2026-12-03 §4c.1): the walk
             # reads each candidate on its own path, where its test holds.
             or (
@@ -794,6 +843,8 @@ def _walked_destinations(
                 row_verb for row_verb, found, _, _ in walked if found[1] is None
             )
             for destination in destinations
+            # A list's literal read names its written members too, which the walk answered.
+            if destination[1] is None
         ]
         walked_pairs += unread
         walked_inexact += [False] * len(unread)

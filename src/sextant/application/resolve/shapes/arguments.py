@@ -23,6 +23,7 @@ from sextant.application.resolve.base.argument_slots import (
     argument_slot,
 )
 from sextant.application.resolve.base.value_index import (
+    EXPRESSION,
     LITERAL,
     STRING,
     Answer,
@@ -33,6 +34,7 @@ from sextant.application.resolve.shapes.call_facts import (
     FieldFacts,
     linked_constructor,
 )
+from sextant.application.resolve.shapes.call_urls import holes
 from sextant.application.resolve.shapes.field_ladder import address_argument
 from sextant.application.resolve.values import (
     Path,
@@ -222,16 +224,19 @@ def channel_of_answer(answer: "Answer | None") -> tuple[None, str | None, str]:
     """`channel_of`, for a slot the backward value walk answered (spec 2026-09-22 §1b,
     Task 7's migration). Same tuple, same `peer` rule, same honest `unresolved`.
 
-    **Only a `string` literal is a destination, and the three refusals are the point.**
+    **A `string` literal is a destination, and so is a value the deployment sets, read by its
+    key** (`${orders.topic}`, `${ENV}-orders`; approved 2026-12-28, D3): published whole, as
+    `url_of_answer` publishes an address read so and as a listener's own `${key}` is. The
+    refusals are the point:
 
     * a `symbol` literal is a DECLARATION reference (`literal_kind`'s fourth member, ruled
       T-3), and writing `com/acme/OrderWorker#` into `path` publishes a symbol as an
       address — a fabrication at `resolved`, which is the one failure spec §7 says this
       whole work risks. The walk carries the symbol precisely so a consumer can tell;
       this is the consumer telling.
-    * an `expression` is a `${…}` or an assembled template carried with its holes
-      unfilled (§1b, §6 as amended). A broker resolves a destination it is GIVEN; a
-      template is not one, and filling a hole is what §8.2 forbids.
+    * an `expression` with a hole (`${ENV}-{x}`, `orders-{}`) is a template carried unfilled
+      (§1b, §6 as amended). A broker resolves a destination it is GIVEN; a template is not
+      one, and filling a hole is what §8.2 forbids.
     * `absent` — the code stating there is no value — is not a destination either. It is
       a resolved ANSWER and it stays distinguishable in the walk's own vocabulary; what
       it is not is a channel anything can be addressed on.
@@ -243,18 +248,25 @@ def channel_of_answer(answer: "Answer | None") -> tuple[None, str | None, str]:
     is what a catalog naming an argument past the call's own arity reads as — is `None`
     here and the same one-tuple unresolved answer.
     """
-    if answer is None or answer.kind != LITERAL or answer.literal_kind != STRING:
+    if answer is None or not _names_a_channel(answer):
         return None, None, "unresolved"
-    # An INEXACT literal is refused by the same clause an expression is (spec 2026-10-21
+    # An INEXACT answer is refused by the same clause a template is (spec 2026-10-21
     # merged values, §3b): a broker resolves a destination it is GIVEN, and a topic name
     # some call may have re-rendered is not one.
     if answer.inexact:
         return None, None, "unresolved"
-    # A NARROWED literal is refused by the same clause (ruling 7): "one of these topics" is
-    # not a destination a broker is given.
-    if answer.narrowed:
-        return None, None, "unresolved"
-    return None, str(answer.value), "resolved"
+    # A NARROWED answer is one of several names, the set complete: each is a row of its own at
+    # `narrowed`, as `url_of_answer` publishes an address (approved 2026-12-28: a queue a
+    # branch chose gives one row for each).
+    return None, str(answer.value), "narrowed" if answer.narrowed else "resolved"
+
+
+def _names_a_channel(answer: Answer) -> bool:
+    """Whether `answer` is a whole name: a text, or the key of a value the deployment sets."""
+    if answer.kind == EXPRESSION:
+        text = str(answer.value)
+        return carries_expression(text) and not holes(text)
+    return answer.kind == LITERAL and answer.literal_kind == STRING
 
 
 def array_elements(argument: dict[str, Any] | None) -> list[dict[str, Any]] | None:

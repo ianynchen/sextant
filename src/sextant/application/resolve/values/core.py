@@ -4,12 +4,14 @@ from collections.abc import Mapping
 from typing import Any
 from weakref import proxy
 
+from sextant.application.resolve.base.conditions import annotation_index
 from sextant.application.resolve.base.settings_fields import settings_keys
 from sextant.application.resolve.base.value_index import (
     ABSENT,
     EXPRESSION,
     GUARDS,
     LITERAL,
+    STRING,
     SYMBOL,
     Answer,
     Code,
@@ -62,10 +64,12 @@ from sextant.application.resolve.values.type_tests import TypeTests
 from sextant.application.resolve.values.walking import VALUE_READER, Reader
 from sextant.application.resolve.values.windows import Windows
 from sextant.application.resolve.values.writes import BindingWrites
+from sextant.domain.config_keys import carries_expression
 from sextant.domain.symbols import (
     bare_descriptor,
     member_name,
     owner_of,
+    type_descriptor,
 )
 
 # The most position and window computes one root resolve (`Walk.at`) makes. A
@@ -136,9 +140,33 @@ def suffixes_kept(
 
 
 def _settings_fields(code: Code) -> Mapping[str, Answer]:
-    """Each settings field's answer by bare field symbol (`settings_fields.settings_keys`): its
-    key expression, or `not_readable` where a name rule is no literal. Read by `Walk.entry`
-    before any write of the field (plan 3 Task 5, R24). Empty where the module has no config
+    """Each field the configuration fills, by bare field symbol: the key expression it is read
+    from. Read by `Walk.entry` before any write of the field (plan 3 Task 5, R24)."""
+    return {**_annotated_fields(code), **_settings_class_fields(code)}
+
+
+def _annotated_fields(code: Code) -> Mapping[str, Answer]:
+    """Each field whose own annotation states its value (`Stated.value_annotations`, Spring's
+    `@Value("${orders.topic}")`), as the annotation writes it. A value the container computes
+    (`#{...}`) is left out: no code states what it gives."""
+    annotations = frozenset(type_descriptor(name) for name in code.stated.value_annotations)
+    if not annotations:
+        return {}
+    return {
+        bare_descriptor(target): Answer(kind=EXPRESSION, value=written)
+        if carries_expression(written)
+        else Answer(kind=LITERAL, value=written, literal_kind=STRING)
+        for target, uses in annotation_index(code.workspace).items()
+        for annotation, args in uses
+        if annotation in annotations
+        and isinstance(written := args.get("value"), str)
+        and "#{" not in written
+    }
+
+
+def _settings_class_fields(code: Code) -> Mapping[str, Answer]:
+    """Each field of a settings class (`settings_fields.settings_keys`): its key expression, or
+    `not_readable` where a name rule is no literal. Empty where the module has no config
     model, or its language has no settings objects."""
     model = code.fold(StatedReturns).model
     if model is None or not code.rules.settings_objects:

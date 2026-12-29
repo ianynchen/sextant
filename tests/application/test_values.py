@@ -3729,11 +3729,40 @@ def test_a_narrowed_url_is_published_at_narrowed():
     assert url_of_answer(_NARROWED) == (None, "/billing/ledger", "narrowed")
 
 
-@pytest.mark.pins("shapes.a-NARROWED-channel-is-refused")
-def test_a_narrowed_channel_is_refused():
-    """A channel reader refuses a narrowed literal as it refuses an inexact one: a broker
-    resolves the destination it is GIVEN, and "one of these" is not one."""
-    assert channel_of_answer(_NARROWED) == (None, None, "unresolved")
+@pytest.mark.pins("shapes.a-NARROWED-channel-publishes-at-narrowed")
+def test_a_narrowed_channel_is_published_at_narrowed():
+    """A channel read off one branch of several is published as a url is: the names are all
+    known, which one is sent is not, so `narrowed` and never `resolved`."""
+    assert channel_of_answer(_NARROWED) == (None, "/billing/ledger", "narrowed")
+    assert channel_of_answer(_expression("${orders.topic}", narrowed=True)) == (
+        None,
+        "${orders.topic}",
+        "narrowed",
+    )
+
+
+def _expression(value: str, **marks: bool) -> Answer:
+    return Answer(kind="expression", value=value, **marks)
+
+
+@pytest.mark.parametrize("key", ["${orders.topic}", "${T:-orders}", "${ENV}-orders"])
+def test_a_channel_the_deployment_sets_is_its_key(key):
+    """A `@Value("${orders.topic}")` field and an environment read are one value: published
+    whole, as `url_of_answer` publishes an address read so."""
+    assert channel_of_answer(_expression(key)) == (None, key, "resolved")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _expression("${ENV}-{x}"),
+        _expression("orders-{}"),
+        _expression("${orders.topic}", inexact=True),
+    ],
+    ids=["a part not read", "no key", "inexact"],
+)
+def test_a_channel_key_not_known_whole_is_refused(answer):
+    assert channel_of_answer(answer) == (None, None, "unresolved")
 
 
 @pytest.mark.pins("path_prefix.a-NARROWED-prefix-is-refused")

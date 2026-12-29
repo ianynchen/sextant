@@ -77,15 +77,29 @@ def test_a_pull_given_a_request_mapping_has_no_name(tmp_path, libraries):
     ) == [("inbound", None, "app/main#receive", "unresolved")]
 
 
-def test_a_topic_read_from_the_environment_is_never_resolved(tmp_path, libraries):
-    rows = _rows(
-        tmp_path,
-        libraries,
+@pytest.mark.parametrize(
+    ("topic", "path"),
+    [
+        ("os.environ['ORDERS_TOPIC']", "${ORDERS_TOPIC}"),
+        ("os.environ.get('T', 'orders')", "${T:-orders}"),
+        ("f\"{os.environ['ENV']}-orders\"", "${ENV}-orders"),
+    ],
+    ids=["the key", "with its default", "joined to a text"],
+)
+def test_a_topic_read_from_the_environment_is_its_key(tmp_path, libraries, topic, path):
+    """The role of `@Value("${orders.topic}")` on a topic field: the deployment sets the value,
+    so the name is its key."""
+    body = _IMPORT + f"def send():\n    pubsub_v1.PublisherClient().publish({topic}, b'x')\n"
+    assert _rows(tmp_path, libraries, body) == [("outbound", path, "app/main#send", "resolved")]
+
+
+def test_a_topic_with_a_part_not_read_is_unresolved(tmp_path, libraries):
+    body = (
         _IMPORT
-        + "def send():\n    pubsub_v1.PublisherClient().publish(os.environ['TOPIC'], b'x')\n",
+        + "def send(x):\n"
+        + "    pubsub_v1.PublisherClient().publish(f\"{os.environ['ENV']}-{x}\", b'x')\n"
     )
-    # The deployment sets the variable, so the walk gives no path: the row is kept, unnamed.
-    assert rows == [("outbound", None, "app/main#send", "unresolved")]
+    assert _rows(tmp_path, libraries, body) == [("outbound", None, "app/main#send", "unresolved")]
 
 
 _SENDER = (
@@ -216,7 +230,7 @@ def test_a_field_written_from_a_typed_parameter_or_a_construction_holds_both(tmp
         )
         + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
         + "Processor(output_topic=os.environ['TOPIC']).send(b'x')\n",
-    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+    ) == [("outbound", "${TOPIC}", "app/main/Processor#send", "resolved")]
 
 
 _PUBSUB_CLIENT = (
@@ -293,7 +307,7 @@ def test_a_getter_wrapped_by_a_decorator_that_keeps_its_type_gives_its_written_r
         + _PROCESSOR_INIT.format(annotation="pubsub_v1.PublisherClient", value="publisher")
         + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
         + "Container().get_processor().send(b'x')\n",
-    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+    ) == [("outbound", "${TOPIC}", "app/main/Processor#send", "resolved")]
 
 
 # ---- Home Assistant's google_pubsub: a captured client, a library factory ----
@@ -639,7 +653,7 @@ def test_a_class_attribute_is_not_read_where_both_arms_write_the_field(tmp_path,
         + "        self.publisher = publisher or pubsub_v1.PublisherClient()\n"
         + "    def send(self, data):\n        self.publisher.publish(self.output_topic, data)\n"
         + "Processor(output_topic=os.environ['TOPIC']).send(b'x')\n",
-    ) == [("outbound", None, "app/main/Processor#send", "unresolved")]
+    ) == [("outbound", "${TOPIC}", "app/main/Processor#send", "resolved")]
 
 
 _UNDER_A_TEST = (
