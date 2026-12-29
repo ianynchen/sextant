@@ -187,6 +187,7 @@ class Parameters:
             )
         reached: list[Reached] = []
         others = folded = False
+        own = self._classes.own_classes(method) if on is None else on
         for caller, ordinal, argument in callers:
             if len(reached) > terms.PATH_CAP:
                 folded = True
@@ -218,7 +219,15 @@ class Parameters:
                     else self._default(method, index, (caller, ordinal), merged, frames)
                 )
                 continue
-            reached.extend(self._walk.resolve((SLOT, caller, ordinal, argument), merged, frames))
+            found = self._walk.resolve((SLOT, caller, ordinal, argument), merged, frames)
+            # One object runs every method a path crosses on it (`self.cached(u)`, whose body calls
+            # `self.fetch(u)`): a caller further up can be of a class that `method` does not run on.
+            if own is not None and self._classes.on_itself((caller, ordinal)):
+                kept = [one for one in found if self._classes.built_as(one[0], method, own)]
+                others = others or len(kept) < len(found)
+                reached.extend(kept)
+                continue
+            reached.extend(found)
         reached.extend(recipe)
         if others and not reached:
             # Every call the walk read is made on another object: this one was handed its value

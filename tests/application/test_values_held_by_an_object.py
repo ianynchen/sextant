@@ -551,3 +551,55 @@ def test_a_library_parent_may_write_a_field_the_class_does_not_begin_with(tmp_pa
         "Under#go": ["held/x resolved", "unresolved"],
         "Never#go": ["unresolved"],
     }
+
+
+def test_a_value_handed_through_an_inherited_method_stays_with_its_object(tmp_path, libraries):
+    """`fetch` of one class is never handed the address another class gives the method both
+    inherit (OI-680): one object runs every method of the path."""
+    program = (
+        "class Base:\n    def cached(self, url):\n        return self.fetch(url)\n"
+        "    def fetch(self, url):\n        requests.get(url)\n"
+        "    def own(self):\n        return self.cached('http://base/x')\n"
+        "class One(Base):\n    def fetch(self, url):\n        requests.get(url)\n"
+        "    def one(self):\n        return self.cached('http://one/x')\n"
+        "class Two(Base):\n    def fetch(self, url):\n        requests.get(url)\n"
+        "    def two(self):\n        return self.cached('http://two/x')\n"
+        "class Three(Base):\n    def three(self):\n        return self.cached('http://three/x')\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "Base#fetch": ["base/x resolved", "three/x resolved"],
+        "One#fetch": ["base/x resolved", "one/x resolved"],
+        "Two#fetch": ["base/x resolved", "two/x resolved"],
+    }
+
+
+def test_two_overridden_methods_of_one_object_are_of_one_class(tmp_path, libraries):
+    """`load` of `Base` runs on no object whose class overrides it, so it is never handed the
+    address that class's `address` gives (OI-680)."""
+    program = (
+        "class Base:\n    def address(self):\n        return 'http://base/x'\n"
+        "    def load(self, url):\n        requests.get(url)\n"
+        "    def refresh(self):\n        url = self.address()\n        return self.load(url)\n"
+        "class Own(Base):\n    def address(self):\n        return 'http://own/x'\n"
+        "    def load(self, url):\n        return url\n"
+        "class Named(Base):\n    def address(self):\n        return 'http://named/x'\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "Base#load": ["base/x resolved", "named/x resolved"]
+    }
+
+
+def test_a_method_that_calls_itself_ends(tmp_path, libraries):
+    """The calls a path crosses on one object can come back to the method they started from."""
+    program = (
+        "class Base:\n    def walk(self, url):\n        requests.get(url)\n"
+        "        self.walk(url)\n        self.other(url)\n"
+        "    def other(self, url):\n        self.walk(url)\n"
+        "class One(Base):\n    def one(self):\n        self.walk('http://one/x')\n"
+        "class Two(Base):\n    def walk(self, url):\n        requests.get(url)\n"
+        "        self.other(url)\n"
+        "    def two(self):\n        self.walk('http://two/x')\n"
+    )
+    found = _addresses(tmp_path, libraries, program)
+    assert "one/x resolved" in found["Base#walk"] and "two/x resolved" not in found["Base#walk"]
+    assert "two/x resolved" in found["Two#walk"] and "one/x resolved" not in found["Two#walk"]

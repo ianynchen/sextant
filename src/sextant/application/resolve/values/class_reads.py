@@ -20,7 +20,7 @@ from sextant.application.resolve.values.rows import (
     named_type,
     owner_and_name,
 )
-from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT
+from sextant.application.resolve.values.terms import CLASS_BODY, POST_INIT, RETURN_OF
 from sextant.domain.symbols import bare_descriptor, method_name, owner_of
 
 
@@ -32,6 +32,7 @@ class ClassReads:
         self._dispatch = code.dispatch
         self._rules = code.rules
         self._sites = code.calls.sites
+        self._producers = code.edges.producers
         self._edges = code.edges
         self._declared = code.declared
         self._writes = code.writes
@@ -363,7 +364,8 @@ class ClassReads:
         chosen = Path(path).calls_into()
         method = writer
         while True:
-            call = chosen.get(method)
+            # Taken out: a method that calls itself (`self.walk(u)`) leads back to its own call.
+            call = chosen.pop(method, None)
             row = None if call is None else self._sites.get(call)
             if call is None or row is None:
                 return True
@@ -379,14 +381,14 @@ class ClassReads:
                 return bool(classes & built)
             if self.calls_super(row):
                 classes = classes & self._class_and_below(call[0])
-                if not classes:
+                if not self._runs_all(path, call[0], classes):
                     return False
                 method = call[0]
                 continue
             on = self.own_classes(call[0]) if self.calls_self(row) else None
             if on is not None:
                 classes = classes & on
-                if not classes:
+                if not self._runs_all(path, call[0], classes):
                     return False
                 method = call[0]
                 continue
@@ -395,6 +397,26 @@ class ClassReads:
                 # Another object, of a class the call names: `second.push(...)`.
                 return bool(classes & self.type_and_below(str(owner)))
             return True
+
+    def _runs_all(self, path: Trail, method: str, classes: frozenset[str]) -> bool:
+        """Whether `method`, on an object of one of `classes`, can run every method whose return
+        `path` read in it (`url = self.address()`, then `self.load(url)`)."""
+        if not classes:
+            return False
+        for step in path:
+            if step.context[0] != RETURN_OF or step.context[1] != method:
+                continue
+            made = self._producers.get((method, step.context[2]), ())
+            row = self._sites.get((method, min(made))) if made else None
+            callee = step.label.rsplit(" returns ", 1)[0]
+            if row is not None and not self.run_by(row, callee, classes):
+                return False
+        return True
+
+    def on_itself(self, call: tuple[str, int]) -> bool:
+        """Whether the call at `call` is made on its method's own object."""
+        row = self._sites.get(call)
+        return row is not None and (self.calls_self(row) or self.calls_super(row))
 
     def calls_self(self, row: Mapping[str, Any]) -> bool:
         """Whether the call `row` is made on its method's own object (`self.m()`), which a
