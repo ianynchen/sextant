@@ -132,7 +132,8 @@ The receiver of an unbound call is followed to what produced it:
   whichever class's code wrote them (ruling R33): a read of `self.x` / `cls.x` in class C takes the
   writes of `x` on C, on its ancestors (lookup order) and on its subtypes, as a closed list, never
   the base write alone; a type in those orders that was not read adds `external` (the site is
-  `partial`). `c3` modules only: javac names the declaring field;
+  `partial`), but not for an object that a class read here gives a value from the beginning, in its
+  constructor, its class body or a declared field (user, 2026-12-28: everything is known there). `c3` modules only: javac names the declaring field;
 - a static field (module-level name) → its write in `<clinit>`.
 
 **Per path, never combined (ruling M-1):** a parameter whose callers pass a requests session on one

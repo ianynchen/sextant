@@ -441,3 +441,44 @@ def test_the_classes_an_object_can_be_of_cost_one_set(tmp_path, libraries):
     found = [reads.constructors_of(f"app/main/C{one}#") for one in range(9)]
     assert ("app/main/C1#", "<init>") in found[0]
     assert all(one is found[0] for one in found)
+
+
+def test_a_library_parent_adds_no_value_to_a_field_the_class_begins_with(tmp_path, libraries):
+    """`class Client(ABC)`: the parent is not read, and may write a field of its own. A field the
+    class itself gives a value from the beginning is not one of those."""
+    program = (
+        "import abc\nLOOK = 'http://held/x'\n"
+        "class Made(abc.ABC):\n    def __init__(self):\n        self.url = LOOK\n"
+        "    def go(self):\n        requests.get(self.url)\nMade().go()\n"
+        "class Either(requests.Session):\n    def __init__(self, url=None):\n"
+        "        self.url = url or LOOK\n"
+        "    def go(self):\n        requests.get(self.url)\nEither().go()\n"
+        "class OnClass(abc.ABC):\n    url = LOOK\n"
+        "    def go(self):\n        requests.get(self.url)\nOnClass().go()\n"
+        "class Asks(abc.ABC):\n    def go(self):\n        requests.get(self.url)\n"
+        "class Below(Asks):\n    url = LOOK\nBelow().go()\n"
+        "@dataclass\nclass Generated(requests.Session):\n    url: str = LOOK\n"
+        "def outside():\n    requests.get(Made().url)\n"
+        "def generated():\n    requests.get(Generated().url)\n"
+    )
+    found = _addresses(tmp_path, libraries, program)
+    names = ("Made#go", "Either#go", "OnClass#go", "Asks#go", "outside", "generated")
+    assert found == {name: ["held/x resolved"] for name in names}
+
+
+def test_a_library_parent_may_write_a_field_the_class_does_not_begin_with(tmp_path, libraries):
+    program = (
+        "class Later(requests.Session):\n    def open(self):\n        self.url = 'http://held/x'\n"
+        "    def go(self):\n        requests.get(self.url)\nx = Later()\nx.open()\nx.go()\n"
+        "class Under(requests.Session):\n    def __init__(self, a):\n        if a:\n"
+        "            self.url = 'http://held/x'\n"
+        "    def go(self):\n        requests.get(self.url)\nUnder(1).go()\n"
+        "class Never(requests.Session):\n    def go(self):\n        requests.get(self.url)\n"
+        "Never().go()\n"
+    )
+    found = _addresses(tmp_path, libraries, program)
+    assert found == {
+        "Later#go": ["held/x resolved", "unresolved"],
+        "Under#go": ["held/x resolved", "unresolved"],
+        "Never#go": ["unresolved"],
+    }

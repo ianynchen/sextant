@@ -382,9 +382,16 @@ def test_a_field_an_ancestor_writes_is_read_in_the_subclass(tmp_path: Path):
     workspace.close()
 
 
-def test_a_field_of_a_class_with_an_unread_parent_is_partial(tmp_path: Path):
-    """A parent nothing scanned may write the attribute too: the module's write is kept
-    beside `external`, and the site is `partial`."""
+@pytest.mark.parametrize(
+    ("writer", "owners"),
+    [
+        ("__init__", [(_SESSION, "resolved", "None")]),
+        ("open", [("None", "unresolved", "external"), (_SESSION, "partial", "None")]),
+    ],
+)
+def test_a_field_of_a_class_with_an_unread_parent(tmp_path: Path, writer: str, owners: list):
+    """A parent nothing scanned may write the attribute too: the module's write is kept beside
+    `external`, and the site is `partial`. Not where the class fills it from the beginning."""
     workspace = _resolved(
         tmp_path,
         {
@@ -392,23 +399,27 @@ def test_a_field_of_a_class_with_an_unread_parent_is_partial(tmp_path: Path):
             "b.py": "from app.a import Session\n"
             "from elsewhere import Base\n"
             "class D(Base):\n"
-            "    def __init__(self):\n"
+            f"    def {writer}(self):\n"
             "        self.d = Session()\n"
             "    def use(self):\n"
             "        self.d.get(1)\n",
         },
     )
     site = _site(workspace, "app/b/D#use(sig_dd69782a).", "get")
-    assert _owners(workspace, site) == [
-        ("None", "unresolved", "external"),
-        (_SESSION, "partial", "None"),
-    ]
+    assert _owners(workspace, site) == owners
     workspace.close()
 
 
-def test_a_field_of_a_subclass_with_an_unread_parent_is_partial(tmp_path: Path):
-    """A subtype whose other parent was not read: that parent's code may write the
-    attribute on the object `B.use` is called on."""
+@pytest.mark.parametrize(
+    ("writer", "owners"),
+    [
+        ("__init__", [(_SESSION, "resolved", "None")]),
+        ("open", [("None", "unresolved", "external"), (_SESSION, "partial", "None")]),
+    ],
+)
+def test_a_field_of_a_subclass_with_an_unread_parent(tmp_path: Path, writer: str, owners: list):
+    """A subtype whose other parent was not read: that parent's code may write the attribute on
+    the object `B.use` is called on, but for one the constructor of `B` fills."""
     workspace = _resolved(
         tmp_path,
         {
@@ -416,7 +427,7 @@ def test_a_field_of_a_subclass_with_an_unread_parent_is_partial(tmp_path: Path):
             "b.py": "from app.a import Session\n"
             "from elsewhere import Mixin\n"
             "class B:\n"
-            "    def __init__(self):\n"
+            f"    def {writer}(self):\n"
             "        self.d = Session()\n"
             "    def use(self):\n"
             "        self.d.get(1)\n"
@@ -425,10 +436,7 @@ def test_a_field_of_a_subclass_with_an_unread_parent_is_partial(tmp_path: Path):
         },
     )
     site = _site(workspace, "app/b/B#use(sig_dd69782a).", "get")
-    assert _owners(workspace, site) == [
-        ("None", "unresolved", "external"),
-        (_SESSION, "partial", "None"),
-    ]
+    assert _owners(workspace, site) == owners
     workspace.close()
 
 
