@@ -115,6 +115,27 @@ def test_an_empty_text_a_caller_gives_is_no_address(tmp_path, libraries):
     assert _addresses(tmp_path, libraries, program) == {"send": ["one/x resolved", "unresolved"]}
 
 
+def test_an_empty_text_keeps_the_verb_its_caller_gives(tmp_path, libraries):
+    program = (
+        "import os\nimport requests\n"
+        "def send(verb, url):\n    requests.request(verb, url)\n"
+        "send('GET', '')\nsend('PATCH', '')\n"
+    )
+    rows = _outbound(tmp_path, libraries, program)
+    assert sorted((row[0], row[2], row[4]) for row in rows) == [
+        ("GET", None, "unresolved"),
+        ("PATCH", None, "unresolved"),
+    ]
+
+
+def test_a_host_read_in_part_is_not_an_empty_text(tmp_path, libraries):
+    program = (
+        "def send(url):\n    requests.get(f'http://local:8080{url}')\n"
+        "def one(given):\n    send(given.path)\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {"send": ["partial"]}
+
+
 def test_a_class_attribute_is_the_one_of_the_objects_class(tmp_path, libraries):
     program = (
         "class High:\n    url = 'http://high/x'\nclass Low(High):\n    url = 'http://low/x'\n"

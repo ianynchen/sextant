@@ -80,6 +80,11 @@ def _channel_declared(method: MethodRow) -> bool:
 
 
 _NO_ADDRESS = (None, None, str(Resolution.UNRESOLVED))
+# `partial` is a text with a host read in part (`http://h:80{path}`), never an empty one.
+_EMPTY_TEXTS = (
+    (None, "", str(Resolution.RESOLVED)),
+    (None, "", str(Resolution.NARROWED)),
+)
 
 
 def sent_to(
@@ -806,12 +811,6 @@ def _walked_destinations(
     # The walk may never take an answer away. Where it reached nothing the
     # literal read above stands, which for a `concat` is the addressless row
     # this engine has always derived.
-    if per_run.words.client_base is None and not _channel_declared(matched.method):
-        # An empty text with no base to join is no address (`return ""` for "no URL").
-        walked = [
-            (row_verb, _NO_ADDRESS if found[:2] == (None, "") else found, narrowed, inexact)
-            for row_verb, found, narrowed, inexact in walked
-        ]
     answered = [
         (row_verb, found, narrowed, inexact)
         for row_verb, found, narrowed, inexact in walked
@@ -841,6 +840,12 @@ def _walked_destinations(
             )
             for row_verb, found, narrowed, inexact in answered
         ]
+        if per_run.words.client_base is None and not _channel_declared(matched.method):
+            # An empty text with no base to join is no address (`return ""` for "no URL").
+            walked_pairs = [
+                (row_verb, _NO_ADDRESS if found in _EMPTY_TEXTS else found)
+                for row_verb, found in walked_pairs
+            ]
         walked_inexact = [inexact for *_, inexact in answered]
         # **Each path is a row of its own** (design 2026-12-03 §4c.1; "enumerable is
         # exact"): where the walk reads no address for one, its row is the one the literal
