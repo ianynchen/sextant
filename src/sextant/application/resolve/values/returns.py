@@ -233,14 +233,13 @@ class Returns:
         only: frozenset[str] | None = None,
         *,
         on_class: bool = False,
-        own: frozenset[str] | None = None,
     ) -> tuple[Reached, ...] | None:
         """What each body the call `site` can run on an `owner`, or on that class itself
-        (`on_class`), gives, those of `only` where it is given; None where none was read. `own`:
-        the classes of the object, where the path says more than `owner`."""
+        (`on_class`), gives, those of `only` where it is given; None where none was read."""
         dispatch, method, ordinal = self._index.dispatch, *site
         assert dispatch is not None
         row = self._index.calls.sites[site]
+        own = self._called_on(row, method, path, frames)
         reached: list[Reached] = []
         found = False
         for callee in dispatch.candidates({**row, "owner": owner}):
@@ -283,6 +282,14 @@ class Returns:
                         )
                     )
         return tuple(reached) if found else None
+
+    def _called_on(
+        self, row: Mapping[str, Any], method: str, path: Trail, frames: "Frames"
+    ) -> frozenset[str] | None:
+        """`OwnObject.called_on`, for the reader that asks it of every call (`on_one_object`)."""
+        if not self._walk.reader.on_one_object:
+            return None
+        return self._own_object.called_on(row, method, path, frames)
 
     def constructs(
         self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
@@ -354,7 +361,7 @@ class Returns:
         the type reader, and where no code read here writes the attribute."""
         if self._walk.reader.declared_types or not row.get("read"):
             return None
-        own = self._own_object.called_on(row, site[0], path, frames)
+        own = self._called_on(row, site[0], path, frames)
         getters, on = self._attributes.split(row, owner, arguments, own)
         symbol = member_field(owner, str(row["name"]))
         if not self._attributes.assigning(symbol) and not self._attributes.declares(symbol):
@@ -376,9 +383,7 @@ class Returns:
                 (tuple(each for each in one if each != step), answer) for one, answer in read
             )
         if getters:
-            ran = self._bodies(
-                site, value, path, frames, owner, arguments, frozenset(getters), own=own
-            )
+            ran = self._bodies(site, value, path, frames, owner, arguments, frozenset(getters))
             reached.extend(ran or ())
         return tuple(reached)
 

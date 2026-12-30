@@ -24,6 +24,7 @@ from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.kept_decorators import KeptDecorators
 from sextant.application.resolve.values.objects import Objects
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.parameter_markers import (
     markers_of,
     markers_read,
@@ -325,7 +326,8 @@ def test_a_new_part_is_one_class():
     # `read` is the stub's own record, not a member of `Walking`.
     assert {name for name in dir(stub) if name[0] != "_"} - {"read"} == wanted
     decided, types = Decided(walk, AskerFrames()), AttributeTypes(walk)
-    part = _AsyncSource(walk, Returns(walk, decided, types, KeptDecorators(walk)))
+    own = OwnObject.__new__(OwnObject)  # asked for no object here
+    part = _AsyncSource(walk, Returns(walk, decided, types, KeptDecorators(walk), own))
 
     assert part.of((PARAMETER, "m", 0), ("m", 1)) == ("fixed", True)
     assert part.of((PARAMETER, "m", 0), ("m", 2)) == ("fixed", False)

@@ -73,6 +73,10 @@ class ClassReads:
         self._own: dict[str, frozenset[str] | None] = {}
         # `running`'s answers, per method.
         self._running: dict[str, frozenset[str] | None] = {}
+        # `calling`'s answers, per method and classes, then per call.
+        self._calling: dict[
+            tuple[str, frozenset[str]], dict[tuple[str, int], frozenset[str] | None]
+        ] = {}
         # `_class_values`' answers, per attribute name and classes.
         self._looked_up: dict[tuple[str, frozenset[str]], frozenset[str]] = {}
         # `type_and_below`'s answers, per type.
@@ -318,6 +322,14 @@ class ClassReads:
             return None
         return self.writes_on(writer, own, symbol)
 
+    def narrower(
+        self, writer: str, own: frozenset[str] | None, symbol: str
+    ) -> frozenset[str] | None:
+        """`runs_on`, None too where that is every class that runs `writer`: a value read on any
+        object it runs on and on one of these is one value, worked out once."""
+        found = self.runs_on(writer, own, symbol)
+        return None if found == self.running(writer) else found
+
     def _class_and_below(self, method: str) -> frozenset[str]:
         """The class declaring `method` and each of its subtypes: the classes an object a
         method runs on can be, whatever overrides it (`super().m()` runs it below them too)."""
@@ -379,13 +391,22 @@ class ClassReads:
         """The classes the caller's own object can be of, where the call at `call` runs `method`
         on an object of one of `classes`: none where it runs it on no such object, None where
         the object is not the caller's own, or nothing is known of it (`built_as`)."""
+        known = self._calling.setdefault((method, classes), {})
+        if call not in known:
+            known[call] = self._called(call, method, classes)
+        return known[call]
+
+    def _called(
+        self, call: tuple[str, int], method: str, classes: frozenset[str]
+    ) -> frozenset[str] | None:
+        """`calling`'s answer."""
         row = self._sites.get(call)
         if row is None:
             return None
         if self._makes_function(row):
             # A function made in a method reads that method's `self`.
             own = self.own_classes(call[0])
-            return None if own is None else classes & own
+            return None if own is None else _both(classes, own)
         if row["name"] == INIT and object_of(row) is not None:
             owner = row.get("owner")
             if owner is None:
@@ -397,10 +418,10 @@ class ClassReads:
             )
             return None if classes & built else frozenset()
         if self.calls_super(row):
-            return classes & self._class_and_below(call[0])
+            return _both(classes, self._class_and_below(call[0]))
         own = self.running(call[0]) if self.calls_self(row) else None
         if own is not None:
-            return classes & own
+            return _both(classes, own)
         owner = row.get("owner")
         if self._rules.attributes_by_name and owner in self._class_and_below(method):
             # Another object, of a class the call names: `second.push(...)`.
@@ -557,8 +578,8 @@ class ClassReads:
         be, where the read is of the reading method's own object (`self.f`, `this.f`: a field
         of an instance of the reading method's own class): that class and each subtype that
         runs `reader` (`Dispatch.heirs`), never one whose override replaces it (rule 6, "a
-        field is read per object"; follow-the-object ruling 1). Every subtype where some
-        `super().m()` calls a method of `reader`'s name. None where the read is not on an
+        field is read per object"; follow-the-object ruling 1). A subtype too where a
+        class between them calls it by `super().m()` (`_calls_up`). None where the read is not on an
         object of that class: a static field, a method with no `self`, a field of another
         class."""
         found = self.own_classes(reader)
@@ -655,6 +676,11 @@ class ClassReads:
             if each + member in dispatch.declared:
                 return False
         return True
+
+
+def _both(classes: frozenset[str], own: frozenset[str]) -> frozenset[str]:
+    """The classes in both: `own` itself where it is whole, so that one set is one object."""
+    return own if own <= classes else classes & own
 
 
 def _named_functions(dispatch: Dispatch) -> dict[tuple[str, str], tuple[str, ...]]:

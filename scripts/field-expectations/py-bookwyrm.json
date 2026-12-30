@@ -12,7 +12,7 @@
       "http": 845
     },
     "outbound": {
-      "http": 20
+      "http": 19
     }
   },
   "routes": {
@@ -925,7 +925,6 @@
       "GET /.well-known/nodeinfo",
       "GET /.well-known/webfinger",
       "GET /api/v1/search",
-      "GET /bib/{}",
       "GET /export_rangemessage.xml",
       "GET /sru/",
       "GET <host>",

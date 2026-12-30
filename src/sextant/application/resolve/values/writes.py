@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import (
@@ -120,23 +121,15 @@ class BindingWrites:
         def held_by(entry: Mapping[str, Any], writer: str, here: Trail) -> "list[Reached]":
             """What the write `entry` gives, `writer` run on an object of `own_classes`."""
             origin = (BINDING, symbol, writer)
-            classes = self._classes.runs_on(writer, own_classes, symbol)
+            classes = self._classes.narrower(writer, own_classes, symbol)
             if classes is None:
                 return on_own(self._walk.entry(entry, writer, origin, here, frames), writer)
-            return on_own(
-                read_on(
-                    writer,
-                    classes,
-                    here,
-                    frames,
-                    lambda on: self._walk.entry(entry, writer, origin, on, frames),
-                ),
-                writer,
-            )
+            read = partial(self._walk.entry, entry, writer, origin)
+            return on_own(read_on(writer, classes, here, frames, read), writer)
 
         def handed(writer: str, index: int) -> Position:
             """Parameter `index` of `writer`, run on an object of `own_classes`."""
-            classes = self._classes.runs_on(writer, own_classes, symbol)
+            classes = self._classes.narrower(writer, own_classes, symbol)
             position = (PARAMETER, writer, index)
             return position if classes is None else (*position, classes)
 

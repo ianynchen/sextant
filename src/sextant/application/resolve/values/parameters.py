@@ -58,7 +58,6 @@ from sextant.application.resolve.values.terms import (
     SLOT,
     TUPLE,
     Frames,
-    Position,
     Producer,
 )
 from sextant.application.resolve.values.walking import Walking
@@ -190,7 +189,8 @@ class Parameters:
             )
         reached: list[Reached] = []
         others = folded = False
-        own = self._classes.running(method) if on is None else on
+        one_object = self._walk.reader.on_one_object
+        own = self._classes.running(method) if on is None and one_object else on
         for caller, ordinal, argument in callers:
             if len(reached) > terms.PATH_CAP:
                 folded = True
@@ -200,6 +200,12 @@ class Parameters:
                     return self._bindings.open_filled(
                         method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
                     )
+            # The classes of the caller's own object, where this one is it: none for a call on
+            # another object. Asked first, for a constructor of a base has thousands of callers.
+            above = None if own is None else self._classes.calling((caller, ordinal), method, own)
+            if above is not None and not above:
+                others = True
+                continue
             captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
                 method,
                 index,
@@ -211,10 +217,6 @@ class Parameters:
                 # This path already crossed out of `method` through a different call, so
                 # this caller is not on it. Another slot's path holds that caller.
                 continue
-            above = None if own is None else self._classes.calling((caller, ordinal), method, own)
-            if above is not None and not above:
-                others = True
-                continue
             if argument == UNFILLED:
                 rest = self._rest(method, index, (caller, ordinal), merged, frames)
                 reached.extend(
@@ -224,14 +226,14 @@ class Parameters:
                 )
                 continue
             position = (SLOT, caller, ordinal, argument)
-            if above is None or above == self._classes.running(caller):
+            if not one_object or above is None or above == self._classes.running(caller):
                 reached.extend(self._walk.resolve(position, merged, frames))
                 continue
             # One object runs both methods (`self.cached(u)`, whose body calls `self.fetch(u)`):
             # what the caller reads, it reads on an object that runs `method`.
             body = self._classes.body_with_self(caller)
             reached.extend(
-                read_on(body, above, merged, frames, partial(self._read, position, frames))
+                read_on(body, above, merged, frames, partial(self._walk.resolve, position))
             )
         reached.extend(recipe)
         if others and not reached:
@@ -243,9 +245,6 @@ class Parameters:
                 method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
             )
         return self._bindings.open_filled(method, index, trail, tuple(reached))
-
-    def _read(self, position: Position, frames: "Frames", trail: Trail) -> tuple[Reached, ...]:
-        return self._walk.resolve(position, trail, frames)
 
     def _folds(self, reached: list[Reached]) -> bool:
         """Makes `reached`, more paths than are kept, one path for each different answer, and says

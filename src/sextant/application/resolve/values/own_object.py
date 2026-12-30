@@ -63,11 +63,11 @@ class OwnObject:
 
     def on_path(self, method: str, trail: Trail, frames: Frames) -> frozenset[str] | None:
         """The classes the path says the object `method` runs on is of, `method` read through
-        its callers (no frame entered it); None where the path says nothing."""
+        its callers (no frame entered it); None where the path says no more than its class."""
         if frame_of(frames, method) is not None:
             return None
         held = self._stepped(self._classes.body_with_self(method), trail, frames)
-        return None if held is None else held[3]
+        return None if held is None or held[3] == self._classes.running(method) else held[3]
 
     def stated(
         self, symbol: str, method: str, trail: Trail, frames: Frames
@@ -157,11 +157,12 @@ def read_on(
     classes: frozenset[str],
     trail: Trail,
     frames: Frames,
-    read: Callable[[Trail], Sequence[Reached]],
+    read: Callable[[Trail, Frames], Sequence[Reached]],
 ) -> list[Reached]:
     """What `read` gives where `body` runs on an object of one of `classes`: the path says so
     (`RUNS_ON`) while it is read, and no more after."""
     step = Step((RUNS_ON, body, frame_of(frames, body), classes), RUNS_ON)
     return [
-        (tuple(one for one in path if one != step), found) for path, found in read((*trail, step))
+        (tuple(one for one in path if one != step), found)
+        for path, found in read((*trail, step), frames)
     ]
