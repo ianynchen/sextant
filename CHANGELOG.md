@@ -260,6 +260,13 @@ here would restate those documents rather than add anything.
 
 ### Fixed
 
+- **An address goes only to a method that its own object runs.** `One` and `Two` both inherit `refresh`, which
+  calls `self.load(self.url)`, and each has its own `url` and its own `load`: each `load` got the addresses of
+  both classes, each `resolved`. Each step up through `self`, `cls` or `super()` now keeps the classes the object
+  can be of, so a parameter, a field, a property or a return read above is read on that same object, also in a
+  nested function. Python only for `self`: the JVM facts do not say that a call is made on `this`. Still open: an
+  object made in place (`Base().refresh()`) is read as a `Base` or a class below it (OI-638), and a client
+  object handed on this way can have the class of another subclass's client (OI-682).
 - **A class with a library parent no longer gives a second, unresolved row for a field it fills itself.** For
   `class Client(ABC)` with `self.url = "http://a/x"` in its constructor, the parent was listed as one more
   possible writer of `url`. It is one only for a field that no class of the project gives a value from the

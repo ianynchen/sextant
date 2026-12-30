@@ -12248,10 +12248,9 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/resolve/values/windows.py",
-                find="        return self._windowed(\n"
-                "            method, (PARAMETER, index), -1, used_at, (PARAMETER, method, index), "
-                "trail, frames\n        )\n",
-                replace="        return self._walk.resolve((PARAMETER, method, index), trail, frames)"
+                find="        return self._windowed(method, (PARAMETER, index), -1, used_at, "
+                "position, trail, frames)\n",
+                replace="        return self._walk.resolve(position, trail, frames)"
                 "  # guard disabled by scripts/guard_check.py\n",
             ),
         ),

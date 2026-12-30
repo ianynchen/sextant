@@ -1,9 +1,16 @@
 """Which classes the object a method runs on can be, on one path."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from sextant.application.resolve.base.value_index import INIT, Trail, ValueIndex, object_of
+from sextant.application.resolve.base.value_index import (
+    INIT,
+    Reached,
+    Step,
+    Trail,
+    ValueIndex,
+    object_of,
+)
 from sextant.application.resolve.base.written_types import TypeReads
 from sextant.application.resolve.values.asker_frames import AskerFrames, frame_of
 from sextant.application.resolve.values.class_reads import ClassReads
@@ -43,6 +50,24 @@ class OwnObject:
             return None
         found = self._on_path(method, every, trail, frames, frozenset())
         return None if found == every else found
+
+    def called_on(
+        self, row: Mapping[str, Any], method: str, trail: Trail, frames: Frames
+    ) -> frozenset[str] | None:
+        """The classes of the object the call `row` in `method` is made on, where that is the
+        object `method` runs on; else None."""
+        if not self._classes.calls_self(row):
+            return None
+        found = self.narrowed(method, trail, frames)
+        return self._classes.own_classes(method) if found is None else found
+
+    def on_path(self, method: str, trail: Trail, frames: Frames) -> frozenset[str] | None:
+        """The classes the path says the object `method` runs on is of, `method` read through
+        its callers (no frame entered it); None where the path says no more than its class."""
+        if frame_of(frames, method) is not None:
+            return None
+        held = self._stepped(self._classes.body_with_self(method), trail, frames)
+        return None if held is None or held[3] == self._classes.running(method) else held[3]
 
     def stated(
         self, symbol: str, method: str, trail: Trail, frames: Frames
@@ -125,3 +150,19 @@ class OwnObject:
         if row["name"] == INIT and object_of(row) is not None and row["invoke_kind"] == "special":
             return frozenset((str(owner),))
         return self._possible.of(str(owner), self._types.receiver_arguments(row))
+
+
+def read_on(
+    body: str,
+    classes: frozenset[str],
+    trail: Trail,
+    frames: Frames,
+    read: Callable[[Trail, Frames], Sequence[Reached]],
+) -> list[Reached]:
+    """What `read` gives where `body` runs on an object of one of `classes`: the path says so
+    (`RUNS_ON`) while it is read, and no more after."""
+    step = Step((RUNS_ON, body, frame_of(frames, body), classes), RUNS_ON)
+    return [
+        (tuple(one for one in path if one != step), found)
+        for path, found in read((*trail, step), frames)
+    ]

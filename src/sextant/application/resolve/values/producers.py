@@ -150,6 +150,8 @@ class Producers:
         can be (`OwnObject`), a call on that object runs no other class's override; nor does a
         call on an object whose type arguments that class does not have (`PossibleClasses`)."""
         on = self._own_object.narrowed(method, trail, frames)
+        if on is None and self._walk.reader.on_one_object:
+            on = self._classes.own_classes(method)
         found: list[tuple[int, str, Mapping[str, Any] | None, tuple[str, ...]]] = []
         for ordinal, callee in self._index.edges.returns.get((method, value), ()):
             row = self._index.calls.sites.get((method, ordinal))

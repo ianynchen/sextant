@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping
+from functools import partial
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import UNFILLED, UNPACKED_SEQUENCE
@@ -22,6 +23,7 @@ from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.asker_frames import AskerFrames
 from sextant.application.resolve.values.bindings import Bindings
 from sextant.application.resolve.values.class_reads import ClassReads
+from sextant.application.resolve.values.own_object import read_on
 from sextant.application.resolve.values.parameter_markers import (
     MarkersRead,
     markers_of,
@@ -134,9 +136,9 @@ class Parameters:
         parameter IS the argument at that call — `log(ctx).next()` — and stopping there would
         name a handler that never received this value.
 
-        `on`: the classes the object `method` runs on can be, for a write read on one of them
-        (`BindingWrites.binding_writes`): a caller that calls it on an object of none of them is
-        not followed (`ClassReads.built_as`).
+        `on`: the classes the object `method` runs on can be, where the path says it (`OwnObject.
+        on_path`, `BindingWrites.binding_writes`), else each class that runs it: a caller that
+        calls it on an object of none of them is not followed (`ClassReads.calling`).
         """
         frame = self._asker_frames.frame_in(frames, method)
         if frame is not None:
@@ -187,6 +189,8 @@ class Parameters:
             )
         reached: list[Reached] = []
         others = folded = False
+        one_object = self._walk.reader.on_one_object
+        own = self._classes.running(method) if on is None and one_object else on
         for caller, ordinal, argument in callers:
             if len(reached) > terms.PATH_CAP:
                 folded = True
@@ -196,6 +200,12 @@ class Parameters:
                     return self._bindings.open_filled(
                         method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
                     )
+            # The classes of the caller's own object, where this one is it: none for a call on
+            # another object. Asked first, for a constructor of a base has thousands of callers.
+            above = None if own is None else self._classes.calling((caller, ordinal), method, own)
+            if above is not None and not above:
+                others = True
+                continue
             captured = self._index.edges.captured_as.get((caller, ordinal, argument)) == (
                 method,
                 index,
@@ -207,9 +217,6 @@ class Parameters:
                 # This path already crossed out of `method` through a different call, so
                 # this caller is not on it. Another slot's path holds that caller.
                 continue
-            if on is not None and not self._classes.built_as(merged, method, on):
-                others = True
-                continue
             if argument == UNFILLED:
                 rest = self._rest(method, index, (caller, ordinal), merged, frames)
                 reached.extend(
@@ -218,7 +225,16 @@ class Parameters:
                     else self._default(method, index, (caller, ordinal), merged, frames)
                 )
                 continue
-            reached.extend(self._walk.resolve((SLOT, caller, ordinal, argument), merged, frames))
+            position = (SLOT, caller, ordinal, argument)
+            if not one_object or above is None or above == self._classes.running(caller):
+                reached.extend(self._walk.resolve(position, merged, frames))
+                continue
+            # One object runs both methods (`self.cached(u)`, whose body calls `self.fetch(u)`):
+            # what the caller reads, it reads on an object that runs `method`.
+            body = self._classes.body_with_self(caller)
+            reached.extend(
+                read_on(body, above, merged, frames, partial(self._walk.resolve, position))
+            )
         reached.extend(recipe)
         if others and not reached:
             # Every call the walk read is made on another object: this one was handed its value

@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from sextant.application.resolve.base.argument_slots import (
@@ -22,7 +23,6 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.values import terms
-from sextant.application.resolve.values.asker_frames import frame_of
 from sextant.application.resolve.values.changes import (
     changed_inside,
     changed_lists,
@@ -38,6 +38,7 @@ from sextant.application.resolve.values.guards import (
     taken,
 )
 from sextant.application.resolve.values.identity import CallIdentity
+from sextant.application.resolve.values.own_object import read_on
 from sextant.application.resolve.values.paths import (
     only,
     through_element,
@@ -56,7 +57,6 @@ from sextant.application.resolve.values.terms import (
     NOT_READABLE,
     PARAMETER,
     READ_LISTS,
-    RUNS_ON,
     WRITTEN_UNDER,
     Frames,
     Position,
@@ -121,19 +121,15 @@ class BindingWrites:
         def held_by(entry: Mapping[str, Any], writer: str, here: Trail) -> "list[Reached]":
             """What the write `entry` gives, `writer` run on an object of `own_classes`."""
             origin = (BINDING, symbol, writer)
-            classes = self._classes.runs_on(writer, own_classes, symbol)
+            classes = self._classes.narrower(writer, own_classes, symbol)
             if classes is None:
                 return on_own(self._walk.entry(entry, writer, origin, here, frames), writer)
-            step = Step((RUNS_ON, writer, frame_of(frames, writer), classes), RUNS_ON)
-            found = self._walk.entry(entry, writer, origin, (*here, step), frames)
-            return on_own(
-                [(tuple(one for one in path if one != step), answer) for path, answer in found],
-                writer,
-            )
+            read = partial(self._walk.entry, entry, writer, origin)
+            return on_own(read_on(writer, classes, here, frames, read), writer)
 
         def handed(writer: str, index: int) -> Position:
             """Parameter `index` of `writer`, run on an object of `own_classes`."""
-            classes = self._classes.runs_on(writer, own_classes, symbol)
+            classes = self._classes.narrower(writer, own_classes, symbol)
             position = (PARAMETER, writer, index)
             return position if classes is None else (*position, classes)
 

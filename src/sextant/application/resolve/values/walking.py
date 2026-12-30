@@ -80,6 +80,17 @@ class Reader:
     # (`Path.place`). False for every other reader, for which a dict is no one value.
     entries: bool = False
 
+    @property
+    def on_one_object(self) -> bool:
+        """Whether each step up to a caller keeps the classes of the object the path runs on
+        (`ClassReads.calling`): for a reader of values, so that no address goes to a class that
+        does not run it. The readers of what an object is (its class, the call that made it) ask
+        of each call of the project; the path cap ends them at the callers of a base constructor,
+        and past it the callers of one object lead on through the whole project (GUIDELINES §8.7)."""
+        return not (
+            self.declared_types or self.which_object or self.declared or self.declared_sites
+        )
+
     def __post_init__(self) -> None:
         for name in (
             "declared",

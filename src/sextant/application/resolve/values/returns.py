@@ -25,6 +25,7 @@ from sextant.application.resolve.base.written_types import (
 from sextant.application.resolve.values.attribute_types import AttributeTypes
 from sextant.application.resolve.values.decided import Decided
 from sextant.application.resolve.values.kept_decorators import KeptDecorators
+from sextant.application.resolve.values.own_object import OwnObject
 from sextant.application.resolve.values.paths import an_arm_of_a_write, combine, unresolved
 from sextant.application.resolve.values.possible_classes import PossibleClasses
 from sextant.application.resolve.values.rows import (
@@ -61,14 +62,20 @@ class Returns:
     """Reads what a called body returns.
 
     One per walk: it holds its walk (`Walking`), which works out every position it reads,
-    `Decided` and `AttributeTypes`."""
+    `Decided`, `AttributeTypes` and `OwnObject`."""
 
     def __init__(
-        self, walk: Walking, decided: Decided, attributes: AttributeTypes, kept: KeptDecorators
+        self,
+        walk: Walking,
+        decided: Decided,
+        attributes: AttributeTypes,
+        kept: KeptDecorators,
+        own_object: OwnObject,
     ) -> None:
         self._walk = walk
         self._attributes = attributes
         self._decided = decided
+        self._own_object = own_object
         self._index = walk.index
         self._types = walk.index.code.fold(TypeReads)
         self._statements = walk.index.code.fold(StatedReturns)
@@ -232,6 +239,7 @@ class Returns:
         dispatch, method, ordinal = self._index.dispatch, *site
         assert dispatch is not None
         row = self._index.calls.sites[site]
+        own = self._called_on(row, method, path, frames)
         reached: list[Reached] = []
         found = False
         for callee in dispatch.candidates({**row, "owner": owner}):
@@ -244,10 +252,9 @@ class Returns:
                 found = True
                 reached.extend((path, answer) for answer in selfish)
                 continue
-            on = Step(
-                (RUNS_ON, callee, site, self._possible.of(owner, arguments), (owner, arguments)),
-                RUNS_ON,
-            )
+            classes = self._possible.of(owner, arguments)
+            classes = classes if own is None else classes & own or classes
+            on = Step((RUNS_ON, callee, site, classes, (owner, arguments)), RUNS_ON)
             for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 found = True
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
@@ -275,6 +282,14 @@ class Returns:
                         )
                     )
         return tuple(reached) if found else None
+
+    def _called_on(
+        self, row: Mapping[str, Any], method: str, path: Trail, frames: "Frames"
+    ) -> frozenset[str] | None:
+        """`OwnObject.called_on`, for the reader that asks it of every call (`on_one_object`)."""
+        if not self._walk.reader.on_one_object:
+            return None
+        return self._own_object.called_on(row, method, path, frames)
 
     def constructs(
         self, site: tuple[str, int], row: Mapping[str, Any], trail: Trail, frames: "Frames"
@@ -346,7 +361,8 @@ class Returns:
         the type reader, and where no code read here writes the attribute."""
         if self._walk.reader.declared_types or not row.get("read"):
             return None
-        getters, on = self._attributes.split(row, owner, arguments)
+        own = self._called_on(row, site[0], path, frames)
+        getters, on = self._attributes.split(row, owner, arguments, own)
         symbol = member_field(owner, str(row["name"]))
         if not self._attributes.assigning(symbol) and not self._attributes.declares(symbol):
             on = frozenset()

@@ -96,11 +96,18 @@ class AttributeTypes:
         return tuple((path, one) for one in assigned) or None
 
     def split(
-        self, row: Mapping[str, Any], owner: str, arguments: tuple[str, ...] = ()
+        self,
+        row: Mapping[str, Any],
+        owner: str,
+        arguments: tuple[str, ...] = (),
+        own: frozenset[str] | None = None,
     ) -> tuple[Sequence[str], frozenset[str]]:
         """The getters the read `row` runs on an `owner`, and the classes it can be of whose
-        objects hold a value there (`Getters.split`)."""
-        return self._getters.split(str(row["name"]), self._read_as(row, owner, arguments))
+        objects hold a value there (`Getters.split`); of the classes `own` alone, where given."""
+        classes = self._read_as(row, owner, arguments)
+        return self._getters.split(
+            str(row["name"]), classes if own is None else classes & own or classes
+        )
 
     def assigning(self, symbol: str) -> list[str]:
         """The fields a read of `symbol` can be that some code read here writes."""
