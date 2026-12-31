@@ -199,11 +199,14 @@ class Bindings:
             # each writes for the attribute is narrower than one its parent's code is written
             # with (`description: SwitchDescription`, passed to a base class's constructor).
             # Not else: a subclass's declaration is among them, and no type of the base's objects.
+            # The written type holds on every path into the attribute, so where it stands for a
+            # write it is one row on the read's own path, not one per write: as `open_filled`
+            # gives a parameter's.
             reached = [
                 typed
                 for path, answer in reached
                 for typed in (
-                    [(path, one) for one in declared]
+                    [(trail, one) for one in declared]
                     if answer.kind == UNRESOLVED or self._overloads.rules_out(declared, answer)
                     else [
                         (path, one)
@@ -216,8 +219,6 @@ class Bindings:
                     or [(path, answer)]
                 )
             ]
-            # The written type holds on every path into the attribute, so it is one row on the
-            # read's own path, not one per write: as `open_filled` gives a parameter's.
             reached = [
                 (trail, said)
                 if stated and (said := self._attributes.says_no_more(one[1], declared))

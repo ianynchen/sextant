@@ -357,3 +357,22 @@ def test_what_the_object_fills_answers_before_the_limit_of_a_constructor_it_shar
     rows = _bound(workspace, _site(workspace, "app/b/Entity0#f(sig_dd69782a).", "go"))
     workspace.close()
     assert {row["owner"] for row in rows} == {"app/b/Feed0#"}
+
+
+def test_a_written_type_stands_once_for_every_write_that_says_no_type(tmp_path: Path):
+    """Each write of `kind` is of no known type: the written types are one row each, not one each
+    per write."""
+    code = (
+        "class Holder:\n    kind: Base\n    def __init__(self, kind):\n        self.kind = kind\n"
+        "    def f(self):\n        self.kind.go()\n"
+        "class Narrow(Holder):\n    kind: Sub\n"
+        "from missing import Missing\nclass Plain(Missing, Holder): ...\n"
+    )
+    calls = "from app.a import Holder, Narrow\n" + "".join(
+        f"def g{n}(given):\n    {made}(given)\n"
+        for n, made in enumerate(["Holder", "Holder", "Narrow"])
+    )
+    workspace = _resolved(tmp_path, {"a.py": _BASE + code, "b.py": calls})
+    rows = _bound(workspace, _site(workspace, "app/a/Holder#f(sig_dd69782a).", "go"))
+    workspace.close()
+    assert sorted(str(row["owner"]) for row in rows) == ["app/a/Base#", "app/a/Sub#"]
