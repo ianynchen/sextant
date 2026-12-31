@@ -253,3 +253,23 @@ def test_a_chain_call_that_gives_the_classs_type_variable_is_read(
     text = "def finish(p: Post, o: Other):\n    p.send()\n    o.send()\ndef main():\n    base().tag('a')\n"
     _python(tmp_path, text, library)
     assert started == ["finish"]
+
+
+def test_a_jvm_step_called_through_a_parent_says_what_the_chain_gives(
+    tmp_path: Path, started: list[str]
+):
+    """`tag` is called through `Base`, the parent of `Step`, so an `Other` is on the chain."""
+    base, other = "com/acme/chain/Base#", "com/acme/chain/Other#"
+    caller = _MODULE + method_descriptor(_APP, "more", "()V")
+    read = [
+        SymbolFact(
+            document_id="doc_1",
+            symbol=_MODULE + one,
+            construct_kind="class",
+            superclass=base if one == _STEP else None,
+        )
+        for one in (_CLIENT, _STEP, base, other)
+    ]
+    tag = _typed(_call(caller, base, "tag", 0, 90, 1), "()Lcom/acme/chain/Other;")
+    _jvm(tmp_path, other, *read, _declared_method(_APP, "more", "()V"), tag)
+    assert started == ["finish"]

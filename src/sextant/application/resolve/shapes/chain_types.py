@@ -26,8 +26,8 @@ def other_types(
     stated: Collection[str],
 ) -> Callable[[str], bool]:
     """Whether a type is one no chain can be on. `started` are the calls that start a chain,
-    `methods` each method a chain is made of with the owners
-    each entry of it names (None: any), `stated` the types the catalog names.
+    `methods` each method a chain is made of with the owners each entry of it names (None:
+    any), `stated` the types the catalog names.
 
     A type is another only where no object can be of both it and a type of the chain
     (`Overloads.is_a`): not a parent, a class below, nor a type whose parents are
@@ -37,15 +37,14 @@ def other_types(
     held = None if dispatch is None else _chain_types(index, dispatch, started, methods, stated)
     if dispatch is None or held is None:
         return lambda type_: False
+    apart = _apart(index)
+    return cache(lambda type_: type_ != dispatch.root and all(apart(one, type_) for one in held))
+
+
+def _apart(index: ValueIndex) -> Callable[[str, str], bool]:
+    """Whether no object can be of both of two types."""
     is_a = index.code.fold(Overloads).is_a
-
-    @cache
-    def other(type_: str) -> bool:
-        return type_ != dispatch.root and all(
-            is_a(one, type_) is False and is_a(type_, one) is False for one in held
-        )
-
-    return other
+    return lambda one, other: is_a(one, other) is False and is_a(other, one) is False
 
 
 def _chain_types(
@@ -68,7 +67,10 @@ def _chain_types(
         if given is None:
             return None
         # A function of a module is called on no object.
-        pending += [*given, *([] if site.get("invoke_kind") == "static" else [owner])]
+        on = given if site.get("invoke_kind") == "static" else {*given, owner}
+        if not on:
+            return None
+        pending.extend(on)
     while pending:
         type_ = pending.pop()
         if type_ in found:
@@ -93,12 +95,16 @@ type _Gives = Callable[[str, str, bool], set[str] | None]
 
 
 def _descriptor_gives(index: ValueIndex) -> _Gives:
-    """The returns the descriptors of the module's own calls write."""
-    returns: dict[tuple[str, str], set[str]] = {}
+    """The returns the descriptors of the module's own calls write, a call through a parent of
+    the type or a class below it too."""
+    returns: dict[str, set[tuple[str, str]]] = {}
     for site in index.calls.sites.values():
         if site["owner"] is not None and (given := returned_type(str(site["descriptor"] or "()V"))):
-            returns.setdefault((str(site["owner"]), str(site["name"])), set()).add(given)
-    return lambda type_, name, made: returns.get((type_, name), set())
+            returns.setdefault(str(site["name"]), set()).add((str(site["owner"]), given))
+    apart = _apart(index)
+    return lambda type_, name, made: {
+        given for owner, given in returns.get(name, ()) if owner == type_ or not apart(owner, type_)
+    }
 
 
 def _written_gives(index: ValueIndex, dispatch: Dispatch) -> _Gives:
