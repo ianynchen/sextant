@@ -550,9 +550,7 @@ class Walk:
         # other half of a null `receiver` there), so for it the order is no change.
         parameter = site.get("receiver_parameter")
         if parameter is not None:
-            return self.windows.through_parameter(
-                method, int(str(parameter)), ordinal, trail, frames
-            )
+            return self._own_parameter(method, int(str(parameter)), ordinal, trail, frames)
         receiver = site.get("receiver")
         if receiver is None:
             return only(trail, unresolved(NOT_READABLE))
@@ -701,9 +699,7 @@ class Walk:
             if index is None:
                 return only(trail, unresolved(NOT_READABLE))
             on = self.own_object.on_path(method, trail, frames)
-            return self.windows.through_parameter(
-                method, int(str(index)), _used_at(origin), trail, frames, on
-            )
+            return self._own_parameter(method, int(str(index)), _used_at(origin), trail, frames, on)
         if kind == "array":
             if self.reader.declared_types and self.reader.which_object and argument.get("elements"):
                 return self.elements.aggregate(argument, method, trail)
@@ -736,6 +732,19 @@ class Walk:
         if source is None:
             return only(trail, unresolved(NOT_READABLE))
         return self.windows.through(method, int(str(source)), _used_at(origin), trail, frames)
+
+    def _own_parameter(
+        self,
+        method: str,
+        index: int,
+        used_at: int | None,
+        trail: Trail,
+        frames: "Frames",
+        on: frozenset[str] | None = None,
+    ) -> tuple[Reached, ...]:
+        """Parameter `index` of `method`, which `method` reads at `used_at`."""
+        found = self.windows.through_parameter(method, index, used_at, trail, frames, on)
+        return self.bindings.at_limit(method, index, trail, frames, found)
 
     def _object_read(self, method: str, value: object) -> int | None:
         """The `value` of a field that a read on an object gives (`config.url`): what it holds is

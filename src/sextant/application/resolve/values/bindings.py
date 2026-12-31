@@ -28,6 +28,7 @@ from sextant.application.resolve.values.own_object import OwnObject, WrittenAs
 from sextant.application.resolve.values.paths import declared_as, only, unresolved
 from sextant.application.resolve.values.rows import owner_and_name
 from sextant.application.resolve.values.terms import (
+    CALLER_OF,
     ESCAPES,
     EXTERNAL,
     NO_WRITER,
@@ -297,6 +298,34 @@ class Bindings:
         found = [*written, *([unresolved(NOT_READABLE)] if unwritten else ())]
         return tuple((trail, one) for one in found), None if own is None else own & holding
 
+    def at_limit(
+        self,
+        method: str,
+        index: int,
+        trail: Trail,
+        frames: "Frames",
+        reached: tuple[Reached, ...],
+    ) -> tuple[Reached, ...]:
+        """`open_filled`, by the limit of a type variable of the class (`T: Base`), for a parameter
+        `method` itself reads. Not for one read on the way to another value, up to a caller or in
+        a callee: the class of the object that value is on, or the call, may say more
+        (`Entity(Holder[One])` hands `Holder.__init__` a `One`, whatever the limit there is)."""
+        written = self._index.declared.declared_parameters.get((method, index))
+        if (
+            not self._walk.reader.declared_types
+            or written is None
+            or frames
+            or any(step.context[0] == CALLER_OF for step in trail)
+        ):
+            return reached
+        limited = self._types.at_limits(written, owner_of(bare_descriptor(method)) or "")
+        if limited is written:
+            return reached
+        # What `open_filled` gave with the variable in it (`list[T]`) is that type at its limit.
+        said = self._parameter_classes(written)
+        left = tuple((path, unresolved(EXTERNAL) if one in said else one) for path, one in reached)
+        return self._opened(limited, trail, left)
+
     def open_filled(
         self, method: str, index: int, trail: Trail, reached: tuple[Reached, ...]
     ) -> tuple[Reached, ...]:
@@ -314,8 +343,12 @@ class Bindings:
         if not self._walk.reader.declared_types:
             return reached
         written = self._index.declared.declared_parameters.get((method, index))
-        if written is None:
-            return reached
+        return reached if written is None else self._opened(written, trail, reached)
+
+    def _opened(
+        self, written: Mapping[str, Any], trail: Trail, reached: tuple[Reached, ...]
+    ) -> tuple[Reached, ...]:
+        """`open_filled`, for a parameter `written` so."""
         # A parameter that holds `None` on every path its callers show holds an object of its
         # written type where a call on it runs: `None` has no method.
         # Nor is a `None` handed to a type that holds none, as a written return (ruling R21).
@@ -325,7 +358,7 @@ class Bindings:
             (answer.kind == UNRESOLVED and answer.reason != ESCAPES) or (no_none and answer.null)
             for _, answer in reached
         ]
-        declared = self._parameter_classes(method, written)
+        declared = self._parameter_classes(written)
         # Nor is a value of a class the written type excludes (`old: dict` handed what a call
         # written `-> dict | str` gives), as a value a body returns against its written return.
         opened = [
@@ -349,11 +382,10 @@ class Bindings:
             if self._walk.reader.declared_types
             else None
         )
-        classes = () if written is None else self._parameter_classes(method, written)
+        classes = () if written is None else self._parameter_classes(written)
         return classes if self._attributes.says_all(classes) else ()
 
-    def _parameter_classes(self, method: str, written: Mapping[str, Any]) -> tuple[Answer, ...]:
-        written = self._types.at_limits(written, owner_of(bare_descriptor(method)) or "")
+    def _parameter_classes(self, written: Mapping[str, Any]) -> tuple[Answer, ...]:
         return tuple(
             declared_as(member, of_class, given)
             for member, of_class, given in self._types.declared_classes_of(written)

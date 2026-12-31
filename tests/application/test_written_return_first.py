@@ -333,3 +333,27 @@ def test_many_callers_that_may_give_none_do_not_hide_the_class(tmp_path: Path, m
     workspace.close()
     assert {row["owner"] for row in rows} == {None, "app/a/Base#"}
     assert "non_enumerable" not in {row["reason"] for row in rows}
+
+
+def test_what_the_object_fills_answers_before_the_limit_of_a_constructor_it_shares(
+    tmp_path: Path, monkeypatch
+):
+    """Too many classes share `Entity.__init__` for its callers to say what is given."""
+    monkeypatch.setattr(terms, "PATH_CAP", 3)
+    shared = (
+        "from typing import Any\nclass Feed[D]:\n    def go(self): ...\n"
+        "class Holder[P: Feed[Any]]:\n    def __init__(self, feed: P):\n        self.feed = feed\n"
+        "class Entity[F: Feed[Any]](Holder[F]):\n    def __init__(self, feed: F):\n"
+        "        super().__init__(feed)\n"
+    )
+    code = "from app.a import Entity, Feed\n" + "".join(
+        f"class Feed{n}(Feed[int]):\n    def go(self): ...\nclass More{n}(Feed{n}): ...\n"
+        f"class Entity{n}(Entity[Feed{n}]):\n    def __init__(self, feed: Feed{n}):\n"
+        "        super().__init__(feed)\n    def f(self):\n        self.feed.go()\n"
+        f"class Kind{n}(Entity{n}):\n    feed: Feed{n}\n"
+        for n in range(6)
+    )
+    workspace = _resolved(tmp_path, {"a.py": shared, "b.py": code})
+    rows = _bound(workspace, _site(workspace, "app/b/Entity0#f(sig_dd69782a).", "go"))
+    workspace.close()
+    assert {row["owner"] for row in rows} == {"app/b/Feed0#"}
