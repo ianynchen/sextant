@@ -141,7 +141,13 @@ class Returns:
             ]
             if bodies:
                 entered = False
+                wrapped = _wrapped(self._index, self._statements, path)
                 for callee in bodies:
+                    written = () if wrapped else self.written.first(row, callee, through_value=True)
+                    if written:
+                        entered = True
+                        reached.extend((path, one) for one in written)
+                        continue
                     for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                         step = Step(
                             (RETURN_OF, method, value), f"{callee} returns {return_ordinal}"
@@ -160,7 +166,7 @@ class Returns:
                             # for it (`result_calls`: `contextmanager`'s call is the manager).
                             reached.extend(
                                 read
-                                if _wrapped(self._index, self._statements, path)
+                                if wrapped
                                 else self.typed_returns(read, site, callee, through_value=True)
                             )
                 if not entered:
@@ -251,6 +257,11 @@ class Returns:
             if selfish:
                 found = True
                 reached.extend((path, answer) for answer in selfish)
+                continue
+            written = self.written.first(row, callee, owner, arguments=arguments, on_class=on_class)
+            if written:
+                found = True
+                reached.extend(new for one in written if (new := (path, one)) not in reached)
                 continue
             classes = self._possible.of(owner, arguments)
             classes = classes if own is None else classes & own or classes
@@ -490,22 +501,13 @@ class Returns:
         ):
             return reached
         found: list[Reached] = []
-        named = owner if owner is not None else row.get("owner")
-        given = arguments or self._types.receiver_arguments(row)
         once: list[tuple[Answer, ...]] = []
 
         def written() -> tuple[Answer, ...]:
             # The written return is one answer for every path: asked once (review 2).
             if not once:
                 once.append(
-                    self.written.declared_answers(
-                        row,
-                        None if named is None else str(named),
-                        bare_descriptor(callee),
-                        callee,
-                        arguments=given,
-                        on_class=on_class,
-                    )
+                    self.written.of_callee(row, callee, owner, through_value, arguments, on_class)
                 )
             return once[0]
 

@@ -827,10 +827,9 @@ def test_a_written_return_answers_a_field_none_under_a_test(tmp_path, libraries)
 @pytest.mark.parametrize(
     "written", ["pubsub_v1.PublisherClient | None", "Optional[pubsub_v1.PublisherClient]"]
 )
-def test_a_written_return_that_admits_none_keeps_the_none_arm(tmp_path, libraries, written):
-    """Ruling R21 holds only where the written return admits no `None`: a getter written
-    `-> X | None` or `-> Optional[X]` says the field's `None` is part of the answer, so the
-    owner beside a `None` arm under a test not decided stays `narrowed` (R18 (c))."""
+def test_a_written_return_that_admits_none_is_its_class(tmp_path, libraries, written):
+    """`-> X | None` gives an `X`: the written return is the type of a call (spec
+    2026-12-30-written-type-first), and `None` has no method to call."""
     assert _rows(
         tmp_path,
         libraries,
@@ -843,4 +842,4 @@ def test_a_written_return_that_admits_none_keeps_the_none_arm(tmp_path, librarie
         + f"    def publisher(self) -> {written}:\n        return self._p\n"
         + f"    def send(self, data):\n        self.publisher().publish('{_TOPIC}', data)\n"
         + "S(os.environ.get('X')).send(b'x')\n",
-    ) == [("outbound", _TOPIC, "app/main/S#send", "narrowed")]
+    ) == [("outbound", _TOPIC, "app/main/S#send", "resolved")]

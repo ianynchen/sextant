@@ -158,16 +158,21 @@ def _stubs_union(stubs: Sequence[Mapping[str, Any]], name: Any) -> Mapping[str, 
     return {"symbol": UNION_TYPE, "arguments": list(members.values()), "nullable": nullable}
 
 
-def class_parameters(workspace: Workspace) -> dict[str, tuple[str, ...]]:
-    """Each class's type parameters by name, in order, by bare class symbol: a module class's,
-    and a library class's its type header writes (U1)."""
-    found: dict[str, tuple[str, ...]] = {}
+def class_parameters(workspace: Workspace) -> dict[str, dict[str, Mapping[str, Any] | None]]:
+    """Each class's type parameters by name, in order, each with the limit written for it (`T:
+    Base`) or None, by bare class symbol: a module class's, and a library class's its type header
+    writes (U1)."""
+    found: dict[str, dict[str, Mapping[str, Any] | None]] = {}
     for row in [*workspace.query("header_generics"), *workspace.query("type_parameters")]:
         bare = bare_descriptor(str(row["symbol"]))
         written = row["type_parameters"]
         listed = json.loads(str(written)) if isinstance(written, str) else written
         if is_type_descriptor(bare) and isinstance(listed, list):
-            found[bare] = tuple(str(one.get("name")) for one in listed if isinstance(one, Mapping))
+            found[bare] = {
+                str(one.get("name")): next(iter(one.get("bounds") or ()), None)
+                for one in listed
+                if isinstance(one, Mapping)
+            }
     return found
 
 

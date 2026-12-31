@@ -229,7 +229,9 @@ class AttributeTypes:
             written = self._index.declared.declared_fields.get(one)
             if written is not None and reader is not None:
                 given_here = arguments if reader == owner else ()
-                written = self._types.mapped(written, reader, owner_of(one), given_here)
+                written = self._types.mapped(
+                    written, reader, owner_of(one), given_here, own_object=read_on is None
+                )
             if written is None:
                 continue
             held = self._types.declared_classes_of(written)

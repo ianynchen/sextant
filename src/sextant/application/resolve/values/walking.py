@@ -76,6 +76,10 @@ class Reader:
     # declared return does. False for every other reader, which never reads a declaration as a
     # value.
     declared_types: bool = False
+    # The type reader's first question: a call whose method writes its return gives that type, and
+    # the body is not read (`WrittenResults.first`). A walk that took one says so
+    # (`READ_WRITTEN`), so its asker can read the bodies where the type is not enough.
+    written_first: bool = False
     # The settings reader: a dict a name holds is read entry by entry, one path each
     # (`Path.place`). False for every other reader, for which a dict is no one value.
     entries: bool = False
@@ -119,8 +123,10 @@ PRODUCER_OBJECT = Reader(parameters_apart=True, which_object=True)
 PRODUCER_CALLED_OBJECT = Reader(
     parameters_apart=True, functions=True, kept_functions=True, which_object=True
 )
-# The type reader (`receiver_paths`): a receiver's TYPE, declared returns read.
-TYPE = replace(PRODUCER_CALLED_OBJECT, declared_types=True)
+# The type reader (`receiver_paths`): a receiver's TYPE, declared returns read; and the same
+# where a written return is not enough: the bodies read, each path by what its body gives.
+TYPE = replace(PRODUCER_CALLED_OBJECT, declared_types=True, written_first=True)
+TYPE_OF_BODIES = replace(TYPE, written_first=False)
 # The chain reader (`shapes.chains`, `scheduled_chain.schedules`): along receivers.
 CHAIN = Reader(parameters_apart=True, along_receivers=True)
 # The settings schedule reader: the call that made each entry of a dict.

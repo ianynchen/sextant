@@ -217,9 +217,21 @@ class TypeReads:
         # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
         # class symbol: what a generic class's parameters are on a subclass
         # (`class ProductRepository(RepositoryBase[Product])`), across files (`TypeArguments`).
-        self.class_parameters = class_parameters(workspace) if headers else {}
+        written = class_parameters(workspace) if headers else {}
+        self.class_parameters: Mapping[str, tuple[str, ...]] = {
+            class_: tuple(listed) for class_, listed in written.items()
+        }
+        # What a type variable of the class is at least (`class Box[T: Item]`), where it says so.
+        self._limits = {
+            class_: limits
+            for class_, listed in written.items()
+            if (limits := {name: limit for name, limit in listed.items() if limit is not None})
+        }
         self._arguments = TypeArguments(
-            self.class_parameters, generic_bases(workspace) if headers else {}, self._dispatch
+            self.class_parameters,
+            generic_bases(workspace) if headers else {},
+            self._dispatch,
+            self._limits,
         )
         # Which names another file imports are classes (`argument_type`).
         self._class_names = class_names(workspace) if headers else None
@@ -460,6 +472,7 @@ class TypeReads:
         arguments: tuple[str, ...] = (),
         *,
         self_type: str | None = None,
+        own_object: bool = False,
     ) -> Mapping[str, Any] | None:
         """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as the `owner`
         with its type `arguments`, or as `self_type`, where the object is of another class): each type variable
@@ -467,14 +480,17 @@ class TypeReads:
         `owner`'s own type variables by the receiver's type `arguments` (A12: `dict[str,
         Client]` gives `dict`'s `_VT` `Client`, by position as `TypeArguments.mapping` gives a parent's, the
         first ones where fewer are written). None where two parents give one variable two
-        types: no one answer."""
+        types: no one answer. `own_object`: read by a method on its own object, where a type
+        variable nothing fills is its limit (on another object, its type arguments
+        may say more)."""
         held = [_parsed(text) for text in arguments]
-        given = _given(self.class_parameters.get(owner, ()), held)
+        limits = self._limits.get(owner, {}) if own_object else {}
+        given = {**limits, **_given(self.class_parameters.get(owner, ()), held)}
         itself = {"symbol": owner, "arguments": held}
         own = {SELF: itself if self_type is None else {"symbol": self_type}}
         if declaring is None or declaring == owner:
             return substituted(written, {**given, **own})
-        mappings = self._arguments.mapping(owner)
+        mappings = self._arguments.mapping(owner, limited=own_object)
         if mappings is None:
             return None
         through = {

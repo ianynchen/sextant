@@ -433,6 +433,11 @@ SEXTANT_VERSION = version("sextant")
 #             a Python type written as values alone lists (`Literal["a", "b"]`), absent on every
 #             other type. A fact set of the older vintage names the type alone, so a reader
 #             could not say which overload a call given `"a"` runs; it is re-extracted.
-FACT_SCHEMA_VERSION = 35
+#     36      no key is new: `type_parameters[].bounds` of a Python class holds the limit its
+#             file writes as `T = TypeVar("T", bound=Item)`, as it held that of `class Box[T:
+#             Item]` (spec 2026-12-30-written-type-first §3 d), and a library class's header
+#             has both. A fact set of the older vintage names such a variable with no limit, so
+#             a reader could not say what `self.item` is; it is re-extracted.
+FACT_SCHEMA_VERSION = 36
 GRAPH_SCHEMA_VERSION = 19
 BOUNDARY_VOCABULARY_VERSION = 5

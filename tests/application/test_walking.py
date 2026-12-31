@@ -48,6 +48,7 @@ from sextant.application.resolve.values.walking import (
     PRODUCER_CALLED_OBJECT,
     PRODUCER_OBJECT,
     TYPE,
+    TYPE_OF_BODIES,
     VALUE_READER,
     Reader,
     Walking,
@@ -78,6 +79,7 @@ def test_a_default_reader_is_the_value_walk():
     assert reader.kept_functions is False
     assert reader.declared_sites == frozenset()
     assert reader.declared_types is False
+    assert reader.written_first is False
     assert isinstance(Reader(declared={("a", "b")}).declared, frozenset)
     assert Reader(identities=[{"a": 1}]).identities == ({"a": 1},)
 
@@ -105,6 +107,7 @@ def test_each_reader_kind_has_the_flags_its_callers_passed():
         "kept_functions",
         "which_object",
         "declared_types",
+        "written_first",
         "along_receivers",
     )
     expected = {
@@ -120,6 +123,17 @@ def test_each_reader_kind_has_the_flags_its_callers_passed():
         ),
         "TYPE": (
             TYPE,
+            {
+                "parameters_apart",
+                "functions",
+                "kept_functions",
+                "which_object",
+                "declared_types",
+                "written_first",
+            },
+        ),
+        "TYPE_OF_BODIES": (
+            TYPE_OF_BODIES,
             {"parameters_apart", "functions", "kept_functions", "which_object", "declared_types"},
         ),
         "CHAIN": (CHAIN, {"parameters_apart", "along_receivers"}),

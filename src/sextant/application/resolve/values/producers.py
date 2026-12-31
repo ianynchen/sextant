@@ -198,6 +198,10 @@ class Producers:
             if selfish is not None:
                 reached.extend(selfish)
                 continue
+            written = self._returns.written.first(row, callee, arguments=given)
+            if written:
+                reached.extend(new for one in written if (new := (trail, one)) not in reached)
+                continue
             for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
                 merged = combine(trail, (step,))

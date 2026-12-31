@@ -72,6 +72,20 @@ def type_parameters(written: list[ast.type_param], scope: TypeScope) -> list[Typ
     return found
 
 
+def formal_parameters(shape: ClassShape, scope: TypeScope | None = None) -> list[TypeParameter]:
+    """The type parameters of `shape`, each with its written limit, as `type_parameters` writes
+    those of PEP 695; its wire type where the module's own `scope` is given."""
+    return [
+        TypeParameter(
+            name=name,
+            bounds=[]
+            if limit is None
+            else [limit if scope is None else wire_projected(limit, scope)],
+        )
+        for name, limit in zip(shape.parameters, shape.limits, strict=False)
+    ]
+
+
 def parents(
     node: ast.ClassDef, types: TypeScope
 ) -> tuple[list[str], ParentsUnread | None, str | None]:

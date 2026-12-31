@@ -242,9 +242,15 @@ class _Binder:
         self._index = index
         self._owner = owner
 
-    def _own(self, name: str, kind: Kind, alias_of: ast.expr | None = None) -> Binding:
+    def _own(
+        self,
+        name: str,
+        kind: Kind,
+        alias_of: ast.expr | None = None,
+        limit: ast.expr | None = None,
+    ) -> Binding:
         member = f"{self._owner}.{name}" if self._owner else name
-        return _one(Target(self._here, member, kind, alias_of))
+        return _one(Target(self._here, member, kind, alias_of, limit=limit))
 
     def run(self, body: Iterable[ast.stmt], names: dict[str, Binding]) -> dict[str, Binding]:
         names = dict(names)
@@ -313,9 +319,10 @@ class _Binder:
             names[aliased[0]] = aliased[1]
             return
         kind, alias_of = self._assigned(node, names)
+        limit = _keyword(node.value, "bound") if kind == "type_variable" else None
         for written in targets:
             for name in _names_in(written):
-                names[name] = self._own(name, kind, alias_of)
+                names[name] = self._own(name, kind, alias_of, limit)
 
     def _alias(
         self,
@@ -371,9 +378,7 @@ class _Binder:
         if isinstance(value, ast.Call) and self._is_typing(
             value.func, names, _TYPE_VARIABLE_FACTORIES
         ):
-            return "type_variable", next(
-                (keyword.value for keyword in value.keywords if keyword.arg == "default"), None
-            )
+            return "type_variable", _keyword(value, "default")
         if isinstance(value, ast.Call) and self._is_typing(value.func, names, _CLASS_FACTORIES):
             return "new_class", None
         return "variable", value if writes_a_type(value) else None
@@ -436,6 +441,12 @@ def _one_variable(targets: list[Target]) -> tuple[Target, ...]:
     what it holds is no one type."""
     plain = [replace(t, alias_of=None) if t.kind == "variable" else t for t in targets]
     return tuple(targets if len(set(plain)) == len(plain) else dict.fromkeys(plain))
+
+
+def _keyword(call: ast.expr | None, name: str) -> ast.expr | None:
+    """The argument `name` of the written `call`."""
+    given = call.keywords if isinstance(call, ast.Call) else []
+    return next((keyword.value for keyword in given if keyword.arg == name), None)
 
 
 def _names_in(target: ast.expr) -> list[str]:

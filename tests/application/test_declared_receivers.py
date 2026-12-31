@@ -58,19 +58,6 @@ def test_a_declared_return_answers_for_a_library_value_the_body_returns(tmp_path
     workspace.close()
 
 
-def test_the_bodys_own_type_stays_the_answer_on_its_path(tmp_path: Path):
-    """`make() -> User` returning `Admin()`: the body's `Admin` is what runs, `syntax`."""
-    workspace = _resolved(
-        tmp_path,
-        {
-            "a.py": _MODELS + "def make() -> User:\n    return Admin()\n",
-            "b.py": "from app.a import make\ndef f():\n    make().save()\n",
-        },
-    )
-    assert _rows(workspace, _site(workspace, _F, "save")) == [("app/a/Admin#", "syntax", None)]
-    workspace.close()
-
-
 def test_a_protocol_method_with_no_body_answers_with_its_declaration(tmp_path: Path):
     """A `Protocol` method has no body: its declared `User` is the only answer."""
     workspace = _resolved(
@@ -1505,7 +1492,6 @@ def test_a_narrower_written_return_wins_over_a_declared_element(tmp_path: Path):
     workspace = _resolved(tmp_path, _PRICES)
     link = "app/service#link(sig_dd69782a)."
     assert set(_owners(workspace, link, "get_maximum_seats")) == {
-        "None",
         "app/models/ProductPriceSeatUnit#",
     }
     workspace.close()

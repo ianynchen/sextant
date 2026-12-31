@@ -29,6 +29,7 @@ from sextant.application.resolve.values.getters import Getters
 from sextant.application.resolve.values.kept_decorators import KeptDecorators
 from sextant.application.resolve.values.paths import unresolved
 from sextant.application.resolve.values.rows import (
+    made_on_self,
     owner_and_name,
 )
 from sextant.application.resolve.values.terms import (
@@ -36,6 +37,7 @@ from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
     CALL,
     EXTERNAL,
+    READ_WRITTEN,
     RECEIVER,
     SLOT,
     Frames,
@@ -46,6 +48,7 @@ from sextant.domain.symbols import (
     bare_descriptor,
     member_field,
     method_descriptor,
+    method_name,
     owner_of,
 )
 from sextant.domain.type_solving import (
@@ -238,6 +241,58 @@ class WrittenResults:
             return row.get("receiver") is not None and row.get("receiver_field") is None
         return self._types.names_variable_of(owner_of(bare_descriptor(str(row["caller"]))), given)
 
+    def first(
+        self,
+        row: Mapping[str, Any] | None,
+        callee: str,
+        owner: str | None = None,
+        *,
+        through_value: bool = False,
+        arguments: tuple[str, ...] = (),
+        on_class: bool = False,
+    ) -> tuple[Answer, ...]:
+        """What the call `row` of `callee` gives by the return `callee` writes, for the reader
+        that takes it before the body (`Reader.written_first`). Empty where none is written that
+        names a class, and for a written `Callable` or `Protocol`: which function it is, or which
+        class (none writes that it is one), the body says."""
+        if (
+            not self._walk.reader.written_first
+            or row is None
+            or not self._index.returned.values.get(callee)
+        ):
+            return ()
+        written = self.of_callee(row, callee, owner, through_value, arguments, on_class)
+        if not written or any(
+            (named := bound_owner(one)) in CALLABLE_TYPES or named in self._overloads.protocols
+            for one in written
+        ):
+            return ()
+        self._walk.depends(READ_WRITTEN)
+        return written
+
+    def of_callee(
+        self,
+        row: Mapping[str, Any],
+        callee: str,
+        owner: str | None,
+        through_value: bool,
+        arguments: tuple[str, ...],
+        on_class: bool,
+    ) -> tuple[Answer, ...]:
+        """`declared_answers` of a call that names `callee`, or reaches it `through_value` (A4);
+        empty for any other."""
+        if not through_value and str(row["name"]) != method_name(bare_descriptor(callee)):
+            return ()
+        named = owner if owner is not None else row.get("owner")
+        return self.declared_answers(
+            row,
+            None if named is None else str(named),
+            bare_descriptor(callee),
+            callee,
+            arguments=arguments or self._types.receiver_arguments(row),
+            on_class=on_class,
+        )
+
     def declared_answers(
         self,
         row: Mapping[str, Any],
@@ -297,7 +352,12 @@ class WrittenResults:
             written = self._index.declared.declared_returns.get(body)
             if written is not None and owner is not None:
                 written = self._types.mapped(
-                    written, owner, owner_of(body), arguments, self_type=made_on(row)
+                    written,
+                    owner,
+                    owner_of(body),
+                    arguments,
+                    self_type=made_on(row),
+                    own_object=made_on_self(row),
                 )
             if written is not None and callee is not None:
                 written = self._types.solved(written, row, callee)
@@ -331,7 +391,12 @@ class WrittenResults:
                 written = chosen
             elif written is not None:
                 written = self._types.mapped(
-                    written, owner, declaring, arguments, self_type=made_on(row)
+                    written,
+                    owner,
+                    declaring,
+                    arguments,
+                    self_type=made_on(row),
+                    own_object=made_on_self(row),
                 )
         if body is None:
             return ()

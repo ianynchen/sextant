@@ -180,6 +180,7 @@ from sextant.application.resolve.values.terms import (
     READ_CALLEES,
     READ_CALLERS,
     READ_REACHED,
+    READ_WRITTEN,
     REASONS,
     RECEIVER,
     Binding,
@@ -193,6 +194,7 @@ from sextant.application.resolve.values.walking import (
     PRODUCER_CALLED_OBJECT,
     PRODUCER_OBJECT,
     TYPE,
+    TYPE_OF_BODIES,
     Reader,
 )
 
@@ -216,10 +218,12 @@ __all__ = [
     "READ_CALLEES",
     "READ_CALLERS",
     "READ_REACHED",
+    "READ_WRITTEN",
     "REASONS",
     "RECEIVER",
     "SHADOW_LEAVES_OUT",
     "TYPE",
+    "TYPE_OF_BODIES",
     "Binding",
     "Counting",
     "Flow",

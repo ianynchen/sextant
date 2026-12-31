@@ -43,6 +43,7 @@ from sextant.domain.symbols import (
 )
 from sextant.ingress.extract.python.built_returns import built_class
 from sextant.ingress.extract.python.calls import CLINIT, FileContext
+from sextant.ingress.extract.python.class_heads import formal_parameters
 from sextant.ingress.extract.python.class_hierarchy import completed
 from sextant.ingress.extract.python.headers import (
     class_header,
@@ -304,7 +305,7 @@ class LibraryHeaders:
             for parent in [declared.superclass, *declared.interfaces]
         ]
         return (
-            [TypeParameter(name=name) for name in shape.parameters],
+            formal_parameters(shape),
             generic[0] if generic else None,
             [base for base in generic[1:] if base is not None],
         )

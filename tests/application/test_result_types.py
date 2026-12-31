@@ -440,10 +440,8 @@ def test_a_function_name_a_module_writes_an_object_for_is_that_object(tmp_path: 
     assert _owners(tmp_path, hub, use, "__call__", caller=caller)[0] == ["app/b/Bound#"]
 
 
-@pytest.mark.parametrize(
-    ("other", "expected"), [("str", ["Top"]), ("dict[str, One]", ["Top", "dict"])]
-)
-def test_a_typed_dict_is_no_text_and_may_be_a_dict(tmp_path: Path, other: str, expected: list[str]):
+@pytest.mark.parametrize("other", ["str", "dict[str, One]"])
+def test_a_function_written_to_give_a_typed_dict_gives_it(tmp_path: Path, other: str):
     hub = (
         "from typing import TypedDict\nclass Top(TypedDict):\n    top: One\n"
         f"def pick(k) -> Top | {other}:\n    return k\n"
@@ -451,7 +449,7 @@ def test_a_typed_dict_is_no_text_and_may_be_a_dict(tmp_path: Path, other: str, e
     )
     use = "from app.b import load\ndef f(k):\n    load(k)['top']\n"
     owners = _owners(tmp_path, hub, use, "__getitem__")[0]
-    assert [one.rstrip("#").split("/")[-1] for one in owners] == expected
+    assert owners == ["app/b/Top#"]
 
 
 _TUPLE, _DICT = "builtins/tuple#", "builtins/dict#"

@@ -70,10 +70,10 @@ class Overloads:
     def __init__(self, code: Code) -> None:
         self._dispatch = code.dispatch
         self._types = code.fold(TypeReads)
-        self._protocols: frozenset[str] = frozenset()
+        self.protocols: frozenset[str] = frozenset()
         self._listed = {**self._types.header_overloads}
         if code.rules.type_headers:
-            self._protocols = frozenset(
+            self.protocols = frozenset(
                 bare_descriptor(str(row["symbol"])) for row in code.workspace.query("protocols")
             )
             self._listed |= own_overloads(code.workspace)
@@ -351,7 +351,7 @@ class Overloads:
             return _typed_dict_is(unread, held)
         if held in above:
             return None
-        return None if asked in self._protocols else False
+        return None if asked in self.protocols else False
 
     def rules_out(self, written: tuple[Answer, ...], answer: Answer) -> bool:
         """Whether the class `answer` names is surely none of the `written` types nor below one:

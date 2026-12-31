@@ -36,6 +36,7 @@ from sextant.ingress.extract.python.calls import CLINIT
 from sextant.ingress.extract.python.class_heads import (
     class_kind,
     class_shapes,
+    formal_parameters,
     parents,
     type_parameters,
 )
@@ -143,13 +144,13 @@ class Declarations:
         self._reading.read(tree.body, scope)
         self._bodies.positions(scope)
 
-    def _generic_parameters(self, owner: str) -> list[TypeParameter]:
+    def _generic_parameters(self, owner: str, scope: TypeScope) -> list[TypeParameter]:
         """A class's type parameters where it declares them without PEP 695's list: its
         `Generic[...]` or `Protocol[...]` list, else the type variables of its written bases
-        in order, by the typing specification (`class_shape`). Each by name: a variable
-        declared by `TypeVar(...)` elsewhere has a bound this file does not read."""
+        in order, by the typing specification (`class_shape`). Each by name, with the limit this
+        file writes for it (`T = TypeVar("T", bound=Item)`)."""
         shape = self._state.local_classes.get(owner)
-        return [] if shape is None else [TypeParameter(name=name) for name in shape.parameters]
+        return [] if shape is None else formal_parameters(shape, scope)
 
     def shape_or_none(self, symbol: str) -> ClassShape | None:
         found = self._state.local_classes.get(symbol)
@@ -230,7 +231,7 @@ class Declarations:
                 interfaces=[self._state.full(parent) for parent in written[1:]],
                 parents_unread=parents_unread,
                 type_parameters=type_parameters(node.type_params, generic)
-                or self._generic_parameters(owner),
+                or self._generic_parameters(owner, generic),
                 supertype=wire_projected(generic_bases[0], generic)
                 if generic_bases and generic_bases[0] is not None
                 else None,
