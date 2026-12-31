@@ -102,7 +102,9 @@ class Producers:
             # awaited value, so `await` reads nothing further.
             return reached
         return tuple(
-            (path, one) for path, answer in reached for one in self._returns.awaited(row, answer)
+            (path, one)
+            for path, answer in reached
+            for one in self._returns.written.awaited(row, answer)
         )
 
     def _read_before_body(

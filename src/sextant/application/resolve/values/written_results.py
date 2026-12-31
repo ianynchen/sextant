@@ -39,6 +39,7 @@ from sextant.application.resolve.values.terms import (
     ANSWER_KIND_OF,
     CALL,
     EXTERNAL,
+    NOT_READABLE,
     READ_WRITTEN,
     RECEIVER,
     SLOT,
@@ -334,6 +335,23 @@ class WrittenResults:
             own_object=self._on_own_object(row, frames),
         )
 
+    def awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
+        """What `await` gives on `answer`, from written signatures only (U8): what the
+        class's `__await__`, found through its lookup order and headers, writes its
+        `Generator` to return (`typing.Awaitable[X]`'s and `Coroutine[..., X]`'s is their
+        `X`), its type variables filled by the answer's type arguments. Never the awaitable
+        class itself: where no such type is written, no type (`not_readable`). A class that defines no
+        `__await__` is what the `async def` that gave it writes it returns (the facts'
+        reading of `async def`): it stays, as does a class whose order is not read."""
+        owner = bound_owner(answer)
+        if answer.kind != LITERAL or owner is None or answer.class_object:
+            return (answer,)
+        if self._types.is_awaitable(owner) is not True:
+            return (answer,)
+        return self.declared_answers(
+            {**row, "name": AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
+        ) or (unresolved(NOT_READABLE),)
+
     def declared_answers(
         self,
         row: Mapping[str, Any],
@@ -444,32 +462,9 @@ class WrittenResults:
                 )
         if body is None:
             return ()
-        decorated = f"{owner_of(body)}{name}."
-        if (
-            decorated in self._index.declared.static_fields
-            and not self._kept.keeps_type(decorated)
-            # A read on an object runs the getter, which its own declaration describes.
-            and not (row.get("read") and self._getters.runs(body))
-        ):
-            # A decorated name holds what its decorators made (`f = dec(f)`, design
-            # 2026-11-06-reading-decorators §3e): its call is that value's, which the
-            # function's own declaration does not describe. The type the decorators' written
-            # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
-            # call is that type's `__call__`, or what a plain callable is written to give
-            # (`contextmanager`'s `Callable[_GeneratorContextManager[T]]`).
-            holds = self._index.declared.declared_fields.get(decorated)
-            if holds is None or name == CALL:
-                return ()
-            if holds.get("symbol") in CALLABLE_TYPES:
-                return self._answers_of((holds.get("arguments") or [{}])[-1])
-            return tuple(
-                one
-                for member, of_class, given in self._types.declared_classes_of(holds)
-                if not of_class
-                for one in self.declared_answers(
-                    {**row, "name": CALL}, member, None, arguments=given
-                )
-            )
+        decorated = self._decorated_answers(row, body, name)
+        if decorated is not None:
+            return decorated
         if written is None:
             return ()
         held = written.get("arguments") or []
@@ -524,6 +519,37 @@ class WrittenResults:
             return ()
         key = member_field(owner, str(given[0].get("value")))
         return self._attributes.declared(key, read_on=(owner, arguments))
+
+    def _decorated_answers(
+        self, row: Mapping[str, Any], body: str, name: str
+    ) -> tuple[Answer, ...] | None:
+        """What a call of the decorated name `name` gives by the type the name holds; None where
+        the function's own declaration describes the call."""
+        decorated = f"{owner_of(body)}{name}."
+        if (
+            decorated not in self._index.declared.static_fields
+            or self._kept.keeps_type(decorated)
+            # A read on an object runs the getter, which its own declaration describes.
+            or (row.get("read") and self._getters.runs(body))
+        ):
+            return None
+        # A decorated name holds what its decorators made (`f = dec(f)`, design
+        # 2026-11-06-reading-decorators §3e): its call is that value's, which the
+        # function's own declaration does not describe. The type the decorators' written
+        # signatures give it (its field's, `_lru_cache_wrapper[Session]`, U4) does: the
+        # call is that type's `__call__`, or what a plain callable is written to give
+        # (`contextmanager`'s `Callable[_GeneratorContextManager[T]]`).
+        holds = self._index.declared.declared_fields.get(decorated)
+        if holds is None or name == CALL:
+            return ()
+        if holds.get("symbol") in CALLABLE_TYPES:
+            return self._answers_of((holds.get("arguments") or [{}])[-1])
+        return tuple(
+            one
+            for member, of_class, given in self._types.declared_classes_of(holds)
+            if not of_class
+            for one in self.declared_answers({**row, "name": CALL}, member, None, arguments=given)
+        )
 
     def _answers_of(self, written: Mapping[str, Any]) -> tuple[Answer, ...]:
         """One declared answer per class the written type names."""
