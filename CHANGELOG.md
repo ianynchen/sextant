@@ -30,6 +30,11 @@ here would restate those documents rather than add anything.
 - **A written number is one fact kind, `number`, in place of `int` and `long`** (fact schema 30): every module
   is read again once, and a rendered argument says `number`. A Python decimal is now read (`10.0`).
 
+- **A Python call is on the type its function is written to return, as in Java**: `def make() -> Base: return Sub()`, then
+  `make().go()`, goes to `Base.go` and to each class below `Base` that writes its own `go`, no more to `Sub.go` alone. The
+  body is read where no class is written or where the written one does not have the method. A type variable that nothing
+  fills is its limit (`class Box[T: Item]`, `TypeVar("T", bound=Item)`; fact schema 36): every module is read again once.
+
 ### Added
 
 - **Python Kafka and SQS are read** (confluent-kafka 2.16.2, aiokafka 0.15.0, kafka-python 3.0.13, boto3 1.45.9). A send

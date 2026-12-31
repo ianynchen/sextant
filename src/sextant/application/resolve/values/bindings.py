@@ -147,6 +147,7 @@ class Bindings:
             bool(written_ones) and not self._classes.class_body_only(written_ones),
             written_as,
             own=on,
+            own_object=own is not None and written_as is None,
         )
         stated = bool(declared) and self._attributes.typed_on(symbol, on)
         if not declared and self._walk.reader.declared_types:

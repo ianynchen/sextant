@@ -8,6 +8,7 @@ from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.declared_types import written_parameter_types
 from sextant.application.resolve.base.dispatch import VIRTUAL
 from sextant.application.resolve.base.named_targets import NamedTargets, named_targets
+from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.reads_below import WRITTEN_OWNER
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ABSENT, Answer, ValueIndex
@@ -133,26 +134,78 @@ def wrapped(index: ValueIndex, site: Mapping[str, Any]) -> Walked:
 
 def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walked:
     """The types `site`'s receiver is: a call on the way gives its written return. The bodies are
-    read too only where that is not enough: a written return was taken, and no class found has
-    the called name (`-> Base`, whose body makes the `Sub` that has it). What they give is no
-    answer where no class of it has the name either."""
-    written = _walked(index, site, context, TYPE, _RECEIVER_READER)
-    if (
-        written.depends_on is None
-        or READ_WRITTEN not in written.depends_on
-        or _has(written, str(site["name"]), context)
-    ):
-        return written
-    bodies = _walked(index, site, context, TYPE_OF_BODIES, _BODIES_READER)
-    more = bodies if _has(bodies, str(site["name"]), context) else written
-    return replace(more, depends_on=written.depends_on | (bodies.depends_on or frozenset()))
+    read too only where that is not enough: a written return was taken, and a class found does
+    not have the called name (`-> Base`, whose body makes the `Sub` that has it)."""
+    name = str(site["name"])
+    found = _walked(index, site, context, TYPE, _RECEIVER_READER)
+    without = found.owners - _having(found, name, context)
+    if without and found.depends_on is not None and READ_WRITTEN in found.depends_on:
+        bodies = _walked(index, site, context, TYPE_OF_BODIES, _BODIES_READER)
+        found = replace(
+            _with_bodies(index, found, bodies, without, _having(bodies, name, context)),
+            depends_on=found.depends_on | (bodies.depends_on or frozenset()),
+        )
+    return _without_lacking(found, name, context)
 
 
-def _has(walked: Walked, name: str, context: Context) -> bool:
-    """Whether a function, or a class not known to lack `name`, is among what `walked` found."""
+def _with_bodies(
+    index: ValueIndex,
+    found: Walked,
+    bodies: Walked,
+    without: frozenset[str],
+    having: frozenset[str],
+) -> Walked:
+    """`found`, each class of `without` in the place of the classes `having` the called name that
+    the `bodies` give for it: those that can be an object of it. Where no class of `found` has
+    the name, all that the bodies say."""
+    if without == found.owners and not found.functions:
+        return bodies if having or bodies.functions else found
+    overloads = index.code.fold(Overloads)
+    given = {
+        one: {
+            held
+            for held in having
+            if overloads.is_a(held, one) is not False or overloads.is_a(one, held) is not False
+        }
+        for one in without
+    }
+    more = frozenset().union(*given.values())
+    return replace(
+        found,
+        found=tuple(
+            dict.fromkeys(
+                (
+                    *(end for end in found.found if not given.get(end[1] or "")),
+                    *(end for end in bodies.found if end[1] in more),
+                )
+            )
+        ),
+    )
+
+
+def _having(walked: Walked, name: str, context: Context) -> frozenset[str]:
+    """The classes `walked` found that are not known to lack `name`."""
     names = context.names
-    return bool(walked.functions) or any(
-        not names.lacks(owner, name) and not names.may_have(owner, name) for owner in walked.owners
+    return frozenset(
+        owner
+        for owner in walked.owners
+        if not names.lacks(owner, name) and not names.may_have(owner, name)
+    )
+
+
+def _without_lacking(walked: Walked, name: str, context: Context) -> Walked:
+    """`walked` without each class a body makes that does not have `name`, beside one that does:
+    the call never runs on it. A written class stays."""
+    lacking = {owner for owner in walked.owners if context.names.lacks(owner, name)}
+    if not lacking or (lacking == walked.owners and not walked.functions):
+        return walked
+    return replace(
+        walked,
+        found=tuple(
+            end
+            for end in walked.found
+            if end[1] not in lacking or (len(end) > 4 and end[4] == Evidence.DECLARED)
+        ),
     )
 
 

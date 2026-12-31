@@ -845,8 +845,9 @@ type arguments is one entry of `generic_interfaces`, in written order; a parent 
 arguments has no entry, the "nothing generic, nothing captured" rule. A class that declares
 its type parameters by `Generic[...]` or `Protocol[...]`, or by the type variables of its
 written bases (the typing specification's order), writes them in `type_parameters` by name,
-as a PEP 695 class does; a variable made by `TypeVar(...)` elsewhere has a bound this file
-does not read, so its `bounds` are empty. **A method's declared return type is
+as a PEP 695 class does; the `bounds` of a variable the same file makes are what its
+`TypeVar("T", bound=Item)` writes (fact schema 36, 2026-12-30). A list of constraints is no
+bound, and a variable imported from another file has none read: its `bounds` are empty. **A method's declared return type is
 `signature.returns`, and a class-level annotation's (`client: HttpClient`, PEP 526) is its
 field's `signature.returns`** — both written since Task 4, as a JVM method's return type is
 in its descriptor and signature. No field was added for them (approved in principle,

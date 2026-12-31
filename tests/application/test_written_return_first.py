@@ -241,3 +241,56 @@ def test_a_caller_says_the_class_of_a_parameter_before_its_limit(tmp_path: Path)
         "    def g(self):\n        self.f(Item())\n"
     )
     assert _own(tmp_path, code) == {"app/a/Item#"}
+
+
+def test_what_a_subclass_fills_answers_before_the_limit_through_a_method_with_no_type(
+    tmp_path: Path,
+):
+    code = (
+        "from typing import Generic, TypeVar\nT = TypeVar('T', bound=Base)\n"
+        "class Repo(Generic[T]):\n    model: type\n    def get(self) -> T:\n"
+        "        return self.model()\n    def fetch(self):\n        return self.get()\n"
+        "class SubRepo(Repo[Sub]):\n    model = Sub\n"
+        "def make() -> SubRepo: ...\n"
+    )
+    found = _on(tmp_path, code, "def f():\n    make().fetch().go()\n", "go")
+    assert {owner for owner, _ in found} == {"app/a/Sub#"}
+
+
+def test_the_body_answers_for_one_class_without_the_name_beside_one_that_has_it(tmp_path: Path):
+    code = (
+        "class Known:\n    def only_sub(self): ...\n"
+        "def one() -> Base:\n    return Sub()\n"
+        "def make(c):\n    if c:\n        return Known()\n    return one()\n"
+    )
+    found = _on(tmp_path, code, "def f(c):\n    make(c).only_sub()\n", "only_sub")
+    assert {owner for owner, _ in found} == {"app/a/Known#", "app/a/Sub#"}
+
+
+def test_a_class_a_body_makes_without_the_called_name_is_left_out(tmp_path: Path):
+    code = "def make(c):\n    if c:\n        return Other()\n    return Sub()\n"
+    found = _on(tmp_path, code, "def f(c):\n    make(c).only_sub()\n", "only_sub")
+    assert {owner for owner, _ in found} == {"app/a/Sub#"}
+
+
+@pytest.mark.parametrize("read", ["KNOWN.item.go()", "KNOWN.one().go()"])
+def test_the_limit_is_no_answer_for_what_another_object_holds(tmp_path: Path, read: str):
+    code = (
+        "from typing import Generic, TypeVar\nN = TypeVar('N', bound=Base)\n"
+        "class Registry(Generic[N]):\n    item: N\n    def __init__(self, kind): ...\n"
+        "    def one(self) -> N: ...\n"
+        "def make(): ...\n"
+    )
+    use = f"from app.a import Registry\nKNOWN = Registry(Sub)\ndef f():\n    {read}\n"
+    assert not {owner for owner, _ in _on(tmp_path, code, use, "go")} - {None}
+
+
+def test_an_override_with_no_written_return_is_read_in_its_body(tmp_path: Path):
+    code = (
+        "class Two(Base):\n    def go(self): ...\n"
+        "class Maker:\n    def one(self) -> Base:\n        return Base()\n"
+        "class Below(Maker):\n    def one(self):\n        return Two()\n"
+        "def make() -> Maker: ...\n"
+    )
+    found = _on(tmp_path, code, "def f():\n    make().one().go()\n", "go")
+    assert found == {("app/a/Base#", "declared"), ("app/a/Two#", "syntax")}

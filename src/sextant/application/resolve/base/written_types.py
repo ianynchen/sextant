@@ -244,6 +244,8 @@ class TypeReads:
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
         # beside its answer, so an identity is never read for another).
         self._classes_of: dict[int, tuple[Any, tuple[tuple[str, bool, tuple[str, ...]], ...]]] = {}
+        # `at_limits`' answers, kept the same way.
+        self._at_limits: dict[tuple[int, str], tuple[Any, Mapping[str, Any]]] = {}
 
     def argument_type(self, method: str, argument: Mapping[str, Any]) -> TypeRef | None:
         """The type of an argument of a call in `method` as it is written there, for filling the
@@ -501,7 +503,13 @@ class TypeReads:
     def at_limits(self, written: Mapping[str, Any], owner: str) -> Mapping[str, Any]:
         """`written` on a parameter of a method of `owner`, each type variable of the class its
         limit, as `mapped` reads what the method's own object holds."""
-        return substituted(written, self._limits.get(owner, {}))
+        limits = self._limits.get(owner)
+        if limits is None:
+            return written
+        held = self._at_limits.get((id(written), owner))
+        if held is None or held[0] is not written:
+            held = self._at_limits[id(written), owner] = (written, substituted(written, limits))
+        return held[1]
 
     def is_awaitable(self, owner: str) -> bool | None:
         """Whether `await` runs on an `owner`: a type of its lookup order is one of

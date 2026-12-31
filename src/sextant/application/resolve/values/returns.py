@@ -143,10 +143,14 @@ class Returns:
                 entered = False
                 wrapped = _wrapped(self._index, self._statements, path)
                 for callee in bodies:
-                    written = () if wrapped else self.written.first(row, callee, through_value=True)
+                    written = (
+                        ()
+                        if wrapped
+                        else self.written.first(row, callee, path, frames, through_value=True)
+                    )
                     if written:
                         entered = True
-                        reached.extend((path, one) for one in written)
+                        reached.extend(written)
                         continue
                     for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                         step = Step(
@@ -167,7 +171,9 @@ class Returns:
                             reached.extend(
                                 read
                                 if wrapped
-                                else self.typed_returns(read, site, callee, through_value=True)
+                                else self.typed_returns(
+                                    read, site, callee, frames, through_value=True
+                                )
                             )
                 if not entered:
                     # A body that states no return this path can enter (none written, or every
@@ -258,10 +264,12 @@ class Returns:
                 found = True
                 reached.extend((path, answer) for answer in selfish)
                 continue
-            written = self.written.first(row, callee, owner, arguments=arguments, on_class=on_class)
+            written = self.written.first(
+                row, callee, path, frames, owner, arguments=arguments, on_class=on_class
+            )
             if written:
                 found = True
-                reached.extend(new for one in written if (new := (path, one)) not in reached)
+                reached.extend(new for new in written if new not in reached)
                 continue
             classes = self._possible.of(owner, arguments)
             classes = classes if own is None else classes & own or classes
@@ -287,6 +295,7 @@ class Returns:
                             ),
                             site,
                             callee,
+                            frames,
                             owner,
                             arguments=arguments,
                             on_class=on_class,
@@ -478,6 +487,7 @@ class Returns:
         reached: tuple[Reached, ...],
         site: tuple[str, int],
         callee: str,
+        frames: "Frames",
         owner: str | None = None,
         *,
         through_value: bool = False,
@@ -507,7 +517,9 @@ class Returns:
             # The written return is one answer for every path: asked once (review 2).
             if not once:
                 once.append(
-                    self.written.of_callee(row, callee, owner, through_value, arguments, on_class)
+                    self.written.of_callee(
+                        row, callee, frames, owner, through_value, arguments, on_class
+                    )
                 )
             return once[0]
 

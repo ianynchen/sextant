@@ -86,7 +86,8 @@ class AttributeTypes:
         filled = self.assigned(symbol, fields, arguments, filled_only=True)
         if filled:
             return tuple((path, one) for one in filled)
-        reached = self._walk.resolve((BINDING, symbol, on), path, frames)
+        # Read on an `owner`, and not on the reading method's own object.
+        reached = self._walk.resolve((BINDING, symbol, on, (owner, arguments)), path, frames)
         if any(
             answer.kind != UNRESOLVED or (getters and answer.reason != NO_WRITER)
             for _, answer in reached
@@ -188,6 +189,7 @@ class AttributeTypes:
         read_on: tuple[str, tuple[str, ...]] | None = None,
         own: frozenset[str] | None = None,
         on_class: bool = False,
+        own_object: bool = False,
     ) -> tuple[Answer, ...]:
         """The classes the field `symbol` is declared to hold (`ClassReads.declaring`), for the
         type reader: each declaration's class, or each class of its union. None where the reader is
@@ -200,10 +202,11 @@ class AttributeTypes:
         and its type arguments, which fill the type its class declares; a subclass is then one
         more class only where it declares the attribute again. `own`: the classes the method's
         own object can be, where they are known; each other class's declaration is left out.
-        `on_class`: read on the class itself."""
+        `on_class`: read on the class itself. `own_object`: read by a method on its own object,
+        where a type variable nothing fills is its limit (`TypeReads.mapped`)."""
         if not self._walk.reader.declared_types or not self._index.declared.declared_fields:
             return ()
-        key = (symbol, on_instance, read_on, own, on_class)
+        key = (symbol, on_instance, read_on, own, on_class, own_object)
         held = self._typed.get(key)
         if held is None:
             held = self._typed[key] = self._written(*key)
@@ -216,6 +219,7 @@ class AttributeTypes:
         read_on: tuple[str, tuple[str, ...]] | None,
         own: frozenset[str] | None,
         on_class: bool,
+        own_object: bool,
     ) -> tuple[Answer, ...]:
         """`declared`, worked out."""
         found: dict[tuple[str, bool, tuple[str, ...]], None] = {}
@@ -230,7 +234,7 @@ class AttributeTypes:
             if written is not None and reader is not None:
                 given_here = arguments if reader == owner else ()
                 written = self._types.mapped(
-                    written, reader, owner_of(one), given_here, own_object=read_on is None
+                    written, reader, owner_of(one), given_here, own_object=own_object
                 )
             if written is None:
                 continue

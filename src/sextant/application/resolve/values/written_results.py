@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from sextant.application.resolve.base.declared_types import holds_no_none
 from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.type_arguments import names_a_variable
 from sextant.application.resolve.base.value_index import (
@@ -15,6 +16,7 @@ from sextant.application.resolve.base.value_index import (
     Answer,
     Kept,
     Reached,
+    Step,
     Trail,
     ValueIndex,
 )
@@ -40,6 +42,7 @@ from sextant.application.resolve.values.terms import (
     READ_WRITTEN,
     RECEIVER,
     SLOT,
+    WRITTEN_UNDER,
     Frames,
 )
 from sextant.application.resolve.values.walking import Walking
@@ -121,11 +124,18 @@ class WrittenResults:
         do; empty where none does."""
         if not self._walk.reader.declared_types:
             return ()
+        own = self._on_own_object(row, frames)
         found = [
             (
                 path,
                 self.declared_answers(
-                    one, owner, None, arguments=arguments, on_class=on_class, values=values
+                    one,
+                    owner,
+                    None,
+                    arguments=arguments,
+                    on_class=on_class,
+                    values=values,
+                    own_object=own,
                 ),
             )
             for path, one, values in self._with_values(site, row, owner, trail, frames, arguments)
@@ -245,35 +255,65 @@ class WrittenResults:
         self,
         row: Mapping[str, Any] | None,
         callee: str,
+        trail: Trail,
+        frames: "Frames",
         owner: str | None = None,
         *,
         through_value: bool = False,
         arguments: tuple[str, ...] = (),
         on_class: bool = False,
-    ) -> tuple[Answer, ...]:
-        """What the call `row` of `callee` gives by the return `callee` writes, for the reader
-        that takes it before the body (`Reader.written_first`). Empty where none is written that
-        names a class, and for a written `Callable` or `Protocol`: which function it is, or which
-        class (none writes that it is one), the body says."""
+    ) -> tuple[Reached, ...]:
+        """What the call `row` of `callee` gives by the return `callee` itself writes, for the
+        reader that takes it before the body (`Reader.written_first`). Empty where none is written
+        that names a class, and for a written `Callable` or `Protocol`: which function it is, or
+        which class (none writes that it is one), the body says. `-> X | None` gives a `None`
+        beside the `X`, under a test the body makes (ruling R21)."""
         if (
             not self._walk.reader.written_first
             or row is None
             or not self._index.returned.values.get(callee)
+            or not self._writes_its_own(row, callee, owner)
         ):
             return ()
-        written = self.of_callee(row, callee, owner, through_value, arguments, on_class)
+        written = self.of_callee(row, callee, frames, owner, through_value, arguments, on_class)
         if not written or any(
             (named := bound_owner(one)) in CALLABLE_TYPES or named in self._overloads.protocols
             for one in written
         ):
             return ()
         self._walk.depends(READ_WRITTEN)
-        return written
+        found = tuple((trail, one) for one in written)
+        returns = self._index.declared.declared_returns.get(bare_descriptor(callee))
+        if returns is None or holds_no_none(returns):
+            return found
+        tested = Step((WRITTEN_UNDER, callee, "[]"), f"{callee} returned under a test")
+        under = trail if tested in trail else (*trail, tested)
+        return (*found, (under, Answer(kind=ABSENT, null=True)))
+
+    def _writes_its_own(self, row: Mapping[str, Any], callee: str, owner: str | None) -> bool:
+        """Whether the return written for the call is the one `callee` writes, and not that of a
+        parent's method `callee` overrides with none written."""
+        body, dispatch = bare_descriptor(callee), self._index.dispatch
+        named = owner if owner is not None else row.get("owner")
+        if named is None or dispatch is None or body in self._index.declared.declared_returns:
+            return True
+        declaring, _ = dispatch.resolve(str(named), str(row["name"]), str(row["descriptor"]))
+        return declaring is None or declaring == owner_of(body)
+
+    def _on_own_object(self, row: Mapping[str, Any], frames: "Frames") -> bool:
+        """Whether the call `row` is made on the caller's own object, and nothing says which
+        object that is: a caller entered by a call runs on the object of that call, whose class
+        may fill a type variable (`class SubRepo(Repo[Sub])`)."""
+        return (
+            made_on_self(row)
+            and self._walk.asker_frames.frame_in(frames, str(row["caller"])) is None
+        )
 
     def of_callee(
         self,
         row: Mapping[str, Any],
         callee: str,
+        frames: "Frames",
         owner: str | None,
         through_value: bool,
         arguments: tuple[str, ...],
@@ -291,6 +331,7 @@ class WrittenResults:
             callee,
             arguments=arguments or self._types.receiver_arguments(row),
             on_class=on_class,
+            own_object=self._on_own_object(row, frames),
         )
 
     def declared_answers(
@@ -303,6 +344,7 @@ class WrittenResults:
         arguments: tuple[str, ...] = (),
         on_class: bool = False,
         values: tuple[str, ...] = (),
+        own_object: bool = False,
     ) -> tuple[Answer, ...]:
         """The types a call's result is DECLARED to be, for the type reader: what `body`
         (the method a return path came from, `callee` with its coordinates) declares, its
@@ -313,16 +355,17 @@ class WrittenResults:
         own type variables are filled by the receiver's type `arguments` (A12, `mapped`), and in a
         call on the class itself (`on_class`) by the call's arguments, as a function's own; a
         library method written as overloads that return different types takes the one the
-        call's arguments choose (`Overloads`). `values` are those `called` wrote in `row`."""
+        call's arguments choose (`Overloads`). `values` are those `called` wrote in `row`.
+        `own_object`: a type variable nothing fills is its limit (`_on_own_object`)."""
         if not self._walk.reader.declared_types or self._index.dispatch is None:
             return ()
         site = (row["caller"], row["ordinal"], row["name"])
-        key = (*site, values, owner, body, callee, arguments, on_class)
+        key = (*site, values, owner, body, callee, arguments, on_class, own_object)
         return self._typed.get(
             key,
             self._walk.deps,
             lambda: (
-                self._written_answers(row, owner, body, callee, arguments, on_class),
+                self._written_answers(row, owner, body, callee, arguments, on_class, own_object),
                 True,
             ),
         )
@@ -335,6 +378,7 @@ class WrittenResults:
         callee: str | None,
         arguments: tuple[str, ...],
         on_class: bool,
+        own_object: bool,
     ) -> tuple[Answer, ...]:
         """`declared_answers`, worked out."""
         dispatch = self._index.dispatch
@@ -357,7 +401,7 @@ class WrittenResults:
                     owner_of(body),
                     arguments,
                     self_type=made_on(row),
-                    own_object=made_on_self(row),
+                    own_object=own_object,
                 )
             if written is not None and callee is not None:
                 written = self._types.solved(written, row, callee)
@@ -396,7 +440,7 @@ class WrittenResults:
                     declaring,
                     arguments,
                     self_type=made_on(row),
-                    own_object=made_on_self(row),
+                    own_object=own_object,
                 )
         if body is None:
             return ()

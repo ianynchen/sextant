@@ -290,7 +290,14 @@ it was made, and gains nothing. **For the owner of a call, a type the code write
 (ruled 2026-12-02, "the assignment is there, the parameter matches the self property, so the
 type is known")**: the written parameter type replaces each open caller path instead of standing
 beside it, so a field written from a typed parameter is typed with no caller, as the scanner
-types a direct read of the parameter; a written return replaces every path the body leaves with
+types a direct read of the parameter. **A written return answers before the body (approved
+2026-12-30, design 2026-12-30-written-type-first)**: `def make() -> Base: return Sub()` gives a
+`Base`, as a Java call takes the method's return type, and `-> X | None` gives a `None` beside the
+`X` (`narrowed`, R21). The body is read where the callee itself writes no class, where it writes a
+`Callable` or a `Protocol`, and, in a second walk of the site, in the place of a class that does
+not have the called name (`receiver_paths.paths`). A type variable of the class that nothing fills
+is its limit, on the method's own object only (`TypeReads.mapped`, `at_limits`). Where the body is
+read, a written return replaces every path it leaves with
 no type, `external` (OI-222's object from outside) included, and holds through a decorator
 whose written signature, its type variables filled by the function it takes, gives a callable
 whose call gives that return (`def d[F](f: F) -> F`, `(f: Callable[P, T]) -> Callable[P, T]`,
