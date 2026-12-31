@@ -1,7 +1,7 @@
 # Python: the written type first, as Java
 
-Date: 2026-12-30. State: the two rules are agreed by the user (2026-12-30); this text WAITS for
-the user's approval.
+Date: 2026-12-30. State: APPROVED by the user on 2026-12-30: a call goes where the written type
+says ("follow the call graph faithfully").
 
 ## 1. Goal
 
