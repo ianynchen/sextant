@@ -11,8 +11,9 @@ from typing import Any
 
 from sextant.application.resolve.base.dispatch import Dispatch
 from sextant.application.resolve.base.overloads import Overloads
+from sextant.application.resolve.base.type_lattice import ASSIGNABLE, UNREAD, type_lattice
 from sextant.application.resolve.base.value_index import INIT, ValueIndex
-from sextant.application.resolve.base.written_types import TypeReads
+from sextant.application.resolve.base.written_types import AWAIT, TypeReads
 from sextant.domain.symbols import returned_type
 from sextant.domain.type_solving import AWAITABLES
 
@@ -29,22 +30,36 @@ def other_types(
     `methods` each method a chain is made of with the owners each entry of it names (None:
     any), `stated` the types the catalog names.
 
-    A type is another only where no object can be of both it and a type of the chain
-    (`Overloads.is_a`): not a parent, a class below, nor a type whose parents are
-    not all read. Where a call of the chain gives no known type, no type is known to be
-    another."""
+    A type is another only where it is no parent of a type of the chain, no class below one, no
+    structural type, has no class below both, and the parents of both are all read (`_apart`).
+    Where a call of the chain gives no known type, no type is known to be another."""
     dispatch = index.dispatch
     held = None if dispatch is None else _chain_types(index, dispatch, started, methods, stated)
     if dispatch is None or held is None:
         return lambda type_: False
-    apart = _apart(index)
+    apart = _apart(index, dispatch)
     return cache(lambda type_: type_ != dispatch.root and all(apart(one, type_) for one in held))
 
 
-def _apart(index: ValueIndex) -> Callable[[str, str], bool]:
-    """Whether no object can be of both of two types."""
-    is_a = index.code.fold(Overloads).is_a
-    return lambda one, other: is_a(one, other) is False and is_a(other, one) is False
+def _apart(index: ValueIndex, dispatch: Dispatch) -> Callable[[str, str], bool]:
+    """Whether the code read says that no object is of both of two types."""
+    is_a: Callable[[str, str], bool | None]
+    if index.rules.type_headers:
+        is_a = index.code.fold(Overloads).is_a
+    else:
+        lattice = type_lattice(index.code.workspace)
+
+        def is_a(one: str, other: str) -> bool | None:
+            return (
+                None if (found := lattice.assignable(one, other)) == UNREAD else found == ASSIGNABLE
+            )
+
+    below = dispatch.subtypes
+    return lambda one, other: (
+        is_a(one, other) is False
+        and is_a(other, one) is False
+        and set(below.get(one, ())).isdisjoint(below.get(other, ()))
+    )
 
 
 def _chain_types(
@@ -56,7 +71,9 @@ def _chain_types(
 ) -> set[str] | None:
     """The types a chain can be on; None where a call of it gives no known type."""
     gives = (
-        _written_gives(index, dispatch) if index.rules.type_headers else _descriptor_gives(index)
+        _written_gives(index, dispatch)
+        if index.rules.type_headers
+        else _descriptor_gives(index, dispatch)
     )
     called = sorted({str(one["name"]) for one in index.calls.sites.values()} & set(methods))
     found: set[str] = set()
@@ -78,8 +95,11 @@ def _chain_types(
         if type_ == dispatch.root:
             return None
         found.add(type_)
-        for name in called:
-            if not any(owners is None or type_ in owners for owners in methods[name]):
+        # The code awaits an object of the type, or calls a method of the chain on it.
+        for name in (AWAIT, *called):
+            if name != AWAIT and not any(
+                owners is None or type_ in owners for owners in methods[name]
+            ):
                 continue
             given = gives(type_, name, False)
             if given is None:
@@ -94,14 +114,14 @@ def _chain_types(
 type _Gives = Callable[[str, str, bool], set[str] | None]
 
 
-def _descriptor_gives(index: ValueIndex) -> _Gives:
+def _descriptor_gives(index: ValueIndex, dispatch: Dispatch) -> _Gives:
     """The returns the descriptors of the module's own calls write, a call through a parent of
     the type or a class below it too."""
     returns: dict[str, set[tuple[str, str]]] = {}
     for site in index.calls.sites.values():
         if site["owner"] is not None and (given := returned_type(str(site["descriptor"] or "()V"))):
             returns.setdefault(str(site["name"]), set()).add((str(site["owner"]), given))
-    apart = _apart(index)
+    apart = _apart(index, dispatch)
     return lambda type_, name, made: {
         given for owner, given in returns.get(name, ()) if owner == type_ or not apart(owner, type_)
     }
@@ -119,11 +139,11 @@ def _written_gives(index: ValueIndex, dispatch: Dispatch) -> _Gives:
                 return None
             if at in types.header_overloads or at in types.function_returns:
                 overloads = types.header_overloads.get(at) or [((), types.function_returns[at])]
-                return _classes(
-                    types,
-                    type_,
-                    [given and types.mapped(given, type_, one) for _, given in overloads],
-                )
+                written = [given and types.mapped(given, type_, one) for _, given in overloads]
+                if name == AWAIT:
+                    # It is written to return a generator, whose own return `await` gives.
+                    written = [given and _last_argument(given) for given in written]
+                return _classes(types, written)
             if name in dispatch.declared_names.get(one, ()):
                 return None
         return None if made else set()
@@ -131,25 +151,24 @@ def _written_gives(index: ValueIndex, dispatch: Dispatch) -> _Gives:
     return gives
 
 
-def _classes(
-    types: TypeReads, owner: str, written: Iterable[Mapping[str, Any] | None]
-) -> set[str] | None:
-    """The classes the `written` returns name on an `owner`, an awaited one's too."""
+def _last_argument(written: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    arguments = written.get("arguments")
+    return arguments[-1] if arguments else None
+
+
+def _classes(types: TypeReads, written: Iterable[Mapping[str, Any] | None]) -> set[str] | None:
+    """The classes the `written` returns name, an awaited one's too; None where one names none."""
     found: set[str] = set()
     for one in written:
-        symbol = None if one is None else one.get("symbol")
-        if one is None or symbol is None:
+        if one is None:
             return None
-        if symbol == _NONE:
+        if one.get("symbol") == _NONE:
             continue
-        if symbol in AWAITABLES:
-            awaited = _classes(types, owner, list(one.get("arguments") or [None])[-1:])
-            if awaited is None:
-                return None
-            found |= awaited
-            continue
-        named = types.declared_classes_of(one)
-        if not named:
+        if one.get("symbol") in AWAITABLES:
+            named = _classes(types, [_last_argument(one)])
+        else:
+            named = {class_ for class_, _, _ in types.declared_classes_of(one)} or None
+        if named is None:
             return None
-        found.update(class_ for class_, _, _ in named)
+        found |= named
     return found

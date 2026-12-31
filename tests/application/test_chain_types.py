@@ -17,6 +17,7 @@ from sextant.domain.facts import CallArgument, MethodReturnFact, SymbolFact
 from sextant.domain.symbols import method_descriptor
 
 _STEP_JVM = "(Ljava/lang/String;)Lcom/acme/chain/Step;"
+_START_KIND = "virtual"
 _CLIENT, _STEP = "com/acme/chain/Client#", "com/acme/chain/Step#"
 _MATCHES = {
     "roots": [
@@ -55,7 +56,9 @@ def _typed(fact, descriptor: str):
 
 def _start(caller: str, ordinal: int, result: int):
     path = [CallArgument(kind="string", value="/orders")]
-    return _typed(_call(caller, _CLIENT, "start", ordinal, 90, result, path), _STEP_JVM)
+    return _typed(
+        _call(caller, _CLIENT, "start", ordinal, 90, result, path, _START_KIND), _STEP_JVM
+    )
 
 
 def _jvm(tmp_path: Path, owner: str, *more) -> list[str]:
@@ -132,7 +135,11 @@ def base() -> Step:
 
 
 def _python(
-    tmp_path: Path, text: str, library: dict[str, str] | None = None, catalog: str = _CATALOG
+    tmp_path: Path,
+    text: str,
+    library: dict[str, str] | None = None,
+    catalog: str = _CATALOG,
+    app: str | None = None,
 ) -> list[str]:
     catalogs = tmp_path / "catalogs"
     catalogs.mkdir()
@@ -141,7 +148,7 @@ def _python(
     workspace = _resolved(
         tmp_path,
         (root,),
-        {"main.py": _APP_TEXT + text},
+        {"main.py": (_APP_TEXT if app is None else app) + text},
         catalogs=catalogs,
         locked={"chainlib": "1.0"},
     )
@@ -272,4 +279,95 @@ def test_a_jvm_step_called_through_a_parent_says_what_the_chain_gives(
     ]
     tag = _typed(_call(caller, base, "tag", 0, 90, 1), "()Lcom/acme/chain/Other;")
     _jvm(tmp_path, other, *read, _declared_method(_APP, "more", "()V"), tag)
+    assert started == ["finish"]
+
+
+@pytest.mark.parametrize(
+    ("library", "text"),
+    [
+        pytest.param(
+            "class Step:\n    def send(self) -> int: ...\n"
+            "class Later:\n    def __await__(self) -> Generator[Any, None, Step]: ...\n"
+            "class Client:\n    def start(self, path: str) -> Later: ...\n",
+            "async def base() -> Step:\n    return await Client().start('/orders')\n"
+            "async def finish():\n    r = await base()\n    r.send()\n",
+            id="its own __await__",
+        ),
+        pytest.param(
+            "class Step:\n    def send(self) -> int: ...\n"
+            "class Later(Coroutine[Any, Any, Step]): ...\n"
+            "class Client:\n    def start(self, path: str) -> Later: ...\n",
+            "async def base() -> Step:\n    return await Client().start('/orders')\n"
+            "async def finish():\n    r = await base()\n    r.send()\n",
+            id="a class below Coroutine",
+        ),
+        pytest.param(
+            "class Step:\n    def send(self) -> int: ...\n"
+            "class Client:\n    async def start(self, path: str) -> Step: ...\n",
+            "async def base() -> Step:\n    return await Client().start('/orders')\n"
+            "async def finish():\n    r = await base()\n    r.send()\n",
+            id="an async function",
+        ),
+        pytest.param(
+            "class Step:\n    def send(self) -> int: ...\n"
+            "class Client:\n    def start(self, path: str): ...\n",
+            "def base() -> Step:\n    return Client().start('/orders')\n"
+            "def finish():\n    base().send()\n",
+            id="a start with no written return",
+        ),
+        pytest.param(
+            "class Step: ...\nclass Mix:\n    def send(self) -> int: ...\n"
+            "class Client:\n    def start(self, path: str) -> Step: ...\n",
+            "from chainlib import Mix\nclass Both(Step, Mix): ...\ndef finish(m: Mix):\n    m.send()\n"
+            "def main():\n    finish(Client().start('/orders'))\n",
+            id="a class below both types",
+        ),
+        pytest.param(
+            "class Step:\n    def send(self) -> int: ...\n"
+            "def dec(f: Any) -> Any: ...\n"
+            "class Client:\n    @dec\n    def start(self, path: str) -> int: ...\n",
+            "def base() -> Step:\n    return Client().start('/orders')\n"
+            "def finish():\n    base().send()\n",
+            id="a decorated start",
+        ),
+    ],
+)
+def test_a_chain_past_a_type_that_says_less_keeps_its_row(
+    tmp_path: Path, started: list[str], library: str, text: str
+):
+    head = "from collections.abc import Coroutine, Generator\nfrom typing import Any\n"
+    files = {"chainlib/__init__.py": head + library, "chainlib/py.typed": ""}
+    assert _python(tmp_path, text, files, app="from chainlib import Client, Step\n") == ["/orders"]
+    assert started == ["finish"]
+
+
+def test_a_jvm_type_whose_parents_have_no_one_order_is_one_of_them(
+    tmp_path: Path, started: list[str]
+):
+    """`class Step implements Sends, Taggable`, `interface Taggable extends Sends`: legal Java
+    that Python's order of parents has no answer for."""
+    sends, taggable = "com/acme/chain/Sends#", "com/acme/chain/Taggable#"
+    parents = {_STEP: [sends, taggable], taggable: [sends], sends: [], _CLIENT: []}
+    read = [
+        SymbolFact(
+            document_id="doc_1", symbol=_MODULE + one, construct_kind="class", interfaces=above
+        )
+        for one, above in parents.items()
+    ]
+    assert _jvm(tmp_path, sends, *read) == ["/orders"]
+    assert started == ["finish"]
+
+
+def test_a_jvm_start_that_gives_no_type_leaves_every_call_walked(
+    tmp_path: Path, started: list[str], monkeypatch: pytest.MonkeyPatch
+):
+    """The start call's facts name nothing it gives, so what the chain is on is not known."""
+    monkeypatch.setitem(globals(), "_STEP_JVM", "(Ljava/lang/String;)V")
+    monkeypatch.setitem(globals(), "_START_KIND", "static")
+    post = "com/acme/app/Post#"
+    read = [
+        SymbolFact(document_id="doc_1", symbol=_MODULE + one, construct_kind="class")
+        for one in (_CLIENT, _STEP, post)
+    ]
+    _jvm(tmp_path, post, *read)
     assert started == ["finish"]

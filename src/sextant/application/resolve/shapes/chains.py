@@ -413,6 +413,10 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
     in_module: set[tuple[str, str]] = set()
     root_names = {root.method for root in words.roots}
     started: list[Mapping[str, Any]] = []
+    # The calls that take the chain as an argument (`receiver_arg`): what one gives, the chain
+    # is on.
+    extensions = [step for step in words.steps if step.receiver_arg is not None]
+    extended: list[Mapping[str, Any]] = []
     types: set[str] = set()
     for site in index.calls.sites.values():
         name = str(site["name"])
@@ -427,6 +431,8 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
             )
             if built is not None:
                 types.add(built)
+        if extensions and matching_step(dict(site), extensions) is not None:
+            extended.append(site)
         owner = str(site["owner"])
         named = owners_by_name.get(name)
         if named is None or not any(owners is None or owner in owners for owners in named):
@@ -443,7 +449,7 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
         frozenset(declared - in_module),
         configuring_calls(words, index.calls.sites.values()),
         frozenset(types),
-        other_types(index, started, owners_by_name, types | held),
+        other_types(index, [*started, *extended], owners_by_name, types | held),
     )
 
 
