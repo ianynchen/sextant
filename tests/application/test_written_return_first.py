@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from test_receiver_binding import _bound, _edges, _resolved, _site
 
+from sextant.application.resolve.values import terms
 from sextant.application.resolve.values.returns import Returns
 from sextant.domain.symbols import bare_descriptor
 
@@ -267,10 +268,32 @@ def test_the_body_answers_for_one_class_without_the_name_beside_one_that_has_it(
     assert {owner for owner, _ in found} == {"app/a/Known#", "app/a/Sub#"}
 
 
-def test_a_class_a_body_makes_without_the_called_name_is_left_out(tmp_path: Path):
-    code = "def make(c):\n    if c:\n        return Other()\n    return Sub()\n"
-    found = _on(tmp_path, code, "def f(c):\n    make(c).only_sub()\n", "only_sub")
-    assert {owner for owner, _ in found} == {"app/a/Sub#"}
+def test_the_call_goes_to_no_class_a_body_makes_without_the_called_name(tmp_path: Path):
+    workspace = _resolved(
+        tmp_path,
+        {
+            "a.py": _BASE + "def make(c):\n    if c:\n        return Other()\n    return Sub()\n",
+            "b.py": "from app.a import make\ndef f(c):\n    make(c).only_sub()\n",
+        },
+    )
+    called = _edges(workspace, _site(workspace, _F, "only_sub"))
+    workspace.close()
+    assert {bare_descriptor(str(row["target"])).split("#")[0] for row in called} == {"app/a/Sub"}
+
+
+def test_a_registry_gives_what_its_construction_says_it_holds(tmp_path: Path):
+    code = (
+        "class Registry[T]:\n    def __init__(self, *, kind: type[T]): ...\n"
+        "    @property\n    def data(self) -> dict[str, T]:\n        return self.load()\n"
+        "    def load(self) -> dict[str, T]:\n        result = {}\n        return result\n"
+        "    def get(self, key: str) -> T | None:\n        return self.data.get(key)\n"
+        "class Bases(Registry):\n    def __init__(self):\n        super().__init__(kind=Base)\n"
+        "    def load(self) -> dict[str, type[Base]]:\n        result = super().load()\n"
+        "        return result\n"
+        "KNOWN = Bases()\ndef make(): ...\n"
+    )
+    use = "from app.a import KNOWN\ndef f():\n    KNOWN.get('a').go()\n"
+    assert {owner for owner, _ in _on(tmp_path, code, use, "go")} - {None} == {"app/a/Base#"}
 
 
 @pytest.mark.parametrize("read", ["KNOWN.item.go()", "KNOWN.one().go()"])
@@ -294,3 +317,19 @@ def test_an_override_with_no_written_return_is_read_in_its_body(tmp_path: Path):
     )
     found = _on(tmp_path, code, "def f():\n    make().one().go()\n", "go")
     assert found == {("app/a/Base#", "declared"), ("app/a/Two#", "syntax")}
+
+
+def test_many_callers_that_may_give_none_do_not_hide_the_class(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(terms, "PATH_CAP", 4)
+    code = (
+        "def one(c) -> Base | None:\n    return Base() if c else None\ndef shop(it):\n    it.go()\n"
+    )
+    calls = "def g(it):\n    shop(it)\n"
+    calls += "".join(f"def f{n}(c):\n    shop(one(c))\n" for n in range(2))
+    workspace = _resolved(
+        tmp_path, {"a.py": _BASE + code, "b.py": f"from app.a import one, shop\n{calls}"}
+    )
+    rows = _bound(workspace, _site(workspace, "app/a#shop(sig_dd69782a).", "go"))
+    workspace.close()
+    assert {row["owner"] for row in rows} == {None, "app/a/Base#"}
+    assert "non_enumerable" not in {row["reason"] for row in rows}

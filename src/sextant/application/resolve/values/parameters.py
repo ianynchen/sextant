@@ -249,16 +249,14 @@ class Parameters:
     def _folds(self, reached: list[Reached]) -> bool:
         """Makes `reached`, more paths than are kept, one path for each different answer, and says
         whether that is what the parameter may be: the reader asks which values, not on which
-        call, and each call's value is known. One that is not leaves the others a guess."""
-        kept: dict[Answer, Trail] = {}
+        call, and each call's value is known. One that is not leaves the others a guess: only the
+        calls that pass no value (`None`) are then one path."""
+        known = all(answer.kind != UNRESOLVED for _, answer in reached)
+        kept: dict[object, Reached] = {}
         for path, answer in reached:
-            kept.setdefault(answer, path)
-        reached[:] = [(path, answer) for answer, path in kept.items()]
-        return (
-            self._walk.reader.declared_types
-            and len(kept) <= terms.PATH_CAP
-            and all(one.kind != UNRESOLVED for one in kept)
-        )
+            kept.setdefault(answer if known or answer.null else (path, answer), (path, answer))
+        reached[:] = kept.values()
+        return self._walk.reader.declared_types and len(reached) <= terms.PATH_CAP
 
     def _rest(
         self, method: str, index: int, call: tuple[str, int], trail: Trail, frames: "Frames"
