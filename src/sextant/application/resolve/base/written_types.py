@@ -498,6 +498,11 @@ class TypeReads:
         }
         return substituted(written, {**through, **own})
 
+    def at_limits(self, written: Mapping[str, Any], owner: str) -> Mapping[str, Any]:
+        """`written` on a parameter of a method of `owner`, each type variable of the class its
+        limit, as `mapped` reads what the method's own object holds."""
+        return substituted(written, self._limits.get(owner, {}))
+
     def is_awaitable(self, owner: str) -> bool | None:
         """Whether `await` runs on an `owner`: a type of its lookup order is one of
         `type_solving.AWAITABLES` or lists or defines `__await__`; None where the order is not

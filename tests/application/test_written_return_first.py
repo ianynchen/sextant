@@ -214,3 +214,30 @@ def test_on_another_object_the_arguments_say_the_type_and_never_the_limit(tmp_pa
     rows = _bound(workspace, _site(workspace, _F, "go"))
     workspace.close()
     assert "app/a/Named#" not in {row["owner"] for row in rows}
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "class Box[T: Item]:\n    def f(self, one: T):\n        one.go()\n",
+        # Each caller hands over a value nothing says the class of.
+        (
+            "class Box[T: Item]:\n    def f(self, one: T):\n        one.go()\n"
+            "    def g(self, many):\n        self.f(many)\n"
+        ),
+        (
+            "class Box[T: Item]:\n    def f(self, many: list[T]):\n        for one in many:\n"
+            "            one.go()\n"
+        ),
+    ],
+)
+def test_a_parameter_no_caller_says_the_class_of_is_its_limit(tmp_path: Path, code: str):
+    assert _own(tmp_path, code) == {"app/a/Item#"}
+
+
+def test_a_caller_says_the_class_of_a_parameter_before_its_limit(tmp_path: Path):
+    code = (
+        "class Box[T: Named]:\n    def f(self, one: T):\n        one.go()\n"
+        "    def g(self):\n        self.f(Item())\n"
+    )
+    assert _own(tmp_path, code) == {"app/a/Item#"}

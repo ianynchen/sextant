@@ -324,7 +324,7 @@ class Bindings:
             (answer.kind == UNRESOLVED and answer.reason != ESCAPES) or (no_none and answer.null)
             for _, answer in reached
         ]
-        declared = self._parameter_classes(written)
+        declared = self._parameter_classes(method, written)
         # Nor is a value of a class the written type excludes (`old: dict` handed what a call
         # written `-> dict | str` gives), as a value a body returns against its written return.
         opened = [
@@ -348,10 +348,11 @@ class Bindings:
             if self._walk.reader.declared_types
             else None
         )
-        classes = () if written is None else self._parameter_classes(written)
+        classes = () if written is None else self._parameter_classes(method, written)
         return classes if self._attributes.says_all(classes) else ()
 
-    def _parameter_classes(self, written: Mapping[str, Any]) -> tuple[Answer, ...]:
+    def _parameter_classes(self, method: str, written: Mapping[str, Any]) -> tuple[Answer, ...]:
+        written = self._types.at_limits(written, owner_of(bare_descriptor(method)) or "")
         return tuple(
             declared_as(member, of_class, given)
             for member, of_class, given in self._types.declared_classes_of(written)
