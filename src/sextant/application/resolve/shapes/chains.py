@@ -87,6 +87,7 @@ from sextant.application.resolve.shapes.chain_match import (
     matching_step,
     site_key,
 )
+from sextant.application.resolve.shapes.chain_types import other_types
 from sextant.application.resolve.shapes.chain_walk import fold_bean_captures, fold_site, walk
 from sextant.application.resolve.shapes.chain_words import (
     CONTINUE,
@@ -386,6 +387,8 @@ class _RootlessWalk:
     # each call matching a step that names its owners (item 2 review, M1; re-review, N1). A terminal called on another type is not this
     # catalog's chain, whatever its name.
     types: frozenset[str] = frozenset()
+    # Whether a type is one no chain of the catalog can be on (`chain_types`).
+    is_other: Callable[[str], bool] = lambda type_: False
 
 
 def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
@@ -409,12 +412,12 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
     declared: set[tuple[str, str]] = set()
     in_module: set[tuple[str, str]] = set()
     root_names = {root.method for root in words.roots}
-    rooted = False
+    started: list[Mapping[str, Any]] = []
     types: set[str] = set()
     for site in index.calls.sites.values():
         name = str(site["name"])
         if name in root_names and matching_root(dict(site), words.roots) is not None:
-            rooted = True
+            started.append(site)
             # A constructor root builds its owner (its descriptor hands back nothing); any
             # other root builds what it hands back (item 2 re-review, N1).
             built = (
@@ -433,12 +436,14 @@ def _rootless_walk(words: ChainWords, index: ValueIndex) -> _RootlessWalk:
         declared.add((owner, name))
         if site_key(site) in index.call_edges.reached:
             in_module.add((owner, name))
-    if not rooted:
+    if not started:
         return _RootlessWalk(frozenset(), frozenset())
+    held = set() if words.router_object is None else {words.router_object.type}
     return _RootlessWalk(
         frozenset(declared - in_module),
         configuring_calls(words, index.calls.sites.values()),
         frozenset(types),
+        other_types(index, started, owners_by_name, types | held),
     )
 
 
@@ -475,8 +480,12 @@ def _walk_back(
     builder type (`_RootlessWalk.types`),
     read no chain**: the terminal is still a call to this catalog's terminal, so it is one row of
     its own, its parts the walk did not read, `partial` at best — never dropped (rule 4, item 2's
-    B list: `send(b) { Objects.requireNonNull(b); http.execute(b.build()); }` derived nothing)."""
-    if not rootless.declared:
+    B list: `send(b) { Objects.requireNonNull(b); http.execute(b.build()); }` derived nothing).
+
+    A terminal called on a type no chain of the catalog can be on (`chain_types`) is not read."""
+    if not rootless.declared or (
+        terminal["owner"] is not None and rootless.is_other(str(terminal["owner"]))
+    ):
         return
     assert context.values is not None
     for producer, path in producer_paths(

@@ -19,6 +19,10 @@
 
 Paths are under `src/sextant/application/resolve/` unless written in full.
 
+## Principles check
+
+Reference: `docs/value-reading-scenarios.md` ("Find it by role"). The table of the design holds for this plan. Each task reuses a reader that exists: what a type is also an object of is `Overloads.is_a`, what a call is written to give is `TypeReads`, where a method is found is `Dispatch.order_through_headers`. No new word, key, kind or reason.
+
 ## Review Focus
 
 - A terminal called on a variable written as a PARENT of the chain's type (`Base b = chain.step(); b.send()`): walked, one row (Task 1).
