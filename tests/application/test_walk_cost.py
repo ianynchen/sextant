@@ -228,6 +228,31 @@ def test_a_cut_answer_is_not_reused_by_another_root(monkeypatch):
     assert ask(shared, "B") == alone == ["S"]
 
 
+def test_a_region_larger_than_the_budget_is_worked_out_once(monkeypatch):
+    """Position P alone needs more than the budget: each root that asks it gets the answer the
+    first one got, and does not spend the budget again."""
+    monkeypatch.setattr(core, "WALK_BUDGET", 200)
+    walk = core.Walk(index_of(), deps=[])
+    made = [0]
+
+    def compute(position, trail, frames):  # type: ignore[no-untyped-def]
+        made[0] += 1
+        name, at = position[1], position[2]
+        if name != "P":
+            return walk.resolve((terms.SLOT, "P", 0, 0), (), ())
+        for child in range(300) if at == 0 else ():
+            walk.resolve((terms.SLOT, "P", child + 1, 0), (), ())
+        return (((), Answer(kind="literal", value="S")),)
+
+    walk._compute = compute  # type: ignore[method-assign]
+    answers = []
+    for root in ("A", "B"):
+        walk.computes = 0
+        answers.append(walk.resolve((terms.SLOT, root, 0, 0), (), ()))
+    assert answers[0] == answers[1]
+    assert made[0] <= core.WALK_BUDGET + 1
+
+
 def test_budget_is_deterministic(tmp_path, monkeypatch, libraries):
     monkeypatch.setattr(core, "WALK_BUDGET", 20)
     runs = []

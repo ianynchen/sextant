@@ -82,6 +82,10 @@ from sextant.domain.symbols import (
 # ctfd 21, apollo-portal 2237, mall-admin not
 # measured (the instrumentation did not cover its walk).
 WALK_BUDGET = 25_000
+# A position asked before this part of the budget is spent and cut by the budget needs more than
+# the budget alone: its answer is kept, else each root that asks it spends the whole budget again
+# (2026-12-31: Home Assistant's `coordinator.data`, of a thousand classes, on 200 sites).
+_ALMOST_WHOLE = 0.01
 
 # The most levels one resolve works out inside one another: positions, and the bodies a value is
 # handed to whose windows are being read (`_window_entered`, R24). The real limit is Python's
@@ -380,7 +384,8 @@ class Walk:
         """`position` worked out on `trail`, and whether its answer may be kept. A position the
         current path is in the middle of is `cycle` (§1d); an answer resting on a position
         still being worked out is true of this path only, and is kept provisionally with the
-        back edges it rests on and the positions it entered (`Kept`)."""
+        back edges it rests on and the positions it entered (`Kept`). A cut answer is not kept, but
+        for a region too large for the whole budget (`_ALMOST_WHOLE`)."""
         if self._cut_short():
             return only(trail, unresolved(NON_ENUMERABLE)), False
         # Entered again by another call on this path, a position is another one: its answer is
@@ -391,7 +396,7 @@ class Walk:
             return only(trail, unresolved(CYCLE)), False
         self._pending.add(entry)
         self._entered.append({entry})
-        cuts = self.cuts
+        cuts, began = self.cuts, self.computes
         outer, self._open = self._open, set()
         reached = self._compute(position, trail, frames)
         entered = self._entered.pop()
@@ -403,7 +408,8 @@ class Walk:
         self._memo.release(entry)
         self._suffixes.release(entry)
         if self.cuts != cuts:
-            return reached, False
+            spent = self.computes > WALK_BUDGET and began <= WALK_BUDGET * _ALMOST_WHOLE
+            return reached, spent and not unresolved_back_edges
         if unresolved_back_edges:
             return reached, (frozenset(unresolved_back_edges), frozenset(entered))
         return reached, True
