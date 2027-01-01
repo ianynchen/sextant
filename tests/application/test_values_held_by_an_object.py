@@ -605,7 +605,49 @@ def test_a_method_that_calls_itself_ends(tmp_path, libraries):
     assert "two/x resolved" in found["Two#walk"] and "one/x resolved" not in found["Two#walk"]
 
 
+def test_a_chain_of_objects_longer_than_the_stack_is_said_unknown(tmp_path, libraries):
+    """`f0` hands `one.below()` to `f1`, which hands its own on: each read asks whose object it
+    is on in a walk inside the one before. The levels of all of them count in one `DEPTH_CAP`,
+    so a chain longer than the stack is `unresolved`, never `RecursionError`."""
+    length = 60
+    program = (
+        "class Node:\n    def __init__(self, url, below: 'Node'):\n        self.url = url\n"
+        "        self._below = below\n"
+        "    def address(self):\n        return self.url\n"
+        "    def below(self) -> 'Node':\n        return self._below\n"
+        f"def f{length}(one: Node):\n    requests.get(one.address())\n"
+        + "".join(
+            f"def f{at}(one: Node):\n    f{at + 1}(one.below())\n" for at in reversed(range(length))
+        )
+        + "Node('http://other/x', None)\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {f"f{length}": ["unresolved"]}
+
+
 _LOAD = "    def load(self, url):\n        requests.get(url)\n"
+
+
+def test_a_function_that_calls_itself_with_what_its_own_parameter_holds_ends(tmp_path, libraries):
+    """`read(one.below())`: whose object `one` is depends on the read of `below` being answered,
+    so that question is met again inside itself. What the function calls itself with adds no
+    address, and does not hide the one a caller gives."""
+    program = (
+        "class Node:\n    def __init__(self, url, below):\n        self.url = url\n"
+        "        self._below = below\n"
+        "    def address(self):\n        return self.url\n"
+        "    def below(self):\n        return self._below\n"
+        "def alone(one):\n    requests.get(one.address())\n    alone(one.below())\n"
+        "def given(one):\n    requests.get(one.address())\n    given(one.below())\n"
+        "given(Node('http://top/x', None))\n"
+        "class Reader:\n    @classmethod\n    def read(cls, one):\n"
+        "        if isinstance(one, Node):\n            for child in one.below():\n"
+        "                requests.get(child.address())\n                cls.read(child)\n"
+    )
+    assert _addresses(tmp_path, libraries, program) == {
+        "alone": ["unresolved"],
+        "given": ["top/x resolved", "unresolved"],
+        "Reader#read": ["unresolved"],
+    }
 
 
 @pytest.mark.parametrize(

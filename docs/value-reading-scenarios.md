@@ -105,7 +105,7 @@ Two marks on an answer: `inexact` (a URL publishes at `partial`; a channel is re
    not something a deployment can change: it is decided (ruled 2026-11-25, row in "Branches").
 9. **Framework behaviour is mirrored, measured by a probe** (a refused mount gives no row).
 10. **Caps answer `non_enumerable`**: 256 paths in one window, 25,000 computes per root, depth
-    80 (`terms.PATH_CAP`, `core.WALK_BUDGET`, `core.DEPTH_CAP`; `TV:6558`; `tests/application/test_walk_cost.py:170`, `:237`).
+    80 over a walk and the walks it is started in (`terms.PATH_CAP`, `core.WALK_BUDGET`, `core.DEPTH_CAP`; `TV:6558`; `tests/application/test_walk_cost.py:170`, `:237`).
 
 ## Scenarios
 

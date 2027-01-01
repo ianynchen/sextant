@@ -270,7 +270,8 @@ class _StubWalk:
         self._index, self._fixed = index, fixed
         self.read: list[Any] = []
         self.reader = VALUE_READER
-        self.cuts = 0
+        self.cuts = self.own_cycles = 0
+        self.answers: tuple[str, int] | None = None
         self.asker_frames = AskerFrames()
 
     @property
@@ -288,6 +289,9 @@ class _StubWalk:
         raise NotImplementedError
 
     def entered_window(self, callee: str, parameter: int) -> tuple[Window, ...]:
+        raise NotImplementedError
+
+    def not_kept(self, question: tuple[str, int] | None = None) -> None:
         raise NotImplementedError
 
     def depends(self, read: Any) -> None:

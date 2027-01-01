@@ -144,6 +144,8 @@ class Walking(Protocol):
 
     reader: Reader
     cuts: int
+    answers: tuple[str, int] | None
+    own_cycles: int
     # What the walk read of its asker's frames: an object walk's answer is kept with them
     # (`Objects._objects_walked`).
     asker_frames: AskerFrames
@@ -160,6 +162,8 @@ class Walking(Protocol):
     ) -> tuple[Reached, ...]: ...
 
     def entered_window(self, callee: str, parameter: int) -> tuple[Window, ...]: ...
+
+    def not_kept(self, question: tuple[str, int] | None = None) -> None: ...
 
     def depends(self, read: Any) -> None: ...
 
