@@ -41,7 +41,7 @@ from sextant.domain.symbols import (
     bare_descriptor,
     is_type_descriptor,
     method_descriptor,
-    root_package,
+    packages_of,
 )
 from sextant.domain.type_solving import (
     AWAITABLES,
@@ -117,7 +117,7 @@ def same_type(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
 def declared_classes(
     written: Mapping[str, Any],
     dispatch: Dispatch | None,
-    packages: frozenset[str] = frozenset(),
+    packages: Mapping[str, bool] | None = None,
 ) -> tuple[tuple[str, bool, tuple[str, ...]], ...]:
     """The classes a declared type reference (`TypeRef`, as a fact writes it) names: itself,
     or each member of a union, `None` aside, each with whether the value IS the class: a
@@ -127,8 +127,8 @@ def declared_classes(
     workspace knows: `Any`, the root type every value is, a type variable, a type the file
     did not name, or a name no class of the module or type header carries (an alias another
     file assigns, `Logger = structlog.stdlib.BoundLogger`, is a field, not a class). A type of a
-    package none of which was read (`packages` names those that were, where the reader has them:
-    a library that is not installed) is the class it is written as: no code says otherwise."""
+    package none of which was read (`_not_read`, by the `packages` that were: a library that is
+    not installed) is the class it is written as: no code says otherwise."""
     if dispatch is None:
         return ()
 
@@ -158,12 +158,35 @@ def declared_classes(
         and (
             m in dispatch.scanned
             or m in dispatch.headers
-            or (bool(packages) and root_package(m) not in packages)
+            or (bool(packages) and _not_read(m, packages or {}))
         )
         for m, _, _ in named
     ):
         return ()
     return tuple(dict.fromkeys(named))
+
+
+def _read_packages(dispatch: Dispatch) -> dict[str, bool]:
+    """Each package a class was read of, here or below it, with whether the package holds one
+    itself. A module's own functions are read under its name (`a/b#`), which is no class of `a`
+    where `a/b` holds others. The module's own code is read whole, so its first package counts
+    as one that holds a class."""
+    read = {one for one in (*dispatch.scanned, *dispatch.headers) if is_type_descriptor(one)}
+    found = {package: False for type_ in read for package in packages_of(type_)}
+    modules = {f"{package}#" for package in found}
+    found.update({packages_of(one)[-1]: True for one in read - modules})
+    found.update({packages_of(module)[0]: True for module in dispatch.own_modules})
+    return found
+
+
+def _not_read(type_: str, packages: Mapping[str, bool]) -> bool:
+    """Whether nothing was read of the library that holds `type_`. Libraries can share a folder
+    that holds no class itself (`google/`): then the folder below it says."""
+    for package in packages_of(type_):
+        holds = packages.get(package)
+        if holds is not False:
+            return holds is None
+    return False
 
 
 def bound_owner(answer: Answer) -> str | None:
@@ -235,11 +258,8 @@ class TypeReads:
         )
         # Which names another file imports are classes (`argument_type`).
         self._class_names = class_names(workspace) if headers else None
-        # The packages of which any class was read (`declared_classes`).
         self._packages = (
-            frozenset(map(root_package, {*self._dispatch.scanned, *self._dispatch.headers}))
-            if headers and self._dispatch is not None
-            else frozenset()
+            _read_packages(self._dispatch) if headers and self._dispatch is not None else None
         )
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
         # beside its answer, so an identity is never read for another).

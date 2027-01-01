@@ -18,20 +18,23 @@ import tempfile
 from pathlib import Path
 
 COPY = Path(__file__).resolve().parents[1] / "src" / "sextant_libraries"
-_KEPT = re.compile(r"\.pyi?$|(^|/)py\.typed$|\.dist-info/(METADATA$|.*(LICEN[CS]E|COPYING|NOTICE))")
+_KEPT = re.compile(
+    r"\.pyi?$|(^|/)py\.typed$|\.dist-info/METADATA$|(^|/)(licen[cs]e|copying|notice)[^/]*$",
+    re.IGNORECASE,
+)
 # Nothing a scanned project calls: tests, translations, and code a protobuf compiler made.
-_LEFT_OUT = re.compile(r"(^|/)(tests|locale)/|_(test|pb2|pb2_grpc)\.pyi?$")
+_LEFT_OUT = re.compile(r"(^|/)(tests|locale/[^/]+)/|_(test|pb2|pb2_grpc)\.pyi?$")
 
 
-def _files(info: Path) -> list[str]:
-    """The files the copy keeps of one distribution, from its `RECORD`."""
+def _files(info: Path) -> dict[str, str]:
+    """The files the copy keeps of one distribution, each with its line of `RECORD`."""
     record = (info / "RECORD").read_text(encoding="utf-8").splitlines()
-    written = [line.partition(",")[0].strip('"') for line in record]
-    return sorted(
-        file
-        for file in written
+    written = {line.partition(",")[0].strip('"'): line for line in sorted(record)}
+    return {
+        file: line
+        for file, line in written.items()
         if not file.startswith("..") and _KEPT.search(file) and not _LEFT_OUT.search(file)
-    )
+    }
 
 
 def main() -> None:
@@ -51,7 +54,7 @@ def main() -> None:
             for file in kept:
                 (COPY / file).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(site / file, COPY / file)
-            listed = "".join(f"{file},,\n" for file in kept)
+            listed = "".join(f"{line}\n" for line in kept.values())
             (COPY / info.name / "RECORD").write_text(listed, encoding="utf-8")
 
 

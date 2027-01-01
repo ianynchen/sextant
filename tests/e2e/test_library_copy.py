@@ -45,3 +45,31 @@ def test_each_library_is_read_where_none_is_installed(tmp_path: Path) -> None:
     assert {key: Counter(paths) for key, paths in found.items()} == {
         key: Counter(paths) for key, paths in EXPECTED.items()
     }
+
+
+def test_a_library_beside_the_copy_in_a_shared_folder_keeps_its_written_types(
+    tmp_path: Path,
+) -> None:
+    """`google/` holds many libraries. One comes from the copy; the other is in neither place, so
+    a type written from it is the class it says, as where nothing of `google/` is read."""
+    project = tmp_path / "shop"
+    (project / "shop").mkdir(parents=True)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "shop"\nversion = "1"\ndependencies = ["google-cloud-pubsub"]\n'
+    )
+    (project / "shop" / "__init__.py").write_text("")
+    (project / "shop" / "main.py").write_text(
+        "from google.cloud import pubsub_v1, speech\n"
+        "def send():\n    pubsub_v1.PublisherClient().publish('projects/p/topics/t', b'')\n"
+        "class Voice:\n    def __init__(self, client: speech.Client):\n"
+        "        self._client = client\n"
+        "    def say(self):\n        self._client.speak()\n"
+        "Voice(speech.Client.make()).say()\n"
+    )
+
+    api.analyze(project, options=api.AnalyzeOptions(workspace_dir=tmp_path / "workspace"))
+
+    workspace = DuckDbWorkspace(tmp_path / "workspace" / "workspace.duckdb")
+    say = [row for row in workspace.query("bound_receivers") if "#say(" in str(row["caller"])]
+    workspace.close()
+    assert [row["owner"] for row in say] == ["google/cloud/speech/Client#"]

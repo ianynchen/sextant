@@ -177,9 +177,11 @@ def nested_type(descriptor: str) -> tuple[str, str] | None:
     return (f"{outer}#", inner) if nested else None
 
 
-def root_package(descriptor: str) -> str:
-    """The first segment of a type's path: `app` of `app/a/One#`, `One` of `One#`."""
-    return descriptor.split("/", 1)[0].removesuffix("#")
+def packages_of(descriptor: str) -> tuple[str, ...]:
+    """The folders of a type's path, the first first: `app` and `app/a` of `app/a/One#`, `One`
+    of `One#`."""
+    parts = descriptor.split("/")[:-1] or [descriptor.removesuffix("#")]
+    return tuple("/".join(parts[:count]) for count in range(1, len(parts) + 1))
 
 
 def member_name(descriptor: str) -> str:

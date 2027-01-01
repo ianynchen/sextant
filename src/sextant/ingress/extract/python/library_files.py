@@ -2,8 +2,8 @@
 
 The scanned module's libraries are read from the `site-packages` folder the detector reports
 for each (`ScanRequest.dependency_archives`: the project's installed environment, else Sextant's
-own copy of the library, `sextant_libraries`), and from the pinned typeshed copy Sextant ships (`resources/typeshed`), with the type packages it ships
-beside it (`resources/stubs`).
+own copy of the library, `sextant_libraries`), and from the pinned typeshed copy Sextant ships
+(`resources/typeshed`), with the type packages it ships beside it (`resources/stubs`).
 
 - **Which libraries:** each distribution the detector reports, found by its
   `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`
@@ -97,10 +97,11 @@ class LibraryFiles:
         self._libraries = frozenset(archives)
         for library in archives:
             for top in top_level_names(library):
-                self._installed.setdefault(top, library)
                 if library.copied:
                     self._copied.setdefault(top, _provided(library))
-        self.declared = frozenset(self._installed)
+                else:
+                    self._installed.setdefault(top, library)
+        self.declared = frozenset(self._installed) | frozenset(self._copied)
         # Every other distribution of the environment, by import name: read only where a
         # re-export of a declared one leads, and listed on first need.
         self._others: dict[str, LibraryRoot] | None = None
@@ -130,7 +131,7 @@ class LibraryFiles:
     def fingerprint(self) -> str:
         """Everything a library answer of this scan can be read from, as one digest, for a
         later scan to compare (OI-325): `identity`'s lines, each declared distribution's
-        folder, and every distribution the environment holds, by its `*.dist-info` folder
+        folder, and every distribution of the environment, and of the copy where it is read, by its `*.dist-info` folder
         and the bytes of its `RECORD`, which lists each installed file with its hash. All of
         them, not only the declared ones: a re-export leads into any installed distribution
         (`_other_distributions`)."""
@@ -138,7 +139,9 @@ class LibraryFiles:
         digest.update(f"\npython release {self.release}".encode())
         for library in sorted(self._libraries, key=lambda one: one.coordinate):
             digest.update(f"\n{library.coordinate} {library.archive}".encode())
-        for info in sorted(self._site.glob("*.dist-info")) if self._site else []:
+        sites = {library.archive for library in self._libraries if library.copied}
+        sites |= {self._site} if self._site else set()
+        for info in sorted(info for site in sites for info in site.glob("*.dist-info")):
             digest.update(f"\n{info.name}\n".encode())
             try:
                 digest.update((info / "RECORD").read_bytes())
@@ -246,6 +249,8 @@ class LibraryFiles:
             provider = _provided(self._installed[top])
         elif (other := self._other_distributions().get(top)) is not None:
             provider = _provided(other)
+        elif top in self._copied:
+            provider = self._copied[top]
         else:
             provider = self._named_beside(top)
         self._providers[top] = provider

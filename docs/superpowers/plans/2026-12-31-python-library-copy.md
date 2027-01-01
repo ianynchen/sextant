@@ -58,6 +58,8 @@ is not Sextant's code. It ships in the same wheel.
 ### Task 6: every installed library is one of the module's
 - `_module_of`: `dependency_coordinates`, `dependency_versions` and archives hold every distribution
   of the environment, and the copy's required ones, as Maven's classpath does.
+- The copy's required ones include those of an extra the project names (`fastapi[all]` brings
+  `httpx` and `pydantic-settings`): the build file's reader drops the extra's name today.
 - Measured on radio-transcription, dispatch, mealie, polar and Home Assistant.
 
 ## Review focus

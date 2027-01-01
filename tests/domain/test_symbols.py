@@ -13,9 +13,9 @@ from sextant.domain.symbols import (
     method_descriptor,
     nested_type,
     owner_of,
+    packages_of,
     parameter_types,
     returned_type,
-    root_package,
     short_class_name,
     simple_name,
     type_descriptor,
@@ -263,11 +263,11 @@ def test_with_method_name_keeps_the_owner_the_arguments_and_the_coordinates():
 
 
 @pytest.mark.parametrize(
-    ("descriptor", "package"),
-    [("app/a/One#", "app"), ("app/One#", "app"), ("One#", "One")],
+    ("descriptor", "packages"),
+    [("app/a/One#", ("app", "app/a")), ("app/One#", ("app",)), ("One#", ("One",))],
 )
-def test_the_root_package_is_the_first_segment(descriptor: str, package: str):
-    assert root_package(descriptor) == package
+def test_the_packages_of_a_type_are_its_folders(descriptor: str, packages: tuple[str, ...]):
+    assert packages_of(descriptor) == packages
 
 
 @pytest.mark.parametrize(

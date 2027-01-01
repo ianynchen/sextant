@@ -9,6 +9,8 @@ from sextant.ingress.detect.python import PythonDetector
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.resources import libraries_dir, typeshed_dir
 
+_LICENSE = re.compile(r"(^|/)(licen[cs]e|copying)", re.IGNORECASE)
+
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -129,10 +131,18 @@ def test_the_copy_holds_each_listed_library_whole() -> None:
     }
     assert sorted(held) == sorted(f"{name}-{version}" for name, version in listed)
     for info in held.values():
-        files = [line.partition(",")[0] for line in (info / "RECORD").read_text().splitlines()]
+        record = [line.split(",") for line in (info / "RECORD").read_text().splitlines()]
+        files = [file for file, _, _ in record]
         assert [file for file in files if not (copy / file).is_file()] == []
+        # A later scan compares the copy by these.
+        assert all(digest.startswith("sha256=") for _, digest, _ in record)
         assert any(file.endswith(".py") for file in files)
         assert (info / "METADATA").is_file()
+        # The wheel of apache-beam names its license in `METADATA` and holds no file of it.
+        licensed = any(_LICENSE.search(file) for file in files)
+        assert licensed or info.name.startswith("apache_beam-")
+    # Code of others inside a library keeps its own license beside it.
+    assert (copy / "django" / "dispatch" / "license.txt").is_file()
 
 
 def test_a_folder_two_libraries_share_is_read_from_both_places(tmp_path: Path) -> None:
@@ -154,3 +164,42 @@ def test_a_folder_two_libraries_share_is_read_from_both_places(tmp_path: Path) -
     assert (queue.provider.package, queue.provider.version) == ("cloud-queue", ".")
     assert (store_file.provider.package, store_file.provider.version) == ("cloud-store", "1.0")
     assert "cloud-queue 2.0, Sextant's copy" in files.identity.splitlines()
+
+
+def test_an_installed_library_no_one_declares_keeps_its_part_of_a_shared_folder(
+    tmp_path: Path,
+) -> None:
+    """Another library brought `cloud-store`: it is installed, so the copy does not hide it."""
+    copy = tmp_path / "copy"
+    _distribution(copy, "cloud-queue", "2.0", {"cloud/queue/__init__.py": "", "cloud/a.py": ""})
+    project = _project(tmp_path, "cloud-queue")
+    _distribution(
+        _site(project), "cloud-store", "1.0", {"cloud/store/__init__.py": "", "cloud/a.py": ""}
+    )
+    module, _ = _module(project, copy)
+    files = LibraryFiles(module.dependency_archives, typeshed_dir(), module.environment)
+
+    origins = {
+        name: source.provider.package
+        for name in ("cloud/store", "cloud/queue", "cloud/a")
+        if (source := files.source(name)) is not None
+    }
+
+    assert origins == {
+        "cloud/store": "cloud-store",
+        "cloud/queue": "cloud-queue",
+        "cloud/a": "cloud-store",
+    }
+
+
+def test_a_changed_file_of_the_copy_changes_the_fingerprint(tmp_path: Path) -> None:
+    copy = _copy(tmp_path)
+    module, _ = _module(_project(tmp_path, "webkit"), copy)
+
+    def fingerprint() -> str:
+        return LibraryFiles(module.dependency_archives, typeshed_dir(), None).fingerprint
+
+    before = fingerprint()
+    assert fingerprint() == before
+    _write(copy / "webkit-3.1.dist-info" / "RECORD", "webkit/__init__.py,sha256=other,9\n")
+    assert fingerprint() != before

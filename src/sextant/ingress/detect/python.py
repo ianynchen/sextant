@@ -180,7 +180,7 @@ class PythonDetector:
     installed is read from `copy`, Sextant's own (`resources.libraries_dir`)."""
 
     def __init__(self, copy: Path | None = None) -> None:
-        self._copy = copy if copy is not None else libraries_dir()
+        self._copy = copy
 
     def accepts(self, path: Path) -> bool:
         return any(any(is_build_file(name) for name in files) for _, files in _walk(path))
@@ -371,7 +371,7 @@ class PythonDetector:
         own_python = PythonDetector._owns_code(folder, modules, has_python)
         dependencies = files.dependencies()
         versions = {name: installed[name] for name in dependencies if name in installed}
-        copied = copied_libraries(dependencies, installed, self._copy)
+        copied = copied_libraries(dependencies, installed, self._copy or libraries_dir())
         from_copy = {library.coordinate: library.version for library in copied}
         if environment is not None:
             # A declared library that neither the environment nor the copy holds has no
