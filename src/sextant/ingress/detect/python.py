@@ -370,8 +370,8 @@ class PythonDetector:
         # Observed over the module's whole tree, less the modules below it.
         own_python = PythonDetector._owns_code(folder, modules, has_python)
         dependencies = files.dependencies()
-        # Every distribution of the environment is one of the module's libraries, as every jar
-        # of a Java classpath is, whoever brought it. The declared ones come first: in a folder
+        # Every distribution of the environment is one of the module's libraries, as every entry
+        # of a classpath is, whoever brought it. The declared ones come first: in a folder
         # two share (`google/`), the first one gives the name.
         present = {name: found for name, found in installed.items() if name != identity.name}
         in_order = sorted(present, key=lambda name: (name not in dependencies, name))

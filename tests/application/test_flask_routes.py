@@ -181,7 +181,8 @@ def test_a_flask_declared_only_in_a_dependency_group_applies_the_catalog(tmp_pat
         )
     )
 
-    assert declared == {"flask": "3.1.3"}
+    # With what it requires, from Sextant's copy.
+    assert set(declared) == {"flask", "werkzeug"}
     assert rows == [("GET", "/items", _handler("items"), "resolved")]
 
 
