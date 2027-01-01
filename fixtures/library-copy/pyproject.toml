@@ -1,0 +1,5 @@
+[project]
+name = "app"
+version = "1.0"
+requires-python = ">=3.12"
+dependencies = ["aiohttp","aiokafka","apache-beam[gcp]","boto3","celery","confluent-kafka","django","djangorestframework","fastapi","flask","flask-restful","flask-restx","google-cloud-pubsub","httpx","kafka-python","pydantic-settings","requests","urllib3"]

@@ -7,3 +7,5 @@ fixtures/orders-django/
 fixtures/orders-pubsub/
 fixtures/orders-celery/
 fixtures/orders-kafka-sqs/
+fixtures/library-copy/
+src/sextant_libraries/

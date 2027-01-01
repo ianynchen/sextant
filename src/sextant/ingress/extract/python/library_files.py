@@ -1,15 +1,16 @@
 """`LibraryFiles` finds where a library module's file comes from.
 
-The scanned module's libraries are read from the project's installed environment, the
-`site-packages` folder the detector reports (`ScanRequest.dependency_archives`), and from
-the pinned typeshed copy Sextant ships (`resources/typeshed`), with the type packages it ships
-beside it (`resources/stubs`).
+The scanned module's libraries are read from the `site-packages` folder the detector reports
+for each (`ScanRequest.dependency_archives`: the project's installed environment, else Sextant's
+own copy of the library, `sextant_libraries`), and from the pinned typeshed copy Sextant ships
+(`resources/typeshed`), with the type packages it ships beside it (`resources/stubs`).
 
-- **Which libraries:** each distribution the module declares and the environment holds,
-  found by its `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`
+- **Which libraries:** each distribution the detector reports, found by its
+  `*.dist-info/RECORD`; and the standard library, from typeshed's `stdlib`
   (its `VERSIONS` file says which modules the environment's Python has). A declared
-  library that is not installed has no symbols, so a name imported from it stays as the
-  import line writes it (the detector says it is not installed).
+  library that is neither installed nor in the copy has no symbols, so a name imported from it
+  stays as the import line writes it (the detector says it is not installed). A library of the
+  copy says no version in its symbols: the project's is not known. Its `origin` names the copy's.
 - **Which files:** the source file, and beside it the type file (`Source.types`) that states
   its types: of a stub package the environment holds (`django-stubs`), else, for a distribution
   that ships no types (no `py.typed` marker), of the stub package Sextant ships for it
@@ -30,6 +31,8 @@ from sextant.application.ports.detector import LibraryRoot
 from sextant.domain.symbols import NOT_APPLICABLE, without_type_marker
 from sextant.ingress.extract.python.name_sources import Target
 
+# What the origin of a library read from Sextant's own copy says after its version.
+_COPIED = ", Sextant's copy"
 _TYPED_MARKER = "py.typed"
 _STUB_METADATA = "METADATA.toml"
 _SOURCE_SUFFIXES = (".py", ".pyi")
@@ -77,7 +80,9 @@ class LibraryFiles:
     ) -> None:
         self._typeshed = typeshed
         self._commit = (typeshed / "COMMIT").read_text(encoding="utf-8").strip()
-        self._site = _site_packages(environment) or (archives[0].archive if archives else None)
+        self._site = _site_packages(environment) or next(
+            (library.archive for library in archives if not library.copied), None
+        )
         self.python = _python_version(environment, self._site)
         # Its whole `sys.version_info` where the environment states it (task 4e review).
         self.release = _python_release(environment, self._site)
@@ -88,15 +93,20 @@ class LibraryFiles:
             for folder in [*_packages(typeshed / "stubs"), *self._beside]
         }
         self._installed: dict[str, LibraryRoot] = {}
+        self._copied: dict[str, Provider] = {}
+        self._libraries = frozenset(archives)
         for library in archives:
             for top in top_level_names(library):
-                self._installed.setdefault(top, library)
-        self.declared = frozenset(self._installed)
+                if library.copied:
+                    self._copied.setdefault(top, _provided(library))
+                else:
+                    self._installed.setdefault(top, library)
+        self.declared = frozenset(self._installed) | frozenset(self._copied)
         # Every other distribution of the environment, by import name: read only where a
         # re-export of a declared one leads, and listed on first need.
         self._others: dict[str, LibraryRoot] | None = None
         self._providers: dict[str, Provider | None] = {}
-        self._type_providers: dict[str, list[Provider]] = {}
+        self._type_providers: dict[tuple[str, Provider], list[Provider]] = {}
         self._sources: dict[str, Source | None] = {}
         # The file names, and the folder names, in each folder a module was looked for in, read
         # once.
@@ -110,7 +120,10 @@ class LibraryFiles:
         lines = [f"typeshed {self._commit}", f"python {self.python[0]}.{self.python[1]}"]
         lines += [f"types {_stub_origin(folder, self._commit)}" for folder in self._beside]
         lines += sorted(
-            {f"{library.coordinate} {library.version}" for library in self._installed.values()}
+            {
+                f"{library.coordinate} {library.version}{_COPIED if library.copied else ''}"
+                for library in self._libraries
+            }
         )
         return "\n".join(lines)
 
@@ -118,15 +131,17 @@ class LibraryFiles:
     def fingerprint(self) -> str:
         """Everything a library answer of this scan can be read from, as one digest, for a
         later scan to compare (OI-325): `identity`'s lines, each declared distribution's
-        folder, and every distribution the environment holds, by its `*.dist-info` folder
+        folder, and every distribution of the environment, and of the copy where it is read, by its `*.dist-info` folder
         and the bytes of its `RECORD`, which lists each installed file with its hash. All of
         them, not only the declared ones: a re-export leads into any installed distribution
         (`_other_distributions`)."""
         digest = hashlib.sha256(self.identity.encode())
         digest.update(f"\npython release {self.release}".encode())
-        for library in sorted(set(self._installed.values()), key=lambda one: one.coordinate):
+        for library in sorted(self._libraries, key=lambda one: one.coordinate):
             digest.update(f"\n{library.coordinate} {library.archive}".encode())
-        for info in sorted(self._site.glob("*.dist-info")) if self._site else []:
+        sites = {library.archive for library in self._libraries if library.copied}
+        sites |= {self._site} if self._site else set()
+        for info in sorted(info for site in sites for info in site.glob("*.dist-info")):
             digest.update(f"\n{info.name}\n".encode())
             try:
                 digest.update((info / "RECORD").read_bytes())
@@ -151,21 +166,26 @@ class LibraryFiles:
         found = None
         provider = self.provider(top) if module else None
         if provider is not None and self._available(module, provider):
-            found = self._file(module, provider, _SOURCE_SUFFIXES)
-            types = next(
-                (
-                    one
-                    for typing in self._typed_by(top, provider)
-                    if (one := self._file(module, typing, _TYPE_SUFFIXES)) is not None
-                ),
-                None,
-            )
-            if found is None or types is None or found.path.suffix in _TYPE_SUFFIXES:
-                found = types or found
-            else:
-                found = replace(found, types=types)
+            found = self._read_from(module, provider)
+        if found is None and top in self._copied and self._copied[top] != provider:
+            # A folder libraries share (`google/`): installed for one, in the copy for another.
+            found = self._read_from(module, self._copied[top])
         self._sources[module] = found
         return found
+
+    def _read_from(self, module: str, provider: Provider) -> Source | None:
+        found = self._file(module, provider, _SOURCE_SUFFIXES)
+        types = next(
+            (
+                one
+                for typing in self._typed_by(module.partition("/")[0], provider)
+                if (one := self._file(module, typing, _TYPE_SUFFIXES)) is not None
+            ),
+            None,
+        )
+        if found is None or types is None or found.path.suffix in _TYPE_SUFFIXES:
+            return types or found
+        return replace(found, types=types)
 
     def _file(self, module: str, provider: Provider, suffixes: tuple[str, ...]) -> Source | None:
         base = provider.root / module
@@ -229,6 +249,8 @@ class LibraryFiles:
             provider = _provided(self._installed[top])
         elif (other := self._other_distributions().get(top)) is not None:
             provider = _provided(other)
+        elif top in self._copied:
+            provider = self._copied[top]
         else:
             provider = self._named_beside(top)
         self._providers[top] = provider
@@ -247,8 +269,8 @@ class LibraryFiles:
         """Where the type files of the import name `top` come from, the first first."""
         if provider.package == NOT_APPLICABLE:
             return []
-        if top in self._type_providers:
-            return self._type_providers[top]
+        if (top, provider) in self._type_providers:
+            return self._type_providers[top, provider]
         found: list[Provider] = []
         folder = top + _STUB_FOLDER
         if folder in self._names(provider.root, files=False):
@@ -267,7 +289,7 @@ class LibraryFiles:
         # Type files with no `py.typed` beside them are not the library's types (PEP 561): read
         # where nothing else states a module's.
         found.append(provider)
-        self._type_providers[top] = found
+        self._type_providers[top, provider] = found
         return found
 
     def _other_distributions(self) -> dict[str, LibraryRoot]:
@@ -287,6 +309,10 @@ class LibraryFiles:
 
 
 def _provided(library: LibraryRoot) -> Provider:
+    if library.copied:
+        # Which version the project uses is not known: its symbols name none.
+        origin = f"{library.coordinate}@{library.version}{_COPIED}"
+        return Provider(library.archive, origin, library.coordinate, NOT_APPLICABLE)
     return Provider(library.archive, library.coordinate, library.coordinate, library.version)
 
 

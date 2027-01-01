@@ -107,6 +107,17 @@ def stubs_dir(root: Path | None = None) -> Path:
     return directory
 
 
+def libraries_dir(root: Path | None = None) -> Path:
+    """The copy of the Python libraries that have a catalog, laid out as a `site-packages`
+    folder: read where a project declares one of them and does not have it installed (spec
+    2026-12-31). It is data beside the package, never imported. `root` — see `catalogs_dir`."""
+    package_root = root if root is not None else _package_root()
+    directory = package_root.parent / "sextant_libraries"
+    if not (directory / "libraries.txt").is_file():
+        raise MissingResourceError(f"the copy of the libraries is not at {directory}")
+    return directory
+
+
 def code_identity(root: Path | None = None) -> str:
     """A digest of Sextant's own code: every file of the installed package, by path and
     bytes. A re-run reuses facts and derived tables only where this is the same (OI-325,

@@ -331,9 +331,9 @@ def test_a_repository_with_no_module_is_refused_by_name(tmp_path: Path):
 def test_root_requirements_without_code_does_not_swallow_the_services_under_it(tmp_path: Path):
     """The measured tree: a root lint list and two services, each with its own list."""
     _write(tmp_path / "requirements-dev.txt", "ruff\npytest\n")
-    _write(tmp_path / "src" / "svc_a" / "requirements.txt", "flask\n")
+    _write(tmp_path / "src" / "svc_a" / "requirements.txt", "weblib\n")
     _write(tmp_path / "src" / "svc_a" / "app.py")
-    _write(tmp_path / "src" / "svc_b" / "requirements.txt", "fastapi\n")
+    _write(tmp_path / "src" / "svc_b" / "requirements.txt", "webkit\n")
     _write(tmp_path / "src" / "svc_b" / "main.py")
 
     model = PythonDetector().detect(tmp_path)

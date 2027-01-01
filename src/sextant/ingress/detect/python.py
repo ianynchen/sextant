@@ -62,11 +62,13 @@ from sextant.ingress.detect.python_build_files import (
 )
 from sextant.ingress.detect.python_environments import (
     ENVIRONMENT_MARKER,
+    copied_libraries,
     environment_of,
     read_environment,
 )
 from sextant.ingress.detect.sextant_config import read_python_extract_libraries
 from sextant.ingress.extract.python.library_files import record_files
+from sextant.resources import libraries_dir
 
 _PACKAGE_MARKER = "__init__.py"
 # What makes a folder a checkout of its own: a `.git` folder (a clone, a submodule) or a
@@ -174,7 +176,11 @@ def _sys_path_notes(root: Path, folder: Path, files: list[str]) -> list[str]:
 class PythonDetector:
     """Reads Python build files (Python design §3e). `accepts()` reads only file names,
     at any depth; `detect()` reads build files and installed `METADATA`, nothing else.
-    `allow_resolve` does nothing: nothing is ever downloaded."""
+    `allow_resolve` does nothing: nothing is ever downloaded. A declared library that is not
+    installed is read from `copy`, Sextant's own (`resources.libraries_dir`)."""
+
+    def __init__(self, copy: Path | None = None) -> None:
+        self._copy = copy
 
     def accepts(self, path: Path) -> bool:
         return any(any(is_build_file(name) for name in files) for _, files in _walk(path))
@@ -330,8 +336,8 @@ class PythonDetector:
                 )
         return tuple(roots), tuple(unresolved)
 
-    @staticmethod
     def _module_of(
+        self,
         root: Path,
         files: BuildFiles,
         kind: str,
@@ -365,13 +371,21 @@ class PythonDetector:
         own_python = PythonDetector._owns_code(folder, modules, has_python)
         dependencies = files.dependencies()
         versions = {name: installed[name] for name in dependencies if name in installed}
+        copied = copied_libraries(dependencies, installed, self._copy or libraries_dir())
+        from_copy = {library.coordinate: library.version for library in copied}
         if environment is not None:
-            # A declared library missing from the environment has no symbols (§3e).
+            # A declared library that neither the environment nor the copy holds has no
+            # symbols (§3e).
             notes.extend(
                 f"{name} is not installed in the scanned environment"
                 for name in dependencies
-                if name not in installed
+                if name not in installed and name not in from_copy
             )
+        notes.extend(
+            f"{name} is not installed: read from Sextant's copy of {version_held}"
+            for name, version_held in from_copy.items()
+            if name in dependencies
+        )
         site_packages = environment.site_packages if environment is not None else None
         archives = (
             tuple(
@@ -400,7 +414,7 @@ class PythonDetector:
             packaging="wheel",
             dependency_coordinates=dependencies,
             dependency_versions=versions,
-            dependency_archives=archives,
+            dependency_archives=archives + copied,
             library_roots=library_roots,
             libraries_not_resolved=libraries_not_resolved,
             environment=environment_folder,
