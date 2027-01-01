@@ -192,7 +192,7 @@ class Parameters:
         one_object = self._walk.reader.on_one_object
         own = self._classes.running(method) if on is None and one_object else on
         for caller, ordinal, argument in callers:
-            if len(reached) > terms.PATH_CAP:
+            if self._too_many(reached):
                 folded = True
                 if not self._folds(reached):
                     # The cap bounds the work, not only the answer (R39): past it no more paths
@@ -240,11 +240,19 @@ class Parameters:
             # Every call the walk read is made on another object: this one was handed its value
             # by a call it did not read, so the value is from outside, never nothing (OI-222).
             return only(trail, unresolved(EXTERNAL))
-        if (folded or len(reached) > terms.PATH_CAP) and not self._folds(reached):
+        if (folded or self._too_many(reached)) and not self._folds(reached):
             return self._bindings.open_filled(
                 method, index, trail, only(trail, unresolved(NON_ENUMERABLE))
             )
         return self._bindings.open_filled(method, index, trail, tuple(reached))
+
+    def _too_many(self, reached: list[Reached]) -> bool:
+        """Whether `reached` is more paths than are kept. For the reader of types the calls that
+        pass no value (`None`) are then one path, for they say nothing of the class."""
+        if len(reached) > terms.PATH_CAP and self._walk.reader.declared_types:
+            none = next((one for one in reached if one[1].null), None)
+            reached[:] = [one for one in reached if one is none or not one[1].null]
+        return len(reached) > terms.PATH_CAP
 
     def _folds(self, reached: list[Reached]) -> bool:
         """Makes `reached`, more paths than are kept, one path for each different answer, and says

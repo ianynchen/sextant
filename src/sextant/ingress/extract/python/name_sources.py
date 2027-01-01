@@ -36,6 +36,8 @@ class Target:
     alias_of: ast.expr | None = None
     # The type parameters a `type X[K, V] = ...` statement declares.
     type_parameters: tuple[ast.type_param, ...] = ()
+    # Of a type variable, its written limit (`bound=Item`).
+    limit: ast.expr | None = None
 
 
 @dataclass(frozen=True)

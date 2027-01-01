@@ -217,9 +217,21 @@ class TypeReads:
         # written parents with their type arguments (`supertype`, `generic_interfaces`), by bare
         # class symbol: what a generic class's parameters are on a subclass
         # (`class ProductRepository(RepositoryBase[Product])`), across files (`TypeArguments`).
-        self.class_parameters = class_parameters(workspace) if headers else {}
+        written = class_parameters(workspace) if headers else {}
+        self.class_parameters: Mapping[str, tuple[str, ...]] = {
+            class_: tuple(listed) for class_, listed in written.items()
+        }
+        # What a type variable of the class is at least (`class Box[T: Item]`), where it says so.
+        self._limits = {
+            class_: limits
+            for class_, listed in written.items()
+            if (limits := {name: limit for name, limit in listed.items() if limit is not None})
+        }
         self._arguments = TypeArguments(
-            self.class_parameters, generic_bases(workspace) if headers else {}, self._dispatch
+            self.class_parameters,
+            generic_bases(workspace) if headers else {},
+            self._dispatch,
+            self._limits,
         )
         # Which names another file imports are classes (`argument_type`).
         self._class_names = class_names(workspace) if headers else None
@@ -232,6 +244,8 @@ class TypeReads:
         # `declared_classes_of`'s answers, by the written reference's identity (the reference kept
         # beside its answer, so an identity is never read for another).
         self._classes_of: dict[int, tuple[Any, tuple[tuple[str, bool, tuple[str, ...]], ...]]] = {}
+        # `at_limits`' answers, kept the same way.
+        self._at_limits: dict[tuple[int, str], tuple[Any, Mapping[str, Any]]] = {}
 
     def argument_type(self, method: str, argument: Mapping[str, Any]) -> TypeRef | None:
         """The type of an argument of a call in `method` as it is written there, for filling the
@@ -460,6 +474,7 @@ class TypeReads:
         arguments: tuple[str, ...] = (),
         *,
         self_type: str | None = None,
+        own_object: bool = False,
     ) -> Mapping[str, Any] | None:
         """`written`, declared on `declaring`, as it reads on an `owner` (`Self` as the `owner`
         with its type `arguments`, or as `self_type`, where the object is of another class): each type variable
@@ -467,20 +482,34 @@ class TypeReads:
         `owner`'s own type variables by the receiver's type `arguments` (A12: `dict[str,
         Client]` gives `dict`'s `_VT` `Client`, by position as `TypeArguments.mapping` gives a parent's, the
         first ones where fewer are written). None where two parents give one variable two
-        types: no one answer."""
+        types: no one answer. `own_object`: read by a method on its own object, where a type
+        variable nothing fills is its limit (on another object, its type arguments
+        may say more)."""
         held = [_parsed(text) for text in arguments]
-        given = _given(self.class_parameters.get(owner, ()), held)
+        limits = self._limits.get(owner, {}) if own_object else {}
+        given = {**limits, **_given(self.class_parameters.get(owner, ()), held)}
         itself = {"symbol": owner, "arguments": held}
         own = {SELF: itself if self_type is None else {"symbol": self_type}}
         if declaring is None or declaring == owner:
             return substituted(written, {**given, **own})
-        mappings = self._arguments.mapping(owner)
+        mappings = self._arguments.mapping(owner, limited=own_object)
         if mappings is None:
             return None
         through = {
             name: substituted(held, given) for name, held in (mappings.get(declaring) or {}).items()
         }
         return substituted(written, {**through, **own})
+
+    def at_limits(self, written: Mapping[str, Any], owner: str) -> Mapping[str, Any]:
+        """`written` on a parameter of a method of `owner`, each type variable of the class its
+        limit, as `mapped` reads what the method's own object holds."""
+        limits = self._limits.get(owner)
+        if limits is None:
+            return written
+        held = self._at_limits.get((id(written), owner))
+        if held is None or held[0] is not written:
+            held = self._at_limits[id(written), owner] = (written, substituted(written, limits))
+        return held[1]
 
     def is_awaitable(self, owner: str) -> bool | None:
         """Whether `await` runs on an `owner`: a type of its lookup order is one of

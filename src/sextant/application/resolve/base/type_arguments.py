@@ -49,30 +49,36 @@ def names_one_of(written: Mapping[str, Any], parameters: Sequence[str]) -> bool:
 class TypeArguments:
     """Each class's written parents, read once per class. `parameters`: each class's type
     parameters by name, in order (D00 §5a `type_parameters`); `bases`: its parents written with
-    type arguments (`supertype`, `generic_interfaces`), by bare class symbol."""
+    type arguments (`supertype`, `generic_interfaces`), by bare class symbol; `limits`: what each
+    class writes its type parameters are at least (`T: Base`)."""
 
     def __init__(
         self,
         parameters: Mapping[str, Sequence[str]],
         bases: Mapping[str, Sequence[Mapping[str, Any]]],
         dispatch: Dispatch | None,
+        limits: Mapping[str, Mapping[str, Mapping[str, Any]]],
     ) -> None:
+        self._limits = limits
         self._parameters = parameters
         self._bases = bases
         self._dispatch = dispatch
-        self._mappings: dict[str, dict[str, dict[str, Mapping[str, Any]]] | None] = {}
+        self._mappings: dict[tuple[str, bool], dict[str, dict[str, Mapping[str, Any]]] | None] = {}
 
-    def mapping(self, owner: str) -> dict[str, dict[str, Mapping[str, Any]]] | None:
+    def mapping(
+        self, owner: str, *, limited: bool = False
+    ) -> dict[str, dict[str, Mapping[str, Any]]] | None:
         """What each generic ancestor of `owner`'s type parameters are on an `owner`, by
         the typing specification: a written parent `RepositoryBase[Product]` gives
         `RepositoryBase`'s parameters its arguments by position, read through the mapping of
         the class that writes it, up every written parent. A parent written with no type
         arguments states none for itself (`class C(Base)` is `Base[Any]`), and is walked for
         what its own parents state; an argument one path leaves open (`Any`) is what another
-        states. None where two paths state different ones."""
-        memo = self._mappings
-        if owner in memo:
-            return memo[owner]
+        states. None where two paths state different ones. `limited`: a parameter no class
+        states is its limit, the one the class nearest to `owner` writes."""
+        memo, key = self._mappings, (owner, limited)
+        if key in memo:
+            return memo[key]
         found: dict[str, dict[str, Mapping[str, Any]]] = {owner: {}}
         pending = [owner]
         conflict = False
@@ -90,18 +96,25 @@ class TypeArguments:
                 ]
                 if arguments and len(parameters) != len(arguments):
                     continue
-                given = dict(zip(parameters, arguments, strict=False))
+                least = self._limits.get(parent, {}) if limited else {}
+                given = {**least, **dict(zip(parameters, arguments, strict=False))}
                 known = found.get(parent)
                 stated = {p: a for p, a in (known or {}).items() if a != _UNSTATED}
                 merged = {**given, **stated}
-                if any(merged[p] != a for p, a in given.items() if a != _UNSTATED):
+                if not limited and any(merged[p] != a for p, a in given.items() if a != _UNSTATED):
                     conflict = True
                     break
                 if known != merged:
                     found[parent] = merged
                     pending.append(parent)
-        memo[owner] = None if conflict else found
-        return memo[owner]
+        if limited and not conflict:
+            # What a class states comes before every limit.
+            stated_ones = self.mapping(owner)
+            conflict = stated_ones is None
+            for parent, given in (stated_ones or {}).items():
+                found[parent].update({p: a for p, a in given.items() if a != _UNSTATED})
+        memo[key] = None if conflict else found
+        return memo[key]
 
     def _written_parents(self, owner: str) -> list[Mapping[str, Any]]:
         """`owner`'s direct parents, each with the type arguments its class statement writes."""

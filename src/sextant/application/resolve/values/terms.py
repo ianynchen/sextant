@@ -132,6 +132,9 @@ READ_CALLED_AT = "called_at"
 # the list it is handed: the walk records reading it per field, and the round puts each field
 # whose answer it changed into what it changed (`changes.lists_compared`).
 READ_LISTS = "lists"
+# Whether a call's written return stood for its body (`WrittenResults.first`): no round changes
+# it; the walk's asker reads it.
+READ_WRITTEN = "written"
 # A field read through a getter on one object (ruling 1, `Objects.object_writes`): WHICH
 # construction the read's receiver is, and WHICH write of the field the read takes. Both are
 # keyed on the receiver as the reading method holds it, never on the field's class: two

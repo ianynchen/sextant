@@ -17,7 +17,6 @@ from sextant.application.resolve.base.value_index import (
     ValueIndex,
 )
 from sextant.application.resolve.base.written_types import (
-    AWAIT,
     SELF,
     TypeReads,
     bound_owner,
@@ -91,23 +90,6 @@ class Returns:
             callee in self._index.declared.coroutines for callee in callees
         )
 
-    def awaited(self, row: Mapping[str, Any], answer: Answer) -> tuple[Answer, ...]:
-        """What `await` gives on `answer`, from written signatures only (U8): what the
-        class's `__await__`, found through its lookup order and headers, writes its
-        `Generator` to return (`typing.Awaitable[X]`'s and `Coroutine[..., X]`'s is their
-        `X`), its type variables filled by the answer's type arguments. Never the awaitable
-        class itself: where no such type is written, no type (`not_readable`). A class that defines no
-        `__await__` is what the `async def` that gave it writes it returns (the facts'
-        reading of `async def`): it stays, as does a class whose order is not read."""
-        owner = bound_owner(answer)
-        if answer.kind != LITERAL or owner is None or answer.class_object:
-            return (answer,)
-        if self._types.is_awaitable(owner) is not True:
-            return (answer,)
-        return self.written.declared_answers(
-            {**row, "name": AWAIT, "arguments": []}, owner, None, arguments=answer.arguments
-        ) or (unresolved(NOT_READABLE),)
-
     def bound_returns(
         self,
         site: tuple[str, int],
@@ -140,33 +122,7 @@ class Returns:
                 if function is not None and bare_descriptor(callee) == function
             ]
             if bodies:
-                entered = False
-                for callee in bodies:
-                    for return_ordinal, entry in self._index.returned.values.get(callee, ()):
-                        step = Step(
-                            (RETURN_OF, method, value), f"{callee} returns {return_ordinal}"
-                        )
-                        merged = combine(path, (step,))
-                        if merged is None:
-                            continue
-                        entered = True
-                        inner = frames + ((callee, (method, ordinal)),)
-                        for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
-                            read = self._walk.entry(
-                                entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
-                            )
-                            # The value called IS that `def`'s function, so its written return
-                            # is the call's type (A4), unless a value model's wrapper stands
-                            # for it (`result_calls`: `contextmanager`'s call is the manager).
-                            reached.extend(
-                                read
-                                if _wrapped(self._index, self._statements, path)
-                                else self.typed_returns(read, site, callee, through_value=True)
-                            )
-                if not entered:
-                    # A body that states no return this path can enter (none written, or every
-                    # one on another path): the value is not read, and the path says so.
-                    reached.append((path, unresolved(NOT_READABLE)))
+                reached.extend(self._functions_run(site, row, value, bodies, path, frames))
                 continue
             owner = bound_owner(answer)
             if owner is not None and row["name"] == CALL and answer.class_object:
@@ -222,6 +178,54 @@ class Returns:
                 reached.append((path, unresolved(NOT_READABLE if unread is None else EXTERNAL)))
         return tuple(reached)
 
+    def _functions_run(
+        self,
+        site: tuple[str, int],
+        row: Mapping[str, Any],
+        value: int,
+        bodies: list[str],
+        path: Trail,
+        frames: "Frames",
+    ) -> list[Reached]:
+        """What a call of a function value gives: what each of the `bodies` it runs is written to
+        return, else returns."""
+        method, ordinal = site
+        reached: list[Reached] = []
+        entered = False
+        wrapped = _wrapped(self._index, self._statements, path)
+        for callee in bodies:
+            written = (
+                () if wrapped else self.written.first(row, callee, path, frames, through_value=True)
+            )
+            if written:
+                entered = True
+                reached.extend(written)
+                continue
+            for return_ordinal, entry in self._index.returned.values.get(callee, ()):
+                step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
+                merged = combine(path, (step,))
+                if merged is None:
+                    continue
+                entered = True
+                inner = frames + ((callee, (method, ordinal)),)
+                for ran in self._decided.ran(entry, callee, merged, inner, returned=True):
+                    read = self._walk.entry(
+                        entry, callee, (RETURN_OF, callee, return_ordinal), ran, inner
+                    )
+                    # The value called IS that `def`'s function, so its written return
+                    # is the call's type (A4), unless a value model's wrapper stands
+                    # for it (`result_calls`: `contextmanager`'s call is the manager).
+                    reached.extend(
+                        read
+                        if wrapped
+                        else self.typed_returns(read, site, callee, frames, through_value=True)
+                    )
+        if not entered:
+            # A body that states no return this path can enter (none written, or every
+            # one on another path): the value is not read, and the path says so.
+            reached.append((path, unresolved(NOT_READABLE)))
+        return reached
+
     def _bodies(
         self,
         site: tuple[str, int],
@@ -252,6 +256,13 @@ class Returns:
                 found = True
                 reached.extend((path, answer) for answer in selfish)
                 continue
+            written = self.written.first(
+                row, callee, path, frames, owner, arguments=arguments, on_class=on_class
+            )
+            if written:
+                found = True
+                reached.extend(new for new in written if new not in reached)
+                continue
             classes = self._possible.of(owner, arguments)
             classes = classes if own is None else classes & own or classes
             on = Step((RUNS_ON, callee, site, classes, (owner, arguments)), RUNS_ON)
@@ -276,6 +287,7 @@ class Returns:
                             ),
                             site,
                             callee,
+                            frames,
                             owner,
                             arguments=arguments,
                             on_class=on_class,
@@ -467,6 +479,7 @@ class Returns:
         reached: tuple[Reached, ...],
         site: tuple[str, int],
         callee: str,
+        frames: "Frames",
         owner: str | None = None,
         *,
         through_value: bool = False,
@@ -490,21 +503,14 @@ class Returns:
         ):
             return reached
         found: list[Reached] = []
-        named = owner if owner is not None else row.get("owner")
-        given = arguments or self._types.receiver_arguments(row)
         once: list[tuple[Answer, ...]] = []
 
         def written() -> tuple[Answer, ...]:
             # The written return is one answer for every path: asked once (review 2).
             if not once:
                 once.append(
-                    self.written.declared_answers(
-                        row,
-                        None if named is None else str(named),
-                        bare_descriptor(callee),
-                        callee,
-                        arguments=given,
-                        on_class=on_class,
+                    self.written.of_callee(
+                        row, callee, frames, owner, through_value, arguments, on_class
                     )
                 )
             return once[0]

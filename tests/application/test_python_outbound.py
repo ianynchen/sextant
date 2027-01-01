@@ -199,7 +199,7 @@ _LEGACY = (
     "    setup_platform()\n"
 )
 # The same code with no written type: only the callers say what the hub is.
-_UNTYPED_HUB = _HUB.replace("hub: Hub", "hub")
+_UNTYPED_HUB = _HUB.replace("hub: Hub", "hub").replace(" -> Session", "")
 _UNTYPED_LEGACY = _LEGACY.replace("hub: Hub", "hub")
 _FETCHED = [("GET", "a.example", "/f", "app/main/Svc#fetch", "resolved", None)]
 # Home Assistant's `core.callback` marks the function with `setattr`, which a value model

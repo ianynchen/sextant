@@ -125,12 +125,19 @@ class TypeScope:
         if not written:
             return self
         own = {
-            name: Binding((Target(self.here, name, "type_variable", default),))
-            for name, default in (
-                # `default_value` is of Python 3.13's grammar.
-                (type_parameter_name(one), getattr(one, "default_value", None))
-                for one in written
+            type_parameter_name(one): Binding(
+                (
+                    Target(
+                        self.here,
+                        type_parameter_name(one),
+                        "type_variable",
+                        # `default_value` is of Python 3.13's grammar.
+                        getattr(one, "default_value", None),
+                        limit=getattr(one, "bound", None),
+                    ),
+                )
             )
+            for one in written
         }
         return replace(self, type_parameters={**self.type_parameters, **own})
 

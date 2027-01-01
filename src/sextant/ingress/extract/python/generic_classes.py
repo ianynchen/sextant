@@ -81,17 +81,31 @@ def class_shape(node: ast.ClassDef, scope: TypeScope, body: list[ast.stmt]) -> C
         ),
         None,
     )
-    defaults = tuple(_default(name, generic) for name in listed)
+    declared = [_type_variable(name, generic) for name in listed]
     return ClassShape(
-        tuple(listed), held, class_members(body), methods, metaclass, properties, defaults, protocol
+        tuple(listed),
+        held,
+        class_members(body),
+        methods,
+        metaclass,
+        properties,
+        tuple(default for default, _ in declared),
+        protocol,
+        tuple(limit for _, limit in declared),
     )
 
 
-def _default(parameter: str, scope: TypeScope) -> TypeRef | None:
-    """The written default of the type variable `parameter` (PEP 696)."""
-    targets = scope.lookup(ast.Name(id=parameter))
-    written = targets[0].alias_of if len(targets) == 1 else None
-    return None if written is None else type_ref(written, scope)
+def _type_variable(name: str, scope: TypeScope) -> tuple[TypeRef | None, TypeRef | None]:
+    """The written default (PEP 696) and the written limit of the type variable `name`. A list
+    of classes is no limit: the variable is one of them, not a class they have in common."""
+    targets = scope.lookup(ast.Name(id=name))
+    if len(targets) != 1:
+        return None, None
+    default, limit = targets[0].alias_of, targets[0].limit
+    return (
+        None if default is None else type_ref(default, scope),
+        None if limit is None or isinstance(limit, ast.Tuple) else type_ref(limit, scope),
+    )
 
 
 def class_members(body: list[ast.stmt]) -> frozenset[str]:

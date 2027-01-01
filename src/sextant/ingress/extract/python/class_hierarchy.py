@@ -46,6 +46,8 @@ class ClassShape:
     defaults: tuple[TypeRef | None, ...] = ()
     # Whether the statement writes `Protocol` as a base: any class with its methods fits it.
     protocol: bool = False
+    # The written limit of each of `parameters` (`T: Item`, `TypeVar("T", bound=Item)`).
+    limits: tuple[TypeRef | None, ...] = ()
 
 
 def is_variable(written: TypeRef) -> bool:

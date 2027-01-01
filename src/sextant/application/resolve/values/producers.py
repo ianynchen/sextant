@@ -102,7 +102,9 @@ class Producers:
             # awaited value, so `await` reads nothing further.
             return reached
         return tuple(
-            (path, one) for path, answer in reached for one in self._returns.awaited(row, answer)
+            (path, one)
+            for path, answer in reached
+            for one in self._returns.written.awaited(row, answer)
         )
 
     def _read_before_body(
@@ -198,6 +200,10 @@ class Producers:
             if selfish is not None:
                 reached.extend(selfish)
                 continue
+            written = self._returns.written.first(row, callee, trail, frames, arguments=given)
+            if written:
+                reached.extend(new for new in written if new not in reached)
+                continue
             for return_ordinal, entry in self._index.returned.values.get(callee, ()):
                 step = Step((RETURN_OF, method, value), f"{callee} returns {return_ordinal}")
                 merged = combine(trail, (step,))
@@ -213,6 +219,7 @@ class Producers:
                             ),
                             (method, ordinal),
                             callee,
+                            frames,
                             arguments=given,
                         )
                     )

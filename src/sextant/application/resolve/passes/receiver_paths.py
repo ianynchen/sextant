@@ -1,12 +1,14 @@
 """Walks one site's receiver back to the type at each path's end."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sextant.application.ports.workspace import Workspace
 from sextant.application.resolve.base.declared_types import written_parameter_types
 from sextant.application.resolve.base.dispatch import VIRTUAL
+from sextant.application.resolve.base.named_targets import NamedTargets, named_targets
+from sextant.application.resolve.base.overloads import Overloads
 from sextant.application.resolve.base.reads_below import WRITTEN_OWNER
 from sextant.application.resolve.base.run import Resolve
 from sextant.application.resolve.base.value_index import ABSENT, Answer, ValueIndex
@@ -23,8 +25,11 @@ from sextant.application.resolve.values import (
     EXTERNAL,
     NOT_READABLE,
     PRODUCER_CALLED_OBJECT,
+    READ_WRITTEN,
     RECEIVER,
     TYPE,
+    TYPE_OF_BODIES,
+    Reader,
     called_function,
     never_return,
     producer_paths,
@@ -49,6 +54,7 @@ _PROTOCOL = frozenset({"__getitem__", "__iter__", "__next__", "__aiter__", "__an
 # The receiver reader's key in the index's shared upward paths (`values.core.suffixes`, R39):
 # every site's walk over one round's index reads them.
 _RECEIVER_READER = "receiver"
+_BODIES_READER = "receiver, bodies read"
 
 # What a path's crossings are joined by in `path_id`, outermost first.
 _JOIN = " > "
@@ -65,6 +71,8 @@ class Context:
 
     handed_on: frozenset[tuple[str, str]]
     unions: Mapping[tuple[str, int], _Union]
+    # Which class has which names.
+    names: NamedTargets
     # The methods, bare, that some call site in the module names, and those with no normal
     # return (`values.never_return`): a parameter of one is called, though no edge may
     # reach it.
@@ -82,6 +90,7 @@ def context_of(resolve: Resolve, index: ValueIndex) -> Context:
             handed_on_as_values(index, unread_sites(workspace), stated_calls_of(resolve.catalogs))
         ),
         declared_unions(workspace, frozenset(open_types)),
+        named_targets(workspace),
         frozenset(
             method_descriptor(str(site["owner"]), str(site["name"]), str(site["descriptor"]))
             for site in index.calls.sites.values()
@@ -124,6 +133,75 @@ def wrapped(index: ValueIndex, site: Mapping[str, Any]) -> Walked:
 
 
 def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walked:
+    """The types `site`'s receiver is: a call on the way gives its written return. The bodies are
+    read too only where that is not enough: a written return was taken, and no class is found, or
+    one that does not have the called name (`-> Base`, whose body makes the `Sub` that has it)."""
+    name = str(site["name"])
+    found = _walked(index, site, context, TYPE, _RECEIVER_READER)
+    having = _having(found, name, context)
+    without = found.owners - having
+    enough = not without and (having or found.functions)
+    if not enough and found.depends_on is not None and READ_WRITTEN in found.depends_on:
+        bodies = _walked(index, site, context, TYPE_OF_BODIES, _BODIES_READER)
+        found = replace(
+            _with_bodies(index, found, bodies, without, _having(bodies, name, context)),
+            depends_on=found.depends_on | (bodies.depends_on or frozenset()),
+        )
+    return found
+
+
+def _with_bodies(
+    index: ValueIndex,
+    found: Walked,
+    bodies: Walked,
+    without: frozenset[str],
+    having: frozenset[str],
+) -> Walked:
+    """`found`, each class of `without` in the place of the classes `having` the called name that
+    the `bodies` give for it: those that can be an object of it. Where no class of `found` has
+    the name, all that the bodies say."""
+    if without == found.owners and not found.functions:
+        return bodies if having or bodies.functions else found
+    overloads = index.code.fold(Overloads)
+    given = {
+        one: {
+            held
+            for held in having
+            if overloads.is_a(held, one) is not False or overloads.is_a(one, held) is not False
+        }
+        for one in without
+    }
+    more = frozenset().union(*given.values())
+    return replace(
+        found,
+        found=tuple(
+            dict.fromkeys(
+                (
+                    *(end for end in found.found if not given.get(end[1] or "")),
+                    *(end for end in bodies.found if end[1] in more),
+                )
+            )
+        ),
+    )
+
+
+def _having(walked: Walked, name: str, context: Context) -> frozenset[str]:
+    """The classes `walked` found that are not known to lack `name`."""
+    names = context.names
+    return frozenset(
+        owner
+        for owner in walked.owners
+        if not names.lacks(owner, name) and not names.may_have(owner, name)
+    )
+
+
+def _walked(
+    index: ValueIndex,
+    site: Mapping[str, Any],
+    context: Context,
+    reader: Reader,
+    shared: str,
+) -> Walked:
     """Every path the walk reaches `site`'s receiver by, as the type it is there or the
     reason it is none — `which_object`, since what is done to an object never makes it an
     object of another type — and what the walk read that a binding round can change."""
@@ -144,7 +222,7 @@ def paths(index: ValueIndex, site: Mapping[str, Any], context: Context) -> Walke
     named: set[str] = set()
     objects: set[str] = set()
     for producer, path in producer_paths(
-        index, site, RECEIVER, TYPE, shared=_RECEIVER_READER, reads=depends_on
+        index, site, RECEIVER, reader, shared=shared, reads=depends_on
     ):
         path_id = _JOIN.join(path.labels())
         crossed = path.crossed_out_of()

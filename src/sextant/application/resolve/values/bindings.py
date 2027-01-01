@@ -28,6 +28,7 @@ from sextant.application.resolve.values.own_object import OwnObject, WrittenAs
 from sextant.application.resolve.values.paths import declared_as, only, unresolved
 from sextant.application.resolve.values.rows import owner_and_name
 from sextant.application.resolve.values.terms import (
+    CALLER_OF,
     ESCAPES,
     EXTERNAL,
     NO_WRITER,
@@ -147,6 +148,7 @@ class Bindings:
             bool(written_ones) and not self._classes.class_body_only(written_ones),
             written_as,
             own=on,
+            own_object=own is not None and written_as is None,
         )
         stated = bool(declared) and self._attributes.typed_on(symbol, on)
         if not declared and self._walk.reader.declared_types:
@@ -197,11 +199,14 @@ class Bindings:
             # each writes for the attribute is narrower than one its parent's code is written
             # with (`description: SwitchDescription`, passed to a base class's constructor).
             # Not else: a subclass's declaration is among them, and no type of the base's objects.
+            # The written type holds on every path into the attribute, so where it stands for a
+            # write it is one row on the read's own path, not one per write: as `open_filled`
+            # gives a parameter's.
             reached = [
                 typed
                 for path, answer in reached
                 for typed in (
-                    [(path, one) for one in declared]
+                    [(trail, one) for one in declared]
                     if answer.kind == UNRESOLVED or self._overloads.rules_out(declared, answer)
                     else [
                         (path, one)
@@ -214,8 +219,6 @@ class Bindings:
                     or [(path, answer)]
                 )
             ]
-            # The written type holds on every path into the attribute, so it is one row on the
-            # read's own path, not one per write: as `open_filled` gives a parameter's.
             reached = [
                 (trail, said)
                 if stated and (said := self._attributes.says_no_more(one[1], declared))
@@ -296,6 +299,34 @@ class Bindings:
         found = [*written, *([unresolved(NOT_READABLE)] if unwritten else ())]
         return tuple((trail, one) for one in found), None if own is None else own & holding
 
+    def at_limit(
+        self,
+        method: str,
+        index: int,
+        trail: Trail,
+        frames: "Frames",
+        reached: tuple[Reached, ...],
+    ) -> tuple[Reached, ...]:
+        """`open_filled`, by the limit of a type variable of the class (`T: Base`), for a parameter
+        `method` itself reads. Not for one read on the way to another value, up to a caller or in
+        a callee: the class of the object that value is on, or the call, may say more
+        (`Entity(Holder[One])` hands `Holder.__init__` a `One`, whatever the limit there is)."""
+        written = self._index.declared.declared_parameters.get((method, index))
+        if (
+            not self._walk.reader.declared_types
+            or written is None
+            or frames
+            or any(step.context[0] == CALLER_OF for step in trail)
+        ):
+            return reached
+        limited = self._types.at_limits(written, owner_of(bare_descriptor(method)) or "")
+        if limited is written:
+            return reached
+        # What `open_filled` gave with the variable in it (`list[T]`) is that type at its limit.
+        said = self._parameter_classes(written)
+        left = tuple((path, unresolved(EXTERNAL) if one in said else one) for path, one in reached)
+        return self._opened(limited, trail, left)
+
     def open_filled(
         self, method: str, index: int, trail: Trail, reached: tuple[Reached, ...]
     ) -> tuple[Reached, ...]:
@@ -313,8 +344,12 @@ class Bindings:
         if not self._walk.reader.declared_types:
             return reached
         written = self._index.declared.declared_parameters.get((method, index))
-        if written is None:
-            return reached
+        return reached if written is None else self._opened(written, trail, reached)
+
+    def _opened(
+        self, written: Mapping[str, Any], trail: Trail, reached: tuple[Reached, ...]
+    ) -> tuple[Reached, ...]:
+        """`open_filled`, for a parameter `written` so."""
         # A parameter that holds `None` on every path its callers show holds an object of its
         # written type where a call on it runs: `None` has no method.
         # Nor is a `None` handed to a type that holds none, as a written return (ruling R21).
