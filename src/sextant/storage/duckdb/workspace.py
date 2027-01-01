@@ -31,6 +31,16 @@ T = TypeVar("T")
 # by equality against a table too large to scan in the time a lookup takes.
 
 
+# DuckDB's own limit for one line of a fact file, in bytes.
+_LINE_LIMIT = 16 * 1024 * 1024
+
+
+def _line_limit(fact_root: Path) -> int:
+    """How long one fact may be: no longer than the largest file. A project's data file (a
+    written list of 110,000 pairs) is one fact of 47 MB (OI-686)."""
+    return max([_LINE_LIMIT, *(file.stat().st_size for file in fact_root.rglob("*.jsonl"))])
+
+
 def _fact_table(view: str) -> str:
     return f"fact_{view}"
 
@@ -289,9 +299,9 @@ class DuckDbWorkspace:
                 """
                 INSERT INTO raw_facts
                 SELECT json ->> 'kind', json ->> 'document_id', json
-                FROM read_ndjson_objects(?)
+                FROM read_ndjson_objects(?, maximum_object_size = ?)
                 """,
-                [pattern],
+                [pattern, _line_limit(fact_root)],
             )
         )
         row = self._connection.execute("SELECT count(*) FROM raw_facts").fetchone()

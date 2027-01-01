@@ -781,6 +781,21 @@ def test_load_facts_reports_the_row_count_when_a_fact_tree_is_ingested(tmp_path:
     assert loaded == 2  # one document line, one symbol line
 
 
+def test_a_fact_larger_than_duckdbs_default_line_limit_is_loaded(tmp_path: Path) -> None:
+    """A data file of 110,000 pairs (`PLACES = ((...), ...)`) is one fact of 47 MB (OI-686);
+    DuckDB refuses a line of more than 32 MB unless it is told."""
+    facts = tmp_path / "facts"
+    facts.mkdir()
+    line = json.dumps({"kind": "field_write", "document_id": "d", "value": "x" * 40_000_000})
+    (facts / "places.py.jsonl").write_text(line + "\n", encoding="utf-8")
+    workspace = DuckDbWorkspace(tmp_path / "w.duckdb")
+
+    loaded = workspace.load_facts(facts)
+    workspace.close()
+
+    assert loaded == 1
+
+
 def test_query_returns_the_document_when_documents_are_listed(tmp_path: Path):
     _fixture_facts(tmp_path / "facts")
     workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
