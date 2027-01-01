@@ -117,6 +117,11 @@ def test_an_installed_library_wins_over_the_copy(tmp_path: Path) -> None:
             "pyproject.toml",
             '[tool.poetry]\nname = "shop"\n[tool.poetry.dependencies.webkit]\nextras = ["all"]\n',
         ),
+        (
+            "pyproject.toml",
+            # One declaration for each Python.
+            '[tool.poetry]\nname = "shop"\n[[tool.poetry.dependencies.webkit]]\nextras = ["all"]\n[[tool.poetry.dependencies.webkit]]\nversion = "^2"\n',
+        ),
         ("Pipfile", '[packages]\nwebkit = { version = "*", extras = ["all"] }\n'),
         ("requirements.txt", "webkit\nwebkit [all] == 3.1  # both lines name it\n"),
         ("requirements.txt", "outer[full]\n"),
@@ -236,3 +241,27 @@ def test_a_changed_file_of_the_copy_changes_the_fingerprint(tmp_path: Path) -> N
     assert fingerprint() == before
     _write(copy / "webkit-3.1.dist-info" / "RECORD", "webkit/__init__.py,sha256=other,9\n")
     assert fingerprint() != before
+
+
+def test_another_declared_library_of_a_shared_folder_changes_the_fingerprint(
+    tmp_path: Path,
+) -> None:
+    """Who gives the name of `cloud/` is the one the project declares."""
+    project = _project(tmp_path, "cloud-core")
+    site = _site(project)
+    _distribution(site, "cloud-core", "1.0", {"cloud/core/__init__.py": ""})
+    _distribution(site, "cloud-store", "1.0", {"cloud/store/__init__.py": ""})
+
+    def read() -> tuple[str, str]:
+        module, _ = _module(project, tmp_path / "copy")
+        files = LibraryFiles(module.dependency_archives, typeshed_dir(), module.environment)
+        source = files.source("cloud/store")
+        assert source is not None
+        return source.provider.package, files.fingerprint
+
+    package, before = read()
+    assert package == "cloud-core"
+    _project(tmp_path, "cloud-store")
+    package, after = read()
+    assert package == "cloud-store"
+    assert after != before

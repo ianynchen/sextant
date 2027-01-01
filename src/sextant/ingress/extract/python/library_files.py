@@ -94,7 +94,7 @@ class LibraryFiles:
         }
         self._installed: dict[str, LibraryRoot] = {}
         self._copied: dict[str, Provider] = {}
-        self._libraries = frozenset(archives)
+        self._libraries = tuple(archives)
         for library in archives:
             for top in top_level_names(library):
                 if library.copied:
@@ -132,7 +132,8 @@ class LibraryFiles:
         with its hash."""
         digest = hashlib.sha256(self.identity.encode())
         digest.update(f"\npython release {self.release}".encode())
-        for library in sorted(self._libraries, key=lambda one: one.coordinate):
+        # In the order given: the first one names a folder that two share.
+        for library in self._libraries:
             digest.update(f"\n{library.coordinate} {library.archive}".encode())
         sites = {library.archive for library in self._libraries if library.copied}
         sites |= {self._site} if self._site else set()

@@ -111,11 +111,13 @@ def _extras(names: Iterable[str]) -> frozenset[str]:
 
 
 def _table_requirements(table: dict[str, Any]) -> Iterator[Requirement]:
-    """What a table of names and versions declares (Poetry's, a `Pipfile`'s)."""
+    """What a table of names and versions declares (Poetry's, a `Pipfile`'s). A list holds one
+    declaration for each Python or platform."""
     for name, value in table.items():
-        extras = value.get("extras") if isinstance(value, dict) else None
-        listed = extras if isinstance(extras, list) else []
-        yield normalize_name(name), _extras(str(extra) for extra in listed)
+        for one in value if isinstance(value, list) else [value]:
+            extras = one.get("extras") if isinstance(one, dict) else None
+            listed = extras if isinstance(extras, list) else []
+            yield normalize_name(name), _extras(str(extra) for extra in listed)
 
 
 def _cfg_lines(value: str) -> list[str]:
