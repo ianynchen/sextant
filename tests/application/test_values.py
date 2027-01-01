@@ -4096,6 +4096,81 @@ def test_a_field_read_on_an_object_the_module_builds_is_read_as_before(unseen):
     assert (_DEFAULT_CRON, "None") in _values_and_reasons(unseen, make, 4)
 
 
+_NODE = _PKG + "Node#"
+_TAKES_NODE = "(Lcom/acme/orders/values/Node;)V"
+_MAKES_NODE = "()Lcom/acme/orders/values/Node;"
+
+
+def test_a_method_that_calls_itself_with_what_its_own_parameter_holds_ends(tmp_path: Path):
+    """`void read(Node n) { one(n.getNext().getName()); read(n.getNext()); }`, called by nobody
+    else: whether `n` is an object from outside is asked by the read of `next`, and the call
+    `read` makes of itself hands that very read on. The question met again inside itself ends,
+    and the name `make` set on its own node is not this node's."""
+    make = _symbol(_DEFAULTS, "make", "()V")
+    read = _symbol(_READER, "read", _TAKES_NODE)
+    facts: list[Fact] = [_type(_NODE), _type(_DEFAULTS), _type(_READER), _type(_REGISTRY)]
+    facts += [_declared(_NODE, "<init>", "()V"), _void(_NODE, "<init>", "()V")]
+    for name, field, jvm in (
+        ("setName", "name", _TAKES_STRING),
+        ("setNext", "next", _TAKES_NODE),
+    ):
+        facts += [
+            _declared(_NODE, name, jvm),
+            _void(_NODE, name, jvm),
+            FieldWriteFact(
+                document_id="doc_values",
+                field=_NODE + field + ".",
+                from_parameter=0,
+                written_by=_symbol(_NODE, name, jvm),
+            ),
+        ]
+    for name, field, jvm in (
+        ("getName", "name", _MAKES_STRING),
+        ("getNext", "next", _MAKES_NODE),
+    ):
+        held = CallArgument(kind="field", symbol=_NODE + field + ".")
+        facts += [_declared(_NODE, name, jvm), _returns(_NODE, name, jvm, 0, held)]
+    next_, named = (_NODE, "getNext", _MAKES_NODE), (_NODE, "getName", _MAKES_STRING)
+    a_name = [CallArgument(kind="string", value="made")]
+    facts += [
+        _declared(_DEFAULTS, "make", "()V"),
+        _void(_DEFAULTS, "make", "()V"),
+        _site(make, 0, (_NODE, "<init>", "()V"), kind="special", receiver=1),
+        _site(
+            make,
+            1,
+            (_NODE, "setName", _TAKES_STRING),
+            kind="virtual",
+            receiver=1,
+            arguments=a_name,
+        ),
+        _declared(_READER, "read", _TAKES_NODE),
+        _void(_READER, "read", _TAKES_NODE),
+        _site(read, 0, next_, kind="virtual", receiver_parameter=0, result=5),
+        _site(read, 1, named, kind="virtual", receiver=5, result=6),
+        _site(
+            read,
+            2,
+            _ONE_TARGET,
+            kind="virtual",
+            arguments=[CallArgument(kind="unresolved", source=6)],
+        ),
+        _site(
+            read,
+            3,
+            (_READER, "read", _TAKES_NODE),
+            arguments=[CallArgument(kind="unresolved", source=5)],
+        ),
+    ]
+    workspace = DuckDbWorkspace(tmp_path / "ws.duckdb")
+    write_fact_file(tmp_path / "facts" / "node.jsonl", _document(), straight_line(facts))
+    write_fixture_module_fact(tmp_path / "facts")
+    workspace.load_facts(tmp_path / "facts")
+    record_return_flows(workspace)
+    record_call_edges(workspace)
+    assert _values_and_reasons(workspace, read, 2) == [("None", "external")]
+
+
 # --- Ruling 1: a field read answers only its own object's writes ---------------------------
 # Spec 2026-10-30 ruling 1. Every holder below is built with `new` in the reading method, so
 # the walk can follow the receiver of each getter call back to the construction it came from:

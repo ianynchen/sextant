@@ -59,7 +59,7 @@ def _built_kept(index: ValueIndex) -> Kept[Any, Any]:
     return Kept()
 
 
-def _unseen_kept(index: ValueIndex) -> Kept[tuple[str, int], bool]:
+def _unseen_kept(index: ValueIndex) -> Kept[tuple[str, int], bool | None]:
     """Whether the object a getter is called on arrives from no code the module has
     (`Objects.unseen_object`), per call of the getter: the walk that says so starts from that
     call and nothing else, and every path to the read asks it again (weblate's `get_unit`:
@@ -226,21 +226,29 @@ class Objects:
         (`unscanned`), so one a library call hands back — `List.get`, a mapper —
         ends at that call and is NOT unseen: it may be an object this module built and put
         there. Only every path ending `external` with no call at all is. Telling two objects
-        the module builds apart is `object_writes`, not this rule."""
+        the module builds apart is `object_writes`, not this rule.
+
+        **Asked again while it is being worked out** (`read(one.next())` inside `read(one)`),
+        the read is not held to be unseen: it is placed on its object, as any other is."""
         read_on = self.object_site(symbol, frames, reader)
         if read_on is None:
             return False
-        return self._unseen.get(read_on, self._deps, self._unseen_walked, read_on)
+        unseen = self._unseen.get(read_on, self._deps, self._unseen_walked, read_on, cycle=(None,))
+        if unseen is None:
+            self._walk.not_kept(read_on)
+        return bool(unseen)
 
     def _unseen_walked(self, read_on: tuple[str, int]) -> tuple[bool, bool]:
-        """`unseen_object`'s walk from the getter call `read_on`; a cut one is not kept."""
+        """`unseen_object`'s walk from the getter call `read_on`; a cut one is not kept, nor one
+        resting on a question a walk above it is still working out (`Walk.not_kept`)."""
         site = self._index.calls.sites[read_on]
         # Asked as WHICH OBJECT (`which_object`): a call made on it before the read — now read
         # inside the reading method too (fix round 1, C1) — does not make it another object.
         walk = self._walk.inside(replace(PRODUCER_OBJECT, declared=self._unscanned))
+        walk.answers = read_on
         ends = [end for end, _ in ends_with_paths(walk.at(site, RECEIVER), self._index)]
         unseen = all(end.caller is None and end.reason == EXTERNAL for end in ends)
-        return bool(ends) and unseen, walk.cuts == 0
+        return bool(ends) and unseen, walk.cuts == walk.own_cycles
 
     def object_writes(
         self, symbol: str, site: tuple[str, int], trail: Trail, frames: "Frames"

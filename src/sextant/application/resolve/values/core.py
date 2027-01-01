@@ -94,7 +94,8 @@ _ALMOST_WHOLE = 0.01
 # `handed_events`, `_handed_to`, `_window_at`), so 80 levels keep about 640 and leave room for
 # the callers. A chain longer than the stack was `RecursionError`, failing the whole module
 # (Home Assistant's `template`; then 62 positions with 66 window levels beside them, 982 frames,
-# when the window levels were not counted). Past it the position or window answers
+# when the window levels were not counted). A walk started inside another one stands on its stack,
+# so the levels of both count (apache_beam: 110 levels in walks that each counted from 0). Past it the position or window answers
 # `non_enumerable`, as past the budget. Corpus max depth in positions, well under the cap: polar 44,
 # dispatch 34, mealie 26, redash 22, apollo-portal 22, ctfd 14.
 DEPTH_CAP = 80
@@ -235,6 +236,10 @@ class Walk:
         self._asker: Walk | None = None
         self._computes = 0
         self.cuts = 0
+        # The getter call this walk says `Objects.unseen_object` of, and how often it was met
+        # again below (`not_kept`).
+        self.answers: tuple[str, int] | None = None
+        self.own_cycles = 0
         # The positions the current path is IN THE MIDDLE OF resolving. §1d's `cycle` is
         # exactly a return to one of them in the call it was entered in: the innermost frame
         # each was entered under (`_guarded`; one helper entered again by another call of it
@@ -250,6 +255,8 @@ class Walk:
         # The entered windows the current path is inside (`_window_entered`): each is a level
         # of the stack as a position is, so `DEPTH_CAP` counts both (R24).
         self._window_levels = 0
+        # The levels the walks this one is started in are inside already (`inside`): one stack.
+        self._outer_levels = 0
         # What a body does to the parameter a value was handed to (`entered_window`), per
         # `(callee, parameter)`: entering one again while it is read is `cycle`. An answer
         # holding a `cycle` is not kept, for `_open`'s reason above.
@@ -317,16 +324,10 @@ class Walk:
 
     def _cut_short(self) -> bool:
         """Count one compute, and say whether the budget or the depth cap ends it. An answer
-        that holds a spent budget is kept by no walk above either."""
+        cut short is kept by no walk above either: one with room to spare would answer it."""
         self.computes += 1
-        if self.computes > WALK_BUDGET:
-            walk: Walk | None = self
-            while walk is not None:
-                walk.cuts += 1
-                walk = walk._asker
-            return True
-        if self._depth() >= DEPTH_CAP:
-            self.cuts += 1
+        if self.computes > WALK_BUDGET or self._depth() >= DEPTH_CAP:
+            self.not_kept()
             return True
         return False
 
@@ -346,7 +347,21 @@ class Walk:
         walk = Walk(self._index, reader, deps=self._deps, shared=shared, asking=asking)
         walk.asker_frames.base = base
         walk._asker = self
+        walk._outer_levels = self._depth() + 1
         return walk
+
+    def not_kept(self, question: tuple[str, int] | None = None) -> None:
+        """What this walk and each walk above it is working out is not kept: the budget is
+        spent, or `question` is met again below the walk that answers it (`answers`). Then it
+        is true inside the question only, and the walks up to that one are all: the answer to
+        the question itself rests on nothing open."""
+        walk: Walk | None = self
+        while walk is not None:
+            walk.cuts += 1
+            if question is not None and walk.answers == question:
+                walk.own_cycles += 1
+                return
+            walk = walk._asker
 
     def at(self, site: Mapping[str, Any], slot: int | str) -> tuple[Reached, ...]:
         """One slot of the site the caller handed in, on the empty path."""
@@ -415,8 +430,9 @@ class Walk:
         return reached, True
 
     def _depth(self) -> int:
-        """How many levels deep the current path is: positions and entered windows (`DEPTH_CAP`)."""
-        return len(self._entered) + self._window_levels
+        """How many levels deep the current path is: positions and entered windows, of
+        this walk and of each it is started in (`DEPTH_CAP`)."""
+        return self._outer_levels + len(self._entered) + self._window_levels
 
     def _rests(self, back: frozenset[Entry], entered: frozenset[Entry]) -> None:
         """A provisional answer taken from `Kept`: the position asking rests on its back edges
