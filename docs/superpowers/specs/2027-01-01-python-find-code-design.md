@@ -19,23 +19,29 @@ code, or its library, is. The code itself says it, in its import lines. Three ca
 
 54 readable topic and queue calls in 23 new projects, names written first by independent readers:
 
-| | names found by main |
+| | names found |
 |---|---|
-| as it is | 11 |
-| folder, library and module corrected by hand on copies | 29 |
+| main | 11 |
+| main, with folder, library and module corrected by hand on copies | 29 |
+| a throwaway trial of this design, on the projects as they are | 29 |
 
-Whole applications, before and after the same correction (trial rules):
+The trial ran from start to end on the 23 projects and on 49 others that the design changes:
 
-| project | before | after |
-|---|---|---|
-| IntelOwl, HTTP endpoints | 0 | 415 |
-| insights-rbac, HTTP endpoints with a path | 100 | 168 |
+- The 23 projects: 987 answers of main, 1,152 of the trial. All 72: about 6,790 and 7,480.
+- Home Assistant: the same 376 rows. 758 s, main 649 s (one run each).
+- IntelOwl: no HTTP endpoint before, 351 after.
+- No correct answer of main was lost. Some became exact: zentral `/<prefix>task_result/...` is now
+  `/api/task_result/...`.
+- Every literal part of each new path is in the source of its project (Django admin paths hold the
+  model name in small letters).
+- Two projects could not be compared: main does not finish emblem and turbinia in 25 minutes.
 
 Some answers of today are WRONG, not only missing: insights-rbac gives the Celery task
 `rbac.api.tasks.cross_account_cleanup`, and the program calls it
-`api.tasks.cross_account_cleanup`. Its internal URLs lose `/_private`.
+`api.tasks.cross_account_cleanup`. This design corrects it. The same project's internal URLs also
+lose `/_private`; that needs the value rules, not this design.
 
-How often, in 101 Python projects (25,364 files; Home Assistant not measured; many were chosen
+How often, in 101 Python projects (25,364 files; Home Assistant not counted; many were chosen
 because they use queues, so this is not a fair sample of all Python):
 
 | cause | projects | size |
@@ -94,14 +100,20 @@ there: the file, and each member that the code takes from it.
   `GraphQLError`. So D does not hold it. The name stays the library's.
 - A file never proves itself: `arango.py` says `from arango import ArangoClient`. That member comes
   from the library, so it does not count.
+- **A folder that is a package (it has `__init__.py`) is normally no import folder.** It counts only
+  where one part of it imports ANOTHER part. Home Assistant's `components/kaleidescape` says
+  `from kaleidescape import ...` and means the library; its own folder has the same name and the
+  same members. The first form of this rule took the folder and would have renamed hundreds of
+  files. The price: socorro's `webapp` (111 imports) stays as it is today.
 - D is the nearest folder above the file that holds the name (Python starts at the folder of the
   program that runs). A file elsewhere in the module may use D only where imports below D proved it
   already: zentral's `ee/server/...` imports `realms...`, which is in `server/`.
 - Where no folder, or more than one, qualifies: the name stays unknown, as today.
 
 **5c. The name of a file starts at its import folder**: `api/tasks`, not `rbac/api/tasks`. That is
-the name the program uses for a task, a settings module or an `include("...")`. Two exceptions keep
-the long name, and then both spellings lead to the same file: the code also imports the file by
+the name the program uses for a task, a settings module or an `include("...")`. Files below a
+package folder keep the long name, as mypy and pytest name them from `__init__.py`. Two exceptions
+keep the long name too, and then both spellings lead to the same file: the code also imports the file by
 its long name; or two files would get the same name (salmon has four `app.py`, each in its own
 folder).
 
@@ -119,8 +131,7 @@ changes. No new fact key, no new catalog word, no library or framework name in t
 ## 6. How it is proved
 
 - Tests first, with invented names: each cause, each rule of 5b and 5c, and each refusal.
-- The 54 calls, same answer keys: main 11 now; the hand-corrected copies gave 29. Each
-  difference from 29 is explained.
+- The 54 calls, same answer keys: 29, as in the trial. Each difference is explained.
 - **Nothing found today may be lost.** Every project here, main against the branch. A row may
   change only its name or its path by 5c, and each such change is checked against the source.
 - New rows: samples from each project are checked against the source. Wrong rows count first.
@@ -129,9 +140,6 @@ changes. No new fact key, no new catalog word, no library or framework name in t
 
 ## 7. What stays open
 
-- Not tested yet: the rule inside Sextant from start to end, the names of 5c, and the one module of
-  5d. Only the finding of folders and libraries was measured, with a script; one example import of
-  each folder was compared with the source. Home Assistant was not measured.
 - 33 imports in the 101 projects name a folder that no other import proves (a Lambda layer, for
   example). They stay unknown, and a note names them.
 - One doubtful hit is known: a test lambda of automated-security-response imports `cfnresponse`,
