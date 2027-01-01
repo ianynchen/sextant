@@ -37,6 +37,9 @@ class LibraryRoot:
     # exactly as they do when that sibling is analysed as a module. `None`, the
     # default, is every published dependency.
     package: str | None = None
+    # Read from Sextant's own copy of the library, as the project has none installed (spec
+    # 2026-12-31): `version` is then the copy's, and the project's own is not known.
+    copied: bool = False
 
     @property
     def unpublished(self) -> bool:

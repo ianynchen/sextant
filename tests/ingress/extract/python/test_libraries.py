@@ -262,9 +262,9 @@ def test_uninstalled_library_has_no_symbols_and_is_reported(tmp_path: Path):
     project = tmp_path / "project"
     _write(
         project / "pyproject.toml",
-        '[project]\nname = "shop"\nversion = "1"\ndependencies = ["fastapi", "httpx"]\n',
+        '[project]\nname = "shop"\nversion = "1"\ndependencies = ["webkit", "httpx"]\n',
     )
-    _write(project / "shop" / "__init__.py", "from fastapi import APIRouter\nr = APIRouter()\n")
+    _write(project / "shop" / "__init__.py", "from webkit import Router\nr = Router()\n")
     environment = project / ".venv"
     _write(environment / "pyvenv.cfg", "home = /usr/bin\n")
     site = environment / "lib" / "python3.12" / "site-packages"
@@ -272,20 +272,20 @@ def test_uninstalled_library_has_no_symbols_and_is_reported(tmp_path: Path):
 
     model = PythonDetector().detect(project)
 
-    assert "fastapi is not installed in the scanned environment" in model.notes
+    assert "webkit is not installed in the scanned environment" in model.notes
     assert not any(note.startswith("httpx") for note in model.notes)
     (module,) = model.modules
     assert [library.coordinate for library in module.dependency_archives] == ["httpx"]
 
     _, tree = _scan(
         tmp_path,
-        {"shop/__init__.py": "from fastapi import APIRouter\nr = APIRouter()\n"},
+        {"shop/__init__.py": "from webkit import Router\nr = Router()\n"},
         module.dependency_archives,
     )
     (call,) = _sites(tree, "shop#<clinit>")
-    assert (call.target.owner, call.target.name) == ("fastapi#", "APIRouter")
-    assert not any(origin == "fastapi" for origin in _library_symbols(tree).values())
-    # `fastapi#`, the owner its import line gives, is in no library the scan holds.
+    assert (call.target.owner, call.target.name) == ("webkit#", "Router")
+    assert not any(origin == "webkit" for origin in _library_symbols(tree).values())
+    # `webkit#`, the owner its import line gives, is in no library the scan holds.
     assert _header_document(tree).type_headers_unlocated >= 1
 
 

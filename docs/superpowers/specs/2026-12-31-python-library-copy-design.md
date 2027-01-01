@@ -58,7 +58,8 @@ and needs less new code.
 
 ## 4. Design
 
-**4a. The copy.** `resources/libraries/` is laid out as a `site-packages` folder: each library's
+**4a. The copy.** `src/sextant_libraries/` (planned as `resources/libraries/`; moved beside the
+package because every check of Sextant's own code walks `src/sextant`) is laid out as a `site-packages` folder: each library's
 folder, and its `*.dist-info` with `METADATA`, `RECORD` and the license. It holds the 18 libraries
 that have a catalog, and the four whose classes they hand out (`starlette`, `werkzeug`, `botocore`,
 `pydantic`). Test, locale and generated protobuf files are left out. A script makes it from a list

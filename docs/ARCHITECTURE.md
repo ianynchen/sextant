@@ -230,6 +230,8 @@ catalogs/          framework YAML and the models it names                    D02
 enrich/            the instructions an enrichment agent is given
 resources.py       finds the files Sextant ships with
 resources/         typeshed and `stubs` (django-stubs, types-boto3 with SQS), for the Python scanner
+../sextant_libraries  a copy of the Python libraries that have a catalog, read where a project
+                   declares one and has it not installed (`scripts/copy_libraries.py`); data
 extractor-jvm/     the Java source of the ASM extractor                      M03
 ```
 

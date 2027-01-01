@@ -566,6 +566,10 @@ in the libraries of the scan, read lazily, each module once:
 - the distributions the module declares and its installed environment holds
   (`ScanRequest.dependency_archives`: the `site-packages` folder, and each distribution's
   `*.dist-info/RECORD` for the import names it installs);
+- a declared distribution that is not installed, and what it requires, from Sextant's own copy
+  (`src/sextant_libraries`, the 22 libraries `libraries.txt` lists; spec 2026-12-31). Its symbols
+  name no version (`pypi flask . `), as the project's is not known; its `origin` is
+  `flask@3.1.3, Sextant's copy`;
 - the standard library, from the pinned typeshed copy Sextant ships
   (`resources/typeshed`, its commit in `COMMIT`; `stdlib/VERSIONS` says which modules the
   environment's Python has);
@@ -603,7 +607,7 @@ arm's return, never both. The module's own files are read whole, every branch.
   `requests.get(…)` is the static call `requests/api#get`. A name the library binds
   differently in branches (a platform test, an `except ImportError` fallback) is the
   closed list of its bindings, as a name of the module is. A declared library that is not
-  installed has no symbols, so the name stays as the import line writes it, and the
+  installed, nor in the copy, has no symbols, so the name stays as the import line writes it, and the
   detector notes `<name> is not installed in the scanned environment`. Where a re-export's
   defining distribution is not installed, the name is the one the library's import gives,
   and the uncovered list says `<module>.<name>: defined in <top>, which is not installed in

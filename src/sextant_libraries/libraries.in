@@ -1,0 +1,23 @@
+# The libraries the copy holds: each one with a catalog, and those whose classes they hand out.
+aiohttp
+aiokafka
+apache-beam
+boto3
+botocore
+celery
+confluent-kafka
+django
+djangorestframework
+fastapi
+flask
+flask-restful
+flask-restx
+google-cloud-pubsub
+httpx
+kafka-python
+pydantic
+pydantic-settings
+requests
+starlette
+urllib3
+werkzeug

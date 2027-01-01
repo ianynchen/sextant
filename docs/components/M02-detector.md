@@ -221,6 +221,10 @@ Python.
   the `site-packages` folder. Where an environment was found, each declared name it does not
   hold is a note, `<name> is not installed in the scanned environment`: that library has no
   symbols (M03 "Libraries").
+  A declared library that Sextant's own copy holds (`resources.libraries_dir`) is not one of
+  those: it is a `LibraryRoot` in the copy (`copied`), with each library it requires that is not
+  installed, no `dependency_versions` entry, and the note `<name> is not installed: read from
+  Sextant's copy of <version>` (spec 2026-12-31).
 - **Opted-in libraries** (`.sextant.yml` `extract_libraries`, D04 §2a): each named
   distribution the module declares and its environment holds is a `library_roots` entry,
   its archive the `site-packages` folder; any other is in `libraries_not_resolved` with its

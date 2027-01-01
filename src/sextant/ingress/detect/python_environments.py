@@ -11,10 +11,16 @@ import hashlib
 import os
 import re
 import sys
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import NamedTuple
 
+from sextant.application.ports.detector import LibraryRoot
 from sextant.ingress.detect.python_build_files import BuildFiles, normalize_name, table_of
+
+# A requirement's own name (`botocore<1.46,>=1.45`), and a requirement only an extra has.
+_REQUIRED_NAME = re.compile(r"[\w.-]+")
+_OF_AN_EXTRA = re.compile(r";.*\bextra\s*==")
 
 ENVIRONMENT_MARKER = "pyvenv.cfg"
 # The folder names `python -m venv`, uv and Poetry give an environment beside the
@@ -41,23 +47,60 @@ class _Environment(NamedTuple):
 
 
 def read_environment(folder: Path) -> _Environment:
-    """The distributions installed in one environment, from each `*.dist-info/METADATA`
-    under `lib/python*/site-packages`. Only the `Name` and `Version` headers are read."""
+    """The distributions installed in one environment: each one under
+    `lib/python*/site-packages`."""
     candidates = sorted((folder / "lib").glob("python*/site-packages"))
     site_packages = candidates[0] if candidates else None
-    installed: dict[str, str] = {}
-    if site_packages is not None:
-        for metadata in sorted(site_packages.glob("*.dist-info/METADATA")):
-            headers: dict[str, str] = {}
-            for line in metadata.read_text(encoding="utf-8", errors="replace").splitlines():
-                if not line.strip():
-                    break
-                key, _, value = line.partition(":")
-                if key in ("Name", "Version") and key not in headers:
-                    headers[key] = value.strip()
-            if "Name" in headers and "Version" in headers:
-                installed.setdefault(normalize_name(headers["Name"]), headers["Version"])
-    return _Environment(folder, site_packages, installed)
+    installed = {} if site_packages is None else _distributions(site_packages)
+    return _Environment(
+        folder, site_packages, {name: one.version for name, one in installed.items()}
+    )
+
+
+class _Distribution(NamedTuple):
+    version: str
+    # The normalized names of what it requires, without what only an extra of it does.
+    requires: tuple[str, ...]
+
+
+def _distributions(site_packages: Path) -> dict[str, _Distribution]:
+    """Each distribution of a `site-packages` folder by its normalized name, from the headers
+    of its `*.dist-info/METADATA`."""
+    found: dict[str, _Distribution] = {}
+    for metadata in sorted(site_packages.glob("*.dist-info/METADATA")):
+        headers: dict[str, str] = {}
+        requires: list[str] = []
+        for line in metadata.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.strip():
+                break
+            key, _, value = line.partition(":")
+            if key in ("Name", "Version") and key not in headers:
+                headers[key] = value.strip()
+            elif key == "Requires-Dist" and not _OF_AN_EXTRA.search(value):
+                required = _REQUIRED_NAME.match(value.strip())
+                requires += [] if required is None else [normalize_name(required.group())]
+        if "Name" in headers and "Version" in headers:
+            name = normalize_name(headers["Name"])
+            found.setdefault(name, _Distribution(headers["Version"], tuple(requires)))
+    return found
+
+
+def copied_libraries(
+    declared: Iterable[str], installed: Collection[str], copy: Path
+) -> tuple[LibraryRoot, ...]:
+    """The libraries of Sextant's copy a module uses and has not installed: each one it
+    declares, and what those require, as a classpath holds a jar's own dependencies."""
+    missing = [name for name in declared if name not in installed]
+    if not missing:
+        return ()
+    held = _distributions(copy)
+    found: dict[str, LibraryRoot] = {}
+    while missing:
+        name = missing.pop(0)
+        if name in held and name not in installed and name not in found:
+            found[name] = LibraryRoot(name, held[name].version, copy, copied=True)
+            missing += held[name].requires
+    return tuple(found.values())
 
 
 def _environment_in(folder: Path) -> Path | None:

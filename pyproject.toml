@@ -50,7 +50,10 @@ sextant = "sextant.cli.app:cli"
 allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sextant"]
+# `sextant_libraries` holds data, not code: the libraries the Python scanner reads where a
+# project does not install them. It is beside the package because every check of Sextant's own
+# code walks `src/sextant`.
+packages = ["src/sextant", "src/sextant_libraries"]
 # The extractor ships inside the distribution (ARCHITECTURE §9): version drift
 # between extractor and loader is a silent correctness fault. Gradle builds it
 # into the package, so it is git-ignored — `artifacts` is what carries an
@@ -75,14 +78,19 @@ src = ["src", "tests"]
 # `src/sextant/resources/typeshed` is a pinned copy of typeshed's type files, and `stubs`
 # beside it of other type packages (`django-stubs`, `types-boto3`), data the Python
 # scanner reads (spec 2026-11-06 §3e). It is not Sextant's code: it is neither
-# formatted, linted nor type-checked here.
-extend-exclude = ["docs", "src/sextant/resources/typeshed", "src/sextant/resources/stubs"]
+# formatted, linted nor type-checked here. Nor is `src/sextant_libraries`.
+extend-exclude = [
+  "docs",
+  "src/sextant/resources/typeshed",
+  "src/sextant/resources/stubs",
+  "src/sextant_libraries",
+]
 
 [tool.mypy]
 strict = true
 files = ["src"]
 # The typeshed copy (see `[tool.ruff]`): data, not Sextant's code.
-exclude = ["^src/sextant/resources/(typeshed|stubs)/"]
+exclude = ["^src/sextant/resources/(typeshed|stubs)/", "^src/sextant_libraries/"]
 
 [[tool.mypy.overrides]]
 module = "yaml"
