@@ -296,7 +296,9 @@ types a direct read of the parameter. **A written return answers before the body
 `X` (`narrowed`, R21). The body is read where the callee itself writes no class, where it writes a
 `Callable` or a `Protocol`, and, in a second walk of the site, in the place of a class that does
 not have the called name (`receiver_paths.paths`). A type variable of the class that nothing fills
-is its limit, on the method's own object only (`TypeReads.mapped`, `at_limits`). Where the body is
+is its limit, on the method's own object only (`TypeReads.mapped`) and for a parameter the method
+itself reads, never for one handed up to a shared constructor (`Bindings.at_limit`). A region that
+needs more than the whole `WALK_BUDGET` is worked out once and its cut answer kept. Where the body is
 read, a written return replaces every path it leaves with
 no type, `external` (OI-222's object from outside) included, and holds through a decorator
 whose written signature, its type variables filled by the function it takes, gives a callable

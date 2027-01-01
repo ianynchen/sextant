@@ -34,6 +34,8 @@ here would restate those documents rather than add anything.
   `make().go()`, goes to `Base.go` and to each class below `Base` that writes its own `go`, no more to `Sub.go` alone. The
   body is read where no class is written or where the written one does not have the method. A type variable that nothing
   fills is its limit (`class Box[T: Item]`, `TypeVar("T", bound=Item)`; fact schema 36): every module is read again once.
+- **A very large region of values is worked out once**, not once for each call that reads it: Home Assistant takes
+  about a third less time.
 
 ### Added
 
