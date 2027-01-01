@@ -1,6 +1,6 @@
 # Python: what the code imports says where the code and its libraries are
 
-Date: 2027-01-01. State: PROPOSED. The user agreed to the order on 2027-01-01 (find the code
+Date: 2027-01-01. State: APPROVED (user, 2027-01-01, after the trial). The user agreed to the order on 2027-01-01 (find the code
 first, then the value rules; correct and complete first, speed and memory later).
 
 ## 1. Goal

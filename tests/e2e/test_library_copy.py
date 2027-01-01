@@ -1,9 +1,12 @@
 """The program in `fixtures/library-copy` declares 18 libraries and has none installed: every
-endpoint of it is found from Sextant's copy of them (spec 2026-12-31), as with an installation."""
+endpoint of it is found from Sextant's copy of them (spec 2026-12-31), as with an installation, and
+also where the program declares none and only imports them (spec 2027-01-01)."""
 
 import shutil
 from collections import Counter
 from pathlib import Path
+
+import pytest
 
 from fixture_python import FIXTURES
 from sextant import api
@@ -30,9 +33,12 @@ EXPECTED = {
 }
 
 
-def test_each_library_is_read_where_none_is_installed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("declared", [True, False])
+def test_each_library_is_read_where_none_is_installed(tmp_path: Path, declared: bool) -> None:
     project = tmp_path / "library-copy"
     shutil.copytree(FIXTURES / "library-copy", project, ignore=shutil.ignore_patterns(".*"))
+    if not declared:
+        (project / "pyproject.toml").write_text('[project]\nname = "app"\nversion = "1"\n')
 
     api.analyze(project, options=api.AnalyzeOptions(workspace_dir=tmp_path / "workspace"))
 

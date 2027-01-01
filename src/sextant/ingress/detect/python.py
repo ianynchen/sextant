@@ -4,12 +4,13 @@ It is the sibling of `MavenDetector` and `GradleDetector` for Python build files
 design §3e). `python_build_files.py` reads what one folder's build files declare;
 `python_environments.py` finds the environment a module's libraries are installed in.
 
-**What it reads.** Build files only (M02): `pyproject.toml` and `Pipfile` with
+**What it reads.** Build files (M02): `pyproject.toml` and `Pipfile` with
 `tomllib`, `setup.cfg` with `configparser`, `requirements*.txt` as lines, and the
-`METADATA` file of each installed distribution. It never imports, runs or parses
-scanned code. A `setup.py` is a program, so only its NAME is evidence. The one read of
-a `.py` file is a plain text search for a `sys.path` change, in the files beside a
-build file, and the result is a note.
+`METADATA` file of each installed distribution. It never imports or runs
+scanned code. A `setup.py` is a program, so only its NAME is evidence. A `.py` file is read
+for two things: its import lines, which say the module uses a library that no build file
+declares (`python_imports.py`, spec 2027-01-01), and a plain text search for a `sys.path`
+change, in the files beside a build file, whose result is a note.
 
 **Where it looks.** Python build files can be at any depth, so the whole tree is
 walked once. Dependency folders (`node_modules`), version control (`.git`), Sextant's
@@ -64,10 +65,13 @@ from sextant.ingress.detect.python_environments import (
     ENVIRONMENT_MARKER,
     copied_libraries,
     environment_of,
+    held_libraries,
     read_environment,
 )
+from sextant.ingress.detect.python_imports import imported_libraries
 from sextant.ingress.detect.sextant_config import read_python_extract_libraries
 from sextant.ingress.extract.python.library_files import record_files
+from sextant.ingress.extract.python.pytest_collection import PytestCollection
 from sextant.resources import libraries_dir
 
 _PACKAGE_MARKER = "__init__.py"
@@ -173,11 +177,50 @@ def _sys_path_notes(root: Path, folder: Path, files: list[str]) -> list[str]:
     return notes
 
 
+def _runtime_files(files: list[Path], import_roots: tuple[Path, ...], top: Path) -> list[Path]:
+    """The `files` under an import root that are not test code, by the scanner's own rule."""
+    found = []
+    for root in import_roots:
+        tests = PytestCollection.of(root, top)
+        found += [file for file in files if file.is_relative_to(root) and not tests.holds(file)]
+    return found
+
+
+def _libraries_from_copy(
+    declared: dict[str, frozenset[str]],
+    installed: dict[str, str],
+    copy: Path,
+    files: list[Path],
+    import_roots: tuple[Path, ...],
+    top: Path,
+) -> tuple[tuple[LibraryRoot, ...], list[str]]:
+    """The libraries of Sextant's copy a module uses and has not installed, and a note for each
+    one it asks for itself: it declares it, or `files` import it and something outside the
+    repository supplies it (spec 2027-01-01 §5a)."""
+    copied = copied_libraries(declared, installed, copy)
+    known = {*declared, *installed, *(library.coordinate for library in copied)}
+    others = [library for library in held_libraries(copy) if library.coordinate not in known]
+    imported = imported_libraries(files, import_roots, others)
+    if imported:
+        asked = {**declared, **dict.fromkeys(imported, frozenset[str]())}
+        copied = copied_libraries(asked, installed, copy)
+    notes = []
+    for library in copied:
+        said = f"read from Sextant's copy of {library.version}"
+        if library.coordinate in declared:
+            notes.append(f"{library.coordinate} is not installed: {said}")
+        elif library.coordinate in imported:
+            file, line = imported[library.coordinate]
+            where = f"{file.relative_to(top).as_posix()}:{line}"
+            notes.append(f"{library.coordinate} is not declared, but {where} imports it: {said}")
+    return copied, notes
+
+
 class PythonDetector:
     """Reads Python build files (Python design §3e). `accepts()` reads only file names,
-    at any depth; `detect()` reads build files and installed `METADATA`, nothing else.
-    `allow_resolve` does nothing: nothing is ever downloaded. A declared library that is not
-    installed is read from `copy`, Sextant's own (`resources.libraries_dir`)."""
+    at any depth; `detect()` reads build files, installed `METADATA` and import lines.
+    `allow_resolve` does nothing: nothing is ever downloaded. A library that is declared or
+    imported and not installed is read from `copy`, Sextant's own (`resources.libraries_dir`)."""
 
     def __init__(self, copy: Path | None = None) -> None:
         self._copy = copy
@@ -252,7 +295,7 @@ class PythonDetector:
         models = []
         for folder in sorted(modules):
             model, module_notes = self._module_of(
-                path, build_files[folder], kinds[folder], modules, has_python, workspaces
+                path, build_files[folder], kinds[folder], modules, listing, workspaces
             )
             models.append(model)
             notes.extend(module_notes)
@@ -342,7 +385,7 @@ class PythonDetector:
         files: BuildFiles,
         kind: str,
         modules: set[Path],
-        has_python: set[Path],
+        listing: dict[Path, list[str]],
         workspaces: dict[Path, set[Path]],
     ) -> tuple[ModuleModel, list[str]]:
         """The module whose build files are `files`, and the notes about it."""
@@ -368,7 +411,16 @@ class PythonDetector:
             version = identity.version or installed.get(identity.name, NOT_APPLICABLE)
 
         # Observed over the module's whole tree, less the modules below it.
-        own_python = PythonDetector._owns_code(folder, modules, has_python)
+        own_files = [
+            inner / name
+            for inner, names in listing.items()
+            if PythonDetector._nearest(inner, modules) == folder
+            for name in names
+            if name.endswith(".py")
+        ]
+        import_roots = files.import_roots(
+            {inner for inner, names in listing.items() if any(n.endswith(".py") for n in names)}
+        )
         dependencies = files.dependencies()
         # Every distribution of the environment is one of the module's libraries, as every entry
         # of a classpath is, whoever brought it. The declared ones come first: in a folder
@@ -376,7 +428,15 @@ class PythonDetector:
         present = {name: found for name, found in installed.items() if name != identity.name}
         in_order = sorted(present, key=lambda name: (name not in dependencies, name))
         versions = {name: present[name] for name in sorted(present)}
-        copied = copied_libraries(dependencies, installed, self._copy or libraries_dir())
+        copied, copy_notes = _libraries_from_copy(
+            dependencies,
+            installed,
+            self._copy or libraries_dir(),
+            _runtime_files(own_files, import_roots, root),
+            import_roots,
+            root,
+        )
+        notes.extend(copy_notes)
         from_copy = {library.coordinate: library.version for library in copied}
         libraries = tuple(sorted({*dependencies, *present, *from_copy}))
         if environment is not None:
@@ -387,11 +447,6 @@ class PythonDetector:
                 for name in dependencies
                 if name not in installed and name not in from_copy
             )
-        notes.extend(
-            f"{name} is not installed: read from Sextant's copy of {version_held}"
-            for name, version_held in from_copy.items()
-            if name in dependencies
-        )
         site_packages = environment.site_packages if environment is not None else None
         archives = (
             tuple(
@@ -404,7 +459,6 @@ class PythonDetector:
         library_roots, libraries_not_resolved = PythonDetector._library_roots(
             folder, libraries, versions, site_packages
         )
-        import_roots = files.import_roots(has_python)
         entry_points, unread = files.entry_points()
         notes.extend(f"{module_id}: {reason}" for reason in unread)
         model = ModuleModel(
@@ -413,7 +467,7 @@ class PythonDetector:
             version=version,
             root=folder,
             kind=kind,
-            languages=frozenset({"python"}) if own_python else frozenset(),
+            languages=frozenset({"python"}) if own_files else frozenset(),
             source_roots=import_roots,
             # Python runs from source: the import roots are what the scanner reads.
             output_dirs=import_roots,

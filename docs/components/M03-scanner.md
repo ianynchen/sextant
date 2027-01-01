@@ -566,7 +566,8 @@ in the libraries of the scan, read lazily, each module once:
 - every distribution the module's installed environment holds, declared or not
   (`ScanRequest.dependency_archives`: the `site-packages` folder, and each distribution's
   `*.dist-info/RECORD` for the import names it installs);
-- a declared distribution that is not installed, and what it requires, from Sextant's own copy
+- a distribution that is declared, or that the module imports, and is not installed, and what it
+  requires, from Sextant's own copy
   (`src/sextant_libraries`, the 22 libraries `libraries.txt` lists; spec 2026-12-31). Its symbols
   name no version (`pypi flask . `), as the project's is not known; its `origin` is
   `flask@3.1.3, Sextant's copy`;
@@ -612,7 +613,7 @@ arm's return, never both. The module's own files are read whole, every branch.
   defining distribution is not installed, the name is the one the library's import gives,
   and the uncovered list says `<module>.<name>: defined in <top>, which is not installed in
   the scanned environment`. A name the module imports from a distribution that is
-  neither declared nor installed is not read.
+  neither declared, nor installed, nor in the copy is not read.
 - **A library call's result has the class its signature returns.** The overload is the
   first one the argument types match, as a type checker chooses. A literal is checked
   against the written type, an alias read through to what it names (`OpenTextMode` to its

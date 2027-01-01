@@ -226,6 +226,12 @@ Python.
   those: it is a `LibraryRoot` in the copy (`copied`), with each library it requires that is not
   installed (for an extra the build file asks for too: `fastapi[all]` brings `httpx`), no `dependency_versions` entry, and the note `<name> is not installed: read from
   Sextant's copy of <version>` (spec 2026-12-31).
+  A library of the copy that no build file declares and no environment holds is read from it too
+  where a file of the module that is not test code imports it, and it is then one of
+  `dependency_coordinates`. The note names the evidence: `<name> is not declared, but
+  <file>:<line> imports it: read from Sextant's copy of <version>`. The import must name a
+  module FILE of the library (`google/` is shared by several and names none), and a name at the
+  module's own import root is the module's (`python_imports.py`, spec 2027-01-01 §5a).
 - **Opted-in libraries** (`.sextant.yml` `extract_libraries`, D04 §2a): each named
   distribution the module's environment holds is a `library_roots` entry,
   its archive the `site-packages` folder; any other is in `libraries_not_resolved` with its
@@ -479,7 +485,9 @@ empty tuple, never a guess.
 
 ## What it must not do
 
-- **No reading code.** Not source, not bytecode. It reads build files and lists files.
+- **No reading code.** Not source, not bytecode. It reads build files and lists files. Python has
+  one exception: the import lines of a module say which undeclared libraries it uses, and the
+  catalogs are chosen by that list before the scanner runs.
 - **No network by default.** The build tool runs offline; dependency download happens only
   under `--allow-resolve`, and the use of that flag is recorded. If the build has not been
   run, that is a reported failure naming the fix, never a silent download.
