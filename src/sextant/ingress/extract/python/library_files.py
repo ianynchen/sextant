@@ -94,17 +94,13 @@ class LibraryFiles:
         }
         self._installed: dict[str, LibraryRoot] = {}
         self._copied: dict[str, Provider] = {}
-        self._libraries = frozenset(archives)
+        self._libraries = tuple(archives)
         for library in archives:
             for top in top_level_names(library):
                 if library.copied:
                     self._copied.setdefault(top, _provided(library))
                 else:
                     self._installed.setdefault(top, library)
-        self.declared = frozenset(self._installed) | frozenset(self._copied)
-        # Every other distribution of the environment, by import name: read only where a
-        # re-export of a declared one leads, and listed on first need.
-        self._others: dict[str, LibraryRoot] | None = None
         self._providers: dict[str, Provider | None] = {}
         self._type_providers: dict[tuple[str, Provider], list[Provider]] = {}
         self._sources: dict[str, Source | None] = {}
@@ -114,7 +110,7 @@ class LibraryFiles:
 
     @property
     def identity(self) -> str:
-        """What the header read reads: the declared distributions and their versions, the
+        """What the header read reads: the distributions given and their versions, the
         environment's Python, the typeshed commit and each type package beside it, one per
         line."""
         lines = [f"typeshed {self._commit}", f"python {self.python[0]}.{self.python[1]}"]
@@ -130,14 +126,14 @@ class LibraryFiles:
     @property
     def fingerprint(self) -> str:
         """Everything a library answer of this scan can be read from, as one digest, for a
-        later scan to compare (OI-325): `identity`'s lines, each declared distribution's
-        folder, and every distribution of the environment, and of the copy where it is read, by its `*.dist-info` folder
-        and the bytes of its `RECORD`, which lists each installed file with its hash. All of
-        them, not only the declared ones: a re-export leads into any installed distribution
-        (`_other_distributions`)."""
+        later scan to compare (OI-325): `identity`'s lines, each distribution's folder, and
+        every distribution of the environment, and of the copy where it is read, by its
+        `*.dist-info` folder and the bytes of its `RECORD`, which lists each installed file
+        with its hash."""
         digest = hashlib.sha256(self.identity.encode())
         digest.update(f"\npython release {self.release}".encode())
-        for library in sorted(self._libraries, key=lambda one: one.coordinate):
+        # In the order given: the first one names a folder that two share.
+        for library in self._libraries:
             digest.update(f"\n{library.coordinate} {library.archive}".encode())
         sites = {library.archive for library in self._libraries if library.copied}
         sites |= {self._site} if self._site else set()
@@ -247,8 +243,6 @@ class LibraryFiles:
             )
         elif top in self._installed:
             provider = _provided(self._installed[top])
-        elif (other := self._other_distributions().get(top)) is not None:
-            provider = _provided(other)
         elif top in self._copied:
             provider = self._copied[top]
         else:
@@ -291,21 +285,6 @@ class LibraryFiles:
         found.append(provider)
         self._type_providers[top, provider] = found
         return found
-
-    def _other_distributions(self) -> dict[str, LibraryRoot]:
-        """Every distribution of the environment the module does not declare, by import
-        name, from each `*.dist-info` (`METADATA`'s name and version, `RECORD`'s files)."""
-        if self._others is None:
-            self._others = {}
-            for info in sorted(self._site.glob("*.dist-info")) if self._site else []:
-                name, version = _name_and_version(info)
-                if name is None or version is None:
-                    continue
-                library = LibraryRoot(coordinate=name, version=version, archive=info.parent)
-                for top in top_level_names(library):
-                    if top not in self._installed:
-                        self._others.setdefault(top, library)
-        return self._others
 
 
 def _provided(library: LibraryRoot) -> Provider:

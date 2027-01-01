@@ -345,7 +345,7 @@ class LibraryHeaders:
         """The type `symbol` as its module's `symbol` facts would say, read without them:
         a module is a module; a class one class statement of the file holds is read from
         that statement, its bases looked up as `file_facts` looks them up (a library's own
-        file, so any installed distribution, recording no note); a name no class statement
+        file, so recording no note); a name no class statement
         holds is no type. Anything else is the whole module's question."""
         source = table.source
         prefix = _prefix(source.provider)
@@ -359,15 +359,10 @@ class LibraryHeaders:
         chain = chains.get(target.member)
         if chain is None:
             return WHOLE_MODULE if target.member.rpartition(".")[2] in named else None
-        recording, self._core.recording = self._core.recording, False
-        inside, self._core.inside = self._core.inside, True
-        try:
+        with reading_inside(self._core):
             kind, written, parents_unread = class_header(
                 chain, source.module, self._core.scope(table), is_package=source.is_package
             )
-        finally:
-            self._core.recording = recording
-            self._core.inside = inside
         return _Declared(
             prefix + symbol,
             kind,
@@ -570,13 +565,8 @@ class LibraryHeaders:
             context = FileContext(
                 module, source.is_package, self._core.index, _prefix(source.provider), ""
             )
-            recording, self._core.recording = self._core.recording, False
-            inside, self._core.inside = self._core.inside, True
-            try:
+            with reading_inside(self._core):
                 read = file_facts(table.tree, context, 1)
-            finally:
-                self._core.recording = recording
-                self._core.inside = inside
             self._symbols[module] = {
                 bare_descriptor(fact.symbol): fact
                 for fact in read.facts

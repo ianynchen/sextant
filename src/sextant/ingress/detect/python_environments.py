@@ -11,16 +11,21 @@ import hashlib
 import os
 import re
 import sys
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
 from sextant.application.ports.detector import LibraryRoot
-from sextant.ingress.detect.python_build_files import BuildFiles, normalize_name, table_of
+from sextant.ingress.detect.python_build_files import (
+    BuildFiles,
+    Requirement,
+    normalize_name,
+    requirement,
+    table_of,
+)
 
-# A requirement's own name (`botocore<1.46,>=1.45`), and a requirement only an extra has.
-_REQUIRED_NAME = re.compile(r"[\w.-]+")
-_OF_AN_EXTRA = re.compile(r";.*\bextra\s*==")
+# Each extra a requirement's marker names: it is required only where one of them is asked for.
+_OF_AN_EXTRA = re.compile(r"""\bextra\s*==\s*["']([^"']+)""")
 
 ENVIRONMENT_MARKER = "pyvenv.cfg"
 # The folder names `python -m venv`, uv and Poetry give an environment beside the
@@ -59,8 +64,8 @@ def read_environment(folder: Path) -> _Environment:
 
 class _Distribution(NamedTuple):
     version: str
-    # The normalized names of what it requires, without what only an extra of it does.
-    requires: tuple[str, ...]
+    # What it requires, each with the extras of it that do; none where it always does.
+    requires: tuple[tuple[Requirement, frozenset[str]], ...]
 
 
 def _distributions(site_packages: Path) -> dict[str, _Distribution]:
@@ -69,16 +74,16 @@ def _distributions(site_packages: Path) -> dict[str, _Distribution]:
     found: dict[str, _Distribution] = {}
     for metadata in sorted(site_packages.glob("*.dist-info/METADATA")):
         headers: dict[str, str] = {}
-        requires: list[str] = []
+        requires: list[tuple[Requirement, frozenset[str]]] = []
         for line in metadata.read_text(encoding="utf-8", errors="replace").splitlines():
             if not line.strip():
                 break
             key, _, value = line.partition(":")
             if key in ("Name", "Version") and key not in headers:
                 headers[key] = value.strip()
-            elif key == "Requires-Dist" and not _OF_AN_EXTRA.search(value):
-                required = _REQUIRED_NAME.match(value.strip())
-                requires += [] if required is None else [normalize_name(required.group())]
+            elif key == "Requires-Dist" and (required := requirement(value)) is not None:
+                asking = frozenset(normalize_name(one) for one in _OF_AN_EXTRA.findall(value))
+                requires.append((required, asking))
         if "Name" in headers and "Version" in headers:
             name = normalize_name(headers["Name"])
             found.setdefault(name, _Distribution(headers["Version"], tuple(requires)))
@@ -86,20 +91,23 @@ def _distributions(site_packages: Path) -> dict[str, _Distribution]:
 
 
 def copied_libraries(
-    declared: Iterable[str], installed: Collection[str], copy: Path
+    declared: Mapping[str, frozenset[str]], installed: Collection[str], copy: Path
 ) -> tuple[LibraryRoot, ...]:
     """The libraries of Sextant's copy a module uses and has not installed: each one it
-    declares, and what those require, as a classpath holds a jar's own dependencies."""
-    missing = [name for name in declared if name not in installed]
+    declares (with the extras it asks for), and what those require, as a classpath holds a
+    jar's own dependencies."""
+    missing: list[Requirement] = [one for one in declared.items() if one[0] not in installed]
     if not missing:
         return ()
     held = _distributions(copy)
     found: dict[str, LibraryRoot] = {}
+    seen: set[Requirement] = set()
     while missing:
-        name = missing.pop(0)
-        if name in held and name not in installed and name not in found:
+        name, extras = asked = missing.pop(0)
+        if name in held and name not in installed and asked not in seen:
+            seen.add(asked)
             found[name] = LibraryRoot(name, held[name].version, copy, copied=True)
-            missing += held[name].requires
+            missing += [one for one, of in held[name].requires if not of or of & extras]
     return tuple(found.values())
 
 

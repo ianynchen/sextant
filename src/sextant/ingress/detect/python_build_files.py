@@ -21,7 +21,7 @@ import configparser
 import os
 import re
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -32,10 +32,10 @@ PIPFILE = "Pipfile"
 
 REQUIREMENTS = re.compile(r"requirements.*\.txt")
 
-# A requirement's distribution name (PEP 508): the name, then extras, a version, a
-# marker, a URL (`name @ url`) or nothing. A line that starts with an option (`-r`,
+# A requirement's distribution name and extras (PEP 508): the name, then extras, a version,
+# a marker, a URL (`name @ url`) or nothing. A line that starts with an option (`-r`,
 # `-e`) or a bare URL (`git+https://...`) names no distribution here.
-_REQUIREMENT_NAME = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?=$|[\[<>=!~;@ ,(])")
+_REQUIREMENT = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?=$|[\[<>=!~;@ ,(])(?:\[([^\]]*)\])?")
 
 _POETRY_SETTINGS = "poetry.toml"
 _ENTRY_POINT_NOT_STRING = "entry point not read, the target is not a string: "
@@ -92,11 +92,32 @@ def _read_cfg(path: Path) -> configparser.RawConfigParser:
     return parser
 
 
-def _requirement_name(line: str) -> str | None:
-    """The normalized distribution name a requirement line declares, or None. A comment
-    line or an option line does not start with a letter or digit, so it names nothing."""
-    found = _REQUIREMENT_NAME.match(line.strip())
-    return normalize_name(found.group(1)) if found else None
+# A distribution's normalized name, and the normalized names of the extras asked of it.
+Requirement = tuple[str, frozenset[str]]
+
+
+def requirement(line: str) -> Requirement | None:
+    """The distribution and its extras a requirement line declares (`fastapi[all]>=0.1`), or
+    None. A comment line or an option line does not start with a letter or digit, so it
+    names nothing."""
+    found = _REQUIREMENT.match(line.strip())
+    if found is None:
+        return None
+    return normalize_name(found.group(1)), _extras((found.group(2) or "").split(","))
+
+
+def _extras(names: Iterable[str]) -> frozenset[str]:
+    return frozenset(normalize_name(name.strip()) for name in names if name.strip())
+
+
+def _table_requirements(table: dict[str, Any]) -> Iterator[Requirement]:
+    """What a table of names and versions declares (Poetry's, a `Pipfile`'s). A list holds one
+    declaration for each Python or platform."""
+    for name, value in table.items():
+        for one in value if isinstance(value, list) else [value]:
+            extras = one.get("extras") if isinstance(one, dict) else None
+            listed = extras if isinstance(extras, list) else []
+            yield normalize_name(name), _extras(str(extra) for extra in listed)
 
 
 def _cfg_lines(value: str) -> list[str]:
@@ -187,39 +208,38 @@ class BuildFiles:
             )
         return _Identity(None, None)
 
-    def dependencies(self) -> tuple[str, ...]:
+    def dependencies(self) -> dict[str, frozenset[str]]:
         """Every distribution name this folder's build files declare, normalized and
-        sorted: `[project] dependencies`, Poetry's dependency table (less `python`),
-        `setup.cfg install_requires`, each `requirements*.txt`, `Pipfile [packages]`, and every
-        group of `[dependency-groups]` (PEP 735); an `include-group` entry adds nothing, since
-        every group is read."""
-        names: set[str | None] = set()
-        names.update(self._group_requirements())
-        names.update(_requirement_name(str(line)) for line in self.project.get("dependencies", []))
-        names.update(
-            normalize_name(key)
-            for key in table_of(self.poetry, "dependencies")
-            if key.lower() != "python"
-        )
+        sorted, with every extra asked of it: `[project] dependencies`, Poetry's dependency
+        table (less `python`), `setup.cfg install_requires`, each `requirements*.txt`,
+        `Pipfile [packages]`, and every group of `[dependency-groups]` (PEP 735); an
+        `include-group` entry adds nothing, since every group is read."""
+        declared: list[Requirement | None] = [*self._group_requirements()]
+        declared += [requirement(str(line)) for line in self.project.get("dependencies", [])]
+        poetry = table_of(self.poetry, "dependencies")
+        declared += _table_requirements({k: v for k, v in poetry.items() if k.lower() != "python"})
         if self.setup_cfg is not None:
             install_requires = self.setup_cfg.get("options", "install_requires", fallback="")
-            names.update(_requirement_name(line) for line in _cfg_lines(install_requires))
+            declared += [requirement(line) for line in _cfg_lines(install_requires)]
         for name in self.files:
             if REQUIREMENTS.fullmatch(name):
                 text = (self.folder / name).read_text(encoding="utf-8", errors="replace")
-                names.update(_requirement_name(line) for line in text.splitlines())
-        names.update(normalize_name(key) for key in table_of(self.pipfile, "packages"))
-        return tuple(sorted(name for name in names if name))
+                declared += [requirement(line) for line in text.splitlines()]
+        declared += _table_requirements(table_of(self.pipfile, "packages"))
+        extras: dict[str, frozenset[str]] = {}
+        for name, asked in filter(None, declared):
+            extras[name] = extras.get(name, frozenset()) | asked
+        return dict(sorted(extras.items()))
 
-    def _group_requirements(self) -> Iterator[str | None]:
-        """The name each requirement string of `[dependency-groups]` declares, in every group
+    def _group_requirements(self) -> Iterator[Requirement | None]:
+        """What each requirement string of `[dependency-groups]` declares, in every group
         (a dependency in any group means the code path can exist). An `include-group` table
         adds nothing: the group it names is read in its own right, so a cycle, a missing group
         or a spelling that differs by case or `-`/`_`/`.` cannot change the result. Any other
         entry is ignored."""
         for entries in table_of(self.pyproject, "dependency-groups").values():
             if isinstance(entries, list):
-                yield from (_requirement_name(e) for e in entries if isinstance(e, str))
+                yield from (requirement(e) for e in entries if isinstance(e, str))
 
     def entry_points(self) -> tuple[dict[str, str], list[str]]:
         """Each program this folder's build files declare, with its target as written

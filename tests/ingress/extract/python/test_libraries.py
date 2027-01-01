@@ -631,9 +631,9 @@ def test_a_name_a_library_binds_in_several_branches_is_a_closed_list(tmp_path: P
     )
 
 
-def test_a_reexport_is_followed_into_an_installed_distribution_not_declared(tmp_path: Path):
+def test_a_reexport_is_followed_into_another_installed_distribution(tmp_path: Path):
     """`fapi.Request` is `starlite.requests.Request`: starlite is installed (fapi needs
-    it) but not declared, and the chain is followed into it. Where the defining
+    it), and the chain is followed into it. Where the defining
     distribution is not installed, the name is the one the library's import gives, and
     the scan says the definition is not read."""
     site = tmp_path / "site"
@@ -649,7 +649,7 @@ def test_a_reexport_is_followed_into_an_installed_distribution_not_declared(tmp_
             ),
         },
     )
-    _install(
+    starlite = _install(
         site,
         "starlite",
         "1.0",
@@ -663,7 +663,7 @@ def test_a_reexport_is_followed_into_an_installed_distribution_not_declared(tmp_
     report, tree = _scan(
         tmp_path,
         {"app/w.py": "from fapi import Request, Thing\ndef h(r: Request, t: Thing): ...\n"},
-        (fapi,),
+        (fapi, starlite),
     )
 
     (handler,) = [
@@ -685,7 +685,7 @@ def test_a_reexport_is_followed_into_an_installed_distribution_not_declared(tmp_
 
 
 def test_a_library_asked_first_for_a_second_name_still_reads_what_it_imports(tmp_path: Path):
-    """`Item`'s parent comes from a distribution the project does not declare. The first question
+    """`Item`'s parent comes from another distribution. The first question
     is whether `Item` is a second name for a type: the names of its file are bound then, and the
     parent is still read, so the class `Item` inherits `size` from is known."""
     site = tmp_path / "site"
@@ -698,7 +698,7 @@ def test_a_library_asked_first_for_a_second_name_still_reads_what_it_imports(tmp
             "shelf/__init__.py": ("from mixins import Sized\nclass Item(Sized): ...\nBox = Item\n"),
         },
     )
-    _install(
+    mixins = _install(
         site,
         "mixins",
         "1.0",
@@ -708,7 +708,7 @@ def test_a_library_asked_first_for_a_second_name_still_reads_what_it_imports(tmp
             "mixins/sized.py": "class Sized:\n    size: int\n",
         },
     )
-    libraries = Libraries((shelf,), typeshed_dir())
+    libraries = Libraries((shelf, mixins), typeshed_dir())
 
     second = libraries.alias(Target("shelf", "Box"))
 

@@ -15,7 +15,6 @@ from sextant.ingress.extract.python.typing_rules import TypeScope
 class LibraryCore(Protocol):
     """What the library collaborators ask of the one `Libraries` object."""
 
-    inside: bool
     recording: bool
     index: ModuleIndex
     hierarchy: Hierarchy
@@ -39,12 +38,10 @@ class LibraryCore(Protocol):
 
 @contextmanager
 def reading_inside(core: LibraryCore) -> Iterator[None]:
-    """Reads a library's own text: its names may lead into any installed distribution, and one
-    that is not installed is no note of the scanned code."""
+    """Reads a library's own text: a name of it that leads to a distribution that is not
+    installed is no note of the scanned code."""
     recording, core.recording = core.recording, False
-    inside, core.inside = core.inside, True
     try:
         yield
     finally:
         core.recording = recording
-        core.inside = inside

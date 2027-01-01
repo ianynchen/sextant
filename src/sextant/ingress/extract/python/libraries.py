@@ -82,9 +82,6 @@ class Libraries:
         self._given = (archives, typeshed, environment, table_cap)
         # Where a name the scan follows is defined in a distribution that is not installed.
         self.notes: list[str] = []
-        # Set while a library's own file is read: its names may lead into any installed
-        # distribution, where a name of the scanned module starts only from a declared one.
-        self.inside = False
         # Past `table_cap` entries the least recently asked module is dropped and re-parsed
         # on its next ask; the other caches are not bounded.
         self._table_cap = table_cap
@@ -125,9 +122,6 @@ class Libraries:
     # -- the scanner's questions (`name_sources.LibraryNames`) ------------------------------
 
     def member(self, target: Target, name: str) -> tuple[Target, ...] | None:
-        top = target.module.partition("/")[0]
-        if not self.inside and top not in self._files.declared and top not in self._files.stdlib:
-            return None
         if target.member is None:
             submodule = f"{target.module}/{name}" if target.module else name
             # The package's attribute after its `__init__` ran is the name (Python's import
@@ -232,12 +226,8 @@ class Libraries:
         table = None if target is None or target.member is None else self.table(target.module)
         node = None if table is None or target is None else class_node(table, target)
         if table is not None and node is not None:
-            inside, self.inside = self.inside, True
-            try:
-                body = list(statements_of(node.body, table.versions))
-                self._shapes[symbol] = class_shape(node, self.scope(table), body)
-            finally:
-                self.inside = inside
+            body = list(statements_of(node.body, table.versions))
+            self._shapes[symbol] = class_shape(node, self.scope(table), body)
         return self._shapes[symbol]
 
     def headers(
@@ -268,9 +258,6 @@ class Libraries:
         return values[0], self.scope(table)
 
     def alias(self, target: Target) -> Alias | None:
-        top = target.module.partition("/")[0]
-        if not self.inside and top not in self._files.declared and top not in self._files.stdlib:
-            return None
         if target not in self._aliases:
             # None while it is read: an alias that names itself keeps its name.
             self._aliases[target] = None
@@ -283,11 +270,7 @@ class Libraries:
         bound = None if scope is None else scope.names.get(str(target.member))
         if scope is None or bound is None or len(bound.targets) != 1:
             return None
-        inside, self.inside = self.inside, True
-        try:
-            named = alias_type(bound.targets[0], scope)
-        finally:
-            self.inside = inside
+        named = alias_type(bound.targets[0], scope)
         if (
             named is not None
             and named.typed.symbol != UNION
@@ -371,15 +354,9 @@ class Libraries:
     def scope(self, table: Table) -> TypeScope:
         if table.scope is None:
             source = table.source
-            # The names are bound once, whoever asks first: they may lead into any installed
-            # distribution.
-            inside, self.inside = self.inside, True
-            try:
-                names: dict[str, Binding] = bind_names(
-                    table.tree.body, source.module, is_package=source.is_package, index=self.index
-                )
-            finally:
-                self.inside = inside
+            names: dict[str, Binding] = bind_names(
+                table.tree.body, source.module, is_package=source.is_package, index=self.index
+            )
             table.scope = TypeScope(names=names, here=source.module, index=self.index)
         return table.scope
 

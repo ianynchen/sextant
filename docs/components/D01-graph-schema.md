@@ -1757,7 +1757,7 @@ no document field names are added to it, because a fact can depend on them:
   kept only where every answer is the same. The other files' CONTENT is never read, and
   editing a file 331 others import changed no fact but its own (measured).
 - **The libraries and the Python**: the typeshed commit, the environment's Python, the
-  declared distributions (one read from Sextant's copy by the copy's version), every installed distribution's `*.dist-info` folder and its
+  module's distributions (one read from Sextant's copy by the copy's version), every installed one's `*.dist-info` folder and its
   `RECORD` bytes (which list each installed file with its hash), and the running Python.
   A file in `site-packages` edited by hand, without its `RECORD` changing, is NOT seen: an
   installer rewrites `RECORD` and a hand edit does not. Analyse into a new workspace after
