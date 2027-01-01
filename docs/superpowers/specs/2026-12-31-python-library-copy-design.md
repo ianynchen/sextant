@@ -111,7 +111,8 @@ environment must give equal rows; then the field projects and Home Assistant aga
 
 - **Generic:** one rule for every library; a new catalog adds one line to the version list.
 - **Reuse:** the reader of installed libraries, unchanged; no second reader.
-- **Same as Java:** a library that is used is there, transitive ones too.
+- **Same as Java:** a library that is used is there, transitive ones too
+  (`docs/value-reading-scenarios.md`, row "Code that is not there"). No new code shape is read.
 - **Correct before count:** the installed version always wins; the unknown version is said.
 - **Single responsibility:** `library_files.py` decides where a file comes from; only it changes
   for 4b. The detector states what is installed (4c).

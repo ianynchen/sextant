@@ -69,5 +69,5 @@ is not Sextant's code. It ships in the same wheel.
 
 ## Principles check
 
-As in the spec. Single responsibility: the detector decides what is there, `LibraryFiles` where a
+As in the spec; row "Code that is not there" of `docs/value-reading-scenarios.md`. Single responsibility: the detector decides what is there, `LibraryFiles` where a
 file comes from, the script what the copy holds.
