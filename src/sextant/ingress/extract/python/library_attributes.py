@@ -5,7 +5,7 @@ import ast
 from sextant.domain.facts import TypeRef
 from sextant.domain.symbols import names_a_type
 from sextant.ingress.extract.python.generic_classes import is_property
-from sextant.ingress.extract.python.library_core import LibraryCore
+from sextant.ingress.extract.python.library_core import LibraryCore, reading_inside
 from sextant.ingress.extract.python.library_files import LibraryFiles
 from sextant.ingress.extract.python.library_tables import class_node, statements_of
 from sextant.ingress.extract.python.name_sources import Target
@@ -43,13 +43,8 @@ class LibraryAttributes:
         ]
         if len(written) != 1:
             return None
-        recording, self._core.recording = self._core.recording, False
-        inside, self._core.inside = self._core.inside, True
-        try:
+        with reading_inside(self._core):
             typed = written_type(written[0], self._core.scope(table))
-        finally:
-            self._core.recording = recording
-            self._core.inside = inside
         return typed if names_a_type(typed.symbol) else None
 
     def attribute_type(self, receiver: TypeRef, name: str) -> tuple[str, TypeRef | None] | None:
@@ -69,17 +64,13 @@ class LibraryAttributes:
             node = None if table is None or target is None else class_node(table, target)
             if table is None or node is None:
                 return None
-            inside, self._core.inside = self._core.inside, True
-            try:
-                scope = self._core.scope(table)
-                written = _written_attribute(list(statements_of(node.body, table.versions)), name)
-                typed = (
-                    None
-                    if written in (None, _OTHER, _UNTYPED_PROPERTY)
-                    else written_type(written, scope)
-                )
-            finally:
-                self._core.inside = inside
+            scope = self._core.scope(table)
+            written = _written_attribute(list(statements_of(node.body, table.versions)), name)
+            typed = (
+                None
+                if written in (None, _OTHER, _UNTYPED_PROPERTY)
+                else written_type(written, scope)
+            )
             if written is None:
                 continue
             if written is _UNTYPED_PROPERTY:

@@ -310,18 +310,18 @@ class PythonDetector:
     @staticmethod
     def _library_roots(
         folder: Path,
-        dependencies: tuple[str, ...],
+        libraries: tuple[str, ...],
         versions: dict[str, str],
         site_packages: Path | None,
     ) -> tuple[tuple[LibraryRoot, ...], tuple[str, ...]]:
-        """The libraries `.sextant.yml` names (D04 §2a, as for a jar): each one the module
-        declares and its environment holds, whose bodies are then read whole; and each
+        """The libraries `.sextant.yml` names (D04 §2a, as for a jar): each one of the
+        module's libraries that its environment holds, whose bodies are then read whole; and each
         one that is not, with the reason. The archive is the `site-packages` folder; the
         scan reads only the files the distribution's `RECORD` lists."""
         roots: list[LibraryRoot] = []
         unresolved: list[str] = []
         for name in read_python_extract_libraries(folder):
-            if name not in dependencies:
+            if name not in libraries:
                 unresolved.append(f"{name}: the module declares no such dependency")
             elif name not in versions or site_packages is None:
                 unresolved.append(f"{name}: not installed in the scanned environment")
@@ -370,9 +370,15 @@ class PythonDetector:
         # Observed over the module's whole tree, less the modules below it.
         own_python = PythonDetector._owns_code(folder, modules, has_python)
         dependencies = files.dependencies()
-        versions = {name: installed[name] for name in dependencies if name in installed}
+        # Every distribution of the environment is one of the module's libraries, as every jar
+        # of a Java classpath is, whoever brought it. The declared ones come first: in a folder
+        # two share (`google/`), the first one gives the name.
+        present = {name: found for name, found in installed.items() if name != identity.name}
+        in_order = sorted(present, key=lambda name: (name not in dependencies, name))
+        versions = {name: present[name] for name in sorted(present)}
         copied = copied_libraries(dependencies, installed, self._copy or libraries_dir())
         from_copy = {library.coordinate: library.version for library in copied}
+        libraries = tuple(sorted({*dependencies, *present, *from_copy}))
         if environment is not None:
             # A declared library that neither the environment nor the copy holds has no
             # symbols (§3e).
@@ -389,14 +395,14 @@ class PythonDetector:
         site_packages = environment.site_packages if environment is not None else None
         archives = (
             tuple(
-                LibraryRoot(coordinate=name, version=installed_version, archive=site_packages)
-                for name, installed_version in versions.items()
+                LibraryRoot(coordinate=name, version=present[name], archive=site_packages)
+                for name in in_order
             )
             if site_packages is not None
             else ()
         )
         library_roots, libraries_not_resolved = PythonDetector._library_roots(
-            folder, dependencies, versions, site_packages
+            folder, libraries, versions, site_packages
         )
         import_roots = files.import_roots(has_python)
         entry_points, unread = files.entry_points()
@@ -412,7 +418,7 @@ class PythonDetector:
             # Python runs from source: the import roots are what the scanner reads.
             output_dirs=import_roots,
             packaging="wheel",
-            dependency_coordinates=dependencies,
+            dependency_coordinates=libraries,
             dependency_versions=versions,
             dependency_archives=archives + copied,
             library_roots=library_roots,

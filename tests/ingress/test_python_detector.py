@@ -55,7 +55,14 @@ def test_pyproject_project_table_gives_name_and_version(tmp_path: Path):
     # Python runs from source: the import roots are what is scanned.
     assert module.output_dirs == (tmp_path,)
     assert module.packaging == "wheel"
-    assert module.dependency_coordinates == ("fastapi", "httpx")
+    # With what Sextant's copy of `fastapi` requires.
+    assert module.dependency_coordinates == (
+        "fastapi",
+        "httpx",
+        "pydantic",
+        "pydantic-settings",
+        "starlette",
+    )
 
 
 def test_poetry_table_is_read_when_project_table_is_absent(tmp_path: Path):
@@ -69,7 +76,7 @@ def test_poetry_table_is_read_when_project_table_is_absent(tmp_path: Path):
     module = _only_module(tmp_path)
 
     assert (module.module_id, module.version, module.kind) == ("billing", "2.0.1", "pyproject")
-    assert module.dependency_coordinates == ("flask",)
+    assert module.dependency_coordinates == ("flask", "werkzeug")
 
 
 def test_setup_cfg_metadata_gives_name_and_version(tmp_path: Path):
@@ -85,7 +92,7 @@ def test_setup_cfg_metadata_gives_name_and_version(tmp_path: Path):
     module = _only_module(tmp_path)
 
     assert (module.module_id, module.version, module.kind) == ("httpie", "3.2.4", "setup_cfg")
-    assert module.dependency_coordinates == ("colorama", "requests")
+    assert module.dependency_coordinates == ("colorama", "requests", "urllib3")
 
 
 def test_setup_cfg_without_metadata_is_not_a_module(tmp_path: Path):
@@ -253,17 +260,26 @@ def test_installed_distribution_versions_come_from_dist_info(tmp_path: Path):
     )
     _write(tmp_path / "shop" / "__init__.py")
     site_packages = _environment(
-        tmp_path / "venv", {"fastapi": "0.115.0", "pydantic": "2.9.1", "starlette": "0.38.0"}
+        tmp_path / "venv",
+        {"fastapi": "0.115.0", "pydantic": "2.9.1", "shop": "1", "starlette": "0.38.0"},
     )
 
     module = _only_module(tmp_path)
 
     assert module.environment == tmp_path / "venv"
-    assert module.dependency_coordinates == ("absent", "fastapi", "pydantic")
-    assert module.dependency_versions == {"fastapi": "0.115.0", "pydantic": "2.9.1"}
+    # `starlette`, which another library brought, is there too, as on a Java classpath; the
+    # module's own distribution is not one of its libraries.
+    assert module.dependency_coordinates == ("absent", "fastapi", "pydantic", "starlette")
+    assert module.dependency_versions == {
+        "fastapi": "0.115.0",
+        "pydantic": "2.9.1",
+        "starlette": "0.38.0",
+    }
+    # The declared ones first: in a folder two share (`google/`), a declared one gives the name.
     assert module.dependency_archives == (
         LibraryRoot(coordinate="fastapi", version="0.115.0", archive=site_packages),
         LibraryRoot(coordinate="pydantic", version="2.9.1", archive=site_packages),
+        LibraryRoot(coordinate="starlette", version="0.38.0", archive=site_packages),
     )
 
 

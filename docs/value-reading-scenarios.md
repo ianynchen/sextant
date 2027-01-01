@@ -46,7 +46,7 @@ proposal that does not quote the row it checked, or say "searched: no row", is n
 | A test on a value the code fixes (a parameter each caller passes a literal for, a name written once) | "Branches": decided per path |
 | A type test (`isinstance(x, C)`; the role of a Java `instanceof`) | "Branches": `guards[].classes`, the classes a test leaves |
 | `await` on a value (the role of Kotlin `deferred.await()` / Java `future.get()`) | "Fields, builders, callables, inheritance": the awaited type from the written signature (call site `awaited`, U8) |
-| Code that is not there | reasons `external`, `escapes`. A library that a project uses IS there: a Python library it declares and has not installed is read from Sextant's copy (approved 2026-12-31; `tests/e2e/test_library_copy.py`), the role of a jar on the classpath. |
+| Code that is not there | reasons `external`, `escapes`. A library that a project uses IS there: a Python library it declares and has not installed is read from Sextant's copy (approved 2026-12-31; `tests/e2e/test_library_copy.py`), the role of a jar on the classpath. One that is installed counts also where the project does not declare it, the role of a transitive jar (`test_installed_distribution_versions_come_from_dist_info`). |
 
 Sextant reads code. It does not run it. Each answer below is what the engine says today, with
 the test that proves it. A row marked † cites a test whose name and docstring were read, not

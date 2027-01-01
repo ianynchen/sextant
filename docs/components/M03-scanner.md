@@ -563,7 +563,7 @@ written with no place: no `dominator`, `post_dominator` or `loop_group`, both fl
 
 **Libraries** (`libraries.py`, spec §3e "Libraries"). A name of another module is looked up
 in the libraries of the scan, read lazily, each module once:
-- the distributions the module declares and its installed environment holds
+- every distribution the module's installed environment holds, declared or not
   (`ScanRequest.dependency_archives`: the `site-packages` folder, and each distribution's
   `*.dist-info/RECORD` for the import names it installs);
 - a declared distribution that is not installed, and what it requires, from Sextant's own copy
@@ -601,7 +601,7 @@ arm's return, never both. The module's own files are read whole, every branch.
 
 - **A library name is its defining symbol.** A re-export is followed through the library's
   own imports, into any distribution the environment holds (`fastapi.Request` is
-  `starlette/requests/Request#`, though only fastapi is declared), and through a star
+  `starlette/requests/Request#`), and through a star
   import, which gives the names its module's `__all__` lists, or every name not starting
   with `_`. `from fastapi import APIRouter` names `fastapi/routing/APIRouter#`, and
   `requests.get(…)` is the static call `requests/api#get`. A name the library binds
@@ -611,8 +611,8 @@ arm's return, never both. The module's own files are read whole, every branch.
   detector notes `<name> is not installed in the scanned environment`. Where a re-export's
   defining distribution is not installed, the name is the one the library's import gives,
   and the uncovered list says `<module>.<name>: defined in <top>, which is not installed in
-  the scanned environment`. Only a declared distribution starts a lookup: a name the
-  module imports from an undeclared one is not read.
+  the scanned environment`. A name the module imports from a distribution that is
+  neither declared nor installed is not read.
 - **A library call's result has the class its signature returns.** The overload is the
   first one the argument types match, as a type checker chooses. A literal is checked
   against the written type, an alias read through to what it names (`OpenTextMode` to its

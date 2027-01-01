@@ -4,6 +4,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 from sextant.application.ports.detector import ModuleModel
 from sextant.ingress.detect.python import PythonDetector
 from sextant.ingress.extract.python.library_files import LibraryFiles
@@ -79,6 +81,8 @@ def test_a_declared_library_that_is_not_installed_is_read_from_the_copy(tmp_path
     # only an extra requires does not.
     assert given == [("webkit", "3.1", copy), ("wire", "2.5", copy)]
     assert all(one.copied for one in module.dependency_archives)
+    # Each one is a library of the module, as a transitive jar is.
+    assert module.dependency_coordinates == ("absent", "webkit", "wire")
     # Which version the project uses is not known.
     assert module.dependency_versions == {}
     assert "webkit is not installed: read from Sextant's copy of 3.1" in notes
@@ -93,16 +97,45 @@ def test_an_installed_library_wins_over_the_copy(tmp_path: Path) -> None:
     module, notes = _module(project, copy)
 
     given = [(one.coordinate, one.version, one.archive) for one in module.dependency_archives]
-    assert given == [("webkit", "3.1", copy)]
+    assert given == [("wire", "2.0", site), ("webkit", "3.1", copy)]
     assert "absent is not installed in the scanned environment" in notes
 
     _distribution(site, "webkit", "2.0", {"webkit/__init__.py": ""})
     module, notes = _module(project, copy)
 
     given = [(one.coordinate, one.version, one.archive) for one in module.dependency_archives]
-    assert given == [("webkit", "2.0", site)]
-    assert module.dependency_versions == {"webkit": "2.0"}
+    assert given == [("webkit", "2.0", site), ("wire", "2.0", site)]
+    assert module.dependency_versions == {"webkit": "2.0", "wire": "2.0"}
     assert not any(note.startswith("webkit") for note in notes)
+
+
+@pytest.mark.parametrize(
+    ("file", "text"),
+    [
+        ("pyproject.toml", '[project]\nname = "shop"\ndependencies = ["webkit[All, other]>=2"]\n'),
+        (
+            "pyproject.toml",
+            '[tool.poetry]\nname = "shop"\n[tool.poetry.dependencies.webkit]\nextras = ["all"]\n',
+        ),
+        ("Pipfile", '[packages]\nwebkit = { version = "*", extras = ["all"] }\n'),
+        ("requirements.txt", "webkit\nwebkit [all] == 3.1  # both lines name it\n"),
+        ("requirements.txt", "outer[full]\n"),
+    ],
+)
+def test_what_an_extra_requires_comes_with_a_library_that_names_it(
+    tmp_path: Path, file: str, text: str
+) -> None:
+    copy = _copy(tmp_path)
+    needs = ("webkit[all]; python_version > '3' and extra == 'full'",)
+    _distribution(copy, "outer", "1.0", {"outer/__init__.py": ""}, needs)
+    project = tmp_path / "project"
+    _write(project / file, text)
+    _write(project / "shop" / "__init__.py", "")
+
+    module, _ = _module(project, copy)
+
+    given = [one.coordinate for one in module.dependency_archives if one.coordinate != "outer"]
+    assert given == ["webkit", "wire", "extra-wire"]
 
 
 def test_a_library_of_the_copy_says_its_version_as_origin_only(tmp_path: Path) -> None:

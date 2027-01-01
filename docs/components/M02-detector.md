@@ -213,20 +213,21 @@ Python.
   read and a note names them; none found is a note too. Poetry's global `config.toml` is not
   read. `.python-version` names an interpreter and is never an environment.
 - **Dependencies.** `dependency_coordinates` is every name the module folder's build files
-  declare: `[project] dependencies`, Poetry's dependency table, `setup.cfg install_requires`,
+  declare, and every distribution its environment holds, whoever brought it, less the module's
+  own: a Java classpath holds the transitive jars too (spec 2026-12-31 §4c). Declared are: `[project] dependencies`, Poetry's dependency table, `setup.cfg install_requires`,
   each `requirements*.txt`, `Pipfile [packages]`, and every group of `[dependency-groups]`
-  (PEP 735). `dependency_versions` is the installed
-  version of each, from `<env>/lib/python*/site-packages/*.dist-info/METADATA` (`Name`,
-  `Version`), and `dependency_archives` has one `LibraryRoot` per installed one, its archive
-  the `site-packages` folder. Where an environment was found, each declared name it does not
+  (PEP 735). `dependency_versions` is the version
+  of each installed one, from `<env>/lib/python*/site-packages/*.dist-info/METADATA` (`Name`,
+  `Version`), and `dependency_archives` has one `LibraryRoot` per installed one, the
+  declared ones first, its archive the `site-packages` folder. Where an environment was found, each declared name it does not
   hold is a note, `<name> is not installed in the scanned environment`: that library has no
   symbols (M03 "Libraries").
   A declared library that Sextant's own copy holds (`resources.libraries_dir`) is not one of
   those: it is a `LibraryRoot` in the copy (`copied`), with each library it requires that is not
-  installed, no `dependency_versions` entry, and the note `<name> is not installed: read from
+  installed (for an extra the build file asks for too: `fastapi[all]` brings `httpx`), no `dependency_versions` entry, and the note `<name> is not installed: read from
   Sextant's copy of <version>` (spec 2026-12-31).
 - **Opted-in libraries** (`.sextant.yml` `extract_libraries`, D04 §2a): each named
-  distribution the module declares and its environment holds is a `library_roots` entry,
+  distribution the module's environment holds is a `library_roots` entry,
   its archive the `site-packages` folder; any other is in `libraries_not_resolved` with its
   reason (`<name>: the module declares no such dependency`, `<name>: not installed in the
   scanned environment`, `<name>: its installed RECORD is missing or unreadable, so its files
