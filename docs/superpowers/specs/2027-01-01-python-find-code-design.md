@@ -59,13 +59,19 @@ Two approved rules change: "a library that is neither declared nor installed sta
 (2026-12-31, section 5) and "a folder of `.py` files with no project file is listed, not analysed"
 (2026-11-06, 3e).
 
+- Another tool: Pyright does the same as its last step. It looks for an absolute import in the
+  folder of the importing file, then in each parent folder up to the root
+  (`docs/import-resolution.md`, step 6). 5b is stricter: each imported member must be there too.
+
 ## 4. Approaches
 
 - **A. The import lines decide. Recommended.** One rule for every project, framework and way to
   deploy. It reads what the program itself must satisfy to run.
 - **B. Deployment files decide** (`PYTHONPATH` in a Dockerfile, `handler` in Terraform or SAM,
-  `manage.py`). Exact where a file states it, but each tool needs its own reader, and many
-  projects state nothing.
+  `manage.py`). Exact where a file states it, but each tool needs its own reader. Measured: for 28
+  of 57 import folders, no such file even names the folder on a line that could state it. The
+  other 29 are an upper limit: some of those lines only contain the same word. The large
+  applications are mostly among the 29.
 - **C. The user writes the folders in `.sextant.yml`.** Exact and small. Every user must do it, and
   until then the answers stay wrong with no sign of it.
 
@@ -123,6 +129,9 @@ changes. No new fact key, no new catalog word, no library or framework name in t
 
 ## 7. What stays open
 
+- Not tested yet: the rule inside Sextant from start to end, the names of 5c, and the one module of
+  5d. Only the finding of folders and libraries was measured, with a script; one example import of
+  each folder was compared with the source. Home Assistant was not measured.
 - 33 imports in the 101 projects name a folder that no other import proves (a Lambda layer, for
   example). They stay unknown, and a note names them.
 - One doubtful hit is known: a test lambda of automated-security-response imports `cfnresponse`,
