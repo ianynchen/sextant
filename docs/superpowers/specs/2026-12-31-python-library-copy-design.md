@@ -1,6 +1,6 @@
 # Python: a library that is not installed is read from Sextant's copy
 
-Date: 2026-12-31. State: PROPOSED. No code before the user approves it.
+Date: 2026-12-31. State: APPROVED by the user (source files, not type files).
 
 ## 1. Goal
 
