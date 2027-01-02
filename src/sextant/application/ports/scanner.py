@@ -64,6 +64,9 @@ class ScanRequest:
     # library, and a library re-export is followed into any distribution it holds. None
     # for a JVM module and wherever no environment was found.
     environment: Path | None = None
+    # The names of every library the module's build declares or its environment holds
+    # (`ModuleModel.dependency_coordinates`): one that has no files here is still a library.
+    declared_libraries: tuple[str, ...] = ()
     # What the previous scan into `out_dir` recorded about each document it wrote or kept
     # (`ScanReport.records`). Empty reads every file, as a scan always did; a backend that
     # keeps nothing ignores it.

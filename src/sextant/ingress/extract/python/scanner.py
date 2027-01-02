@@ -22,8 +22,10 @@ from sextant.domain.version import FACT_SCHEMA_VERSION, SEXTANT_VERSION
 from sextant.ingress.detect.python import is_skipped_folder
 from sextant.ingress.detect.python_build_files import names_no_import_root
 from sextant.ingress.extract.python.calls import FileContext
+from sextant.ingress.extract.python.file_names import FileNames, module_paths
 from sextant.ingress.extract.python.headers import header_types
-from sextant.ingress.extract.python.import_roots import import_prefix, module_path
+from sextant.ingress.extract.python.import_folders import with_real_names
+from sextant.ingress.extract.python.import_roots import import_prefix
 from sextant.ingress.extract.python.imports import ModuleIndex
 from sextant.ingress.extract.python.libraries import Libraries
 from sextant.ingress.extract.python.library_files import record_files
@@ -97,25 +99,14 @@ class PythonScanner:
         uncovered: list[str] = []
         # The derived import root (§3e, D3): only where the build files name none, and only
         # for the module's own scan.
-        dotted = (
-            import_prefix(
-                Path(os.path.abspath(request.classes_dir)),
-                Path(os.path.abspath(request.ignore.repo_root)),
-                [Path(os.path.abspath(root / relative)) for root, relative in files],
-                uncovered,
-            )
-            if request.origin is None
-            and request.ignore is not None
-            and names_no_import_root(request.classes_dir)
-            else None
-        )
-        package = dotted.replace(".", "/") if dotted else ""
+        package = _derived_prefix(request, files, uncovered)
         # A test file non-test code imports is read (OI-595). The import root is derived from
         # the files read before: an absolute import is resolved against it.
         promoted = imported_tests(files, tests, package)
         if promoted:
             files = sorted([*files, *promoted], key=lambda file: (roots.index(file[0]), file[1]))
-        modules = frozenset(_module_paths((relative for _, relative in files), package))
+        names = FileNames.of(files, package, libraries, request.declared_libraries, uncovered)
+        modules = frozenset(module_paths(names.paths.values(), package))
         previous = {record.target: record for record in request.previous}
         # The header document's record is not a source file's (`_kept_headers`).
         previous_headers = previous.pop(_HEADER_FILE, None)
@@ -123,9 +114,9 @@ class PythonScanner:
         # user choice A): one parse each per scan, against an index that reads no headers.
         project = (
             ProjectHeaders(
-                _module_files(files, package),
-                _previous_headers(previous.values(), package),
-                ModuleIndex(modules, libraries, prefix=package),
+                names.files(),
+                _previous_headers(previous.values(), names),
+                ModuleIndex(modules, libraries, prefix=package, renamed=names.renamed),
                 header_types,
             )
             if request.origin is None
@@ -154,8 +145,7 @@ class PythonScanner:
         # whole into a subtree the stage discards before every run (D04 §2a).
         inputs = _inputs(request, prefix, libraries, package) if request.origin is None else None
         records: list[ReuseRecord] = []
-        for root, relative in files:
-            here, is_package = module_path(relative, package)
+        for (root, relative), (here, is_package) in names.paths.items():
             if not here:
                 uncovered.append(f"{relative}: a package file at an import root has no name")
                 continue
@@ -169,7 +159,14 @@ class PythonScanner:
             document = _source_document(request, root, relative, content_hash(content, type_text))
             target = f"{relative}.jsonl"
             kept = (
-                _kept(previous.get(target), document, inputs, index, request.out_dir / target)
+                _kept(
+                    previous.get(target),
+                    document,
+                    inputs,
+                    index,
+                    request.out_dir / target,
+                    names.key(root, relative),
+                )
                 if inputs is not None
                 else None
             )
@@ -189,7 +186,10 @@ class PythonScanner:
                 continue
             try:
                 package_of = here if is_package else here.rpartition("/")[0]
-                tree = own_tree(content, type_text, relative, package_of)
+                tree = with_real_names(
+                    own_tree(content, type_text, relative, package_of),
+                    names.renames(root, relative),
+                )
             except (SyntaxError, ValueError, RecursionError) as failure:
                 uncovered.append(f"{relative}: not readable as Python: {_reason(failure)}")
                 continue
@@ -236,7 +236,7 @@ class PythonScanner:
                 records.append(
                     ReuseRecord(
                         target=target,
-                        key=_key(inputs, document, asked, index),
+                        key=_key(inputs, document, asked, index, names.key(root, relative)),
                         detail=json.dumps(
                             {
                                 "asked": asked,
@@ -249,6 +249,7 @@ class PythonScanner:
                                 "extended": sorted(bases),
                                 "content_hash": document.content_hash,
                                 "header": own_header,
+                                "names": names.key(root, relative),
                             },
                             separators=(",", ":"),
                         ),
@@ -396,12 +397,14 @@ def _inputs(request: ScanRequest, prefix: str, libraries: Libraries | None, pack
     )
 
 
-def _key(inputs: str, document: Document, asked: list[tuple[str, str]], index: ModuleIndex) -> str:
+def _key(
+    inputs: str, document: Document, asked: list[tuple[str, str]], index: ModuleIndex, names: str
+) -> str:
     """One document's key: the scan's inputs, its document record before it is read (the
     file's content hash, its import root and path), and the module index's answer to every
-    question the file asked of it."""
+    question the file asked of it, and `names` (`renames_key`)."""
     stamped = document.model_copy(update={"partial": False, "partial_reason": None})
-    text = json.dumps([inputs, stamped.model_dump(mode="json"), asked, index.answers(asked)])
+    text = json.dumps([inputs, stamped.model_dump(mode="json"), asked, index.answers(asked), names])
     return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -411,6 +414,7 @@ def _kept(
     inputs: str,
     index: ModuleIndex,
     path: Path,
+    names: str,
 ) -> _Kept | None:
     """The previous scan's document for this file, where a fresh read would write the same:
     the key is the same under this scan's inputs and index, and the fact file still holds
@@ -434,7 +438,7 @@ def _kept(
         # A record this build cannot read — a damaged row, or one an older build wrote in
         # another shape — keeps nothing: the file is read again (OI-325 fix round 1).
         return None
-    if record.key != _key(inputs, document, asked, index):
+    if record.key != _key(inputs, document, asked, index, names):
         return None
     written = read_document(path)
     if written is None or written.model_copy(
@@ -444,28 +448,38 @@ def _kept(
     return kept
 
 
-def _module_files(files: list[tuple[Path, str]], package: str) -> dict[str, tuple[Path, bool]]:
-    """Each file of the module by its module path, with whether it is a package; the first
-    root's where two import roots hold one path, as the module index has it."""
-    found: dict[str, tuple[Path, bool]] = {}
-    for root, relative in files:
-        here, is_package = module_path(relative, package)
-        if here and here not in found:
-            found[here] = (root / relative, is_package)
-    return found
+def _derived_prefix(
+    request: ScanRequest, files: list[tuple[Path, str]], uncovered: list[str]
+) -> str:
+    """The derived import root's prefix (`import_prefix`, D3) as a path, else ""."""
+    if (
+        request.origin is not None
+        or request.ignore is None
+        or not names_no_import_root(request.classes_dir)
+    ):
+        return ""
+    dotted = import_prefix(
+        Path(os.path.abspath(request.classes_dir)),
+        Path(os.path.abspath(request.ignore.repo_root)),
+        [Path(os.path.abspath(root / relative)) for root, relative in files],
+        uncovered,
+    )
+    return dotted.replace(".", "/") if dotted else ""
 
 
-def _previous_headers(records: Iterable[ReuseRecord], package: str) -> dict[str, tuple[str, str]]:
+def _previous_headers(
+    records: Iterable[ReuseRecord], names: FileNames
+) -> dict[str, tuple[str, str]]:
     """Each file's content hash and header digest as the previous scan recorded them, by the
-    file's module path in this scan."""
+    file's module path; none where its name or its imports' names are others now."""
+    at = {relative: (root, relative) for root, relative in reversed(names.paths)}
     found: dict[str, tuple[str, str]] = {}
     for record in records:
         try:
             detail = json.loads(record.detail)
-            found[module_path(record.target.removesuffix(".jsonl"), package)[0]] = (
-                str(detail["content_hash"]),
-                str(detail["header"]),
-            )
+            file = at[record.target.removesuffix(".jsonl")]
+            if detail["names"] == names.key(*file):
+                found[names.paths[file][0]] = (str(detail["content_hash"]), str(detail["header"]))
         except (ValueError, TypeError, KeyError):
             continue
     return found
@@ -570,18 +584,6 @@ def _ignored(path: Path, root: Path, ignore: IgnoreRules | None) -> bool:
     if path.is_relative_to(repo_root):
         return ignore.matches(path.relative_to(repo_root))
     return ignore.matches(path.relative_to(root))
-
-
-def _module_paths(relatives: Iterable[str], package: str) -> set[str]:
-    """Every module path the files make importable: each file's own, and each folder
-    above it up to the derived import root's prefix, as a package or a namespace package."""
-    paths: set[str] = set()
-    for relative in relatives:
-        here, _ = module_path(relative, package)
-        while here:
-            paths.add(here)
-            here = "" if here == package else here.rpartition("/")[0]
-    return paths
 
 
 def _reason(failure: Exception) -> str:

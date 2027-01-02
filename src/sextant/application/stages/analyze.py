@@ -325,6 +325,7 @@ def analyze(
             dependency_archives=module.dependency_archives,
             ignore=ignore,
             environment=module.environment,
+            declared_libraries=module.dependency_coordinates,
             previous=previous,
         )
     )
