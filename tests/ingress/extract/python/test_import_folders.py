@@ -213,7 +213,7 @@ def test_a_whole_module_imported_by_its_short_name_reaches_the_file(tmp_path: Pa
         "api/common/__init__.py": "",
         "api/common/store.py": _STORE,
         "api/main.py": (
-            "import common.store\nimport settings\n\n\n"
+            "import common.store\nfrom common.store import Store\nimport settings\n\n\n"
             "def run(s: common.store.Store):\n    return s.put(settings.NAME)\n"
         ),
         "api/settings.py": "NAME = 'x'\n",

@@ -321,7 +321,8 @@ class ImportFolders:
 
 def renames_key(name: str, renames: Renames) -> str:
     """What a file's facts read of the folders: its own name, and where its imports lead."""
-    return json.dumps([name, sorted((*written, real) for written, real in renames.items())])
+    # By `json`, as `import m` has no names to sort by.
+    return json.dumps([name, *sorted(json.dumps(one) for one in renames.items())])
 
 
 def with_real_names(tree: ast.Module, renames: Renames) -> ast.Module:
