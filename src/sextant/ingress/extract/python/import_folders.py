@@ -82,6 +82,9 @@ class ImportFolders:
             self._keep_long_names(placed)
             self._keep_apart()
             self._renames = {file: self._renamed(lines) for file, lines in placed.items()}
+        # The trees: nothing below asks a file again, but `is_own`, which reads it anew.
+        self._bound.clear()
+        self._members.clear()
 
     def name(self, root: Path, relative: str) -> tuple[str, bool]:
         """The module path of a file, and whether it is a package (`import_roots.module_path`)."""
@@ -92,6 +95,13 @@ class ImportFolders:
 
     def renames(self, root: Path, relative: str) -> Renames:
         return self._renames.get(root / relative, {})
+
+    def is_own(self, file: Path, line: int) -> bool:
+        """Whether an import on that line of `file` reads the module's own files."""
+        return any(
+            one.line == line and not one.level and self._place(file, one) is not None
+            for one in _imports(file)
+        )
 
     # -- which folders ----------------------------------------------------------------------
 

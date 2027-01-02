@@ -133,6 +133,18 @@ def test_a_declared_or_installed_library_is_not_a_folder(tmp_path: Path):
     assert _classes(tree) == {"api/common/store/Store#"}
 
 
+def test_a_folder_with_a_standard_library_name_is_a_folder_for_what_the_library_has_not(
+    tmp_path: Path,
+):
+    files = {
+        "api/statistics/store.py": _STORE,
+        "api/main.py": "import statistics\n" + _USE.replace("common.", "statistics."),
+    }
+    _, tree = _scan(tmp_path, files)
+
+    assert _owner_of(tree, "put") in _classes(tree)
+
+
 def test_a_library_read_for_the_module_is_not_a_folder(tmp_path: Path):
     site = tmp_path / "copy"
     _write(site, {"common/__init__.py": "", "common/store.py": _STORE})

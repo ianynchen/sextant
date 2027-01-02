@@ -172,7 +172,9 @@ Python.
   `. .`), `kind` `no_build_file`. Its `other_modules` are the folders of the modules below it, whose
   files its scan does not read. It never takes another module's id (`<name>@.`). Where another
   build reads the repository too (a `pom.xml` at its root), there is no such module and a note says
-  so. A repository with nothing but test code is refused: "no Python module found".
+  so. A repository with nothing but test code is refused: "no Python module found". A repository
+  whose one project is in a folder, with a script beside it, is then a repository of two modules:
+  the commands that take one module (`--workspace`) are given the project's folder.
 - **Unreadable build files.** A nested build file that is not valid TOML or `setup.cfg`, or
   not UTF-8 (a project template with `{{ }}` in it, a tool's test data), is a note ("build
   file not read, so its folder is not a module: <file> (<error>)"), and the rest of the
@@ -187,6 +189,8 @@ Python.
 - **Import roots** (`source_roots`): the package settings of setuptools (`package-dir`,
   `packages.find.where`, and the same keys in `setup.cfg`), hatch (`packages`) or Poetry
   (`packages.from`); else `src/` when it holds Python files; else the module folder.
+  Files that no project file claims always start at the module folder: a `src/` there says nothing
+  of the files beside it.
   `output_dirs` are the same folders, because Python runs from source and they are what the
   scanner reads; `packaging` is `wheel`. `lookup` is `c3` (D00 §5 `module`).
 - **Entry points** (`entry_points`, D00 §5 `module`; design
@@ -236,7 +240,8 @@ Python.
   `dependency_coordinates`. The note names the evidence: `<name> is in no build file
   that was read, but <file>:<line> imports it: read from Sextant's copy of <version>`. The import must name a
   module FILE of the library (`google/` is shared by several and names none), and a name at the
-  module's own import root is the module's (`python_imports.py`, spec 2027-01-01 §5a).
+  module's own import root is the module's, as is one that a folder above the file holds with each
+  member the line takes, by the rule of M03 (`python_imports.py`, spec 2027-01-01 §5a).
 - **Opted-in libraries** (`.sextant.yml` `extract_libraries`, D04 §2a): each named
   distribution the module's environment holds is a `library_roots` entry,
   its archive the `site-packages` folder; any other is in `libraries_not_resolved` with its

@@ -551,8 +551,9 @@ def _python_files(
 ) -> tuple[list[str], list[str]]:
     """Every `.py` file under `root` that `ignore` does not exclude, relative and
     `/`-separated, in sorted order: those that are not test code, and those that are unless
-    non-test code imports them. A folder of `other_modules` is not entered. Folders are skipped by the detector's own rule. A git-ignored
-    file is read: generated code (`*_pb2.py`) is often git-ignored and is part of the module.
+    non-test code imports them. A folder of `other_modules` is not entered. Folders are skipped
+    by the detector's own rule. A git-ignored file is read: generated code (`*_pb2.py`) is often
+    git-ignored and is part of the module.
     Test code is told apart by pytest's own collection rules (`pytest_collection.py`): it runs
     only in a test process, never where the module is deployed."""
     tests = PytestCollection.of(

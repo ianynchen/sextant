@@ -467,7 +467,8 @@ class PythonDetector:
             module_id = coordinates = identity.name
             version = identity.version or installed.get(identity.name, NOT_APPLICABLE)
 
-        import_roots = files.import_roots(has_python)
+        # No project file says where imports start, so the import lines do (the scanner, §5b).
+        import_roots = (folder,) if kind == NO_BUILD_FILE else files.import_roots(has_python)
         dependencies = files.dependencies()
         # Every distribution of the environment is one of the module's libraries, as every entry
         # of a classpath is, whoever brought it. The declared ones come first: in a folder

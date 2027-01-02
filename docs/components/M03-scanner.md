@@ -258,7 +258,8 @@ it is at or below one of its `testpaths`, its name matches its `python_files` (e
 import folder where an absolute import of a file below it names a file below it that binds EACH
 member the line takes; a name that file itself imports from the same module proves nothing. An
 import root, the standard library and a library (declared, installed, or read from the copy) are
-asked first. A folder that is a package counts only where one part of it imports another part. The
+asked first; of the standard library every module is known, so `statistics/store.py` of the program
+is found though `statistics` is a library name. A folder that is a package counts only where one part of it imports another part. The
 file is then `common/store`, the name the program uses in a task name, a settings module or an
 `include("…")`. It keeps the long name where the code also imports it so, where a relative import
 reaches above the folder, where a library has the name, and where two files would share one; each

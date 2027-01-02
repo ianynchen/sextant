@@ -90,6 +90,10 @@ An absolute import is looked for in this order. The first place that holds it is
 3. **new:** Sextant's own copy, where the library is not declared;
 4. **new:** a folder of the module, below its root, by the rule of 5b.
 
+Corrected in review: 4 comes before 3. Nothing but the import line says that the project uses a
+library of step 3, and where the project has a file with all that the line takes (its own
+`service/kafka/producer.py`), the line says that file.
+
 **5a. A library that is imported is used.** It counts as one of the module's libraries: for the
 types, and for the choice of catalogs. A note says it: `boto3 is not declared, the code imports it:
 read from Sextant's copy of 1.45.11`.

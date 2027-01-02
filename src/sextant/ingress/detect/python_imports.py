@@ -9,6 +9,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from sextant.application.ports.detector import LibraryRoot
+from sextant.ingress.extract.python.import_folders import ImportFolders
 from sextant.ingress.extract.python.import_roots import absolute_imports, module_path
 from sextant.ingress.extract.python.library_files import record_files
 
@@ -19,7 +20,8 @@ def imported_libraries(
     """Each of `libraries` that one of a module's `files` imports, with the first file and line.
 
     An import names a library where a FILE of the library has that name: a folder that libraries
-    share (`google/`) is no library's. A name at one of `import_roots` is the module's own. They
+    share (`google/`) is no library's. A name at one of `import_roots` is the module's own, and so
+    is one that a folder above the file holds with all that the line takes (§5b). They
     come by name, whichever file imports one first: the order is part of a file's reuse key."""
     held: dict[str, str] = {}
     packages: set[str] = set()
@@ -49,6 +51,8 @@ def imported_libraries(
         rb"^[^\"'#\n]*?\b(?:from|import)\b[^#\n]*\b(?:%b)\b" % b"|".join(map(re.escape, tops)),
         re.MULTILINE,
     ).search
+    parts = {part for file in files for part in (file.with_suffix(""), *file.parents)}
+    folders: ImportFolders | None = None
     for path in files:
         try:
             content = path.read_bytes()
@@ -63,6 +67,24 @@ def imported_libraries(
                 module = module.rpartition(".")[0]
             # The last name can be one the module defines. More than one is a module the library
             # has not, so its package is another one; a plain module can make them as it runs.
-            if module and (module not in packages or dotted.count(".") <= module.count(".") + 1):
-                found.setdefault(held[module], (path, line))
+            if not module or held[module] in found:
+                continue
+            if module in packages and dotted.count(".") > module.count(".") + 1:
+                continue
+            # The folders are found only where one holds the library's first name (§8.7).
+            if any(above / dotted.partition(".")[0] in parts for above in path.parents):
+                folders = folders or ImportFolders(_below(files, import_roots), lambda _: False)
+                if folders.is_own(path, line):
+                    continue
+            found[held[module]] = (path, line)
     return dict(sorted(found.items()))
+
+
+def _below(files: Sequence[Path], import_roots: Sequence[Path]) -> list[tuple[Path, str]]:
+    """Each file as the import root that holds it and its path below that."""
+    return [
+        (root, file.relative_to(root).as_posix())
+        for file in files
+        for root in import_roots
+        if file.is_relative_to(root)
+    ]

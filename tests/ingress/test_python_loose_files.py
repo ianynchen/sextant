@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from test_python_library_copy import _copy, _write
 
+from sextant import api
 from sextant.application.ports.detector import NO_BUILD_FILE, NoModulesFound
 from sextant.application.ports.scanner import ScanRequest
 from sextant.domain.factfile import read_fact_tree
@@ -92,3 +93,34 @@ def test_a_scan_reads_no_file_of_another_module(tmp_path: Path):
 
     read = {d.relative_path for _, d, _ in read_fact_tree(tmp_path / "facts") if not d.header_only}
     assert read == {"jobs/nightly.py"}
+
+
+def test_a_src_folder_does_not_hide_the_files_beside_it(tmp_path: Path):
+    repository = tmp_path / "shop"
+    _write(repository / "src" / "api" / "main.py", "A = 1\n")
+    _write(repository / "jobs" / "nightly.py", "B = 1\n")
+
+    (module,) = PythonDetector(tmp_path / "none").detect(repository).modules
+
+    assert module.source_roots == module.output_dirs == (repository,)
+
+
+def test_each_file_of_a_repository_is_read_by_one_module(tmp_path: Path):
+    """From the detector to the facts: the files no project file claims, and no file of another
+    module."""
+    repository = tmp_path / "shop"
+    _write(repository / "src" / "app" / "pyproject.toml", _PROJECT)
+    _write(repository / "src" / "app" / "main.py", "class Main:\n    pass\n")
+    _write(repository / "jobs" / "nightly.py", "class Job:\n    pass\n")
+
+    api.analyze(repository)
+
+    read = {
+        folder.parent.parent.relative_to(repository).as_posix(): {
+            document.relative_path
+            for _, document, _ in read_fact_tree(folder)
+            if document.relative_path.endswith(".py")
+        }
+        for folder in repository.rglob("facts")
+    }
+    assert read == {".": {"jobs/nightly.py"}, "src/app": {"main.py"}}

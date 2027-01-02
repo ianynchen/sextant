@@ -112,11 +112,13 @@ class Libraries:
 
     def holds(self, module: str) -> bool:
         """Whether the dotted `module` is the standard library's or a library's: its first name
-        is, or, where libraries share that as a folder (`google/`), a module of one is there."""
-        path = module.replace(".", "/")
+        is, or, where libraries share that as a folder (`google/`), a module of one is there. All
+        the modules of the standard library are known, so each name of one must be there."""
+        whole = path = module.replace(".", "/")
         while path:
-            if self._files.source(path) is not None:
-                return True
+            found = self._files.source(path)
+            if found is not None:
+                return path == whole or not self._files.is_standard(found)
             path = path.rpartition("/")[0]
         return False
 

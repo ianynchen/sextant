@@ -134,3 +134,15 @@ def test_a_long_line_of_text_costs_nothing(tmp_path: Path) -> None:
     started = time.monotonic()
     assert _given(project, copy) == ("webkit", "wire")
     assert time.monotonic() - started < 5
+
+
+def test_a_folder_of_the_program_with_the_librarys_name_is_the_programs_own(tmp_path: Path) -> None:
+    """The program starts in `service/`, so `webkit/routing.py` there is what the line reads."""
+    copy, project = _copy(tmp_path), _project(tmp_path)
+    _write(project / "service" / "webkit" / "routing.py", "class Router: ...\n")
+    _write(project / "service" / "main.py", "from webkit.routing import Router\n")
+    assert _given(project, copy) == ()
+
+    # Only where it has each member the line takes.
+    _write(project / "service" / "webkit" / "routing.py", "class Route: ...\n")
+    assert _given(project, copy) == ("webkit", "wire")
