@@ -13,7 +13,7 @@
       "pubsub": 1
     },
     "outbound": {
-      "http": 25
+      "http": 26
     }
   },
   "routes": {
@@ -83,6 +83,7 @@
       "GET <host>",
       "GET <host>/storage/v1/b/{}",
       "GET <host>/{}",
+      "GET <host>?try",
       "HEAD (unresolved)",
       "HEAD (unresolved)",
       "HEAD <host>/{}",

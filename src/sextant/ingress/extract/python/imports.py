@@ -64,6 +64,11 @@ class ModuleIndex:
     # The derived import root's prefix (`import_prefix`, D3) as a path, else "": the folders
     # above it are not the module's, so a sibling of the module stays another's.
     prefix: str = ""
+    # Gives the imports of a module's tree the names of the files they read, where the program
+    # starts in a folder below the import root (`import_folders.py`); None where none does.
+    renamed: "Callable[[ast.Module, str], ast.Module] | None" = field(
+        default=None, compare=False, repr=False
+    )
     # Every module path and every folder above one, up to the prefix: `owns`' answer, worked
     # out once, because every name of another module asks it (GUIDELINES §8.7).
     _owned: frozenset[str] = field(init=False, repr=False, compare=False)
@@ -75,6 +80,9 @@ class ModuleIndex:
                 module = module.rpartition("/")[0]
                 owned.add(module)
         object.__setattr__(self, "_owned", frozenset(owned))
+
+    def named(self, tree: ast.Module, module: str) -> ast.Module:
+        return tree if self.renamed is None else self.renamed(tree, module)
 
     def is_module(self, path: str) -> bool:
         if self.asked is not None:

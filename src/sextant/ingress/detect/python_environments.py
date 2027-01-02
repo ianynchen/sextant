@@ -90,6 +90,14 @@ def _distributions(site_packages: Path) -> dict[str, _Distribution]:
     return found
 
 
+def held_libraries(copy: Path) -> tuple[LibraryRoot, ...]:
+    """Every library Sextant's copy holds."""
+    return tuple(
+        LibraryRoot(name, held.version, copy, copied=True)
+        for name, held in _distributions(copy).items()
+    )
+
+
 def copied_libraries(
     declared: Mapping[str, frozenset[str]], installed: Collection[str], copy: Path
 ) -> tuple[LibraryRoot, ...]:

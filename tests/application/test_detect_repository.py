@@ -311,3 +311,19 @@ def test_ids_that_stay_equal_are_refused_and_every_one_is_named(tmp_path: Path):
 
     with pytest.raises(ValueError, match=r"a@\..*b@\.|b@\..*a@\."):
         detect_repository([one, two], tmp_path)
+
+
+def test_loose_python_files_in_a_repository_with_another_build_stay_a_note(tmp_path: Path):
+    """A Java project with two helper scripts keeps its module id and its results folder."""
+    _write(tmp_path / "pom.xml")
+    _write(tmp_path / "scripts" / "release.py", "x = 1\n")
+    java = _module(tmp_path, "com.acme:app")
+
+    model = detect_repository([_StubBuild("pom.xml", [java]), PythonDetector()], tmp_path)
+
+    assert model.modules == (java,)
+    assert model.multi_module is False
+    assert model.notes == (
+        "python files in a folder with no project file: scripts",
+        f"{tmp_path.name}: no project file, and another build reads this repository, not analysed",
+    )

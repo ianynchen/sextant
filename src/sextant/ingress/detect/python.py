@@ -4,12 +4,13 @@ It is the sibling of `MavenDetector` and `GradleDetector` for Python build files
 design §3e). `python_build_files.py` reads what one folder's build files declare;
 `python_environments.py` finds the environment a module's libraries are installed in.
 
-**What it reads.** Build files only (M02): `pyproject.toml` and `Pipfile` with
+**What it reads.** Build files (M02): `pyproject.toml` and `Pipfile` with
 `tomllib`, `setup.cfg` with `configparser`, `requirements*.txt` as lines, and the
-`METADATA` file of each installed distribution. It never imports, runs or parses
-scanned code. A `setup.py` is a program, so only its NAME is evidence. The one read of
-a `.py` file is a plain text search for a `sys.path` change, in the files beside a
-build file, and the result is a note.
+`METADATA` file of each installed distribution. It never imports or runs
+scanned code. A `setup.py` is a program, so only its NAME is evidence. A `.py` file is read
+for two things: its import lines, which say the module uses a library that no build file
+declares (`python_imports.py`, spec 2027-01-01), and a plain text search for a `sys.path`
+change, in the files beside a build file, whose result is a note.
 
 **Where it looks.** Python build files can be at any depth, so the whole tree is
 walked once. Dependency folders (`node_modules`), version control (`.git`), Sextant's
@@ -32,7 +33,9 @@ noted, not analysed. The given root is always read.
 - A `setup.py` marks a module only when no folder above it is already a module and it
   is not inside a package (no `__init__.py` beside it or above it). A `setup.py` that
   is dropped so leaves its folder to the next rule: the `requirements*.txt` beside it, if any.
-- A folder of Python files that is in no module is a note, not a module.
+- The Python files that are in no module are one module at the repository root, with no
+  coordinates (spec 2027-01-01 §5d), where any of them is not test code. Each of their top
+  folders is a note.
 - A build file that cannot be read (not TOML, not UTF-8, a template with `{{ }}` in it)
   is a note, and its folder is not a module. Only the build file of the folder that was
   asked for is a refusal.
@@ -41,11 +44,13 @@ noted, not analysed. The given root is always read.
 import os
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pathspec
 
 from sextant.application.ports.detector import (
+    NO_BUILD_FILE,
     LibraryRoot,
     ModuleModel,
     NoModulesFound,
@@ -64,10 +69,13 @@ from sextant.ingress.detect.python_environments import (
     ENVIRONMENT_MARKER,
     copied_libraries,
     environment_of,
+    held_libraries,
     read_environment,
 )
+from sextant.ingress.detect.python_imports import imported_libraries
 from sextant.ingress.detect.sextant_config import read_python_extract_libraries
 from sextant.ingress.extract.python.library_files import record_files
+from sextant.ingress.extract.python.pytest_collection import PytestCollection
 from sextant.resources import libraries_dir
 
 _PACKAGE_MARKER = "__init__.py"
@@ -84,7 +92,7 @@ _SKIPPED_FOLDERS = frozenset(
 
 _SYS_PATH_CHANGE = re.compile(r"\bsys\.path\.(?:insert|append)\(")
 
-_LOOSE_FOLDER_NOTE = "python files in a folder with no project file, not analysed: "
+_LOOSE_FOLDER_NOTE = "python files in a folder with no project file: "
 _LIST_ONLY_NOTE = "requirements with no python code of its own, not a module: "
 _UNREADABLE_NOTE = "build file not read, so its folder is not a module: "
 _OTHER_REPOSITORY_NOTE = "another repository, not analysed: "
@@ -173,17 +181,79 @@ def _sys_path_notes(root: Path, folder: Path, files: list[str]) -> list[str]:
     return notes
 
 
+def _runtime_files(files: list[Path], import_roots: tuple[Path, ...], top: Path) -> list[Path]:
+    """The `files` under an import root that are not test code, by the scanner's own rule."""
+    found = []
+    for root in import_roots:
+        tests = PytestCollection.of(root, top)
+        found += [file for file in files if file.is_relative_to(root) and not tests.holds(file)]
+    return found
+
+
+def _libraries_from_copy(
+    declared: dict[str, frozenset[str]],
+    installed: dict[str, str],
+    copy: Path,
+    files: list[Path],
+    import_roots: tuple[Path, ...],
+    top: Path,
+) -> tuple[tuple[LibraryRoot, ...], list[str]]:
+    """The libraries of Sextant's copy a module uses and has not installed, and a note for each
+    one it asks for itself: it declares it, or `files` import it and something outside the
+    repository supplies it (spec 2027-01-01 §5a)."""
+    copied = copied_libraries(declared, installed, copy)
+    known = {*declared, *installed, *(library.coordinate for library in copied)}
+    others = [library for library in held_libraries(copy) if library.coordinate not in known]
+    imported = imported_libraries(files, import_roots, others)
+    if imported:
+        asked = {**declared, **dict.fromkeys(imported, frozenset[str]())}
+        copied = copied_libraries(asked, installed, copy)
+    notes = []
+    for library in copied:
+        said = f"read from Sextant's copy of {library.version}"
+        if library.coordinate in declared:
+            notes.append(f"{library.coordinate} is not installed: {said}")
+        elif library.coordinate in imported:
+            file, line = imported[library.coordinate]
+            where = f"{file.relative_to(top).as_posix()}:{line}"
+            notes.append(
+                f"{library.coordinate} is in no build file that was read, "
+                f"but {where} imports it: {said}"
+            )
+    return copied, notes
+
+
+def _with_the_rest(models: list[ModuleModel], others: tuple[Path, ...]) -> list[ModuleModel]:
+    """The modules, the one of the files no project file claims told which folders are `others`',
+    and never with the id of one of them."""
+    ids = {model.module_id for model in models if model.kind != NO_BUILD_FILE}
+    return [
+        replace(
+            model,
+            other_modules=others,
+            module_id=f"{model.module_id}@." if model.module_id in ids else model.module_id,
+        )
+        if model.kind == NO_BUILD_FILE
+        else model
+        for model in models
+    ]
+
+
 class PythonDetector:
     """Reads Python build files (Python design §3e). `accepts()` reads only file names,
-    at any depth; `detect()` reads build files and installed `METADATA`, nothing else.
-    `allow_resolve` does nothing: nothing is ever downloaded. A declared library that is not
-    installed is read from `copy`, Sextant's own (`resources.libraries_dir`)."""
+    at any depth; `detect()` reads build files, installed `METADATA` and import lines.
+    `allow_resolve` does nothing: nothing is ever downloaded. A library that is declared or
+    imported and not installed is read from `copy`, Sextant's own (`resources.libraries_dir`)."""
 
     def __init__(self, copy: Path | None = None) -> None:
         self._copy = copy
 
     def accepts(self, path: Path) -> bool:
-        return any(any(is_build_file(name) for name in files) for _, files in _walk(path))
+        return any(
+            is_build_file(name) or name.endswith(".py")
+            for _, files in _walk(path)
+            for name in files
+        )
 
     def detect(self, path: Path, allow_resolve: bool = False) -> RepositoryModel:
         notes: list[str] = []
@@ -244,19 +314,36 @@ class PythonDetector:
             if self._inside_a_package(path, folder, listing):
                 continue
             modules.add(folder)
+        notes.extend(self._loose_folder_notes(path, modules, has_python))
+        others: tuple[Path, ...] = ()
+        if self._loose_code(path, modules, listing):
+            others = tuple(sorted(modules))
+            build_files.setdefault(path, BuildFiles(path, []))
+            kinds[path] = NO_BUILD_FILE
+            modules.add(path)
         if not modules:
             raise NoModulesFound(
                 f"no Python module found in {path}: no project file marks one", notes
             )
 
+        own_files: dict[Path, list[Path]] = {folder: [] for folder in modules}
+        for folder in has_python:
+            owner = self._nearest(folder, modules)
+            if owner is not None:
+                own_files[owner] += [folder / n for n in listing[folder] if n.endswith(".py")]
         models = []
         for folder in sorted(modules):
             model, module_notes = self._module_of(
-                path, build_files[folder], kinds[folder], modules, has_python, workspaces
+                path,
+                build_files[folder],
+                kinds[folder],
+                sorted(own_files[folder]),
+                has_python,
+                workspaces,
             )
             models.append(model)
             notes.extend(module_notes)
-        notes.extend(self._loose_folder_notes(path, modules, has_python))
+        models = _with_the_rest(models, others)
         for folder in sorted(modules):
             notes.extend(_sys_path_notes(path, folder, listing[folder]))
         return RepositoryModel(
@@ -265,6 +352,18 @@ class PythonDetector:
             notes=tuple(sorted(notes)),
             multi_module=len(models) > 1,
         )
+
+    @staticmethod
+    def _loose_code(root: Path, modules: set[Path], listing: dict[Path, list[str]]) -> bool:
+        """Whether a Python file that is not test code is in no module."""
+        loose = [
+            folder / name
+            for folder, names in listing.items()
+            if PythonDetector._nearest(folder, modules) is None
+            for name in names
+            if name.endswith(".py")
+        ]
+        return bool(loose and _runtime_files(loose, (root,), root))
 
     @staticmethod
     def _owns_code(folder: Path, modules: set[Path], has_python: set[Path]) -> bool:
@@ -341,11 +440,12 @@ class PythonDetector:
         root: Path,
         files: BuildFiles,
         kind: str,
-        modules: set[Path],
+        own_files: list[Path],
         has_python: set[Path],
         workspaces: dict[Path, set[Path]],
     ) -> tuple[ModuleModel, list[str]]:
-        """The module whose build files are `files`, and the notes about it."""
+        """The module whose build files are `files`, and the notes about it. `own_files` is its
+        Python files: its whole tree, less the modules below it."""
         folder = files.folder
         identity = files.identity()
         module_id = (
@@ -367,8 +467,8 @@ class PythonDetector:
             module_id = coordinates = identity.name
             version = identity.version or installed.get(identity.name, NOT_APPLICABLE)
 
-        # Observed over the module's whole tree, less the modules below it.
-        own_python = PythonDetector._owns_code(folder, modules, has_python)
+        # No project file says where imports start, so the import lines do (the scanner, §5b).
+        import_roots = (folder,) if kind == NO_BUILD_FILE else files.import_roots(has_python)
         dependencies = files.dependencies()
         # Every distribution of the environment is one of the module's libraries, as every entry
         # of a classpath is, whoever brought it. The declared ones come first: in a folder
@@ -376,7 +476,15 @@ class PythonDetector:
         present = {name: found for name, found in installed.items() if name != identity.name}
         in_order = sorted(present, key=lambda name: (name not in dependencies, name))
         versions = {name: present[name] for name in sorted(present)}
-        copied = copied_libraries(dependencies, installed, self._copy or libraries_dir())
+        copied, copy_notes = _libraries_from_copy(
+            dependencies,
+            installed,
+            self._copy or libraries_dir(),
+            _runtime_files(own_files, import_roots, root),
+            import_roots,
+            root,
+        )
+        notes.extend(copy_notes)
         from_copy = {library.coordinate: library.version for library in copied}
         libraries = tuple(sorted({*dependencies, *present, *from_copy}))
         if environment is not None:
@@ -387,11 +495,6 @@ class PythonDetector:
                 for name in dependencies
                 if name not in installed and name not in from_copy
             )
-        notes.extend(
-            f"{name} is not installed: read from Sextant's copy of {version_held}"
-            for name, version_held in from_copy.items()
-            if name in dependencies
-        )
         site_packages = environment.site_packages if environment is not None else None
         archives = (
             tuple(
@@ -404,7 +507,6 @@ class PythonDetector:
         library_roots, libraries_not_resolved = PythonDetector._library_roots(
             folder, libraries, versions, site_packages
         )
-        import_roots = files.import_roots(has_python)
         entry_points, unread = files.entry_points()
         notes.extend(f"{module_id}: {reason}" for reason in unread)
         model = ModuleModel(
@@ -413,7 +515,7 @@ class PythonDetector:
             version=version,
             root=folder,
             kind=kind,
-            languages=frozenset({"python"}) if own_python else frozenset(),
+            languages=frozenset({"python"}) if own_files else frozenset(),
             source_roots=import_roots,
             # Python runs from source: the import roots are what the scanner reads.
             output_dirs=import_roots,
@@ -432,8 +534,7 @@ class PythonDetector:
 
     @staticmethod
     def _loose_folder_notes(root: Path, modules: set[Path], has_python: set[Path]) -> list[str]:
-        """The top folders of Python files that are in no module (§3e, ruled): listed,
-        not analysed."""
+        """The top folders of Python files that no project file claims."""
         loose = {f for f in has_python if PythonDetector._nearest(f, modules) is None}
         top = [f for f in loose if not any(parent in loose for parent in f.parents)]
         return [

@@ -155,6 +155,10 @@ class LibraryFiles:
             return Target(module, member.replace("$", "."))
         return None
 
+    def is_standard(self, source: Source) -> bool:
+        """Whether `source` is a module of the standard library."""
+        return source.provider.root == self._typeshed / "stdlib"
+
     def source(self, module: str) -> Source | None:
         if module in self._sources:
             return self._sources[module]

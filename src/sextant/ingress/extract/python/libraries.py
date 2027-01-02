@@ -110,6 +110,18 @@ class Libraries:
     def fingerprint(self) -> str:
         return self._files.fingerprint
 
+    def holds(self, module: str) -> bool:
+        """Whether the dotted `module` is the standard library's or a library's: its first name
+        is, or, where libraries share that as a folder (`google/`), a module of one is there. All
+        the modules of the standard library are known, so each name of one must be there."""
+        whole = path = module.replace(".", "/")
+        while path:
+            found = self._files.source(path)
+            if found is not None:
+                return path == whole or not self._files.is_standard(found)
+            path = path.rpartition("/")[0]
+        return False
+
     def _version_tests(self, module: str) -> VersionTests | None:
         """How the library module `module`'s version tests are decided: read with its tree
         (`table`), which every read of the module starts from."""

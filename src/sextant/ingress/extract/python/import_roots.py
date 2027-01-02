@@ -45,7 +45,7 @@ def import_prefix(
     spellings: dict[int, str] = {}
 
     def read(file: Path, content: bytes) -> None:
-        for dotted, line in _absolute_imports(file, content):
+        for dotted, line in absolute_imports(file, content):
             parts = dotted.split(".")
             for k in range(1, len(path) + 1):
                 if tuple(parts[:k]) == path[-k:] and len(parts) > k and parts[k] in tops:
@@ -90,7 +90,7 @@ def _content(file: Path) -> bytes:
         return b""
 
 
-def _absolute_imports(file: Path, content: bytes) -> list[tuple[str, int]]:
+def absolute_imports(file: Path, content: bytes) -> list[tuple[str, int]]:
     """Each absolute import of a file as the dotted name it reads (`from a.b import c` is
     `a.b.c`), with its line; none where the file is not read as Python (the scan says so)."""
     try:

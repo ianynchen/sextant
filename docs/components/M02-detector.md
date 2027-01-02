@@ -166,8 +166,15 @@ Python.
   test list with no code of its own marks nothing ("requirements with no python code of its
   own, not a module: <files>"). A `setup.py` marks a module only when no folder above it is a
   module and it is not inside a package (no `__init__.py` beside it or above it). The `kind`
-  is `pyproject`, `setup_cfg`, `setup_py` or `requirements`, strongest first. A repository
-  where nothing marks a module is refused: "no Python module found".
+  is `pyproject`, `setup_cfg`, `setup_py` or `requirements`, strongest first.
+- **Files that no project file claims** are one more module (spec 2027-01-01 §5d), where any of
+  them is not test code: at the repository root, named for its folder, with no coordinates (D00's
+  `. .`), `kind` `no_build_file`. Its `other_modules` are the folders of the modules below it, whose
+  files its scan does not read. It never takes another module's id (`<name>@.`). Where another
+  build reads the repository too (a `pom.xml` at its root), there is no such module and a note says
+  so. A repository with nothing but test code is refused: "no Python module found". A repository
+  whose one project is in a folder, with a script beside it, is then a repository of two modules:
+  the commands that take one module (`--workspace`) are given the project's folder.
 - **Unreadable build files.** A nested build file that is not valid TOML or `setup.cfg`, or
   not UTF-8 (a project template with `{{ }}` in it, a tool's test data), is a note ("build
   file not read, so its folder is not a module: <file> (<error>)"), and the rest of the
@@ -182,6 +189,8 @@ Python.
 - **Import roots** (`source_roots`): the package settings of setuptools (`package-dir`,
   `packages.find.where`, and the same keys in `setup.cfg`), hatch (`packages`) or Poetry
   (`packages.from`); else `src/` when it holds Python files; else the module folder.
+  Files that no project file claims always start at the module folder: a `src/` there says nothing
+  of the files beside it.
   `output_dirs` are the same folders, because Python runs from source and they are what the
   scanner reads; `packaging` is `wheel`. `lookup` is `c3` (D00 §5 `module`).
 - **Entry points** (`entry_points`, D00 §5 `module`; design
@@ -226,14 +235,21 @@ Python.
   those: it is a `LibraryRoot` in the copy (`copied`), with each library it requires that is not
   installed (for an extra the build file asks for too: `fastapi[all]` brings `httpx`), no `dependency_versions` entry, and the note `<name> is not installed: read from
   Sextant's copy of <version>` (spec 2026-12-31).
+  A library of the copy that no build file declares and no environment holds is read from it too
+  where a file of the module that is not test code imports it, and it is then one of
+  `dependency_coordinates`. The note names the evidence: `<name> is in no build file
+  that was read, but <file>:<line> imports it: read from Sextant's copy of <version>`. The import must name a
+  module FILE of the library (`google/` is shared by several and names none), and a name at the
+  module's own import root is the module's, as is one that a folder above the file holds with each
+  member the line takes, by the rule of M03 (`python_imports.py`, spec 2027-01-01 §5a).
 - **Opted-in libraries** (`.sextant.yml` `extract_libraries`, D04 §2a): each named
   distribution the module's environment holds is a `library_roots` entry,
   its archive the `site-packages` folder; any other is in `libraries_not_resolved` with its
   reason (`<name>: the module declares no such dependency`, `<name>: not installed in the
   scanned environment`, `<name>: its installed RECORD is missing or unreadable, so its files
   are not known`).
-- **Notes.** Every top folder of Python files in no module ("python files in a folder with no
-  project file, not analysed: <folder>"), every `sys.path.insert`/`append` found by a text
+- **Notes.** Every top folder of Python files that no project file claims ("python files in a
+  folder with no project file: <folder>"), every `sys.path.insert`/`append` found by a text
   search of the `.py` files beside a build file (the change is not followed).
 - **No module.** A repository where `accepts()` is true but every candidate is ruled out
   (a Maven repository with `docs/requirements.txt` and no code) raises `NoModulesFound`,
@@ -479,7 +495,9 @@ empty tuple, never a guess.
 
 ## What it must not do
 
-- **No reading code.** Not source, not bytecode. It reads build files and lists files.
+- **No reading code.** Not source, not bytecode. It reads build files and lists files. Python has
+  one exception: the import lines of a module say which undeclared libraries it uses, and the
+  catalogs are chosen by that list before the scanner runs.
 - **No network by default.** The build tool runs offline; dependency download happens only
   under `--allow-resolve`, and the use of that flag is recorded. If the build has not been
   run, that is a reported failure naming the fix, never a silent download.

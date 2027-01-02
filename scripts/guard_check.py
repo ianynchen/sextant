@@ -1277,8 +1277,8 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/stages/analyze.py",
-                find="                    if library.package is None\n",
-                replace="                    if True  # guard disabled by scripts/guard_check.py\n",
+                find="        if library.package is None\n",
+                replace="        if True  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),
@@ -1305,10 +1305,10 @@ GUARDS: dict[str, Guard] = {
         edits=(
             Edit(
                 path="sextant/application/stages/analyze.py",
-                find="                        fact_root, library.coordinate, "
-                "unpublished=library.unpublished\n",
-                replace="                        fact_root, library.coordinate, unpublished=False"
-                "  # guard disabled by scripts/guard_check.py\n",
+                find="        out_dir=library_fact_root(fact_root, library.coordinate, "
+                "unpublished=library.unpublished),\n",
+                replace="        out_dir=library_fact_root(fact_root, library.coordinate, "
+                "unpublished=False),  # guard disabled by scripts/guard_check.py\n",
             ),
         ),
     ),

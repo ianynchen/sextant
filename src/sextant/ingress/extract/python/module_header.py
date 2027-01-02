@@ -122,14 +122,14 @@ def _settled(body: list[ast.stmt]) -> frozenset[str]:
     return frozenset(found)
 
 
-def _module_statements(body: list[ast.stmt]) -> Iterator[ast.AST]:
+def module_statements(body: list[ast.stmt]) -> Iterator[ast.AST]:
     """Every statement the module body itself runs: `every_statement`, not into a function
     or a class."""
     for node in body:
         yield node
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             for field in ("body", "orelse", "finalbody", "handlers"):
-                yield from _module_statements(getattr(node, field, None) or [])
+                yield from module_statements(getattr(node, field, None) or [])
 
 
 def _strip(body: list[ast.stmt]) -> None:
@@ -165,7 +165,7 @@ def read_module(
     """A module file's tree and the names it is read against; None where it does not parse."""
     try:
         package = module if is_package else module.rpartition("/")[0]
-        tree = own_tree(path.read_bytes(), type_file(path), str(path), package)
+        tree = plain.named(own_tree(path.read_bytes(), type_file(path), str(path), package), module)
     except (OSError, SyntaxError, ValueError, RecursionError):
         return None
     names = bind_names(tree.body, module, is_package=is_package, index=plain)
@@ -208,7 +208,7 @@ def read_header(
         constructed,
         bases,
         exports,
-        written != len(bases) or any(map(_runs_a_text, _module_statements(tree.body))),
+        written != len(bases) or any(map(_runs_a_text, module_statements(tree.body))),
         settled,
         tested,
     )

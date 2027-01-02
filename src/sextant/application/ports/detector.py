@@ -12,6 +12,9 @@ from sextant.application.ports.selection import NoAdapterError
 from sextant.domain.facts import Lookup
 from sextant.domain.symbols import NOT_APPLICABLE
 
+# `ModuleModel.kind` of code that no build file claims.
+NO_BUILD_FILE = "no_build_file"
+
 
 @dataclass(frozen=True)
 class LibraryRoot:
@@ -139,6 +142,9 @@ class ModuleModel:
     # it as "the JDK this was built with" — a build can declare a release its
     # toolchain does not match, which is the whole point of `--release`.
     declared_release: int | None = None
+    # The folders of other modules below this one whose files are not this module's, where no
+    # project file says what it holds (`NO_BUILD_FILE`): a scan reads none of them.
+    other_modules: tuple[Path, ...] = ()
     # Why a coordinate above has no version, and which ancestor or BOM could
     # not be opened — one sentence each, sorted (NFR-1). Carried rather than
     # raised, exactly as `libraries_not_resolved` is: a version nobody could
@@ -280,8 +286,12 @@ def detect_repository(
             refusals.append(none_found)
             extra_notes.extend(none_found.notes)
             continue
+        if len(accepting) > 1:
+            model = _without_unbuilt(model)
         if model.modules:
             models.append(model)
+        else:
+            extra_notes.extend(model.notes)
     if not models:
         if refusals:
             raise refusals[0]
@@ -295,6 +305,24 @@ def detect_repository(
         modules=modules,
         notes=tuple(sorted(notes)),
         multi_module=len(modules) > 1 or any(model.multi_module for model in models),
+    )
+
+
+def _without_unbuilt(model: RepositoryModel) -> RepositoryModel:
+    """`model` less the module of files no build file claims: where another build reads the
+    repository, its module keeps its id and its results folder, and those files are a note."""
+    built = tuple(module for module in model.modules if module.kind != NO_BUILD_FILE)
+    notes = {
+        f"{module.module_id}: no project file, and another build reads this repository, "
+        "not analysed"
+        for module in model.modules
+        if module.kind == NO_BUILD_FILE
+    }
+    return replace(
+        model,
+        modules=built,
+        notes=tuple(sorted({*model.notes, *notes})),
+        multi_module=model.multi_module and len(built) > 1,
     )
 
 

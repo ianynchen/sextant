@@ -95,6 +95,8 @@ No new fact key, no new catalog word, no library name in the engine.
 - **Home Assistant as a library** (a custom integration outside its repository) is not in the copy:
   about 16,000 files.
 - A library that is neither declared nor installed stays unread, as Java code does with no such jar.
+  **Changed by the user 2027-01-01** (`2027-01-01-python-find-code-design.md` §5a): it is read from
+  the copy where the module imports it.
 - A library without a catalog (`sqlalchemy`) stays unread where it is not installed.
 - A security scanner that lists files may report an old library version in Sextant's wheel. The
   files are data, and each Sextant release can renew them.

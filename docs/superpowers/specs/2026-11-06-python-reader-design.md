@@ -210,7 +210,9 @@ opposite and was wrong.
   measured (CTFd ×2, redash, polar). A `setup.cfg` with no `[metadata]` (CTFd's holds only
   `[nosetests]`) does not mark a module.
 - **The language** is observed: `.py` files under the module.
-- **A folder of `.py` files with no project file** is listed, not analysed (ruled).
+- **A folder of `.py` files with no project file** is listed, not analysed (ruled). **Changed by
+  the user 2027-01-01** (`2027-01-01-python-find-code-design.md` §5d): these files are one module
+  at the repository root.
 
 **Import roots** (the folders a name like `app.api` is found from):
 - the build system's package settings (setuptools, hatch, poetry `packages`, a `src/` layout);
@@ -225,7 +227,7 @@ opposite and was wrong.
   the module's, so a sibling (`backend.pipeline.common`) is looked up as another module's
   name, as before. Both spellings, or two ancestors, mean the module is run in two ways: the
   module folder stays the root, and a note names one import of each. The scanner decides the
-  prefix before it names the files (the detector reads no `.py`), and the prefix is part of
+  prefix before it names the files (the detector reads no `.py` but its import lines, since 2027-01-01), and the prefix is part of
   every document's reuse key. Java's role: the source root, which a file's `package` line
   derives.
 

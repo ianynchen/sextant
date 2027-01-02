@@ -252,6 +252,22 @@ the one pytest chooses, from the import root up to the analysed root; a file is 
 it is at or below one of its `testpaths`, its name matches its `python_files` (else
 `test_*.py` and `*_test.py`), it is a `conftest.py`, or it is in a `tests` or `test` folder.
 
+**The name of a file starts where its importers start** (spec 2027-01-01 §5b and §5c;
+`import_folders.py`, `file_names.py`). A program often starts in a folder below the import root, so
+`api/main.py` reads `from common.store import Store` for `api/common/store.py`. Such a folder is an
+import folder where an absolute import of a file below it names a file below it that binds EACH
+member the line takes; a name that file itself imports from the same module proves nothing. An
+import root, the standard library and a library (declared, installed, or read from the copy) are
+asked first; of the standard library every module is known, so `statistics/store.py` of the program
+is found though `statistics` is a library name. A folder that is a package counts only where one part of it imports another part. The
+file is then `common/store`, the name the program uses in a task name, a settings module or an
+`include("…")`. It keeps the long name where the code also imports it so, where a relative import
+reaches above the folder, where a library has the name, and where two files would share one; each
+import still reaches its own file (`with_real_names`). A file elsewhere in the module may use an
+import folder that other imports proved; where two hold the import, a note says so and the name
+stays as written. A file's name and its imports' real names are part of its reuse key. The folders
+are not asked where the module runs from above its folder (D3).
+
 **One file at a time, with the headers of the files it imports** (round 1, user choice A,
 2026-11-07; `project.py`). An import binds a name by path, `from app.models import Order` the
 member `Order` of the module `app/models`, or the module `app/models/Order` when such a file
@@ -566,7 +582,8 @@ in the libraries of the scan, read lazily, each module once:
 - every distribution the module's installed environment holds, declared or not
   (`ScanRequest.dependency_archives`: the `site-packages` folder, and each distribution's
   `*.dist-info/RECORD` for the import names it installs);
-- a declared distribution that is not installed, and what it requires, from Sextant's own copy
+- a distribution that is declared, or that the module imports, and is not installed, and what it
+  requires, from Sextant's own copy
   (`src/sextant_libraries`, the 22 libraries `libraries.txt` lists; spec 2026-12-31). Its symbols
   name no version (`pypi flask . `), as the project's is not known; its `origin` is
   `flask@3.1.3, Sextant's copy`;
@@ -612,7 +629,7 @@ arm's return, never both. The module's own files are read whole, every branch.
   defining distribution is not installed, the name is the one the library's import gives,
   and the uncovered list says `<module>.<name>: defined in <top>, which is not installed in
   the scanned environment`. A name the module imports from a distribution that is
-  neither declared nor installed is not read.
+  neither declared, nor installed, nor in the copy is not read.
 - **A library call's result has the class its signature returns.** The overload is the
   first one the argument types match, as a type checker chooses. A literal is checked
   against the written type, an alias read through to what it names (`OpenTextMode` to its
