@@ -23,7 +23,7 @@ from sextant.application.ports.artifacts import (
 )
 from sextant.application.ports.catalogs import CatalogSource
 from sextant.application.ports.descriptors import DescriptorInterpreter
-from sextant.application.ports.detector import Detector, ModuleModel, select_detector
+from sextant.application.ports.detector import Detector, LibraryRoot, ModuleModel, select_detector
 from sextant.application.ports.progress import Progress
 from sextant.application.ports.scanner import (
     ReuseRecord,
@@ -326,6 +326,7 @@ def analyze(
             ignore=ignore,
             environment=module.environment,
             declared_libraries=module.dependency_coordinates,
+            other_modules=module.other_modules,
             previous=previous,
         )
     )
@@ -370,20 +371,7 @@ def analyze(
     # repo's own file enumerations (config, schema, resource walks) only.
     for library in module.library_roots:
         try:
-            library_report = scanner.scan(
-                ScanRequest(
-                    module_id=module.module_id,
-                    coordinates=library.coordinate.replace(":", "/")
-                    if library.package is None
-                    else library.package,
-                    version=library.version,
-                    classes_dir=library.archive,
-                    out_dir=library_fact_root(
-                        fact_root, library.coordinate, unpublished=library.unpublished
-                    ),
-                    origin=library.coordinate,
-                )
-            )
+            library_report = scanner.scan(_library_request(module, library, fact_root))
         except ScanError as failure:
             # An archive that cannot be read is a gap about THAT library, never
             # the end of the module's analysis: the module's own facts are
@@ -641,6 +629,20 @@ def _stamped_report(report: ResolveReport) -> str:
             "value_resolutions": report.value_resolutions,
         },
         sort_keys=True,
+    )
+
+
+def _library_request(module: ModuleModel, library: LibraryRoot, fact_root: Path) -> ScanRequest:
+    """The scan of a library the module opted into, whole, into its own fact tree."""
+    return ScanRequest(
+        module_id=module.module_id,
+        coordinates=library.coordinate.replace(":", "/")
+        if library.package is None
+        else library.package,
+        version=library.version,
+        classes_dir=library.archive,
+        out_dir=library_fact_root(fact_root, library.coordinate, unpublished=library.unpublished),
+        origin=library.coordinate,
     )
 
 

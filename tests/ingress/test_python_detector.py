@@ -5,7 +5,7 @@ imported or run."""
 import os
 from pathlib import Path
 
-from sextant.application.ports.detector import LibraryRoot
+from sextant.application.ports.detector import NO_BUILD_FILE, LibraryRoot, ModuleModel
 from sextant.ingress.detect.python import PythonDetector
 from sextant.ingress.detect.python_environments import poetry_environment_name
 
@@ -104,10 +104,17 @@ def test_setup_cfg_without_metadata_is_not_a_module(tmp_path: Path):
 
 
 def _has_any_module(path: Path) -> bool:
+    """Whether a project file marks a module: files that none claims are the root folder's
+    (`test_python_loose_files.py`)."""
+    return bool(_marked(path))
+
+
+def _marked(path: Path) -> list[ModuleModel]:
     try:
-        return bool(PythonDetector().detect(path).modules)
+        modules = PythonDetector().detect(path).modules
     except ValueError:
-        return False
+        return []
+    return [module for module in modules if module.kind != NO_BUILD_FILE]
 
 
 def test_setup_py_inside_a_package_is_not_a_module(tmp_path: Path):
@@ -283,7 +290,7 @@ def test_installed_distribution_versions_come_from_dist_info(tmp_path: Path):
     )
 
 
-def test_loose_py_folder_is_noted_not_analysed(tmp_path: Path):
+def test_loose_py_folder_is_noted_and_is_the_root_folders_module(tmp_path: Path):
     _write(tmp_path / "backend" / "pyproject.toml", '[project]\nname = "app"\nversion = "1"\n')
     _write(tmp_path / "backend" / "app" / "main.py")
     _write(tmp_path / "scripts" / "release.py")
@@ -292,8 +299,11 @@ def test_loose_py_folder_is_noted_not_analysed(tmp_path: Path):
 
     model = PythonDetector().detect(tmp_path)
 
-    assert [m.module_id for m in model.modules] == ["app"]
-    assert model.notes == ("python files in a folder with no project file, not analysed: scripts",)
+    assert [(m.module_id, m.root) for m in model.modules] == [
+        (tmp_path.name, tmp_path),
+        ("app", tmp_path / "backend"),
+    ]
+    assert model.notes == ("python files in a folder with no project file: scripts",)
 
 
 def test_sys_path_change_is_noted(tmp_path: Path):
@@ -382,7 +392,7 @@ def test_unreadable_nested_build_file_is_a_note_and_the_rest_is_detected(tmp_pat
 
     model = PythonDetector().detect(tmp_path)
 
-    assert [m.module_id for m in model.modules] == ["app"]
+    assert [m.module_id for m in _marked(tmp_path)] == ["app"]
     notes = "\n".join(model.notes)
     assert "build file not read, so its folder is not a module: template/pyproject.toml (" in notes
     assert "build file not read, so its folder is not a module: legacy/setup.cfg (" in notes
@@ -697,7 +707,7 @@ def _pipeline_beside_a_module(tmp_path: Path, with_requirements: bool) -> int:
     _write(pipeline / "main.py", "import apache_beam\n")
     if with_requirements:
         _write(pipeline / "requirements.txt", "apache-beam\n")
-    return len(PythonDetector().detect(tmp_path).modules)
+    return len(_marked(tmp_path))
 
 
 def test_dropped_setup_py_leaves_the_folders_requirements_list_to_mark_the_module(tmp_path: Path):

@@ -73,7 +73,7 @@ class PythonScanner:
         if request.origin is None:
             files: list[tuple[Path, str]] = []
             for root in roots:
-                production, test = _python_files(root, request.ignore)
+                production, test = _python_files(root, request.ignore, request.other_modules)
                 files.extend((root, relative) for relative in production)
                 tests.extend((root, relative) for relative in test)
         else:
@@ -546,10 +546,12 @@ def _header_document(
     )
 
 
-def _python_files(root: Path, ignore: IgnoreRules | None) -> tuple[list[str], list[str]]:
+def _python_files(
+    root: Path, ignore: IgnoreRules | None, other_modules: tuple[Path, ...] = ()
+) -> tuple[list[str], list[str]]:
     """Every `.py` file under `root` that `ignore` does not exclude, relative and
     `/`-separated, in sorted order: those that are not test code, and those that are unless
-    non-test code imports them. Folders are skipped by the detector's own rule. A git-ignored
+    non-test code imports them. A folder of `other_modules` is not entered. Folders are skipped by the detector's own rule. A git-ignored
     file is read: generated code (`*_pb2.py`) is often git-ignored and is part of the module.
     Test code is told apart by pytest's own collection rules (`pytest_collection.py`): it runs
     only in a test process, never where the module is deployed."""
@@ -565,6 +567,7 @@ def _python_files(root: Path, ignore: IgnoreRules | None) -> tuple[list[str], li
             for folder in folders
             if not is_skipped_folder(current, folder)
             and not _ignored(Path(current) / folder, root, ignore)
+            and Path(current) / folder not in other_modules
         )
         base = Path(current).relative_to(root)
         for name in sorted(files):
