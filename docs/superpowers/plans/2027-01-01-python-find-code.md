@@ -7,7 +7,10 @@
 **Architecture:** one unit, `ingress/detect/python_imports.py`, reads import lines for the detector,
 with `absolute_imports` of `extract/python/import_roots.py`. The detector hands over libraries and
 import folders through the fields it has (`dependency_*`, `source_roots`). Execution: native, tests
-first, one pull request for each part.
+first, one pull request for all three parts (user, 2027-01-01).
+
+**Changed while built:** the scanner, not the detector, finds the folders (Tasks 5 and 6):
+`import_folders.py` and `file_names.py`, beside D3's `import_prefix`, which stays where it is.
 
 ## Global constraints
 

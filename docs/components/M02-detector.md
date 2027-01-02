@@ -166,8 +166,13 @@ Python.
   test list with no code of its own marks nothing ("requirements with no python code of its
   own, not a module: <files>"). A `setup.py` marks a module only when no folder above it is a
   module and it is not inside a package (no `__init__.py` beside it or above it). The `kind`
-  is `pyproject`, `setup_cfg`, `setup_py` or `requirements`, strongest first. A repository
-  where nothing marks a module is refused: "no Python module found".
+  is `pyproject`, `setup_cfg`, `setup_py` or `requirements`, strongest first.
+- **Files that no project file claims** are one more module (spec 2027-01-01 §5d), where any of
+  them is not test code: at the repository root, named for its folder, with no coordinates (D00's
+  `. .`), `kind` `no_build_file`. Its `other_modules` are the folders of the modules below it, whose
+  files its scan does not read. It never takes another module's id (`<name>@.`). Where another
+  build reads the repository too (a `pom.xml` at its root), there is no such module and a note says
+  so. A repository with nothing but test code is refused: "no Python module found".
 - **Unreadable build files.** A nested build file that is not valid TOML or `setup.cfg`, or
   not UTF-8 (a project template with `{{ }}` in it, a tool's test data), is a note ("build
   file not read, so its folder is not a module: <file> (<error>)"), and the rest of the
@@ -238,8 +243,8 @@ Python.
   reason (`<name>: the module declares no such dependency`, `<name>: not installed in the
   scanned environment`, `<name>: its installed RECORD is missing or unreadable, so its files
   are not known`).
-- **Notes.** Every top folder of Python files in no module ("python files in a folder with no
-  project file, not analysed: <folder>"), every `sys.path.insert`/`append` found by a text
+- **Notes.** Every top folder of Python files that no project file claims ("python files in a
+  folder with no project file: <folder>"), every `sys.path.insert`/`append` found by a text
   search of the `.py` files beside a build file (the change is not followed).
 - **No module.** A repository where `accepts()` is true but every candidate is ruled out
   (a Maven repository with `docs/requirements.txt` and no code) raises `NoModulesFound`,

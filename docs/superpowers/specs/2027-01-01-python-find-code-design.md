@@ -123,10 +123,10 @@ folders from 5b. The modules that are found today do not change. Where a module 
 language is in that root folder, the files stay a note: a Java project with two helper scripts
 keeps its module id and its results folder. Test code stays out, as today.
 
-**Where it goes.** The import lines are read in one place, which answers both questions (which
-libraries, which folders) and takes over the existing upward rule. The detector asks it, because
-the libraries choose the catalogs before the scan. So the detector now reads `.py` files: M02
-changes. No new fact key, no new catalog word, no library or framework name in the engine.
+**Where it goes.** The detector reads the import lines for the libraries (`python_imports.py`),
+because they choose the catalogs before the scan: M02 changes. The scanner finds the folders
+(`import_folders.py`), where the upward rule of D3 already is, because the libraries come first and
+do not depend on them (decided while it was built). No new fact key, no new catalog word, no library or framework name in the engine.
 
 ## 6. How it is proved
 
@@ -151,7 +151,7 @@ changes. No new fact key, no new catalog word, no library or framework name in t
 
 ## 8. Parts
 
-Each is its own pull request: (1) 5a; (2) 5b and 5c; (3) 5d.
+(1) 5a; (2) 5b and 5c; (3) 5d. One pull request for all three (user, 2027-01-01: "One PR for all").
 
 ## Principles check
 

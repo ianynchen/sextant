@@ -210,7 +210,9 @@ opposite and was wrong.
   measured (CTFd ×2, redash, polar). A `setup.cfg` with no `[metadata]` (CTFd's holds only
   `[nosetests]`) does not mark a module.
 - **The language** is observed: `.py` files under the module.
-- **A folder of `.py` files with no project file** is listed, not analysed (ruled).
+- **A folder of `.py` files with no project file** is listed, not analysed (ruled). **Changed by
+  the user 2027-01-01** (`2027-01-01-python-find-code-design.md` §5d): these files are one module
+  at the repository root.
 
 **Import roots** (the folders a name like `app.api` is found from):
 - the build system's package settings (setuptools, hatch, poetry `packages`, a `src/` layout);
