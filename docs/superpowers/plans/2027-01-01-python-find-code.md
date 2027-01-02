@@ -41,7 +41,7 @@ first, one pull request for each part.
 - `python_environments.py`: `held_libraries(copy) -> tuple[LibraryRoot, ...]`, each library of the copy.
 - `python.py::_module_of`: the libraries of the copy that are not declared, not installed and not
   required by one that is, go through Task 1; each one found is asked for as a declared one is.
-  Note: `boto3 is not declared, but app.py:3 imports it: read from Sextant's copy of 1.45.11`.
+  Note: `boto3 is in no build file that was read, but app.py:3 imports it: read from Sextant's copy of 1.45.11`.
 - Tests: coordinates and archives; what it requires comes with it; the note; the three refusals.
 
 ### Task 3: the proof project

@@ -228,8 +228,8 @@ Python.
   Sextant's copy of <version>` (spec 2026-12-31).
   A library of the copy that no build file declares and no environment holds is read from it too
   where a file of the module that is not test code imports it, and it is then one of
-  `dependency_coordinates`. The note names the evidence: `<name> is not declared, but
-  <file>:<line> imports it: read from Sextant's copy of <version>`. The import must name a
+  `dependency_coordinates`. The note names the evidence: `<name> is in no build file
+  that was read, but <file>:<line> imports it: read from Sextant's copy of <version>`. The import must name a
   module FILE of the library (`google/` is shared by several and names none), and a name at the
   module's own import root is the module's (`python_imports.py`, spec 2027-01-01 §5a).
 - **Opted-in libraries** (`.sextant.yml` `extract_libraries`, D04 §2a): each named

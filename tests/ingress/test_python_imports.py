@@ -1,6 +1,7 @@
 """A library that the code imports is one the module uses, declared or not (spec 2027-01-01 §5a):
 what supplies it is outside the repository, as the server supplies a Maven `provided` jar."""
 
+import time
 from pathlib import Path
 
 from test_python_library_copy import _copy, _distribution, _module, _project, _site, _write
@@ -24,7 +25,7 @@ def test_a_library_the_code_imports_and_nobody_declares_is_read_from_the_copy(
     assert module.dependency_coordinates == ("webkit", "wire")
     assert [one.coordinate for one in module.dependency_archives] == ["webkit", "wire"]
     assert module.dependency_versions == {}
-    said = "webkit is not declared, but shop/app.py:3 imports it: read from Sextant's copy of 3.1"
+    said = "webkit is in no build file that was read, but shop/app.py:3 imports it: read from Sextant's copy of 3.1"
     assert [note for note in notes if "webkit" in note] == [said]
     assert not any("wire" in note for note in notes)
 
@@ -101,3 +102,35 @@ def test_each_module_is_asked_for_its_own_files(tmp_path: Path) -> None:
         "shop": (),
         "worker": ("wire",),
     }
+
+
+def test_a_module_the_library_has_not_is_not_the_library(tmp_path: Path) -> None:
+    """A project's own `webkit/worker.py` is no evidence; what a plain module of the library
+    makes at run time (`requests.packages.urllib3`) is."""
+    copy, project = _copy(tmp_path), _project(tmp_path)
+    _write(project / "shop" / "app.py", "from webkit.worker import run\n")
+    assert _given(project, copy) == ()
+
+    _write(project / "shop" / "app.py", "from webkit.routing.made.late import run\n")
+    assert _given(project, copy) == ("webkit", "wire")
+
+
+def test_the_libraries_come_in_one_order_whichever_file_imports_first(tmp_path: Path) -> None:
+    copy, project = _copy(tmp_path), _project(tmp_path)
+    _write(project / "shop" / "app.py", "import wire\n")
+    _write(project / "shop" / "base.py", "import webkit\n")
+    first = [library.coordinate for library in _module(project, copy)[0].dependency_archives]
+
+    _write(project / "shop" / "aaa.py", "import webkit\n")
+    then = [library.coordinate for library in _module(project, copy)[0].dependency_archives]
+
+    assert first == then
+
+
+def test_a_long_line_of_text_costs_nothing(tmp_path: Path) -> None:
+    copy, project = _copy(tmp_path), _project(tmp_path)
+    _write(project / "shop" / "app.py", f"TEXT = '{'from import ' * 20_000}'\nimport webkit\n")
+
+    started = time.monotonic()
+    assert _given(project, copy) == ("webkit", "wire")
+    assert time.monotonic() - started < 5

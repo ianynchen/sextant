@@ -212,7 +212,10 @@ def _libraries_from_copy(
         elif library.coordinate in imported:
             file, line = imported[library.coordinate]
             where = f"{file.relative_to(top).as_posix()}:{line}"
-            notes.append(f"{library.coordinate} is not declared, but {where} imports it: {said}")
+            notes.append(
+                f"{library.coordinate} is in no build file that was read, "
+                f"but {where} imports it: {said}"
+            )
     return copied, notes
 
 
@@ -292,10 +295,20 @@ class PythonDetector:
                 f"no Python module found in {path}: no project file marks one", notes
             )
 
+        own_files: dict[Path, list[Path]] = {folder: [] for folder in modules}
+        for folder in has_python:
+            owner = self._nearest(folder, modules)
+            if owner is not None:
+                own_files[owner] += [folder / n for n in listing[folder] if n.endswith(".py")]
         models = []
         for folder in sorted(modules):
             model, module_notes = self._module_of(
-                path, build_files[folder], kinds[folder], modules, listing, workspaces
+                path,
+                build_files[folder],
+                kinds[folder],
+                sorted(own_files[folder]),
+                has_python,
+                workspaces,
             )
             models.append(model)
             notes.extend(module_notes)
@@ -384,11 +397,12 @@ class PythonDetector:
         root: Path,
         files: BuildFiles,
         kind: str,
-        modules: set[Path],
-        listing: dict[Path, list[str]],
+        own_files: list[Path],
+        has_python: set[Path],
         workspaces: dict[Path, set[Path]],
     ) -> tuple[ModuleModel, list[str]]:
-        """The module whose build files are `files`, and the notes about it."""
+        """The module whose build files are `files`, and the notes about it. `own_files` is its
+        Python files: its whole tree, less the modules below it."""
         folder = files.folder
         identity = files.identity()
         module_id = (
@@ -410,17 +424,7 @@ class PythonDetector:
             module_id = coordinates = identity.name
             version = identity.version or installed.get(identity.name, NOT_APPLICABLE)
 
-        # Observed over the module's whole tree, less the modules below it.
-        own_files = [
-            inner / name
-            for inner, names in listing.items()
-            if PythonDetector._nearest(inner, modules) == folder
-            for name in names
-            if name.endswith(".py")
-        ]
-        import_roots = files.import_roots(
-            {inner for inner, names in listing.items() if any(n.endswith(".py") for n in names)}
-        )
+        import_roots = files.import_roots(has_python)
         dependencies = files.dependencies()
         # Every distribution of the environment is one of the module's libraries, as every entry
         # of a classpath is, whoever brought it. The declared ones come first: in a folder
